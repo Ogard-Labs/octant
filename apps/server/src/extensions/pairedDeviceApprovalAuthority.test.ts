@@ -57,7 +57,7 @@ describe("a local window reaching a waiting prompt's thread", () => {
     return windowReachesPromptThread(
       { threadId, projectId },
       {
-        readChatThread: () => facts.chat,
+        readThreadWithoutFolder: () => facts.chat,
         readProject: (id) =>
           id === chatProject
             ? { type: "chat", lifecycle: facts.projectLifecycle ?? "active" }

@@ -2,7 +2,7 @@ import {
   decodeToolActionAuthority,
   LOCAL_HOST_ID,
   sameToolActionAuthority,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeCheckoutIdentity,
   type AutomationThreadDefinition,
   type AutomationThreadRun,
@@ -194,7 +194,7 @@ export function routineBrowserExecutionIsCurrent(input: {
     | {
         readonly thread:
           | Pick<
-              CodeThread,
+              ThreadWithCheckout,
               | "id"
               | "projectId"
               | "bindingRevisionId"

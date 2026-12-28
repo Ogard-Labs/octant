@@ -10,9 +10,9 @@ import {
   decodeProviderModelId,
   decodeSiblingThreadId,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { SIBLING_THREAD_UNREACHABLE, isProviderAllowedByProjectPolicy } from "@octant/domain";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
@@ -122,7 +122,7 @@ function fixture(options: {
     ],
   ]);
 
-  const codeThreads: CodeThread[] = [
+  const codeThreads: ThreadWithCheckout[] = [
     {
       id: threadA,
       projectId: projectA,
@@ -130,7 +130,7 @@ function fixture(options: {
       lifecycle: "active",
       createdAt: "2026-11-29T10:00:00.000Z",
       updatedAt: "2026-11-29T10:00:00.000Z",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
     {
       id: threadBCode,
       projectId: projectB,
@@ -139,7 +139,7 @@ function fixture(options: {
       coordinatorThreadId: threadA,
       createdAt: "2026-11-29T11:00:00.000Z",
       updatedAt: "2026-11-29T11:00:00.000Z",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
     {
       id: threadC,
       projectId: projectC,
@@ -147,10 +147,10 @@ function fixture(options: {
       lifecycle: "active",
       createdAt: "2026-11-29T11:30:00.000Z",
       updatedAt: "2026-11-29T11:30:00.000Z",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
   ];
 
-  const workThreads: WorkThread[] = [
+  const workThreads: ThreadWithFolderGrant[] = [
     {
       id: threadBWork,
       projectId: projectB,
@@ -158,7 +158,7 @@ function fixture(options: {
       lifecycle: "active",
       createdAt: "2026-11-29T11:15:00.000Z",
       updatedAt: "2026-11-29T11:15:00.000Z",
-    } as unknown as WorkThread,
+    } as unknown as ThreadWithFolderGrant,
   ];
 
   const slot = createHostSiblingThreadsSlot();
@@ -473,11 +473,11 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
     codeThreads[1] = {
       ...codeThreads[1],
       markedDoneAt: "2026-11-29T12:45:00.000Z",
-    } as unknown as CodeThread;
+    } as unknown as ThreadWithCheckout;
     workThreads[0] = {
       ...workThreads[0],
       completedAt: "2026-11-29T12:50:00.000Z",
-    } as unknown as WorkThread;
+    } as unknown as ThreadWithFolderGrant;
 
     expect(
       port.readThreadState(projectB, decodeSiblingThreadId(String(threadBCode))),
@@ -500,7 +500,7 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
       completionConfirmed: true,
       markedDoneAt: "2026-11-29T12:40:00.000Z",
       updatedAt: "2026-11-29T13:30:00.000Z",
-    } as unknown as WorkThread;
+    } as unknown as ThreadWithFolderGrant;
     expect(
       port.readThreadState(projectB, decodeSiblingThreadId(String(threadBWork))),
     ).toMatchObject({

@@ -7,7 +7,7 @@ import {
   type CodeBranchToPush,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type ProjectId,
   type UtcTimestamp,
@@ -32,12 +32,12 @@ export interface CodeBranchesToPushProject {
 export interface CodeBranchesToPushDependencies {
   readonly listProjects: (windowId: WindowId) => Promise<ReadonlyArray<CodeBranchesToPushProject>>;
   readonly canAccessProject: (windowId: WindowId, projectId: ProjectId) => Promise<boolean>;
-  readonly listThreads: () => ReadonlyArray<CodeThread>;
+  readonly listThreads: () => ReadonlyArray<ThreadWithCheckout>;
   readonly isProjectConversation?: (projectId: ProjectId, threadId: ThreadId) => boolean;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly resolveCheckoutRoot: (
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     signal: AbortSignal,
   ) => Promise<string | undefined>;

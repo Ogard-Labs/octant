@@ -2,8 +2,8 @@ import {
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
   type CodeConversationTurn,
   type ThreadGoal,
-  type CodeThread,
-  type CodeThreadForkOrigin,
+  type ThreadWithCheckout,
+  type CheckoutForkOrigin,
 } from "@octant/contracts";
 import type {
   AgentRunParentContextSelection,
@@ -18,7 +18,7 @@ import type {
  * fork, so forks refuse rather than start from nothing.
  */
 export type CodeForkConversationReader = (input: {
-  readonly source: CodeThread;
+  readonly source: ThreadWithCheckout;
   readonly throughOperationId: string;
   /** The fork's target model window, when the caller knows it. */
   readonly targetContextLimitTokens?: number;
@@ -73,9 +73,9 @@ export const CODE_FORK_HANDOFF_REFUSALS: Readonly<Record<CodeForkHandoffRefusal,
 export function selectCodeForkHandoff(
   read: CodeForkConversationReader | undefined,
   input: {
-    readonly source: CodeThread;
-    readonly origin: CodeThreadForkOrigin;
-    readonly projectId: CodeThread["projectId"];
+    readonly source: ThreadWithCheckout;
+    readonly origin: CheckoutForkOrigin;
+    readonly projectId: ThreadWithCheckout["projectId"];
     /** The fork's target model window; the handoff is bounded by it when known. */
     readonly targetContextLimitTokens?: number;
   },

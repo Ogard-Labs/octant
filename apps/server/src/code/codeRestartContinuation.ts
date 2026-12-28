@@ -18,7 +18,7 @@ import {
   decodeCodeOperationId,
   decodeUtcTimestamp,
   type CodeOperationId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type HostRestartRecovery,
   type HostRestartRecoveryHold,
@@ -113,7 +113,7 @@ export type CodeRestartResumability =
  */
 export function codeRestartResumability(
   recovered: ReturnType<CodeOperationEventStore["providerSessionForThread"]>,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   cutOffOperationId: string,
 ): CodeRestartResumability {
   if (recovered.status !== "ok")
@@ -150,7 +150,7 @@ export interface CodeRestartContinuationPorts {
    * crashed or the system restarted (personQuit.ts).
    */
   readonly quitByPerson: boolean;
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   /** Settings › Threads › Continue after restart. */
   readonly enabled: () => boolean;
@@ -166,7 +166,7 @@ export interface CodeRestartContinuationPorts {
   readonly attempts: CodeRestartContinuationAttempts;
   /** Whether the thread's provider can take up the session the cut-off turn ran in. */
   readonly resumability: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     continuation: CodeOperationId,
     cutOffOperationId: string,
   ) => CodeRestartResumability;
@@ -205,7 +205,7 @@ export interface CodeRestartContinuationPorts {
    * are the turn admission's own checks, made at this moment.
    */
   readonly dispatch: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     continuation: CodeOperationId,
     prompt: string,
   ) => Promise<
@@ -227,7 +227,8 @@ export async function continueCodeTurnsCutOffByRestart(
 ): Promise<HostRestartRecovery | undefined> {
   const continued: Array<HostRestartRecovery["continued"][number]> = [];
   const held: Array<HostRestartRecovery["held"][number]> = [];
-  const candidates: Array<{ readonly thread: CodeThread; readonly operationId: string }> = [];
+  const candidates: Array<{ readonly thread: ThreadWithCheckout; readonly operationId: string }> =
+    [];
   const seen = new Set<string>();
   for (const turn of ports.cutOff) {
     // A turn a workflow owns, or once owned, is never continued here: its run
@@ -321,7 +322,7 @@ type RestartHoldPorts = Pick<
  */
 export function codeRestartHold(
   ports: RestartHoldPorts,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   operationId: string,
 ): Held | undefined {
   return restartHold(ports, thread, operationId, ports.runtimeWorks(thread.id));
@@ -334,7 +335,7 @@ export function codeRestartHold(
  */
 export async function prepareCodeContinuation(
   ports: Pick<CodeRestartContinuationPorts, "liftHarnessRecovery" | "settleCutOffTurns">,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
 ): Promise<{ readonly status: "ready" } | { readonly status: "held"; readonly detail: string }> {
   const lifted = await liftRecovery(ports, thread);
   ports.settleCutOffTurns(thread.id);
@@ -343,7 +344,7 @@ export async function prepareCodeContinuation(
 
 function liftRecovery(
   ports: Pick<CodeRestartContinuationPorts, "liftHarnessRecovery">,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
 ): ReturnType<CodeRestartContinuationPorts["liftHarnessRecovery"]> {
   return ports.liftHarnessRecovery(thread.id).catch(() => ({
     kind: "held" as const,
@@ -353,7 +354,7 @@ function liftRecovery(
 
 function restartHold(
   ports: RestartHoldPorts,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   operationId: string,
   works: ReadonlyArray<ProjectedCodeRuntimeWork>,
 ): Held | undefined {
@@ -414,7 +415,7 @@ function priorContinuationsCutOff(
 
 async function continueThread(
   ports: CodeRestartContinuationPorts,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   operationId: string,
   continuation: CodeOperationId,
 ): Promise<Held | undefined> {

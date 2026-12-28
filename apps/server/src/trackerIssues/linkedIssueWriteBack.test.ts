@@ -1,4 +1,4 @@
-import type { CodeThread, ThreadLinkedIssue } from "@octant/contracts";
+import type { ThreadWithCheckout, ThreadLinkedIssue } from "@octant/contracts";
 import { MERGE_WHEN_READY_OFFER } from "@octant/domain/code-pull-request-switch-policy";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +25,7 @@ afterEach(() => {
 const thread = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   projectId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-} as unknown as CodeThread;
+} as unknown as ThreadWithCheckout;
 const linked: ReadonlyArray<ThreadLinkedIssue> = [
   {
     issue: { forge: "linear", identifier: "ENG-7", issueId: "lin-1" },

@@ -369,7 +369,7 @@ withWorker("the weekday workflow recipe", () => {
         githubAvailable: () => true,
         supportsPullRequestWait: async () => true,
         connectionRevoked: () => false,
-        readThread: host.boot.persistence.readCodeThread,
+        readThread: host.boot.persistence.readThreadWithCheckout,
         links,
         poller: switches,
       });

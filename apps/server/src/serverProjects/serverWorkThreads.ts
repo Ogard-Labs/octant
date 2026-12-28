@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { decodeBindingRevisionId, type BindingRevisionId } from "@octant/contracts/projects";
 import type { ServerProject } from "@octant/contracts/server-projects";
-import type { WorkThread } from "@octant/contracts/work-threads";
+import type { ThreadWithFolderGrant } from "@octant/contracts/work-threads";
 import type { NativeHarnessComposition } from "../harness/nativeHarnessComposition";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ServerConnection } from "./serverConnection";
@@ -50,7 +50,7 @@ export function serverWorkBindingRevisionId(project: ServerProject): BindingRevi
  */
 export function serverWorkProjectOf(
   store: Pick<ServerProjectStore, "workProject">,
-  thread: Pick<WorkThread, "projectId" | "bindingRevisionId">,
+  thread: Pick<ThreadWithFolderGrant, "projectId" | "bindingRevisionId">,
 ): ServerProject | undefined {
   const project = store.workProject(String(thread.projectId));
   if (project === undefined || thread.bindingRevisionId === undefined) return undefined;
@@ -92,7 +92,7 @@ export function bindServerWorkTurn(
     ) => "recorded" | "unavailable";
     readonly guardTransfer?: ServerAttachmentTransferGuard;
   },
-  input: { readonly thread: WorkThread },
+  input: { readonly thread: ThreadWithFolderGrant },
 ): ServerWorkTurnBinding {
   const project = serverWorkProjectOf(options.store, input.thread);
   if (project === undefined) return { status: "refused", message: SERVER_NOT_REGISTERED };

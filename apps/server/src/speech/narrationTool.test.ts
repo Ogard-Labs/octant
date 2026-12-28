@@ -372,14 +372,14 @@ it("writes into a Code thread's linked git worktree rather than the main project
         thread: view.thread,
         checkoutRoot: worktreeRoot,
         pinnedCheckout,
-        readCodeThread: (threadId) =>
+        readThreadWithCheckout: (threadId) =>
           String(threadId) === String(view.thread.id) ? view.thread : undefined,
         readProject: (readId) => (String(readId) === String(project.id) ? project : undefined),
         threadProjectAssetRoot: async ({ threadId, projectId: assetProjectId }) =>
           resolveCodeThreadCheckoutRoot({
             threadId,
             projectId: assetProjectId,
-            readCodeThread: (readThreadId) =>
+            readThreadWithCheckout: (readThreadId) =>
               String(readThreadId) === String(view.thread.id) ? view.thread : undefined,
             readProject: (readId) => (String(readId) === String(project.id) ? project : undefined),
             readCodeCheckout: (readCheckoutId) =>

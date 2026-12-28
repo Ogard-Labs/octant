@@ -5,15 +5,15 @@ import { join } from "node:path";
 import {
   EventActor,
   SIBLING_THREADS_TOOL_NAME,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeSiblingThreadId,
-  decodeWorkThread,
-  type CodeThread,
+  decodeThreadWithFolderGrant,
+  type ThreadWithCheckout,
   type SiblingThreadId,
   type ThreadMentionTranscriptEntry,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -77,8 +77,8 @@ function snapshot(
   };
 }
 
-function codeParent(): CodeThread {
-  return decodeCodeThread({
+function codeParent(): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: CHILD_PARENT,
     projectId: projectP,
     bindingRevisionId: "60000000-0000-4000-8000-000000000001",
@@ -106,8 +106,8 @@ function codeParent(): CodeThread {
   });
 }
 
-function workParent(): WorkThread {
-  return decodeWorkThread({
+function workParent(): ThreadWithFolderGrant {
+  return decodeThreadWithFolderGrant({
     id: CHILD_PARENT,
     projectId: projectP,
     title: "Parent",

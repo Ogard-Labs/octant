@@ -93,12 +93,12 @@ import { ThreadCanvasSlot } from "../../canvas/ThreadInlineCanvases";
 import type { ConnectorAppTurn } from "./connectorApp";
 import { t, tShared } from "../../language/translate";
 
-type ChatThread = ReturnType<typeof useChatThread>;
+type ConversationState = ReturnType<typeof useChatThread>;
 
 export interface ThreadTranscriptProps {
   readonly workTurns: ReadonlyArray<WorkTurnState> | undefined;
   readonly codeConversation: MobileCodeConversation | undefined;
-  readonly chat: ChatThread;
+  readonly chat: ConversationState;
   /** A list row can identify a Tools off conversation before the view arrives. */
   readonly toolsOff?: boolean;
   readonly onContinueOnDesktop?:

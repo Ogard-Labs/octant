@@ -85,7 +85,7 @@ async function appleRestartContext(
     readonly codeRepository: ManagedWorktreeRepositoryPort;
   },
 ): Promise<AppleExecutionContext | undefined> {
-  const thread = persistence.readCodeThread(decodeThreadId(receipt.threadId));
+  const thread = persistence.readThreadWithCheckout(decodeThreadId(receipt.threadId));
   const checkout = persistence.readCodeCheckout(decodeCodeCheckoutId(receipt.checkoutId));
   const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
   if (
@@ -313,7 +313,7 @@ export function wireDevices(deps: DevicesDependencies) {
         return;
       for (const service of [appleToolchainService, androidToolchainService]) {
         service.ownership.releaseInvalid((owner) => {
-          const thread = persistence.readCodeThread(owner.id);
+          const thread = persistence.readThreadWithCheckout(owner.id);
           return (
             thread?.lifecycle === "active" &&
             thread.completedAt === undefined &&
@@ -342,7 +342,7 @@ export function wireDevices(deps: DevicesDependencies) {
           readonly checkoutId: import("@octant/contracts").CodeCheckoutId;
         },
       ) => {
-        const thread = persistence.readCodeThread(scope.threadId);
+        const thread = persistence.readThreadWithCheckout(scope.threadId);
         const checkout = persistence.readCodeCheckout(scope.checkoutId);
         if (
           thread === undefined ||
@@ -546,7 +546,7 @@ export function wireDevices(deps: DevicesDependencies) {
         envelope: AndroidRpcEnvelope,
         origin: DeviceRequestOrigin = "agent",
       ): Promise<AndroidExecutionContext | undefined> => {
-        const thread = persistence.readCodeThread(scope.threadId);
+        const thread = persistence.readThreadWithCheckout(scope.threadId);
         const checkout = persistence.readCodeCheckout(scope.checkoutId);
         if (
           thread === undefined ||

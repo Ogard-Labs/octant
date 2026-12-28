@@ -17,7 +17,7 @@ import {
 } from "./App.render.test-support";
 import { noNavigatorProposals } from "./navigator/navigatorConversation.test-fixture";
 import {
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   decodeCodeThreadFollowUpView,
   decodeCodeCheckoutIdentity,
@@ -41,7 +41,7 @@ import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { type ChatThread } from "@octant/contracts/chat";
+import { type ThreadWithoutFolder } from "@octant/contracts/chat";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { DEFAULT_ZEN_APPEARANCE, DEFAULT_ZEN_VIEWPORT } from "@octant/contracts/zen";
@@ -2236,7 +2236,7 @@ describe("App", () => {
   it("never reports a loading or unavailable archived listing as an empty Archived group", async () => {
     const user = userEvent.setup();
     const chatApi = chats();
-    const pending = deferred<ReadonlyArray<ChatThread>>();
+    const pending = deferred<ReadonlyArray<ThreadWithoutFolder>>();
     vi.mocked(chatApi.search).mockReturnValue(pending.promise);
     render(
       <App
@@ -6138,7 +6138,7 @@ describe("prompt links", () => {
       createdAt: "2026-07-26T09:30:00.000Z",
       updatedAt: "2026-07-26T09:30:00.000Z",
     };
-    const conversation = decodeWorkThread({
+    const conversation = decodeThreadWithFolderGrant({
       ...thread,
       id: "20000000-0000-4000-8000-0000000000c1",
       title: "Whole Project conversation",
@@ -6149,7 +6149,7 @@ describe("prompt links", () => {
         workThreadClient={
           {
             bootstrap: vi.fn(async () => ({
-              threads: [decodeWorkThread(thread), conversation],
+              threads: [decodeThreadWithFolderGrant(thread), conversation],
               projectConversationIds: [conversation.id],
             })),
             execute: vi.fn(),
@@ -6181,7 +6181,7 @@ describe("prompt links", () => {
 
   it("puts a linked prompt into a Work thread's composer and sends nothing", async () => {
     const { hostBridge, send } = linkBridge();
-    const workThread = decodeWorkThread({
+    const workThread = decodeThreadWithFolderGrant({
       id: workThreadId,
       projectId: workProjectId,
       title: "Draft brief",

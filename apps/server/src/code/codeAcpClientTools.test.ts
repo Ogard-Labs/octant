@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { CodeThread, WindowId } from "@octant/contracts";
+import type { ThreadWithCheckout, WindowId } from "@octant/contracts";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
@@ -13,7 +13,7 @@ import { createCodeAcpClientTools, type CodeAcpTerminalConfinement } from "./cod
 
 const windowId = "10000000-0000-4000-8000-000000000001" as WindowId;
 
-function thread(executionPolicy: CodeThread["executionPolicy"]): CodeThread {
+function thread(executionPolicy: ThreadWithCheckout["executionPolicy"]): ThreadWithCheckout {
   return {
     id: "20000000-0000-4000-8000-000000000001",
     checkoutId: "30000000-0000-4000-8000-000000000001",
@@ -35,12 +35,12 @@ function thread(executionPolicy: CodeThread["executionPolicy"]): CodeThread {
     version: 1,
     createdAt: "2026-08-06T08:00:00.000Z",
     updatedAt: "2026-08-06T08:00:00.000Z",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
 }
 
 function tools(
   root: string,
-  executionPolicy: CodeThread["executionPolicy"],
+  executionPolicy: ThreadWithCheckout["executionPolicy"],
   terminalConfinement: CodeAcpTerminalConfinement = {
     environment: { PATH: "/usr/bin:/bin", TMPDIR: "/tmp" },
     prepare: ({ executable, args }) => ({ command: executable, args }),
@@ -152,7 +152,7 @@ describe("ACP Code client tools", () => {
     }
   });
 
-  function protectedTools(root: string, executionPolicy: CodeThread["executionPolicy"]) {
+  function protectedTools(root: string, executionPolicy: ThreadWithCheckout["executionPolicy"]) {
     return createCodeAcpClientTools({
       windowId,
       thread: thread(executionPolicy),
@@ -291,7 +291,7 @@ describe("ACP Code client tools", () => {
   it("rechecks the live posture before writes and terminal creation", async () => {
     const root = await mkdtemp(join(tmpdir(), "octant-acp-"));
     try {
-      let executionPolicy: CodeThread["executionPolicy"] = "full-access";
+      let executionPolicy: ThreadWithCheckout["executionPolicy"] = "full-access";
       const appTools = createCodeAcpClientTools({
         windowId,
         thread: thread("full-access"),

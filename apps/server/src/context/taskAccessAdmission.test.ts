@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { createContextClient } from "@octant/client-runtime/context-client";
-import type { CodeThread, Project } from "@octant/contracts";
+import type { ThreadWithCheckout, Project } from "@octant/contracts";
 import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
 import { createTaskAccessSubjectReader } from "./taskAccessSubject";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -73,7 +73,7 @@ function setup(remote = false) {
         autoApprove: true,
         providerInstanceId: decodeProviderInstanceId("82000000-0000-4000-8000-000000000010"),
         modelId: decodeProviderModelId("main-model"),
-      }) as unknown as CodeThread,
+      }) as unknown as ThreadWithCheckout,
     work: () => undefined,
     project: () =>
       ({

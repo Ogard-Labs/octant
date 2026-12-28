@@ -8,7 +8,7 @@ import {
   type CodeLanguageDiagnostic,
   type CodeLanguageRange,
   type CodeLanguageToolArguments,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ToolActionAuthority,
   type ToolActionRequest,
   type WindowId,
@@ -60,11 +60,11 @@ const STALE_MESSAGE =
 export interface CodeLanguageAgentToolsOptions {
   readonly windowId: WindowId;
   /** The thread as the turn started; its checkout is the one the reads name. */
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   /** The turn's checkout root and extra folders, the files the reads can name. */
   readonly folders: ReadonlyArray<string>;
   /** The thread as the window sees it when a call runs, or undefined once it cannot. */
-  readonly readThread: () => CodeThread | undefined;
+  readonly readThread: () => ThreadWithCheckout | undefined;
   /** The authority the thread holds now; undefined means it speaks for nothing. */
   readonly authority: () => ToolActionAuthority | undefined;
   readonly externalContentIngested: () => boolean;

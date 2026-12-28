@@ -2,7 +2,7 @@ import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import {
   codeProjectHasThreadHistory,
   readManagedWorktreeThreads,
-  readSettledCodeThreads,
+  readSettledThreadsWithCheckout,
 } from "../persistence/codeProjection";
 import { hasThreadRecord } from "../code/leftoverCreationSweep";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
@@ -76,7 +76,7 @@ import {
   decodeCodeRelativePath,
   decodeThreadId,
   type ThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   decodeWindowId,
   MAX_CODE_THREAD_LINKED_CHECKOUTS,
   type ProjectId,
@@ -1072,8 +1072,8 @@ export function wireCode(deps: CodeDependencies) {
       return hold(0);
     };
     const archivedWorktrees = createArchivedWorktrees({
-      readCodeThreads: () => persistence.readCodeThreads(),
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadsWithCheckout: () => persistence.readThreadsWithCheckout(),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
       loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
       loadSetForThread: (threadId) => managedWorktreeSetReceipts.loadSetForThread(threadId),
@@ -1133,8 +1133,8 @@ export function wireCode(deps: CodeDependencies) {
     });
     yield* Effect.addFinalizer(() => Effect.sync(() => archivedWorktrees.close()));
     const cleanedUpWorktrees = createCleanedUpWorktrees({
-      readCodeThreads: () => persistence.readCodeThreads(),
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadsWithCheckout: () => persistence.readThreadsWithCheckout(),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
       loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
       restore: (receiptId, signal) => managedWorktreeReclaim.restore({ receiptId }, signal),
@@ -1207,7 +1207,7 @@ export function wireCode(deps: CodeDependencies) {
     const octantWorktreeKeys = () => readImportedWorktreeKeys(persistence.dataDirectory);
     const ownedWorktreePaths = () =>
       octantOwnedWorktreePaths({
-        readCodeThreads: persistence.readCodeThreads,
+        readThreadsWithCheckout: persistence.readThreadsWithCheckout,
         readCodeCheckout: persistence.readCodeCheckout,
         receipts: managedWorktreeReceipts,
         setReceipts: managedWorktreeSetReceipts,
@@ -1381,8 +1381,9 @@ export function wireCode(deps: CodeDependencies) {
       readProject: (projectId) => persistence.readProject(projectId),
       setReceipts: managedWorktreeSetReceipts,
     });
-    const resolveThreadExtraFolders = (thread: CodeThread): Promise<ReadonlyArray<string>> =>
-      threadExtraFolders.resolve(thread);
+    const resolveThreadExtraFolders = (
+      thread: ThreadWithCheckout,
+    ): Promise<ReadonlyArray<string>> => threadExtraFolders.resolve(thread);
     const codeWorkingDirectoryProbePath = decodeCodeRelativePath("package.json");
     // The host's background fetch of each active local Code Project's
     // repository. It writes remote-tracking refs only; a Project whose person
@@ -1397,7 +1398,7 @@ export function wireCode(deps: CodeDependencies) {
         persistence.readCodeSettings()?.settings.worktrees?.backgroundFetchSeconds,
       targets: () => {
         const threadsByProject = Map.groupBy(
-          persistence.readListedCodeThreads("navigation"),
+          persistence.readListedThreadsWithCheckout("navigation"),
           (thread) => thread.projectId,
         );
         return persistence
@@ -1517,7 +1518,7 @@ export function wireCode(deps: CodeDependencies) {
       backgroundFetchStopped: (projectId) => checkoutFetchCadence.stopReason(projectId),
       clock: () => new Date().toISOString(),
       code: {
-        readThread: persistence.readCodeThread,
+        readThread: persistence.readThreadWithCheckout,
         readCheckout: persistence.readCodeCheckout,
         resolveCheckoutRoot: async (windowId, thread, checkout) => {
           const root = await roots.resolve(
@@ -1680,7 +1681,7 @@ export function wireCode(deps: CodeDependencies) {
       // The issues a thread's turns touched, placed in its own repository when
       // a reference names no host.
       const touchedIssuesOfThread = (
-        thread: CodeThread | undefined,
+        thread: ThreadWithCheckout | undefined,
         history: ThreadSummaryRead,
       ): ReadonlyArray<ThreadTouchedIssue> => {
         const [owner, name, ...rest] =
@@ -2044,7 +2045,7 @@ export function wireCode(deps: CodeDependencies) {
           touchedIssues: {
             issuesFor: (threadId, givenThread) =>
               touchedIssuesOfThread(
-                givenThread ?? persistence.readCodeThread(threadId),
+                givenThread ?? persistence.readThreadWithCheckout(threadId),
                 codeBoardEventStore.summaryForThread(threadId),
               ),
             issuesForThreads: (threads) => {
@@ -2085,7 +2086,7 @@ export function wireCode(deps: CodeDependencies) {
                   ? { status: "signed-out", host: named }
                   : { status: "signed-out" };
               }
-              const thread = persistence.readCodeThread(decodeThreadId(threadId));
+              const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
               return thread === undefined
                 ? { status: "host", host: "github.com" }
                 : await projectPullRequestService.forgeHost(thread.projectId);
@@ -2108,7 +2109,7 @@ export function wireCode(deps: CodeDependencies) {
         codeService instanceof CodeService
           ? {
               mode: "code" as const,
-              threads: () => readSettledCodeThreads(persistence.connection),
+              threads: () => readSettledThreadsWithCheckout(persistence.connection),
               archive: (threadId: string, input: CompletedThreadArchiveInput) =>
                 codeService.archiveCompletedThread(decodeThreadId(threadId), input),
             }
@@ -2118,7 +2119,7 @@ export function wireCode(deps: CodeDependencies) {
         codeService instanceof CodeService
           ? {
               mode: "code" as const,
-              threads: () => persistence.readCodeThreads(),
+              threads: () => persistence.readThreadsWithCheckout(),
               lastActivity: () => readCodeThreadActivityTimes(persistence.connection),
               lastActivityOf: (threadId: string) =>
                 readCodeThreadActivityTime(persistence.connection, threadId),
@@ -2147,7 +2148,7 @@ export function wireCode(deps: CodeDependencies) {
         readonly pullRequestNumbers: ReadonlyArray<CodeThreadKnownPullRequest>;
         readonly unlinkedPullRequests?: ReadonlyArray<CodeThreadUnlinkedPullRequest>;
       }> = [];
-      const eligible = persistence.readCodeThreads().flatMap((thread) => {
+      const eligible = persistence.readThreadsWithCheckout().flatMap((thread) => {
         const repository = thread.deliveryTarget.proposedBaseRepository;
         const slash = repository.indexOf("/");
         if (slash <= 0 || repository.includes("/", slash + 1)) return [];
@@ -2207,7 +2208,7 @@ export function wireCode(deps: CodeDependencies) {
         collectLegacyPullRequestLinks({
           journal: persistence.journal,
           threads: persistence
-            .readCodeThreads()
+            .readThreadsWithCheckout()
             .filter((thread) => String(thread.projectId) === String(projectId))
             .map((thread) => {
               // Use full history rather than summary so superseded PR results
@@ -2291,10 +2292,10 @@ export function wireCode(deps: CodeDependencies) {
           gitlabMergeRequestActions.reconcileMergeWhenReady(refreshed, signal),
         threadLinks: {
           registry: pullRequestLinkService,
-          readThread: (id) => persistence.readCodeThread(id),
+          readThread: (id) => persistence.readThreadWithCheckout(id),
           created: (projectId) => {
             const threads = persistence
-              .readCodeThreads()
+              .readThreadsWithCheckout()
               .filter((thread) => String(thread.projectId) === String(projectId));
             const histories = codeBoardEventStore.summariesForThreads(
               threads.map((thread) => thread.id),
@@ -2357,7 +2358,7 @@ export function wireCode(deps: CodeDependencies) {
       // Read again at every agent merge, as the operation path reads it, so a
       // choice switched off stops the next merge.
       standingMergeAllowance: (threadId) => {
-        const thread = persistence.readCodeThread(threadId);
+        const thread = persistence.readThreadWithCheckout(threadId);
         if (thread === undefined) return [];
         const run = persistence.automationProjection.runForThread(String(threadId));
         return standingMergeAllowanceFor({
@@ -2449,7 +2450,7 @@ export function wireCode(deps: CodeDependencies) {
     // gh's auth check reads github.com alone, so only github.com's Projects are quieted.
     onGithubPullRequestsUnreadable(() => void projectPullRequestService.revokeGithubDotCom());
     bindPullRequestMergedPredicate(async ({ threadId, branch, head, isCommitIncludedIn }) => {
-      const thread = persistence.readCodeThread(decodeThreadId(threadId));
+      const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
       if (thread === undefined) return false;
       const own = ownPullRequestsFromHistory(codeBoardEventStore.summaryForThread(thread.id));
       const merged = projectPullRequestService.mergedPullRequestRecordsForThread(

@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
-import { decodeWindowId, type WorkThread } from "@octant/contracts";
+import { decodeWindowId, type ThreadWithFolderGrant } from "@octant/contracts";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -101,7 +101,7 @@ async function removeOwned(root: string): Promise<void> {
 }
 
 export async function createWorkExtensionCatalog(
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
 ): Promise<WorkExtensionCatalog> {
   const root = await mkdtemp(join(tmpdir(), "octant-work-extension-"));
   let connection: SqliteConnection | undefined;

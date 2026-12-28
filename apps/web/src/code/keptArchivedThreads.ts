@@ -1,4 +1,4 @@
-import type { CodeThread } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/code";
 
 /**
  * The window's thread list with the archived threads it already knows.
@@ -10,9 +10,9 @@ import type { CodeThread } from "@octant/contracts/code";
  * the window has seen archived stays until a read lists it again (restored).
  */
 export function keepArchivedThreads(
-  known: ReadonlyArray<CodeThread> | undefined,
-  listed: ReadonlyArray<CodeThread>,
-): ReadonlyArray<CodeThread> {
+  known: ReadonlyArray<ThreadWithCheckout> | undefined,
+  listed: ReadonlyArray<ThreadWithCheckout>,
+): ReadonlyArray<ThreadWithCheckout> {
   if (known === undefined) return listed;
   const listedIds = new Set(listed.map((thread) => String(thread.id)));
   const kept = known.filter(
@@ -23,9 +23,9 @@ export function keepArchivedThreads(
 
 /** Adds the threads the list does not hold yet; one it holds is left as it is. */
 export function rememberThreads(
-  known: ReadonlyArray<CodeThread>,
-  threads: ReadonlyArray<CodeThread>,
-): ReadonlyArray<CodeThread> {
+  known: ReadonlyArray<ThreadWithCheckout>,
+  threads: ReadonlyArray<ThreadWithCheckout>,
+): ReadonlyArray<ThreadWithCheckout> {
   const knownIds = new Set(known.map((thread) => String(thread.id)));
   const added = threads.filter((thread) => !knownIds.has(String(thread.id)));
   return added.length === 0 ? known : [...known, ...added];

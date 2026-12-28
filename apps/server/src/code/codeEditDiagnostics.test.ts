@@ -11,7 +11,7 @@ import {
   decodeCodeCheckoutIdentity,
   decodeCodeFileId,
   decodeCodeRelativePath,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodeToolActionAuthority,
   decodeWindowId,
@@ -340,7 +340,7 @@ function integrationFixture(options: {
 
   const repositoryId = `repo_${"b".repeat(64)}`;
   const timestamp = "2026-11-19T12:00:00.000Z";
-  const thread = decodeCodeThread({
+  const thread = decodeThreadWithCheckout({
     id: threadId,
     projectId: "40000000-0000-4000-8000-000000000001",
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -856,7 +856,7 @@ describe("harness edit tools with CodeLanguageService", () => {
 
     const repositoryId = `repo_${"c".repeat(64)}`;
     const timestamp = "2026-11-19T12:00:00.000Z";
-    const thread = decodeCodeThread({
+    const thread = decodeThreadWithCheckout({
       id: threadId,
       projectId: "40000000-0000-4000-8000-000000000001",
       bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -1079,7 +1079,7 @@ describe("harness edit tools with CodeLanguageService", () => {
 
     const repositoryId = `repo_${"d".repeat(64)}`;
     const timestamp = "2026-11-19T12:00:00.000Z";
-    const thread = decodeCodeThread({
+    const thread = decodeThreadWithCheckout({
       id: threadId,
       projectId: "40000000-0000-4000-8000-000000000001",
       bindingRevisionId: "70000000-0000-4000-8000-000000000001",

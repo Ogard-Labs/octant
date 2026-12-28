@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 import type {
-  ChatThread,
+  ThreadWithoutFolder,
   ProviderContextBlock,
   ProviderToolDefinition,
   ShieldWatcherLabel,
   WindowId,
+  ProviderInstanceId,
+  ProviderModelId,
 } from "@octant/contracts";
 import type {
   ExtensionEffectiveSnapshot,
@@ -217,11 +219,11 @@ export interface ExtensionSelectionSubject {
   readonly threadId: string | null;
   readonly projectId: string | null;
   readonly threadVersion: number;
-  readonly providerInstanceId: ChatThread["providerInstanceId"];
-  readonly modelId: ChatThread["modelId"];
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly modelId: ProviderModelId;
 }
 
-export function chatSelectionSubject(thread: ChatThread): ExtensionSelectionSubject {
+export function chatSelectionSubject(thread: ThreadWithoutFolder): ExtensionSelectionSubject {
   return {
     mode: "chat",
     threadId: String(thread.id),
@@ -243,7 +245,7 @@ export function createExtensionChatResolver(options: {
     snapshot: ExtensionEffectiveSnapshot,
     placed: ReadonlyArray<PlacedMcpServer>,
   ) => Promise<ExtensionEffectiveSnapshot | void>;
-  readonly providerFamily: (thread: ChatThread) => ExtensionProviderFamily;
+  readonly providerFamily: (thread: ThreadWithoutFolder) => ExtensionProviderFamily;
   readonly materialLoader: ExtensionMaterialLoaderPort;
   readonly toolExecution: ExtensionToolExecutionPort;
   /**
@@ -332,7 +334,7 @@ export function createExtensionChatResolver(options: {
 
 function extensionToolSet(
   execution: ExtensionToolExecutionPort,
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
   definitions: ReadonlyArray<ProviderToolDefinition>,
   windowId?: WindowId,
 ): AppManagedToolSet | undefined {
@@ -545,7 +547,7 @@ function addCapability(
     readonly componentKind: CapabilityComponentKind;
     readonly sourceKind: "plugin-package" | "skill-package" | "agents-skills-directory";
     readonly label: string;
-    readonly providerInstanceId: ChatThread["providerInstanceId"];
+    readonly providerInstanceId: ProviderInstanceId;
     readonly activeScope: CapabilityActiveScope;
   },
 ): string {

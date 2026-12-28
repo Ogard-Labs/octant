@@ -18,11 +18,11 @@ import {
   decodeCodeCheckoutIdentity,
   decodeCodeRelativePath,
   decodeCodeSettings,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeEventActor,
   decodeToolActionAuthority,
   type CodeSettings,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CustomCodeDebugAdapter,
   type WindowId,
 } from "@octant/contracts";
@@ -268,8 +268,8 @@ async function host(
     join(checkout, "src", "main.js"),
     fakeDebugProgram({ outsideMarker, hostPort: options.hostPort ?? 9 }),
   );
-  const threads: CodeThread[] = [
-    decodeCodeThread({
+  const threads: ThreadWithCheckout[] = [
+    decodeThreadWithCheckout({
       id: "20000000-0000-4000-8000-000000000001",
       projectId: "40000000-0000-4000-8000-000000000001",
       bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -1454,13 +1454,13 @@ function agentTools(
   test: Host,
   options: {
     readonly answer?: "approved" | "denied";
-    readonly turn?: CodeThread["executionPolicy"];
+    readonly turn?: ThreadWithCheckout["executionPolicy"];
     readonly approvals?: ReturnType<typeof createCodeDebugAgentSessionApprovals>;
   } = {},
 ) {
   const asked: string[] = [];
   const marks: RecordExternalContentIngestionInput[] = [];
-  const turnThread = (): CodeThread => {
+  const turnThread = (): ThreadWithCheckout => {
     const effective = test.windowGrant.fullAccess
       ? { ...test.thread(), executionPolicy: "full-access" as const }
       : test.thread();
@@ -2709,7 +2709,7 @@ describe("attaching to a running process", () => {
     );
     await test.enable();
     test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
-    const secondThread = decodeCodeThread({
+    const secondThread = decodeThreadWithCheckout({
       ...test.thread(),
       id: "20000000-0000-4000-8000-000000000099",
       title: "Second thread",

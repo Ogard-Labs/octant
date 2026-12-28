@@ -6,7 +6,7 @@ import {
   decodeZenThreadCatalogRef,
   LOCAL_HOST_ID,
   ZenError,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
   type WindowId,
   type ZenElementId,
@@ -45,7 +45,7 @@ const thread = {
   version: 1,
   createdAt: "2026-07-28T12:00:00.000Z",
   updatedAt: "2026-07-28T12:00:00.000Z",
-} as unknown as ChatThread;
+} as unknown as ThreadWithoutFolder;
 
 function fixture(isAssistant = true) {
   const spaceId = "00000000-0000-4000-8000-000000000004";
@@ -107,7 +107,7 @@ async function boundAssistantFixture() {
   const otherConversation = {
     ...thread,
     id: decodeThreadId("00000000-0000-4000-8000-000000000034"),
-  } as ChatThread;
+  } as ThreadWithoutFolder;
   const spaces = new Map<string, ZenSpace>([
     [String(windowId), createZenSpace(windowId, decodeHostId(LOCAL_HOST_ID))],
     [String(unboundWindowId), createZenSpace(unboundWindowId, decodeHostId(LOCAL_HOST_ID))],

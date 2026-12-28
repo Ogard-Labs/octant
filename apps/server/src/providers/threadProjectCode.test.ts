@@ -37,8 +37,8 @@ function sources(input: {
 }): ThreadProjectCodeSources {
   const thread = { id: threadId, projectId, providerInstanceId: instanceId };
   return {
-    readWorkThread: () => thread as never,
-    readCodeThread: () => thread as never,
+    readThreadWithFolderGrant: () => thread as never,
+    readThreadWithCheckout: () => thread as never,
     readProject: () =>
       ({
         id: projectId,
@@ -140,7 +140,7 @@ describe("reading a thread's untrusted Project code", () => {
     const root = projectRoot({ ".mcp.json": "{}" });
     await expect(
       readThreadProjectCode(
-        { ...sources({ root, driverKind: "claude" }), readCodeThread: () => undefined },
+        { ...sources({ root, driverKind: "claude" }), readThreadWithCheckout: () => undefined },
         { threadId, mode: "code" },
       ),
     ).resolves.toEqual({ status: "none" });

@@ -1,7 +1,7 @@
 import type {
   ProjectId,
   WorkCoordinatorWorkerLevel,
-  WorkThread,
+  ThreadWithFolderGrant,
   ThreadId,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
@@ -26,7 +26,7 @@ import {
 
 export interface WorkCoordinatorProposalCardsProps {
   readonly projectId: ProjectId;
-  readonly coordinatorThread: WorkThread;
+  readonly coordinatorThread: ThreadWithFolderGrant;
   readonly client: Pick<
     WorkThreadClient,
     "readCoordinator" | "executeCoordinator" | "executeCoordinatorProposal"

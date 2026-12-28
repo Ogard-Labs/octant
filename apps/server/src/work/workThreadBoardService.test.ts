@@ -2,13 +2,14 @@ import {
   WORK_TURN_CAPABILITIES,
   decodeWorkBoardQuery,
   decodeWorkBoardView,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   decodeProjectId,
   type WorkBoardCard,
   type WorkBoardQuery,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnState,
+  type ThreadId,
 } from "@octant/contracts";
 import { threadBoardGroup } from "@octant/domain/thread-board-policy";
 import { describe, expect, it, vi } from "vitest";
@@ -37,17 +38,17 @@ const ids = {
 } as const;
 
 function thread(overrides: {
-  readonly id: WorkThread["id"];
-  readonly projectId?: WorkThread["projectId"];
-  readonly lifecycle?: WorkThread["lifecycle"];
+  readonly id: ThreadId;
+  readonly projectId?: ThreadWithFolderGrant["projectId"];
+  readonly lifecycle?: ThreadWithFolderGrant["lifecycle"];
   readonly providerInstanceId?: string;
   readonly title?: string;
   readonly completionConfirmed?: boolean;
   /** A mark from an older client carried a note; a person's mark today has none. */
   readonly completionNote?: string;
   readonly completedAt?: string;
-}): WorkThread {
-  return decodeWorkThread({
+}): ThreadWithFolderGrant {
+  return decodeThreadWithFolderGrant({
     id: overrides.id,
     projectId: overrides.projectId ?? ids.projectA,
     title: overrides.title ?? "Draft brief",
@@ -72,7 +73,7 @@ function thread(overrides: {
 }
 
 function boardThread(
-  overrides: Partial<WorkBoardThread> & { readonly thread: WorkThread },
+  overrides: Partial<WorkBoardThread> & { readonly thread: ThreadWithFolderGrant },
 ): WorkBoardThread {
   return {
     thread: overrides.thread,
@@ -109,7 +110,7 @@ function idleRuntime(): WorkBoardRuntimeActivity {
 
 function service(input: {
   readonly threads: readonly WorkBoardThread[];
-  readonly runtime?: (threadId: WorkThread["id"]) => WorkBoardRuntimeActivity;
+  readonly runtime?: (threadId: ThreadId) => WorkBoardRuntimeActivity;
   readonly evidence?: (entry: WorkBoardThread) => WorkBoardEvidence;
 }): WorkThreadBoardService {
   return new WorkThreadBoardService({
@@ -218,7 +219,7 @@ describe("WorkThreadBoardService derivation", () => {
     const board = service({
       threads: [
         boardThread({
-          thread: decodeWorkThread({
+          thread: decodeThreadWithFolderGrant({
             ...thread({ id: ids.done, completionConfirmed: true, completionNote: "Saved." }),
             title: "Renamed brief",
           }),
@@ -270,7 +271,7 @@ describe("WorkThreadBoardService derivation", () => {
     const board = service({
       threads: [
         boardThread({
-          thread: decodeWorkThread({
+          thread: decodeThreadWithFolderGrant({
             ...thread({ id: ids.ready }),
             updatedAt: stamped,
             quietUpdate: { at: stamped, activityAt: earlier },

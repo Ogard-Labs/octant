@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ProviderExecutionPolicy, ToolActionAuthority } from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
-import type { WorkThread } from "@octant/contracts/work-threads";
+import type { ThreadWithFolderGrant } from "@octant/contracts/work-threads";
 import { createNativeHarnessComposition } from "../harness/nativeHarnessComposition";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import { ServerConnection } from "./serverConnection";
@@ -35,7 +35,7 @@ function workProjectAt(folder: string): ServerProject {
   };
 }
 
-function threadIn(project: ServerProject): WorkThread {
+function threadIn(project: ServerProject): ThreadWithFolderGrant {
   return {
     id: "22222222-2222-4222-8222-222222222223",
     projectId: project.id,
@@ -44,7 +44,7 @@ function threadIn(project: ServerProject): WorkThread {
     modelId: "harness-model",
     lifecycle: "active",
     access: "ask-first",
-  } as unknown as WorkThread;
+  } as unknown as ThreadWithFolderGrant;
 }
 
 const storeOf = (project: ServerProject) => ({

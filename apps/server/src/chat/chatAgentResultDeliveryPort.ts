@@ -1,4 +1,4 @@
-import { decodeThreadId, type ChatThread } from "@octant/contracts";
+import { decodeThreadId, type ThreadWithoutFolder } from "@octant/contracts";
 
 import { agentResultDeliveryReceipt } from "../agentRun/agentResultDeliveryBatch";
 import type { AgentResultDeliveryModePort } from "../agentRun/agentResultDeliveryService";
@@ -17,7 +17,9 @@ import { ChatServiceError, type ChatService } from "./chatService";
  * commit or the retry cadence tries again.
  */
 export function createChatAgentResultDeliveryPort(input: {
-  readonly readThread: (threadId: ReturnType<typeof decodeThreadId>) => ChatThread | undefined;
+  readonly readThread: (
+    threadId: ReturnType<typeof decodeThreadId>,
+  ) => ThreadWithoutFolder | undefined;
   readonly chat: Pick<ChatService, "read" | "execute">;
 }): AgentResultDeliveryModePort {
   return {

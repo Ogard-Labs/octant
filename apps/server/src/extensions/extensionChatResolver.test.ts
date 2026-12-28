@@ -1,7 +1,7 @@
 import { decodeExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { Schema } from "effect";
 import { ExtensionSelection, ExtensionProviderFamily } from "@octant/contracts/extensions";
-import { MAX_PROVIDER_TOOLS, type ChatThread } from "@octant/contracts";
+import { MAX_PROVIDER_TOOLS, type ThreadWithoutFolder } from "@octant/contracts";
 import type {
   ExtensionEffectiveSnapshot,
   ExtensionSnapshot,
@@ -24,7 +24,7 @@ const threadId = "94000000-0000-4000-8000-000000000004";
 const digest = `sha256:${"a".repeat(64)}`;
 const catalogEpoch = `sha256:${"b".repeat(64)}`;
 
-function thread(): ChatThread {
+function thread(): ThreadWithoutFolder {
   return {
     id: threadId,
     title: "Extensions",

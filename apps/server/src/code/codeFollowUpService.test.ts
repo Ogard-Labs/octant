@@ -5,7 +5,7 @@ import {
   decodeThreadId,
   type ThreadId,
   type AggregateVersion,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -44,7 +44,7 @@ function openConnection(): SqliteConnection {
   return connection;
 }
 
-function fixture(options?: { readonly lifecycle?: CodeThread["lifecycle"] }): {
+function fixture(options?: { readonly lifecycle?: ThreadWithCheckout["lifecycle"] }): {
   persistence: PersistenceService;
   service: CodeFollowUpService;
 } {
@@ -60,12 +60,12 @@ function fixture(options?: { readonly lifecycle?: CodeThread["lifecycle"] }): {
     id: decodeThreadId(ids.thread),
     lifecycle: options?.lifecycle ?? "active",
     title: "Follow-up thread",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
   const persistence = {
     connection,
     journal,
     projections: runtime.projections,
-    readCodeThread: (threadId: ThreadId) =>
+    readThreadWithCheckout: (threadId: ThreadId) =>
       String(threadId) === ids.thread ? codeThread : undefined,
     status: () => ({ state: "current", integrity: "ok" }),
   } as unknown as PersistenceService;

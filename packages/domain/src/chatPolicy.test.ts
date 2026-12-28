@@ -1,13 +1,13 @@
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeChatAttempt,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeChatTurnId,
   decodeChatAttemptId,
   decodeChatContentId,
   decodeChatSubmissionId,
   decodeChatAttachmentId,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatAttempt,
   type ChatTurn,
   type ChatContentReference,
@@ -74,8 +74,8 @@ const userMessageRef: ChatContentReference = {
   byteLength: 12,
 };
 
-function makeThread(overrides: Partial<ChatThread> = {}): ChatThread {
-  return decodeChatThread({
+function makeThread(overrides: Partial<ThreadWithoutFolder> = {}): ThreadWithoutFolder {
+  return decodeThreadWithoutFolder({
     id: ids.thread,
     title: "Test thread",
     lifecycle: "active",

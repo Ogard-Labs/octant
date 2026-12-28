@@ -319,7 +319,7 @@ describe("the live authority facts", () => {
           ...host.factSources,
           store: host.engine.store,
           readThread: () => undefined,
-          readCodeThread: (id) =>
+          readThreadWithCheckout: (id) =>
             id === threadId
               ? { access, providerInstanceId: host.providerInstanceId, modelId: FIXTURE_MODEL }
               : undefined,

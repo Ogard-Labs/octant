@@ -5,7 +5,7 @@ import {
   type CodeOperationCommand,
   type CodeOperationResult,
   type CodeRuntimeWork,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type WindowId,
 } from "@octant/contracts";
@@ -38,7 +38,10 @@ interface CheckoutCommandOptions {
     threadId: ThreadId,
   ) =>
     | {
-        readonly access: Pick<CodeThread, "executionPolicy" | "fullAccessSandbox" | "strict">;
+        readonly access: Pick<
+          ThreadWithCheckout,
+          "executionPolicy" | "fullAccessSandbox" | "strict"
+        >;
         readonly strict: boolean;
       }
     | undefined;

@@ -1,5 +1,5 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeThread } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/code";
 import type { TurnActivity } from "../transcript/turnActivity";
 import {
   projectConversationTurns,
@@ -15,7 +15,7 @@ import {
  */
 export async function readForkConversation(
   client: CodeClient,
-  origin: NonNullable<CodeThread["forkedFrom"]>,
+  origin: NonNullable<ThreadWithCheckout["forkedFrom"]>,
   signal: AbortSignal,
   visited: ReadonlySet<string> = new Set(),
 ): Promise<{

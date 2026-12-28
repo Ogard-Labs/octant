@@ -8,14 +8,14 @@ import {
   decodeCodeFileId,
   decodeCodeOperationId,
   decodeCodeRelativePath,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodePullRequestReviewDiffSnapshot,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type PullRequestReviewRoute,
   type PullRequestReviewTarget,
 } from "@octant/contracts";
@@ -106,8 +106,8 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function makeThread(): CodeThread {
-  return decodeCodeThread({
+function makeThread(): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: THREAD_ID,
     projectId: PROJECT_ID,
     bindingRevisionId: "51000000-0000-4000-8000-000000000001",

@@ -16,7 +16,7 @@ import {
   WorkSettings,
   WorkThreadBootstrap,
   WorkThreadView,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   WorkThreadNavigation,
   type WorkThreadCommand,
   WorkThreadCommandResult,
@@ -44,9 +44,9 @@ export interface WorkThreadClient {
   }): Promise<WorkArchivedThreads>;
   /**
    * One thread by id, archived or not; bootstrap leaves archived threads out.
-   * Absent on a client older than the host route: use `findWorkThread`.
+   * Absent on a client older than the host route: use `findThreadWithFolderGrant`.
    */
-  thread?(threadId: string, signal?: AbortSignal): Promise<WorkThread>;
+  thread?(threadId: string, signal?: AbortSignal): Promise<ThreadWithFolderGrant>;
   execute(command: WorkThreadCommand): Promise<WorkThreadCommandResult>;
   queryBoard(query: WorkBoardQuery): Promise<WorkBoardView>;
   /** Message search over the Work threads the host lists for this window. */
@@ -484,11 +484,11 @@ function validateLoopbackBaseUrl(baseUrl: string): void {
  * ones included. Any other failure (a lost connection) is thrown, so a caller
  * never takes a network error for a deleted thread.
  */
-export async function findWorkThread(
+export async function findThreadWithFolderGrant(
   client: Pick<WorkThreadClient, "bootstrap" | "thread">,
   threadId: string,
   signal?: AbortSignal,
-): Promise<WorkThread | undefined> {
+): Promise<ThreadWithFolderGrant | undefined> {
   if (client.thread !== undefined) {
     try {
       return await client.thread(threadId, signal);

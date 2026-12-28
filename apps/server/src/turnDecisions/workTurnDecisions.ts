@@ -2,7 +2,7 @@ import type {
   PendingRequest,
   ProjectId,
   WindowId,
-  WorkThread,
+  ThreadWithFolderGrant,
   ThreadId,
   WorkTurnState,
 } from "@octant/contracts";
@@ -20,7 +20,7 @@ import { parseTurnDecision, turnDecisionIsOpen, type TurnDecision } from "@octan
  * turn starts.
  */
 export function workTurnDecision(
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
   turns: ReadonlyArray<WorkTurnState>,
 ): Extract<PendingRequest, { readonly mode: "work"; readonly kind: "decision" }> | undefined {
   const latest = turns.at(-1);
@@ -41,7 +41,7 @@ export function workTurnDecision(
 }
 
 // A Done mark can leave the thread on the sidebar without putting it away.
-function workThreadIsDone(thread: WorkThread): boolean {
+function workThreadIsDone(thread: ThreadWithFolderGrant): boolean {
   return (
     thread.completedAt !== undefined ||
     thread.markedDoneAt !== undefined ||
@@ -50,7 +50,7 @@ function workThreadIsDone(thread: WorkThread): boolean {
 }
 
 function workDecisionRow(
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
   latest: WorkTurnState,
   decision: TurnDecision,
 ): Extract<PendingRequest, { mode: "work"; kind: "decision" }> {
@@ -94,7 +94,7 @@ function workDecisionRow(
 
 /** Replay one thread using the same answer and replacement rules as Decisions. */
 export function workTurnDecisionHistory(
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
   turns: ReadonlyArray<WorkTurnState>,
   history: DecisionHistoryRead,
 ) {
@@ -119,7 +119,7 @@ export interface WorkTurnDecisionSources {
   /** The window's Work thread list: a thread it cannot open is never offered. */
   readonly threads: (
     windowId: WindowId,
-  ) => Promise<{ readonly threads: ReadonlyArray<WorkThread> }>;
+  ) => Promise<{ readonly threads: ReadonlyArray<ThreadWithFolderGrant> }>;
   readonly turns: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
 }
 

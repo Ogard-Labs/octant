@@ -16,8 +16,9 @@ import {
   decodeProviderModelId,
   decodeWindowId,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
+  type ThreadId,
 } from "@octant/contracts";
 import { Effect } from "effect";
 import { resolveAgentRunCodeWorkspaceContext } from "../agentRun/agentRunChildWorktreePort";
@@ -320,7 +321,7 @@ describe("shared fail-closed checkout-root resolution across all host surfaces",
       version: 1,
       createdAt: now,
       updatedAt: now,
-    } as never as CodeThread;
+    } as never as ThreadWithCheckout;
 
     const store = new ExternalLinkedWorktreeStore({ dataDirectory: dataDir, clock: () => now });
     await store.record({
@@ -370,7 +371,7 @@ describe("shared fail-closed checkout-root resolution across all host surfaces",
       const canvasRoot = await resolveCodeThreadCheckoutRoot({
         threadId: String(thread.id),
         projectId: String(projectId),
-        readCodeThread: () => thread,
+        readThreadWithCheckout: () => thread,
         readCodeCheckout: () => checkout,
         readProject: () => currentProject,
         loadManagedReceipt: async () => undefined,
@@ -399,9 +400,9 @@ describe("shared fail-closed checkout-root resolution across all host surfaces",
       await readThreadProviderMentions(
         {
           canAccessProject: () => true,
-          readCodeThread: () => thread,
+          readThreadWithCheckout: () => thread,
           readCodeCheckout: () => checkout,
-          readWorkThread: () => undefined,
+          readThreadWithFolderGrant: () => undefined,
           readProject: () => currentProject,
           readProviderInstance: () =>
             ({
@@ -468,8 +469,8 @@ describe("shared fail-closed checkout-root resolution across all host surfaces",
       resolveRuntimeProject(
         {
           readProjects: () => [project],
-          readCodeThread: () => thread,
-          readCodeThreads: () => [thread],
+          readThreadWithCheckout: () => thread,
+          readThreadsWithCheckout: () => [thread],
         },
         linked,
         store,
@@ -492,8 +493,8 @@ describe("shared fail-closed checkout-root resolution across all host surfaces",
       resolveRuntimeProject(
         {
           readProjects: () => [reboundProject],
-          readCodeThread: () => thread,
-          readCodeThreads: () => [thread],
+          readThreadWithCheckout: () => thread,
+          readThreadsWithCheckout: () => [thread],
         },
         linked,
         store,
@@ -602,8 +603,8 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
           const persistencePort = {
             journal: persistence.journal,
             readThreadIdModes: (id: string) => persistence.readThreadIdModes(id),
-            readCodeThread: (id: CodeThread["id"]) => persistence.readCodeThread(id),
-            readCodeThreads: () => persistence.readCodeThreads(),
+            readThreadWithCheckout: (id: ThreadId) => persistence.readThreadWithCheckout(id),
+            readThreadsWithCheckout: () => persistence.readThreadsWithCheckout(),
             readCodeCheckout: (id: CodeCheckoutIdentity["id"]) => persistence.readCodeCheckout(id),
             readCodeCheckoutAggregateVersion: (id: CodeCheckoutIdentity["id"]) =>
               persistence.readCodeCheckoutAggregateVersion(id),
@@ -615,7 +616,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
                 enabled: true,
               }) as never,
             readCodeSettings: () => undefined,
-            readCodeThreadView: (id: CodeThread["id"]) => persistence.readCodeThreadView(id),
+            readCodeThreadView: (id: ThreadId) => persistence.readCodeThreadView(id),
             readCodeReviews: () => [],
             readCodeReviewFindings: () => [],
             readCodeEvidence: () => undefined,
@@ -704,7 +705,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
             yield* Effect.promise(() =>
               octantOwnedWorktreePaths({
                 receipts: managedWorktreeReceipts,
-                readCodeThreads: () => persistence.readCodeThreads(),
+                readThreadsWithCheckout: () => persistence.readThreadsWithCheckout(),
                 readCodeCheckout: (id) => persistence.readCodeCheckout(id),
               }),
             ),
@@ -769,8 +770,8 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
           const abandonSpy = vi.fn(async () => ({ status: "abandoned" as const }));
 
           const archivedWorktrees = createArchivedWorktrees({
-            readCodeThreads: () => persistence.readCodeThreads(),
-            readCodeThread: (id) => persistence.readCodeThread(id),
+            readThreadsWithCheckout: () => persistence.readThreadsWithCheckout(),
+            readThreadWithCheckout: (id) => persistence.readThreadWithCheckout(id),
             readCodeCheckout: (id) => persistence.readCodeCheckout(id),
             loadReceipt: (id) => managedWorktreeReceipts.load(id),
             cleanup: cleanupSpy as never,
@@ -785,8 +786,8 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
           expect(cleanupSpy).not.toHaveBeenCalled();
 
           const cleanedUpWorktrees = createCleanedUpWorktrees({
-            readCodeThreads: () => persistence.readCodeThreads(),
-            readCodeThread: (id) => persistence.readCodeThread(id),
+            readThreadsWithCheckout: () => persistence.readThreadsWithCheckout(),
+            readThreadWithCheckout: (id) => persistence.readThreadWithCheckout(id),
             readCodeCheckout: (id) => persistence.readCodeCheckout(id),
             loadReceipt: (id) => managedWorktreeReceipts.load(id),
             restore: restoreSpy as never,
@@ -804,7 +805,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
           const sweep = new WorktreeReclaimSweep({
             cleanup: () => ({ inactivityDays: 1, whenMerged: true }),
             hasAnyCleanup: () => true,
-            threads: () => persistence.readCodeThreads(),
+            threads: () => persistence.readThreadsWithCheckout(),
             readCheckout: (id) => persistence.readCodeCheckout(id),
             loadReceipt: (id) => managedWorktreeReceipts.load(id),
             lastActivityAt: () => 0,

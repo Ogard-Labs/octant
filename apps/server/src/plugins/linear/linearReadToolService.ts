@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { CodeThread, LinkedIssueRef, ProjectLinearTarget, WindowId } from "@octant/contracts";
+import type {
+  ThreadWithCheckout,
+  LinkedIssueRef,
+  ProjectLinearTarget,
+  WindowId,
+  ThreadId,
+} from "@octant/contracts";
 import type {
   IntegrationAuthenticationSnapshot,
   IntegrationExecutionResult,
@@ -132,8 +138,8 @@ export interface LinearReadToolReader {
 export interface LinearIssueUpdatePort {
   readonly linked: () => ReadonlyArray<LinkedIssueRef>;
   readonly update: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly action:
       | { readonly kind: "set-state"; readonly state: string }
@@ -141,8 +147,8 @@ export interface LinearIssueUpdatePort {
     readonly signal?: AbortSignal;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
   readonly create?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: {
       readonly forge: "linear";
       readonly teamId: string;
@@ -153,14 +159,14 @@ export interface LinearIssueUpdatePort {
     readonly signal?: AbortSignal;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
   readonly link?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly signal?: AbortSignal;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
   readonly unlink?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly signal?: AbortSignal;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
@@ -170,10 +176,10 @@ type IssueUpdateAction = Parameters<LinearIssueUpdatePort["update"]>[0]["action"
 
 export interface LinearReadToolContext {
   readonly windowId: WindowId;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   /** Present on a turn whose agent may update its thread's linked issues. */
   readonly issueUpdates?: LinearIssueUpdatePort;
-  readonly readThread: (windowId: WindowId, threadId: CodeThread["id"]) => CodeThread | undefined;
+  readonly readThread: (windowId: WindowId, threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProjectLinearTarget: () => ProjectLinearTarget | undefined;
 }
 
@@ -531,7 +537,7 @@ export class LinearReadToolService {
   }
 
   #recordIngestion(
-    threadId: CodeThread["id"],
+    threadId: ThreadId,
     sourceLabel: string,
     contentReference: string,
   ): ExternalContentIngestionResult {
@@ -750,8 +756,8 @@ function formatScope(target: ProjectLinearTarget): {
 }
 
 function threadAuthority(
-  turnThread: CodeThread,
-  current: CodeThread | undefined,
+  turnThread: ThreadWithCheckout,
+  current: ThreadWithCheckout | undefined,
 ): "current" | "stale" {
   if (current === undefined) return "stale";
   if (String(current.id) !== String(turnThread.id)) return "stale";

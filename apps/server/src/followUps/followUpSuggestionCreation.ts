@@ -1,12 +1,12 @@
 import {
   decodeCodeCommand,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   type ThreadId,
   decodeWindowId,
   type CodeCommand,
   type CodeCommandResult,
-  type CodeThread,
+  type ThreadWithCheckout,
   type HostId,
   type NativeHarnessFollowUpCreation,
   type NativeHarnessFollowUpSuggestion,
@@ -61,7 +61,7 @@ export interface FollowUpCreationDependencies {
     | undefined;
   /** Whether a thread is marked as having taken in outside content, as its mark reads now. */
   readonly isMarkedWithOutsideContent: (threadId: string) => boolean;
-  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly hostId: HostId;
   readonly uuid: () => string;
@@ -196,7 +196,7 @@ async function createCodeThread(
 ): Promise<FollowUpCreationOutcome> {
   if (dependencies.code === undefined)
     return refused("General threads are unavailable on this host.");
-  const parent = dependencies.readCodeThread(decodeThreadId(input.view.threadId));
+  const parent = dependencies.readThreadWithCheckout(decodeThreadId(input.view.threadId));
   if (parent === undefined) return refused("The thread this follow-up came from is unavailable.");
   const projectId = input.creation.projectId ?? parent.projectId;
   const prepared = await dependencies.code.execute(
@@ -252,7 +252,7 @@ async function createCodeThread(
   if (prepared.checkout.head.kind !== "branch") {
     return refused("Create or select a branch before starting a thread in the current checkout.");
   }
-  const thread = decodeCodeThread({
+  const thread = decodeThreadWithCheckout({
     id: threadId,
     projectId,
     bindingRevisionId: prepared.bindingRevisionId,

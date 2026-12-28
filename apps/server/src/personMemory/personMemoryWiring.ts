@@ -1,7 +1,8 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { randomUUID } from "node:crypto";
 import {
-  type ChatThread,
+  type ThreadWithoutFolder,
+  type ThreadWithCheckout,
   type ChatThreadView,
   type ChatTurn,
   decodeThreadId,
@@ -44,8 +45,6 @@ interface WorkThreadFacts {
   readonly modelId: ProviderModelId;
   readonly completedAt?: string | undefined;
 }
-
-type CodeThread = ReturnType<PersistenceService["readCodeThreads"]>[number];
 
 /**
  * What a call with no output limit may write when nothing names the model's
@@ -401,11 +400,11 @@ export function createPersonMemorySweep(input: {
     PersistenceService,
     | "connection"
     | "journal"
-    | "readChatThreads"
+    | "readThreadsWithoutFolder"
     | "readChatThreadView"
-    | "readCodeThreads"
-    | "readChatThread"
-    | "readCodeThread"
+    | "readThreadsWithCheckout"
+    | "readThreadWithoutFolder"
+    | "readThreadWithCheckout"
     | "readProviderInstance"
     | "readProviderCatalog"
     | "readProject"
@@ -437,22 +436,22 @@ export function createPersonMemorySweep(input: {
   const { persistence } = input;
   // Each pass lists a mode's threads once; reading one thread uses that list
   // instead of scanning it again for every thread.
-  const listedChat = new Map<string, ChatThread>();
-  const listedCode = new Map<string, CodeThread>();
+  const listedChat = new Map<string, ThreadWithoutFolder>();
+  const listedCode = new Map<string, ThreadWithCheckout>();
   const chat: PersonMemoryThreadSource = {
     mode: "chat",
     // A Chat being deleted is on its way out; learning from it now would
     // spend a call on a thread whose memory the delete then erases.
     threads: () => {
       const threads = persistence
-        .readChatThreads()
+        .readThreadsWithoutFolder()
         .filter((thread) => thread.toolsOff !== true && thread.lifecycle !== "deleting");
       listedChat.clear();
       for (const thread of threads) listedChat.set(String(thread.id), thread);
       return threads;
     },
     current: (threadId) => {
-      const thread = readToolEnabledChatThread(persistence, decodeThreadId(threadId));
+      const thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId));
       return thread === undefined || thread.lifecycle === "deleting"
         ? undefined
         : {
@@ -478,7 +477,8 @@ export function createPersonMemorySweep(input: {
     }),
     read: (threadId) => {
       const id = decodeThreadId(threadId);
-      const thread = listedChat.get(threadId) ?? readToolEnabledChatThread(persistence, id);
+      const thread =
+        listedChat.get(threadId) ?? readToolEnabledThreadWithoutFolder(persistence, id);
       if (thread === undefined) return undefined;
       const view = persistence.readChatThreadView(id);
       if (view === undefined) return undefined;
@@ -537,13 +537,13 @@ export function createPersonMemorySweep(input: {
   const code: PersonMemoryThreadSource = {
     mode: "code",
     threads: () => {
-      const threads = persistence.readCodeThreads();
+      const threads = persistence.readThreadsWithCheckout();
       listedCode.clear();
       for (const thread of threads) listedCode.set(String(thread.id), thread);
       return threads;
     },
     current: (threadId) => {
-      const thread = persistence.readCodeThread(decodeThreadId(threadId));
+      const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
       return thread === undefined
         ? undefined
         : {
@@ -565,7 +565,7 @@ export function createPersonMemorySweep(input: {
       const decoded = String(decodeThreadId(threadId));
       const thread =
         listedCode.get(decoded) ??
-        persistence.readCodeThreads().find((candidate) => String(candidate.id) === decoded);
+        persistence.readThreadsWithCheckout().find((candidate) => String(candidate.id) === decoded);
       if (thread === undefined) return undefined;
       return {
         title: thread.title,

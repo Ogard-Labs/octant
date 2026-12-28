@@ -20,8 +20,8 @@ import {
 import type {
   ChatThreadView,
   CodeOperationCommand,
-  CodeThread,
-  WorkThread,
+  ThreadWithCheckout,
+  ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { MOBILE_COPY } from "../../copy";
@@ -59,8 +59,8 @@ export interface ThreadTurnActionsInput {
   /** Opens the thread a fork made. */
   readonly onOpenThread: (row: MobileInboxRow) => void;
   readonly chatThread: ChatThreadView["thread"] | undefined;
-  readonly workThread: WorkThread | undefined;
-  readonly codeThread: CodeThread | undefined;
+  readonly workThread: ThreadWithFolderGrant | undefined;
+  readonly codeThread: ThreadWithCheckout | undefined;
   /**
    * Confirms a Code operation (such as an in-place file rewind below Full
    * access) on this phone. Absent on Read only and hub-introduced sessions.

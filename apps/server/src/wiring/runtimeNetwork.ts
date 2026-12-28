@@ -29,8 +29,8 @@ export function wireRuntimeNetwork(input: {
     | "journal"
     | "readProject"
     | "readProjects"
-    | "readCodeThread"
-    | "readCodeThreads"
+    | "readThreadWithCheckout"
+    | "readThreadsWithCheckout"
     | "dataDirectory"
   >;
   readonly externalLinkedWorktrees?: Pick<ExternalLinkedWorktreeStore, "loadSync">;
@@ -96,8 +96,8 @@ export function wireRuntimeNetwork(input: {
  * probe's home) gets the account default and no Project rules.
  */
 export function resolveRuntimeProject(
-  persistence: Pick<PersistenceService, "readProjects" | "readCodeThread"> & {
-    readonly readCodeThreads?: PersistenceService["readCodeThreads"];
+  persistence: Pick<PersistenceService, "readProjects" | "readThreadWithCheckout"> & {
+    readonly readThreadsWithCheckout?: PersistenceService["readThreadsWithCheckout"];
   },
   root: string,
   externalLinkedWorktrees?: Pick<ExternalLinkedWorktreeStore, "loadSync">,
@@ -113,7 +113,7 @@ export function resolveRuntimeProject(
   const container = basename(dirname(dirname(folder)));
   if (managedWorktreeHostScope().recognized.some((names) => names.folderName === container)) {
     try {
-      const thread = persistence.readCodeThread(decodeThreadId(basename(folder)));
+      const thread = persistence.readThreadWithCheckout(decodeThreadId(basename(folder)));
       if (thread !== undefined) return String(thread.projectId);
     } catch {
       // Not a thread id: fall through to the bound folders.
@@ -144,8 +144,8 @@ export function resolveRuntimeProject(
       best = { id: String(project.id), length: bound.length };
     }
   }
-  if (externalLinkedWorktrees !== undefined && persistence.readCodeThreads !== undefined) {
-    for (const thread of persistence.readCodeThreads()) {
+  if (externalLinkedWorktrees !== undefined && persistence.readThreadsWithCheckout !== undefined) {
+    for (const thread of persistence.readThreadsWithCheckout()) {
       if (thread.lifecycle === "archived") continue;
       const project = activeCodeProjects.get(String(thread.projectId));
       if (project === undefined || String(thread.bindingRevisionId) !== project.bindingRevisionId) {

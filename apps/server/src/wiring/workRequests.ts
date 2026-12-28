@@ -15,7 +15,7 @@ import {
   type PendingRequest,
   type ProjectSummary,
   type ServiceOffer,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ClientPrincipal } from "../clientPrincipal";
 import { createWorkOverviewRouteHandler } from "../workOverviewRoutes";
@@ -411,7 +411,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         if (String(open?.answer.turnId) !== String(decision.answer.turnId)) return undefined;
         return { context: replyBeforeTurnDecision(turns.at(-1)?.response ?? "") };
       }
-      const thread = persistence.readCodeThread(decision.answer.threadId);
+      const thread = persistence.readThreadWithCheckout(decision.answer.threadId);
       const open = thread === undefined ? undefined : codeTurnDecisions.forThread(thread);
       if (thread === undefined || String(open?.operationId) !== String(decision.answer.operationId))
         return undefined;
@@ -597,14 +597,16 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     }),
     windowAuthorityStore,
   });
-  const listCodeThreads = baseRouteCodeService.listSearchableThreads;
+  const listThreadsWithCheckout = baseRouteCodeService.listSearchableThreads;
   const threadSearchRoutes = createThreadSearchRouteHandler({
     sources: {
       search: (query, visible, limit, order) =>
         persistence.searchThreads(query, visible, limit, order),
       chat: () => chatService.listSearchableThreads(),
       work: (windowId) => workThreadService.listSearchableThreads(windowId),
-      ...(listCodeThreads === undefined ? {} : { code: (windowId) => listCodeThreads(windowId) }),
+      ...(listThreadsWithCheckout === undefined
+        ? {}
+        : { code: (windowId) => listThreadsWithCheckout(windowId) }),
     },
     windowAuthorityStore,
   });
@@ -638,7 +640,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
             workTurnDecision(thread, workTurnProjection.listForThread(threadId)) !== undefined,
         };
   };
-  const isWorkCoordinator = (thread: WorkThread): boolean => {
+  const isWorkCoordinator = (thread: ThreadWithFolderGrant): boolean => {
     const designation = workCoordinatorProjection.readDesignation(thread.projectId);
     return (
       designation?.kind === "designated" &&
@@ -646,7 +648,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     );
   };
   const workBoardThread = (
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
     project: ProjectSummary | undefined,
     followUp: boolean,
   ): WorkBoardThread => {
@@ -778,7 +780,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   const archivedWorkThreads = workThreadServiceWithWorkflows.archivedThreads?.bind(
     workThreadServiceWithWorkflows,
   );
-  const readWorkThread = workThreadServiceWithWorkflows.thread?.bind(
+  const readThreadWithFolderGrant = workThreadServiceWithWorkflows.thread?.bind(
     workThreadServiceWithWorkflows,
   );
   const workThreadRoutes = createWorkThreadRouteHandler({
@@ -791,7 +793,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       // Without this the route answers 503 in the real app: the hook exposes the
       // read, but only a service that names it here reaches the route.
       ...(archivedWorkThreads === undefined ? {} : { archivedThreads: archivedWorkThreads }),
-      ...(readWorkThread === undefined ? {} : { thread: readWorkThread }),
+      ...(readThreadWithFolderGrant === undefined ? {} : { thread: readThreadWithFolderGrant }),
       execute: (windowId, command, context) =>
         workThreadServiceWithWorkflows.execute(windowId, command, context),
       readCoordinator: (windowId, projectId) =>

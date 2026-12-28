@@ -8,10 +8,14 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeWindowId,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
   type NavigatorAssistantSettings,
   type ZenSpace,
+  type UtcTimestamp,
+  type AggregateVersion,
+  type ProviderInstanceId,
+  type ProviderModelId,
 } from "@octant/contracts";
 import { createZenSpace, defaultShellSettings } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -38,7 +42,7 @@ function createHarness(
   let navigatorSettings: NavigatorAssistantSettings = initialNavigatorSettings;
   let boundThreadId: ThreadId | undefined;
   let currentSpace: ZenSpace = createZenSpace(windowId, LOCAL_HOST_ID);
-  const threads = new Map<string, ChatThread>();
+  const threads = new Map<string, ThreadWithoutFolder>();
   const chatCommands: Array<Record<string, unknown>> = [];
 
   const chatService = {
@@ -46,8 +50,8 @@ function createHarness(
       chatCommands.push(command);
       if (command["kind"] === "create-chat-thread") {
         const id = decodeThreadId(String(command["threadId"]));
-        const now = "2026-12-01T10:00:00.000Z" as ChatThread["createdAt"];
-        const created: ChatThread = {
+        const now = "2026-12-01T10:00:00.000Z" as UtcTimestamp;
+        const created: ThreadWithoutFolder = {
           id,
           title: String(command["title"]),
           lifecycle: "active",
@@ -56,7 +60,7 @@ function createHarness(
           researchEnabled: false,
           researchRouting: "automatic",
           personalityInstructions: "",
-          version: 1 as ChatThread["version"],
+          version: 1 as AggregateVersion,
           createdAt: now,
           updatedAt: now,
         };
@@ -75,11 +79,11 @@ function createHarness(
             `stale expectedVersion ${String(command["expectedVersion"])} (current ${String(existing.version)})`,
           );
         }
-        const updated: ChatThread = {
+        const updated: ThreadWithoutFolder = {
           ...existing,
-          providerInstanceId: command["providerInstanceId"] as ChatThread["providerInstanceId"],
-          modelId: command["modelId"] as ChatThread["modelId"],
-          version: (existing.version + 1) as ChatThread["version"],
+          providerInstanceId: command["providerInstanceId"] as ProviderInstanceId,
+          modelId: command["modelId"] as ProviderModelId,
+          version: (existing.version + 1) as AggregateVersion,
         };
         threads.set(id, updated);
         return { kind: "provider-changed", thread: updated };
@@ -132,13 +136,13 @@ function createHarness(
     readZenSpaceByWindowId: (candidate: typeof windowId) =>
       String(candidate) === String(windowId) ? currentSpace : null,
     readZenSpaces: () => [currentSpace],
-    readProviderInstance: (id: ChatThread["providerInstanceId"]) => ({
+    readProviderInstance: (id: ProviderInstanceId) => ({
       id,
       displayName: String(id) === String(providerA) ? "Provider A" : "Provider B",
     }),
-    readChatThread: (id: ThreadId) => threads.get(String(id)),
-    readChatThreads: () => [...threads.values()],
-    readCodeThreads: () => [],
+    readThreadWithoutFolder: (id: ThreadId) => threads.get(String(id)),
+    readThreadsWithoutFolder: () => [...threads.values()],
+    readThreadsWithCheckout: () => [],
     readCodeCheckout: () => undefined,
     readProject: () => undefined,
     readProjects: () => [],
@@ -154,7 +158,7 @@ function createHarness(
   };
 
   const providerRuntimeRegistry = {
-    observedState: (id: ChatThread["providerInstanceId"]) => ({
+    observedState: (id: ProviderInstanceId) => ({
       instanceId: id,
       readiness: "ready" as const,
       capabilities: {

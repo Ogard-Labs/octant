@@ -9,13 +9,14 @@ import {
   decodeCodeCheckoutIdentity,
   decodeCodeRelativePath,
   decodeCodeSettings,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeEventActor,
   type CodeFileId,
   type CodeSettings,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CustomCodeLanguageServer,
   type WindowId,
+  type ThreadId,
 } from "@octant/contracts";
 import {
   CODE_LANGUAGE_SERVER_APPROVAL_AGGREGATE,
@@ -242,7 +243,7 @@ function serverSpec(
 
 async function host(
   confinement: ProcessConfinementPort,
-  options: { readonly executionPolicy?: CodeThread["executionPolicy"] } = {},
+  options: { readonly executionPolicy?: ThreadWithCheckout["executionPolicy"] } = {},
 ) {
   const root = realpathSync(await mkdtemp(join(tmpdir(), "octant-installed-language-server-")));
   roots.push(root);
@@ -273,7 +274,7 @@ async function host(
   const checkout = join(root, "checkout");
   mkdirSync(checkout);
   writeFileSync(join(checkout, "main.lua"), 'print("hello")\n');
-  const thread = decodeCodeThread({
+  const thread = decodeThreadWithCheckout({
     id: "20000000-0000-4000-8000-000000000001",
     projectId: "40000000-0000-4000-8000-000000000001",
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -305,7 +306,7 @@ async function host(
     head: { kind: "none" },
     observedAt: now,
   });
-  const threads: CodeThread[] = [thread];
+  const threads: ThreadWithCheckout[] = [thread];
   const components = () => registry.languageServerComponents();
   let launches = 0;
   let running: LanguageServerProcess | undefined;
@@ -415,7 +416,10 @@ async function host(
       });
     },
     open: (
-      input: { readonly principal?: PrincipalKind; readonly threadId?: CodeThread["id"] } = {},
+      input: {
+        readonly principal?: PrincipalKind;
+        readonly threadId?: ThreadId;
+      } = {},
     ) =>
       service.syncDocument(
         { scopeId, principal: input.principal ?? "local-window" },
@@ -429,7 +433,10 @@ async function host(
       ),
     approve: (
       scope: CodeLanguageApprovalScope,
-      input: { readonly principal?: PrincipalKind; readonly threadId?: CodeThread["id"] } = {},
+      input: {
+        readonly principal?: PrincipalKind;
+        readonly threadId?: ThreadId;
+      } = {},
     ) =>
       service.approve(
         { scopeId, principal: input.principal ?? "local-window" },
@@ -534,7 +541,7 @@ describe("a language server that runs the repository's tooling", () => {
     const test = await host(passthrough, { executionPolicy: "approval-gated" });
     await test.install(serverSpec(test.root, benign, "repo-tooling"));
     await test.enableComponent(true);
-    const plan = decodeCodeThread({
+    const plan = decodeThreadWithCheckout({
       ...test.thread,
       id: "20000000-0000-4000-8000-000000000002",
       executionPolicy: "plan",
@@ -658,7 +665,10 @@ describe("a language server that runs the repository's tooling", () => {
 
     // Lowering the thread below Full access stops the unapproved server on sweep
     // and asks for approval on the next start.
-    test.threads[0] = decodeCodeThread({ ...test.thread, executionPolicy: "approval-gated" });
+    test.threads[0] = decodeThreadWithCheckout({
+      ...test.thread,
+      executionPolicy: "approval-gated",
+    });
     await test.service.sweep();
     expect(await test.diagnostics(opened.fileId)).toEqual({
       status: "refused",

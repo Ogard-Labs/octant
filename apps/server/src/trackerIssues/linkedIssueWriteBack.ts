@@ -1,4 +1,4 @@
-import type { CodeThread, ThreadLinkedIssue } from "@octant/contracts";
+import type { ThreadWithCheckout, ThreadLinkedIssue } from "@octant/contracts";
 import { linkedIssueLabel } from "@octant/domain/tracker-issue-write-policy";
 import { MERGE_WHEN_READY_OFFER } from "@octant/domain/code-pull-request-switch-policy";
 import type { TrackerAdvanceOptions, TrackerIssueWrites } from "./trackerIssueWrites";
@@ -18,18 +18,22 @@ export interface LinkedThreadPullRequest {
 export interface LinkedIssueWriteBackOptions {
   readonly writes: Pick<TrackerIssueWrites, "advance">;
   readonly linked: (threadId: string) => ReadonlyArray<ThreadLinkedIssue>;
-  readonly threads: () => ReadonlyArray<CodeThread>;
-  readonly readThread: (threadId: string) => CodeThread | undefined;
+  readonly threads: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly readThread: (threadId: string) => ThreadWithCheckout | undefined;
   /** The Project's "Keep linked issues up to date"; off writes nothing. */
-  readonly keepCurrent: (projectId: CodeThread["projectId"]) => boolean;
+  readonly keepCurrent: (projectId: ThreadWithCheckout["projectId"]) => boolean;
   /** The thread's pull request as the journal records it. */
-  readonly pullRequest: (thread: CodeThread) => Promise<LinkedThreadPullRequest | undefined>;
+  readonly pullRequest: (
+    thread: ThreadWithCheckout,
+  ) => Promise<LinkedThreadPullRequest | undefined>;
   /**
    * The thread's pull request the refresh cache saw merged. A merge made
    * outside Octant reaches the cache before the journal, which still says
    * open, so this one wins.
    */
-  readonly mergedPullRequest: (thread: CodeThread) => Promise<LinkedThreadPullRequest | undefined>;
+  readonly mergedPullRequest: (
+    thread: ThreadWithCheckout,
+  ) => Promise<LinkedThreadPullRequest | undefined>;
   /**
    * Adds one keyed line to the thread's "Pull request updates" follow-up.
    * Answers false when it held the line back (a follow-up the person set is

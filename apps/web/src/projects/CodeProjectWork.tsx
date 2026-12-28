@@ -4,7 +4,7 @@ import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-
 import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeProjectReportPage, CodeThread } from "@octant/contracts/code";
+import type { CodeProjectReportPage, ThreadWithCheckout } from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeProviderSessionId } from "@octant/contracts/providers";
@@ -90,7 +90,7 @@ async function readProjectBriefDetails(input: {
 
 async function dispatchCodeTurnPrompt(
   client: CodeClient,
-  target: Pick<CodeThread, "id" | "checkoutId">,
+  target: Pick<ThreadWithCheckout, "id" | "checkoutId">,
   prompt: string,
   options?: {
     readonly typedByPerson?: boolean;
@@ -173,7 +173,7 @@ export function CodeProjectWork(props: {
   readonly onSendFollowUp?: (id: ThreadId, message: string) => Promise<void> | void;
   readonly onRequestReview?: (id: ThreadId, title: string) => Promise<void> | void;
   /** Full thread snapshots for dispatching direct follow-ups and review requests. */
-  readonly codeThreads?: ReadonlyArray<Pick<CodeThread, "id" | "checkoutId">>;
+  readonly codeThreads?: ReadonlyArray<Pick<ThreadWithCheckout, "id" | "checkoutId">>;
   readonly octantInstructionsClient?: OctantInstructionsClient;
   readonly projectClient?: ProjectClient;
   readonly nativeHarnessClient?: NativeHarnessClient;
@@ -419,7 +419,7 @@ export function CodeProjectWork(props: {
   };
   const reviewCoordinatorFor = (
     workerId: ThreadId,
-  ): Pick<CodeThread, "id" | "checkoutId"> | undefined => {
+  ): Pick<ThreadWithCheckout, "id" | "checkoutId"> | undefined => {
     if (!hasActiveOwnerCoordinator(workerId)) return undefined;
     const ownerId = byId.get(workerId)?.coordinatorThreadId;
     if (ownerId === undefined) return undefined;

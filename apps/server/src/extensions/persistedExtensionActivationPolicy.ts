@@ -1,9 +1,10 @@
 import {
   decodeThreadId,
-  type ChatThread,
-  type CodeThread,
+  type ThreadWithoutFolder,
+  type ThreadWithCheckout,
   type Project,
-  type WorkThread,
+  type ThreadWithFolderGrant,
+  type ThreadId,
 } from "@octant/contracts";
 import {
   createLocalExtensionActivationPolicy,
@@ -17,9 +18,9 @@ import {
  */
 export interface ExtensionActivationRecords {
   readProject(projectId: NonNullable<Project["id"]>): Project | undefined;
-  readChatThread(threadId: ChatThread["id"]): ChatThread | undefined;
-  readWorkThread(threadId: WorkThread["id"]): WorkThread | undefined;
-  readCodeThread(threadId: CodeThread["id"]): CodeThread | undefined;
+  readThreadWithoutFolder(threadId: ThreadId): ThreadWithoutFolder | undefined;
+  readThreadWithFolderGrant(threadId: ThreadId): ThreadWithFolderGrant | undefined;
+  readThreadWithCheckout(threadId: ThreadId): ThreadWithCheckout | undefined;
 }
 
 export function createPersistedExtensionActivationPolicy(
@@ -38,7 +39,7 @@ export function createPersistedExtensionActivationPolicy(
     thread: (scope) => {
       if (scope.threadId === null) return { allowed: true, revision: 0 };
       if (scope.mode === "chat") {
-        const thread = records.readChatThread(decodeThreadId(scope.threadId));
+        const thread = records.readThreadWithoutFolder(decodeThreadId(scope.threadId));
         return {
           allowed:
             thread?.lifecycle === "active" &&
@@ -48,13 +49,13 @@ export function createPersistedExtensionActivationPolicy(
         };
       }
       if (scope.mode === "work") {
-        const thread = records.readWorkThread(decodeThreadId(scope.threadId));
+        const thread = records.readThreadWithFolderGrant(decodeThreadId(scope.threadId));
         return {
           allowed: thread?.lifecycle === "active" && thread.projectId === scope.projectId,
           revision: Number(thread?.version ?? 0),
         };
       }
-      const thread = records.readCodeThread(decodeThreadId(scope.threadId));
+      const thread = records.readThreadWithCheckout(decodeThreadId(scope.threadId));
       return {
         allowed: thread?.lifecycle === "active" && thread.projectId === scope.projectId,
         revision: Number(thread?.version ?? 0),

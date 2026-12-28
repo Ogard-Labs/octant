@@ -19,12 +19,12 @@ import {
 } from "./extensionChatResolver";
 import { composeSelectedExtensionCapabilities } from "./extensionAddressingService";
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   ProjectId,
   ProviderContextBlock,
   ProviderToolDefinition,
   WindowId,
-  WorkThread,
+  ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { ExtensionAddressingCatalog } from "@octant/plugin-host";
@@ -49,7 +49,7 @@ export type SelectedExtensionResolver = (input: {
    * because the person had marked them for every new thread, are placed the
    * way pins are.
    */
-  readonly thread: WorkThread | CodeThread;
+  readonly thread: ThreadWithFolderGrant | ThreadWithCheckout;
   readonly selections: ReadonlyArray<ExtensionSelection>;
   /**
    * The plugins pinned to the thread's Project. Each is offered as if named
@@ -96,7 +96,9 @@ export function createSelectedExtensionResolver(options: {
     snapshot: ExtensionSnapshot,
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;
-  readonly providerFamily: (thread: WorkThread | CodeThread) => ExtensionProviderFamily | undefined;
+  readonly providerFamily: (
+    thread: ThreadWithFolderGrant | ThreadWithCheckout,
+  ) => ExtensionProviderFamily | undefined;
   /** Connects the MCP sessions of the servers the turn places, and reports which stayed effective. */
   readonly reconcileEffectiveState?: (
     snapshot: ExtensionEffectiveSnapshot,
@@ -110,7 +112,7 @@ export function createSelectedExtensionResolver(options: {
    * selected server's tools are refused rather than dropped from a turn that
    * could never call them.
    */
-  readonly carriesAppManagedTools?: (thread: WorkThread | CodeThread) => boolean;
+  readonly carriesAppManagedTools?: (thread: ThreadWithFolderGrant | ThreadWithCheckout) => boolean;
   readonly currentEffectiveState?: (
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;

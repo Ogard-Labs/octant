@@ -64,8 +64,8 @@ import {
   CodeRuntimeWorkId,
   CodeTerminalId,
   CodeTestRunId,
-  CodeThread,
-  CodeThreadForkOrigin,
+  ThreadWithCheckout,
+  CheckoutForkOrigin,
   CreateManagedCodeThreadCommand,
   MAX_CODE_CITED_FILE_PATH_LENGTH,
   MAX_CODE_OPERATION_EVIDENCE_BYTES,
@@ -2313,7 +2313,7 @@ export const ProviderSwitchHandoff = Schema.Struct({
    */
   inherited: Schema.optional(
     Schema.Struct({
-      forkedFrom: CodeThreadForkOrigin,
+      forkedFrom: CheckoutForkOrigin,
       /** Carried messages that came from the source; may be 0 after the budget. */
       messages: Schema.Int.check(
         Schema.isBetween({ minimum: 0, maximum: MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS - 1 }),
@@ -2340,7 +2340,7 @@ export const ProviderSwitchHandoff = Schema.Struct({
 export const ForkTextHandoff = Schema.Struct({
   inputReceipt: Schema.optional(ConversationInputReceipt),
   reason: Schema.Literal("fork"),
-  forkedFrom: CodeThreadForkOrigin,
+  forkedFrom: CheckoutForkOrigin,
   messages: handoffMessages,
   omissions: CodeContextHandoffOmissions,
   /** Whether the source thread had taken in outside content when it was read. */
@@ -2354,7 +2354,7 @@ export const ForkTextHandoff = Schema.Struct({
  */
 export const ForkNativeSessionHandoff = Schema.Struct({
   reason: Schema.Literal("fork-native-session"),
-  forkedFrom: CodeThreadForkOrigin,
+  forkedFrom: CheckoutForkOrigin,
 });
 
 /**
@@ -3305,7 +3305,7 @@ export const CodeApprovalEffect = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("create-thread-full-access"),
-    thread: CodeThread.check(
+    thread: ThreadWithCheckout.check(
       Schema.makeFilter((thread) => thread.executionPolicy === "full-access"),
     ),
   }),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadMessageQueueCommand,
   type ThreadMessageQueueReadResult,
   type ThreadMessageQueueResult,
@@ -22,7 +22,7 @@ const worker = {
   projectId: PROJECT,
   checkoutId: CHECKOUT,
   title: "Tidy the address book",
-} as unknown as CodeThread;
+} as unknown as ThreadWithCheckout;
 
 const escalation = (escalationId: string, summary: string, number = 1): OpenCoordinatorEscalation =>
   ({
@@ -42,7 +42,7 @@ const escalation = (escalationId: string, summary: string, number = 1): OpenCoor
 describe("a worker's request as a waiting row", () => {
   const ports = {
     waiting: () => [{ worker, escalation: escalation(FIRST, "Which format?") }],
-    threads: async () => [{ ...worker, title: "Hidden title" } as CodeThread],
+    threads: async () => [{ ...worker, title: "Hidden title" } as ThreadWithCheckout],
     admitsTurn: async () => true,
   };
 

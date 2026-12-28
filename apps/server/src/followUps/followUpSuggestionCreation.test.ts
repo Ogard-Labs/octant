@@ -45,7 +45,7 @@ function dependencies(
       },
     },
     code: undefined,
-    readCodeThread: () => undefined,
+    readThreadWithCheckout: () => undefined,
     readProject: () => undefined,
     isMarkedWithOutsideContent: () => false,
     hostId: "local" as never,
@@ -160,7 +160,7 @@ describe("follow-up creation", () => {
     };
     const deps = dependencies({
       calls,
-      readCodeThread: () =>
+      readThreadWithCheckout: () =>
         ({
           id: parentThreadId,
           projectId,
@@ -230,7 +230,7 @@ describe("follow-up creation", () => {
   it("starts a worktree follow-up from the base branch on a branch of its own and reports it created", async () => {
     const calls: Array<{ kind: string }> = [];
     const deps = dependencies({
-      readCodeThread: () =>
+      readThreadWithCheckout: () =>
         ({
           id: parentThreadId,
           projectId,
@@ -291,7 +291,7 @@ describe("follow-up creation", () => {
         isMarkedWithOutsideContent: (threadId) => marked && threadId === parentThreadId,
         readProject: () =>
           ({ bindingHistory: [{ revisionId: "00000000-0000-4000-8000-0000000000c1" }] }) as never,
-        readCodeThread: () => parent as never,
+        readThreadWithCheckout: () => parent as never,
         chat: {
           execute: async (command: unknown, context?: unknown) => {
             const { kind, threadId } = command as { kind: string; threadId: string };

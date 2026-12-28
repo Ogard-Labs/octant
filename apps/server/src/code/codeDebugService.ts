@@ -14,7 +14,7 @@ import type {
   CodeCheckoutIdentity,
   CodeProjectFilePath,
   CodeRelativePath,
-  CodeThread,
+  ThreadWithCheckout,
   ThreadId,
   ProjectId,
   WindowId,
@@ -156,14 +156,14 @@ const MAX_CHILD_CONFIGURATION_BYTES = 8 * 1024;
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "::1"]);
 
 export interface CodeDebugAuthority {
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   /** A local window's Project binding. */
   readonly canAccessProject: (scopeId: WindowId, projectId: ProjectId) => boolean;
-  readonly effectiveThread: (scopeId: WindowId, thread: CodeThread) => CodeThread;
+  readonly effectiveThread: (scopeId: WindowId, thread: ThreadWithCheckout) => ThreadWithCheckout;
   readonly resolveRoot: (
     scopeId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     relativePath: CodeRelativePath,
   ) => Promise<CodeFolderRootResolution | undefined> | CodeFolderRootResolution | undefined;
@@ -256,7 +256,7 @@ export interface CodeDebugServiceOptions {
 type Authorized =
   | {
       readonly status: "authorized";
-      readonly thread: CodeThread;
+      readonly thread: ThreadWithCheckout;
       readonly checkout: CodeCheckoutIdentity;
     }
   | { readonly status: "refused"; readonly reason: CodeDebugRefusalReason };
@@ -2660,7 +2660,10 @@ function samePackageState(
 }
 
 /** The journal names the thread's agent for what its tool did, and the person otherwise. */
-function agentOf(caller: CodeDebugCaller, thread: CodeThread): DebugSessionAgent | undefined {
+function agentOf(
+  caller: CodeDebugCaller,
+  thread: ThreadWithCheckout,
+): DebugSessionAgent | undefined {
   return caller.principal === "agent"
     ? { providerInstanceId: String(thread.providerInstanceId) }
     : undefined;
@@ -2712,7 +2715,7 @@ function sameThread(record: SessionRecord, threadId: ThreadId): boolean {
   return String(record.threadId) === String(threadId);
 }
 
-function isActiveThread(thread: CodeThread): boolean {
+function isActiveThread(thread: ThreadWithCheckout): boolean {
   return thread.lifecycle === "active" && thread.completedAt === undefined;
 }
 

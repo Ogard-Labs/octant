@@ -1,4 +1,4 @@
-import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
 import type {
   CodeProjectPullRequestRow,
   GithubRepositoryName,
@@ -48,7 +48,9 @@ export interface CiFailureCardRow {
  * not current.
  */
 export function currentCodeProjectBranches(input: {
-  readonly threads: ReadonlyArray<Pick<CodeThread, "projectId" | "checkoutId" | "lifecycle">>;
+  readonly threads: ReadonlyArray<
+    Pick<ThreadWithCheckout, "projectId" | "checkoutId" | "lifecycle">
+  >;
   readonly checkouts: ReadonlyArray<Pick<CodeCheckoutIdentity, "id" | "availability" | "head">>;
 }): ReadonlyArray<CodeProjectCurrentBranch> {
   const checkouts = new Map(input.checkouts.map((checkout) => [String(checkout.id), checkout]));

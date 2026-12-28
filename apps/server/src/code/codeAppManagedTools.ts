@@ -7,6 +7,7 @@ import {
   type ProviderExecutionPolicy,
   type StoredBrowserProfile,
   type BrowserDownloadSource,
+  type ThreadId,
 } from "@octant/contracts";
 import type {
   BrowserAppManagedToolsOptions,
@@ -75,7 +76,7 @@ import type {
   CodeOperationCommand,
   CodeOperationResult,
   CodeTerminalId,
-  CodeThread,
+  ThreadWithCheckout,
   EventActor,
   ToolActionApproval,
   ToolActionAuthority,
@@ -442,8 +443,8 @@ interface CodeDeviceEvidencePort {
     windowId: WindowId,
     scope: {
       readonly authority: ToolActionAuthority;
-      readonly threadId: CodeThread["id"];
-      readonly checkoutId: CodeThread["checkoutId"];
+      readonly threadId: ThreadId;
+      readonly checkoutId: ThreadWithCheckout["checkoutId"];
     },
     reference: string,
   ) => Promise<Uint8Array | undefined>;
@@ -452,8 +453,8 @@ interface CodeDeviceEvidencePort {
     windowId: WindowId,
     scope: {
       readonly authority: ToolActionAuthority;
-      readonly threadId: CodeThread["id"];
-      readonly checkoutId: CodeThread["checkoutId"];
+      readonly threadId: ThreadId;
+      readonly checkoutId: ThreadWithCheckout["checkoutId"];
     },
     reference: string,
   ) => Promise<string | undefined>;
@@ -462,7 +463,7 @@ interface CodeDeviceEvidencePort {
 export interface CodeAppleToolPort extends CodeDeviceEvidencePort {
   readonly resolveAuthority: (
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => ToolActionAuthority | undefined;
   readonly discover: (
     windowId: WindowId,
@@ -479,8 +480,8 @@ export interface CodeAppleToolPort extends CodeDeviceEvidencePort {
     windowId: WindowId,
     scope: {
       readonly authority: ToolActionAuthority;
-      readonly threadId: CodeThread["id"];
-      readonly checkoutId: CodeThread["checkoutId"];
+      readonly threadId: ThreadId;
+      readonly checkoutId: ThreadWithCheckout["checkoutId"];
     },
   ) => Promise<AppleRuntimeSnapshot | undefined>;
   /** Absent where no pane belongs to the caller; results then claim none. */
@@ -488,8 +489,8 @@ export interface CodeAppleToolPort extends CodeDeviceEvidencePort {
     windowId: WindowId,
     scope: {
       readonly authority: ToolActionAuthority;
-      readonly threadId: CodeThread["id"];
-      readonly checkoutId: CodeThread["checkoutId"];
+      readonly threadId: ThreadId;
+      readonly checkoutId: ThreadWithCheckout["checkoutId"];
     },
     simulatorId: AppleSimulatorId,
     current: () => boolean,
@@ -501,7 +502,7 @@ export interface CodeAppleToolPort extends CodeDeviceEvidencePort {
    */
   readonly inputGrantIsOpen: (
     windowId: WindowId,
-    threadId: CodeThread["id"],
+    threadId: ThreadId,
     simulatorId: AppleSimulatorId,
   ) => boolean;
 }
@@ -509,7 +510,7 @@ export interface CodeAppleToolPort extends CodeDeviceEvidencePort {
 export interface CodeAndroidToolPort extends CodeDeviceEvidencePort {
   readonly resolveAuthority: (
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => ToolActionAuthority | undefined;
   readonly discover: (
     windowId: WindowId,
@@ -525,8 +526,8 @@ export interface CodeAndroidToolPort extends CodeDeviceEvidencePort {
     windowId: WindowId,
     scope: {
       readonly authority: ToolActionAuthority;
-      readonly threadId: CodeThread["id"];
-      readonly checkoutId: CodeThread["checkoutId"];
+      readonly threadId: ThreadId;
+      readonly checkoutId: ThreadWithCheckout["checkoutId"];
     },
   ) => Promise<AndroidRuntimeSnapshot | undefined>;
   /** Absent where no pane belongs to the caller; results then claim none. */
@@ -534,8 +535,8 @@ export interface CodeAndroidToolPort extends CodeDeviceEvidencePort {
     windowId: WindowId,
     scope: {
       readonly authority: ToolActionAuthority;
-      readonly threadId: CodeThread["id"];
-      readonly checkoutId: CodeThread["checkoutId"];
+      readonly threadId: ThreadId;
+      readonly checkoutId: ThreadWithCheckout["checkoutId"];
     },
     emulatorId: AndroidEmulatorId,
     current: () => boolean,
@@ -543,7 +544,7 @@ export interface CodeAndroidToolPort extends CodeDeviceEvidencePort {
   /** The Android counterpart of {@link CodeAppleToolPort.inputGrantIsOpen}. */
   readonly inputGrantIsOpen: (
     windowId: WindowId,
-    threadId: CodeThread["id"],
+    threadId: ThreadId,
     emulatorId: AndroidEmulatorId,
   ) => boolean;
 }
@@ -555,8 +556,8 @@ export type CodeDeviceApprovalEffect =
 
 export interface CodeAppManagedToolsOptions {
   readonly windowId: WindowId;
-  readonly thread: CodeThread;
-  readonly readThread: (windowId: WindowId, threadId: CodeThread["id"]) => CodeThread | undefined;
+  readonly thread: ThreadWithCheckout;
+  readonly readThread: (windowId: WindowId, threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly uuid: () => string;
   readonly browserProfiles?: {
     readonly approvals: NonNullable<BrowserAppManagedToolsOptions["approvals"]>;
@@ -802,16 +803,16 @@ export interface CodeAppManagedToolsOptions {
     readonly read: (
       windowId: WindowId,
       input: {
-        readonly threadId: CodeThread["id"];
-        readonly checkoutId: CodeThread["checkoutId"];
+        readonly threadId: ThreadId;
+        readonly checkoutId: ThreadWithCheckout["checkoutId"];
         readonly terminalId: CodeTerminalId;
       },
     ) => Promise<CodeOperationTerminalSnapshot>;
     readonly interrupt?: (
       windowId: WindowId,
       input: {
-        readonly threadId: CodeThread["id"];
-        readonly checkoutId: CodeThread["checkoutId"];
+        readonly threadId: ThreadId;
+        readonly checkoutId: ThreadWithCheckout["checkoutId"];
         readonly terminalId: CodeTerminalId;
       },
     ) => Promise<CodeOperationTerminalSnapshot>;
@@ -819,8 +820,8 @@ export interface CodeAppManagedToolsOptions {
     readonly readAgentCommand?: (
       windowId: WindowId,
       input: {
-        readonly threadId: CodeThread["id"];
-        readonly checkoutId: CodeThread["checkoutId"];
+        readonly threadId: ThreadId;
+        readonly checkoutId: ThreadWithCheckout["checkoutId"];
         readonly terminalId: CodeTerminalId;
       },
     ) => Promise<{
@@ -832,8 +833,8 @@ export interface CodeAppManagedToolsOptions {
     readonly noteAgentCommand?: (
       windowId: WindowId,
       input: {
-        readonly threadId: CodeThread["id"];
-        readonly checkoutId: CodeThread["checkoutId"];
+        readonly threadId: ThreadId;
+        readonly checkoutId: ThreadWithCheckout["checkoutId"];
         readonly terminalId: CodeTerminalId;
       },
       pending: string | undefined,
@@ -841,16 +842,16 @@ export interface CodeAppManagedToolsOptions {
     readonly noteAgentInterrupt?: (
       windowId: WindowId,
       input: {
-        readonly threadId: CodeThread["id"];
-        readonly checkoutId: CodeThread["checkoutId"];
+        readonly threadId: ThreadId;
+        readonly checkoutId: ThreadWithCheckout["checkoutId"];
         readonly terminalId: CodeTerminalId;
       },
     ) => Promise<void>;
     readonly terminate?: (
       windowId: WindowId,
       input: {
-        readonly threadId: CodeThread["id"];
-        readonly checkoutId: CodeThread["checkoutId"];
+        readonly threadId: ThreadId;
+        readonly checkoutId: ThreadWithCheckout["checkoutId"];
         readonly terminalId: CodeTerminalId;
       },
     ) => Promise<CodeOperationTerminalSnapshot>;
@@ -4608,8 +4609,8 @@ function androidActionRequest(
   input: AndroidToolInput,
   scope: {
     readonly authority: ToolActionAuthority;
-    readonly threadId: CodeThread["id"];
-    readonly checkoutId: CodeThread["checkoutId"];
+    readonly threadId: ThreadId;
+    readonly checkoutId: ThreadWithCheckout["checkoutId"];
   },
   uuid: () => string,
 ): AndroidEmulatorRequest | undefined {
@@ -4772,8 +4773,8 @@ function appleManagementRequest(
   operation: AppleManagementOperation,
   base: Pick<AppleActionRequest, "actionId" | "approval" | "correlationId"> & {
     readonly authority: ToolActionAuthority;
-    readonly threadId: CodeThread["id"];
-    readonly checkoutId: CodeThread["checkoutId"];
+    readonly threadId: ThreadId;
+    readonly checkoutId: ThreadWithCheckout["checkoutId"];
   },
   requestedBy: () => EventActor,
 ): AppleActionRequest | undefined {
@@ -4875,8 +4876,8 @@ function appleActionRequest(
   input: AppleToolInput,
   scope: {
     readonly authority: ToolActionAuthority;
-    readonly threadId: CodeThread["id"];
-    readonly checkoutId: CodeThread["checkoutId"];
+    readonly threadId: ThreadId;
+    readonly checkoutId: ThreadWithCheckout["checkoutId"];
   },
   uuid: () => string,
 ): AppleActionRequest | undefined {
@@ -5067,7 +5068,7 @@ function appleActionRequest(
 
 function agentEventActor(
   authority: ToolActionAuthority,
-  threadId: CodeThread["id"],
+  threadId: ThreadId,
   uuid: () => string,
 ): EventActor {
   return {
@@ -5151,8 +5152,8 @@ async function operationResult(
   result: CodeOperationResult,
   options: CodeAppManagedToolsOptions,
   scope: {
-    readonly threadId: CodeThread["id"];
-    readonly checkoutId: CodeThread["checkoutId"];
+    readonly threadId: ThreadId;
+    readonly checkoutId: ThreadWithCheckout["checkoutId"];
     readonly terminalId: CodeTerminalId;
   },
 ) {
@@ -6095,7 +6096,10 @@ function validLogWindow(parsed: Readonly<Record<string, unknown>>): boolean {
   return parsed.includeCrashes === undefined || typeof parsed.includeCrashes === "boolean";
 }
 
-function profileToolConstraintFailure(thread: CodeThread, toolName: string): string | undefined {
+function profileToolConstraintFailure(
+  thread: ThreadWithCheckout,
+  toolName: string,
+): string | undefined {
   const decision = decideProfileToolConstraint({
     toolId: toolName,
     toolConstraints: thread.toolConstraints ?? [],

@@ -9,7 +9,7 @@ import {
   type CodeCheckoutIdentity,
   type CodeFileId,
   type CodeRelativePath,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import type { CodeFileRootResolution } from "../code/codeService";
 import type { AgentRunChildToolHost } from "./agentRunChildTools";
@@ -20,8 +20,8 @@ import {
 
 /** A Code child as the Code services see it: its own thread, in its own worktree. */
 export interface AgentRunChildCodeThread {
-  readonly parent: CodeThread;
-  readonly thread: CodeThread;
+  readonly parent: ThreadWithCheckout;
+  readonly thread: ThreadWithCheckout;
   readonly checkout: CodeCheckoutIdentity;
   readonly folder: string;
 }
@@ -36,12 +36,12 @@ function receiptIdOf(runId: string): string {
 }
 
 export interface AgentRunChildCodeThreadsOptions {
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   /** Proves the worktree is still the one the run recorded, as the child's own start does. */
   readonly verifiedHead: (
     host: AgentRunChildToolHost,
-    parent: CodeThread,
+    parent: ThreadWithCheckout,
   ) => Promise<string | undefined>;
   readonly fileId: (threadId: string, checkoutId: string, path: string) => CodeFileId;
 }
@@ -138,10 +138,10 @@ export class AgentRunChildCodeThreads {
     return host === undefined || !host.current() ? undefined : this.read(host);
   }
 
-  readonly readThread = (threadId: ThreadId): CodeThread | undefined =>
+  readonly readThread = (threadId: ThreadId): ThreadWithCheckout | undefined =>
     this.#live(String(threadId))?.thread;
 
-  readonly readThreads = (): ReadonlyArray<CodeThread> =>
+  readonly readThreads = (): ReadonlyArray<ThreadWithCheckout> =>
     [...this.#held.keys()].flatMap((id) => {
       const child = this.#live(id);
       return child === undefined ? [] : [child.thread];
@@ -162,7 +162,7 @@ export class AgentRunChildCodeThreads {
    * caller (another window's route naming the run's id) gets a thread whose
    * checkout no request can name, so every read and start is refused.
    */
-  readonly effectiveFor = (scopeId: string, thread: CodeThread): CodeThread => {
+  readonly effectiveFor = (scopeId: string, thread: ThreadWithCheckout): ThreadWithCheckout => {
     const host = this.#held.get(String(thread.id))?.host;
     return host !== undefined && String(host.window() ?? "") === scopeId
       ? thread
@@ -178,7 +178,7 @@ export class AgentRunChildCodeThreads {
 
   /** The worktree, proven to be the one the run recorded; undefined refuses. */
   readonly resolveRoot = async (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     path: CodeRelativePath,
   ): Promise<CodeFileRootResolution | undefined> => {
     const host = this.#held.get(String(thread.id))?.host;

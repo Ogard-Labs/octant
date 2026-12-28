@@ -7,7 +7,7 @@ import {
   type CodeMetadataFreshness,
   type CodeOperationEventFrame,
   type CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeThreadCheckState,
   type CodeThreadChangedFileState,
   type CodeThreadChildAgentSummary,
@@ -32,7 +32,7 @@ import { splitRepositoryName, type PullRequestLinkReader } from "./pullRequestLi
  * card; it keeps the thread visible with an actionable recovery reason.
  */
 export interface CodeThreadMetadataInput {
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly projectProjectionPresent: boolean;
 }
 
@@ -191,7 +191,7 @@ export class CodeThreadMetadataService {
    * Read the already batched history synchronously, without a promise chain
    * per card or a live Git or forge observation.
    */
-  threadListFields(thread: CodeThread, read: (id: ThreadId) => CodeThreadOperationHistory) {
+  threadListFields(thread: ThreadWithCheckout, read: (id: ThreadId) => CodeThreadOperationHistory) {
     let history: CodeThreadOperationHistory;
     try {
       history = read(thread.id);
@@ -211,7 +211,7 @@ export class CodeThreadMetadataService {
    * live Git or forge call. Carries no titles, paths, or agent-written text.
    */
   coordinatorEvidence(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     read: (id: ThreadId) => CodeThreadOperationHistory,
   ):
     | {
@@ -266,7 +266,7 @@ export class CodeThreadMetadataService {
     };
   }
 
-  async #observations(thread: CodeThread, previous?: CodeThreadOperationalMetadata) {
+  async #observations(thread: ThreadWithCheckout, previous?: CodeThreadOperationalMetadata) {
     const history = await this.#readHistory(thread.id);
     const git = await this.#observeGit(thread);
     const github = await this.#observeGithub(thread, history);
@@ -274,7 +274,7 @@ export class CodeThreadMetadataService {
   }
 
   #boardFields(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     git: CodeGitWorktreeObservation,
     github: CodeGithubMetadataObservation,
     previous?: CodeThreadOperationalMetadata,
@@ -351,7 +351,7 @@ export class CodeThreadMetadataService {
     }
   }
 
-  async #observeGit(thread: CodeThread): Promise<CodeGitWorktreeObservation> {
+  async #observeGit(thread: ThreadWithCheckout): Promise<CodeGitWorktreeObservation> {
     if (this.#git === undefined) return { status: "unavailable" };
     try {
       return await this.#git.observe({
@@ -365,7 +365,7 @@ export class CodeThreadMetadataService {
   }
 
   async #observeGithub(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     history: CodeThreadOperationHistory,
   ): Promise<CodeGithubMetadataObservation> {
     if (this.#github === undefined) {
@@ -445,7 +445,7 @@ function buildLinkedPullRequest(
   github: CodeGithubMetadataObservation,
   deliveryTarget: CodeDeliveryTarget,
   previous: CodeThreadOperationalMetadata | undefined,
-  projectId: CodeThread["projectId"],
+  projectId: ThreadWithCheckout["projectId"],
   pullRequestLinks: Pick<PullRequestLinkReader, "resolveLink" | "areSameRepository"> | undefined,
 ): CodeThreadLinkedPullRequest {
   if (github.status === "observed") {

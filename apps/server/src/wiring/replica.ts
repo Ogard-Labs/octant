@@ -246,7 +246,7 @@ export function wireReplica(deps: ReplicaDependencies) {
       if (provenance.mode === "work")
         return workThreadProjection.read(provenance.threadId as never)?.access === "plan";
       if (provenance.mode !== "code") return false;
-      return persistence.readCodeThread(provenance.threadId)?.executionPolicy === "plan";
+      return persistence.readThreadWithCheckout(provenance.threadId)?.executionPolicy === "plan";
     },
     destination: () => {
       if (connectLibrary.isOn) return `Octant Connect at ${connectLibrary.address ?? ""}`;
@@ -319,7 +319,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     };
     return [
       ...persistence
-        .readChatThreads()
+        .readThreadsWithoutFolder()
         .filter((thread) => thread.toolsOff !== true)
         .map((thread) =>
           facts("chat", {
@@ -341,7 +341,7 @@ export function wireReplica(deps: ReplicaDependencies) {
           readOnly: thread.access === "plan",
         }),
       ),
-      ...persistence.readCodeThreads().map((thread) =>
+      ...persistence.readThreadsWithCheckout().map((thread) =>
         facts("code", {
           id: String(thread.id),
           title: thread.title,

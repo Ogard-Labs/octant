@@ -1,4 +1,4 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
@@ -36,7 +36,7 @@ import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAut
 import { threadsFinishedBy } from "../threadArchiveWatch";
 import { chatImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
 import { principalIsDirectlyPaired, type ClientPrincipal } from "../clientPrincipal";
-import { assertReadableChatThread } from "../chat/chatService";
+import { assertReadableThreadWithoutFolder } from "../chat/chatService";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { SessionCompactionService } from "../context/sessionCompaction";
 import {
@@ -190,7 +190,7 @@ export function wireContext(deps: ContextDependencies) {
   ): Promise<boolean> => {
     try {
       if (threadKind === "chat-thread") {
-        const thread = assertReadableChatThread(persistence, decodeThreadId(threadId));
+        const thread = assertReadableThreadWithoutFolder(persistence, decodeThreadId(threadId));
         if (thread.toolsOff === true) return false;
         // A paired browser has no desktop layout. Read the same thread that its authenticated Chat Open admits.
         if (principal?.kind === "remote-device") {
@@ -238,9 +238,9 @@ export function wireContext(deps: ContextDependencies) {
     const id = String(threadId);
     let threadKind: "chat-thread" | "work-thread" | "code-thread" | undefined;
     try {
-      if (persistence.readChatThread(decodeThreadId(id)) !== undefined) {
+      if (persistence.readThreadWithoutFolder(decodeThreadId(id)) !== undefined) {
         threadKind = "chat-thread";
-      } else if (persistence.readCodeThread(decodeThreadId(id)) !== undefined) {
+      } else if (persistence.readThreadWithCheckout(decodeThreadId(id)) !== undefined) {
         threadKind = "code-thread";
       } else if (workThreadProjection.read(decodeThreadId(id)) !== undefined) {
         threadKind = "work-thread";
@@ -292,7 +292,7 @@ export function wireContext(deps: ContextDependencies) {
   // the provider can carry the session on to, and a cursor to resume from.
   const chatRuntimeSession = (threadId: string) => {
     const id = decodeThreadId(threadId);
-    const thread = readToolEnabledChatThread(persistence, id);
+    const thread = readToolEnabledThreadWithoutFolder(persistence, id);
     if (thread === undefined) return undefined;
     const attempt = persistence.readChatThreadView(id)?.turns.at(-1)?.attempts.at(-1);
     const resumeCursor = attempt?.resumeCursor;
@@ -352,7 +352,7 @@ export function wireContext(deps: ContextDependencies) {
     threads: {
       "chat-thread": {
         read: (threadId) => {
-          const thread = readToolEnabledChatThread(persistence, decodeThreadId(threadId));
+          const thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId));
           return thread === undefined ||
             thread.lifecycle === "deleting" ||
             thread.lifecycle === "deleted"
@@ -501,7 +501,7 @@ export function wireContext(deps: ContextDependencies) {
         : {
             "code-thread": {
               read: (threadId) => {
-                const thread = persistence.readCodeThread(decodeThreadId(threadId));
+                const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
                 if (thread === undefined || thread.lifecycle !== "active") return undefined;
                 // A Code turn passes its Project's provider policy, so the
                 // compaction passes the same one.
@@ -523,7 +523,7 @@ export function wireContext(deps: ContextDependencies) {
               // A Code turn's Project access holds only for an active Code
               // Project, the rule its window check applies.
               turnRefusal: (threadId) => {
-                const thread = persistence.readCodeThread(decodeThreadId(threadId));
+                const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
                 return thread !== undefined &&
                   !projectService.hasActiveProject(thread.projectId, "code")
                   ? "project-unavailable"
@@ -716,9 +716,9 @@ export function wireContext(deps: ContextDependencies) {
     );
   });
   const readBrowserAvailability = (windowId: WindowId, threadId: string) => {
-    const code = persistence.readCodeThread(decodeThreadId(threadId));
+    const code = persistence.readThreadWithCheckout(decodeThreadId(threadId));
     const work = workThreadProjection.read(decodeThreadId(threadId));
-    const chat = persistence.readChatThread(decodeThreadId(threadId));
+    const chat = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
     const thread = code ?? work ?? chat;
     const mode = code !== undefined ? "code" : work !== undefined ? "work" : "chat";
     if (
@@ -759,7 +759,7 @@ export function wireContext(deps: ContextDependencies) {
   const taskAccessFacts = createTaskAccessFacts({
     browser: (subject, windowId) => readBrowserAvailability(windowId, String(subject.aggregateId)),
     subject: createTaskAccessSubjectReader({
-      code: (id) => persistence.readCodeThread(id),
+      code: (id) => persistence.readThreadWithCheckout(id),
       work: (id) => workThreadProjection.read(id),
       project: (id) => persistence.readProject(id),
       codeSettings: () =>
@@ -782,7 +782,7 @@ export function wireContext(deps: ContextDependencies) {
       const id = String(subject.aggregateId);
       const strict = deps.resolveThreadStrict(id);
       if (subject.aggregateType === "code-thread") {
-        const code = persistence.readCodeThread(decodeThreadId(id));
+        const code = persistence.readThreadWithCheckout(decodeThreadId(id));
         if (code === undefined) return false;
         const active = codeOperationRuntime?.threadWithActiveTurnPosture?.(code) ?? code;
         return appToolLevelForThread(persistence, active, strict).projectCodeTrusted === true;
@@ -819,7 +819,7 @@ export function wireContext(deps: ContextDependencies) {
     const thread =
       mode === "work"
         ? workThreadProjection.read(decodeThreadId(threadId))
-        : persistence.readCodeThread(decodeThreadId(threadId));
+        : persistence.readThreadWithCheckout(decodeThreadId(threadId));
     return thread?.lifecycle === "active" ? thread : undefined;
   };
   const flowTaskFacts = (
@@ -859,7 +859,7 @@ export function wireContext(deps: ContextDependencies) {
     if (authority === undefined) return undefined;
     const code =
       task.mode === "code"
-        ? persistence.readCodeThread(decodeThreadId(String(task.threadId)))
+        ? persistence.readThreadWithCheckout(decodeThreadId(String(task.threadId)))
         : undefined;
     const work =
       task.mode === "work"
@@ -949,7 +949,7 @@ export function wireContext(deps: ContextDependencies) {
             title: thread.title.slice(0, 512).trim(),
           })),
         ...persistence
-          .readCodeThreads()
+          .readThreadsWithCheckout()
           .filter((thread) => String(thread.projectId) === String(projectId))
           .map((thread) => ({
             threadId: decodeBrowserThreadId(String(thread.id)),
@@ -1141,7 +1141,7 @@ export function wireContext(deps: ContextDependencies) {
         try {
           return mode === "work"
             ? workThreadProjection.read(decodeThreadId(String(threadId)))?.title
-            : persistence.readCodeThread(decodeThreadId(String(threadId)))?.title;
+            : persistence.readThreadWithCheckout(decodeThreadId(String(threadId)))?.title;
         } catch {
           return undefined;
         }
@@ -1160,8 +1160,8 @@ export function wireContext(deps: ContextDependencies) {
     maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
     hubActScope: hubActScopeSlot.current,
     codeOrWorkThreadProjectId: codeOrWorkThreadProjectId({
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
-      readWorkThread: (threadId) => workThreadProjection.read(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
+      readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
     }),
     answeredElsewhere,
   });

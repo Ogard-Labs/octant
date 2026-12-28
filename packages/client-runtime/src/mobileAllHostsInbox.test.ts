@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeChatBootstrap,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeCodeBootstrap,
   decodeCodeBoardView,
   decodeWorkThreadBootstrap,
@@ -57,7 +57,7 @@ function transportFor(input: {
   readonly parseFail?: boolean;
   readonly boardFail?: boolean;
 }): MobileRemoteTransport {
-  const thread = decodeChatThread({
+  const thread = decodeThreadWithoutFolder({
     id: input.threadId,
     title: input.title,
     lifecycle: "active",
@@ -279,7 +279,7 @@ describe("listAllHostsMobileInbox", () => {
         },
       ],
     });
-    const chat = decodeChatThread({
+    const chat = decodeThreadWithoutFolder({
       id: chatId,
       title: "Chat",
       lifecycle: "active",

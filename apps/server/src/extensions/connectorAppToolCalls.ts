@@ -146,22 +146,22 @@ export function connectorAppCallThread(
   mode: ConnectorAppToolCallRequest["mode"],
   threadId: string,
   reads: {
-    readonly readChatThread: (
+    readonly readThreadWithoutFolder: (
       id: string,
     ) =>
       | { readonly projectId?: string | undefined; readonly toolsOff?: true | undefined }
       | undefined;
-    readonly readWorkThread: (
+    readonly readThreadWithFolderGrant: (
       id: string,
     ) => { readonly projectId: string; readonly access: string } | undefined;
-    readonly readCodeThread: (
+    readonly readThreadWithCheckout: (
       id: string,
     ) => { readonly projectId: string; readonly executionPolicy: string } | undefined;
   },
 ): ExtensionToolThread | undefined {
   try {
     if (mode === "chat") {
-      const thread = reads.readChatThread(threadId);
+      const thread = reads.readThreadWithoutFolder(threadId);
       if (thread === undefined || thread.toolsOff === true) return undefined;
       return {
         id: threadId,
@@ -169,7 +169,7 @@ export function connectorAppCallThread(
       };
     }
     if (mode === "work") {
-      const thread = reads.readWorkThread(threadId);
+      const thread = reads.readThreadWithFolderGrant(threadId);
       return thread === undefined
         ? undefined
         : {
@@ -178,7 +178,7 @@ export function connectorAppCallThread(
             fullAccessTurn: thread.access === "full-access",
           };
     }
-    const thread = reads.readCodeThread(threadId);
+    const thread = reads.readThreadWithCheckout(threadId);
     return thread === undefined
       ? undefined
       : {

@@ -18,7 +18,10 @@ import {
   decodeSiblingThreadId,
   decodeWindowId,
   SIBLING_THREADS_TOOL_NAME,
-  type CodeThread,
+  type ThreadWithCheckout,
+  type ThreadId,
+  type ProviderModelId,
+  type UtcTimestamp,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
@@ -119,8 +122,8 @@ function createTestSiblingService(): {
 }
 
 function makeSnapshot(
-  id: CodeThread["id"],
-  pid: CodeThread["projectId"],
+  id: ThreadId,
+  pid: ThreadWithCheckout["projectId"],
   title: string,
 ): SiblingThreadSnapshot {
   return {
@@ -134,15 +137,16 @@ function makeSnapshot(
   };
 }
 
-function makeThread(overrides: Partial<CodeThread> = {}): CodeThread {
+function makeThread(overrides: Partial<ThreadWithCheckout> = {}): ThreadWithCheckout {
   return {
     id: threadId,
     projectId,
     checkoutId,
-    repositoryId: "repo-1" as CodeThread["repositoryId"],
+    repositoryId: "repo-1" as ThreadWithCheckout["repositoryId"],
     providerInstanceId: decodeProviderInstanceId("50000000-0000-4000-8000-000000000001"),
-    modelId: "gpt-5" as CodeThread["modelId"],
-    bindingRevisionId: "60000000-0000-4000-8000-000000000001" as CodeThread["bindingRevisionId"],
+    modelId: "gpt-5" as ProviderModelId,
+    bindingRevisionId:
+      "60000000-0000-4000-8000-000000000001" as ThreadWithCheckout["bindingRevisionId"],
     title: "Auth migration",
     lifecycle: "active",
     executionPolicy: "full-access",
@@ -153,11 +157,11 @@ function makeThread(overrides: Partial<CodeThread> = {}): CodeThread {
       branchIntent: "feat/auth",
       remoteName: "origin",
       outcomeKind: "opened-pr",
-      confirmedAt: "2026-11-01T00:00:00.000Z" as CodeThread["createdAt"],
+      confirmedAt: "2026-11-01T00:00:00.000Z" as UtcTimestamp,
     },
     version: decodeAggregateVersion(3),
-    createdAt: "2026-11-01T00:00:00.000Z" as CodeThread["createdAt"],
-    updatedAt: "2026-11-01T00:00:00.000Z" as CodeThread["updatedAt"],
+    createdAt: "2026-11-01T00:00:00.000Z" as UtcTimestamp,
+    updatedAt: "2026-11-01T00:00:00.000Z" as UtcTimestamp,
     ...overrides,
   };
 }
@@ -649,7 +653,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     const commands: Array<Record<string, unknown>> = [];
     const askApproval = vi.fn(async () => "denied" as const);
     let completedOps: ReadonlyArray<{
-      readonly operationId: CodeThread["id"] | typeof completedOpId;
+      readonly operationId: ThreadId | typeof completedOpId;
     }> = [];
     let mergeBackRefused = false;
     let posture: "approval-gated" | "full-access" = "approval-gated";
@@ -966,12 +970,14 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
   it("prepares Project root checkouts for root launches, rejects secondary existing_worktree paths, forwards freshContext, and formats non-secret pending-question answers", async () => {
     const worktreeCaller = makeThread({
       checkoutId: decodeCodeCheckoutId("40000000-0000-4000-8000-000000000077"),
-      repositoryId: "repo-worktree" as CodeThread["repositoryId"],
-      bindingRevisionId: "60000000-0000-4000-8000-000000000077" as CodeThread["bindingRevisionId"],
+      repositoryId: "repo-worktree" as ThreadWithCheckout["repositoryId"],
+      bindingRevisionId:
+        "60000000-0000-4000-8000-000000000077" as ThreadWithCheckout["bindingRevisionId"],
       coordinator: true,
     });
     const rootCheckoutId = decodeCodeCheckoutId("40000000-0000-4000-8000-000000000088");
-    const rootBindingId = "60000000-0000-4000-8000-000000000088" as CodeThread["bindingRevisionId"];
+    const rootBindingId =
+      "60000000-0000-4000-8000-000000000088" as ThreadWithCheckout["bindingRevisionId"];
     const commands: Array<Record<string, unknown>> = [];
     const ops: Array<Record<string, unknown>> = [];
     const queueCmds: unknown[] = [];
@@ -4036,9 +4042,9 @@ describe("thread actions for every running turn", () => {
   });
 
   function codePort(
-    caller: CodeThread,
+    caller: ThreadWithCheckout,
     overrides: Partial<CodeThreadLifecycleDeps> = {},
-    others: ReadonlyArray<CodeThread> = [],
+    others: ReadonlyArray<ThreadWithCheckout> = [],
   ) {
     const sibling = makeThread({ id: siblingThreadId, title: "Sibling" });
     const commands: Array<Record<string, unknown>> = [];
@@ -4314,7 +4320,7 @@ describe("thread actions for every running turn", () => {
       makeThread({
         id: decodeThreadId(id),
         title: `Release report ${updatedAt.slice(0, 10)}`,
-        updatedAt: updatedAt as CodeThread["updatedAt"],
+        updatedAt: updatedAt as UtcTimestamp,
       });
     const { port } = codePort(makeThread(), {}, [
       report("20000000-0000-4000-8000-000000000011", "2026-11-02T00:00:00.000Z"),

@@ -3,12 +3,12 @@ import { postWithTypedClaim } from "./typedClaim";
 import { threadFailureWords } from "./threadFailureWords";
 import {
   type ChatEventFrame,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ThreadId,
   ChatThreadView,
   ChatThreadWindow,
   CodeBoardView,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeThreadLinkedPullRequest,
   type CodeThreadReviewState,
   type ThreadBoardPullRequestSummaries,
@@ -18,7 +18,7 @@ import {
   type ThreadSettledBy,
   type ThreadTurnProgress,
   type ThreadBoardPullRequestSummary,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
   ChatBootstrap,
   ChatCommandResult,
@@ -417,9 +417,9 @@ function threadRow(hostId: string, source: ThreadListRow | BootstrapThread): Mob
 
 interface MobileInboxBootstrapRows {
   readonly hostId: string;
-  readonly chatThreads: ReadonlyArray<ChatThread>;
-  readonly workThreads: ReadonlyArray<WorkThread>;
-  readonly codeThreads: ReadonlyArray<CodeThread>;
+  readonly chatThreads: ReadonlyArray<ThreadWithoutFolder>;
+  readonly workThreads: ReadonlyArray<ThreadWithFolderGrant>;
+  readonly codeThreads: ReadonlyArray<ThreadWithCheckout>;
   readonly workCoordinatorThreadIds?: ReadonlySet<string>;
   readonly codePlannerThreadIds?: ReadonlySet<string>;
   readonly workRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
@@ -1353,7 +1353,7 @@ export async function createMobileChatThread(input: {
   readonly transport: MobileRemoteTransport;
   readonly title: string;
   readonly threadId?: string;
-}): Promise<ChatThread> {
+}): Promise<ThreadWithoutFolder> {
   const title = input.title.trim();
   if (title.length === 0) {
     throw new MobileInboxFailure("unavailable", "Enter a thread title.");
@@ -1402,7 +1402,7 @@ export async function changeMobileChatProvider(input: {
   readonly providerInstanceId: string;
   readonly modelId: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
-}): Promise<ChatThread> {
+}): Promise<ThreadWithoutFolder> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
     path: "/api/chat/commands",

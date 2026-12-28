@@ -9,7 +9,7 @@ import {
   decodeMentionableThreadId,
   decodeProjectId,
   decodeSiblingThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type PeerThreadsCapabilitiesResponse,
   type Project,
   type ProjectId,
@@ -20,7 +20,7 @@ import {
   type SiblingThreadState,
   type WindowId,
   type WorkAccess,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
 import { crossProjectThreadsOpen, permissionModeOf, workThreadAccessOfMode } from "@octant/domain";
@@ -189,7 +189,10 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     };
   };
 
-  const codeSnapshot = (thread: CodeThread, row?: ActiveWorkRow): SiblingThreadSnapshot => ({
+  const codeSnapshot = (
+    thread: ThreadWithCheckout,
+    row?: ActiveWorkRow,
+  ): SiblingThreadSnapshot => ({
     threadId: decodeSiblingThreadId(String(thread.id)),
     projectId: thread.projectId,
     mode: "code",
@@ -202,7 +205,10 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
       : rowFactsFromActiveWork(row, thread.coordinatorThreadId !== undefined)),
   });
 
-  const workSnapshot = (thread: WorkThread, row?: ActiveWorkRow): SiblingThreadSnapshot => ({
+  const workSnapshot = (
+    thread: ThreadWithFolderGrant,
+    row?: ActiveWorkRow,
+  ): SiblingThreadSnapshot => ({
     threadId: decodeSiblingThreadId(String(thread.id)),
     projectId: thread.projectId,
     mode: "work",

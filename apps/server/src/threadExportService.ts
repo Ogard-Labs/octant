@@ -29,7 +29,7 @@ import {
   type ThreadToolCallRecordsRequest,
   type ThreadToolCallRecordsResult,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnState,
   type MessageSender,
 } from "@octant/contracts";
@@ -131,7 +131,8 @@ export interface ThreadExportWorkPort {
     windowId: WindowId,
     threadId: string,
   ) => Promise<
-    { readonly thread: WorkThread; readonly turns: ReadonlyArray<WorkTurnState> } | undefined
+    | { readonly thread: ThreadWithFolderGrant; readonly turns: ReadonlyArray<WorkTurnState> }
+    | undefined
   >;
 }
 
@@ -143,7 +144,8 @@ export interface ThreadExportHostWorkPort {
   readonly read: (
     threadId: string,
   ) => Promise<
-    { readonly thread: WorkThread; readonly turns: ReadonlyArray<WorkTurnState> } | undefined
+    | { readonly thread: ThreadWithFolderGrant; readonly turns: ReadonlyArray<WorkTurnState> }
+    | undefined
   >;
 }
 

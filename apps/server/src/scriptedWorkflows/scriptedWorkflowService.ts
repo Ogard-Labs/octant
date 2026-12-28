@@ -1885,7 +1885,7 @@ export class ScriptedWorkflowService {
         ? undefined
         : projectType === "work" && facts.readThread(threadId) !== undefined
           ? { mode: "work" as const, threadId }
-          : projectType === "code" && facts.readCodeThread?.(threadId) !== undefined
+          : projectType === "code" && facts.readThreadWithCheckout?.(threadId) !== undefined
             ? { mode: "code" as const, threadId }
             : undefined;
     let position: "created" | "sent" | "running" | "ended";

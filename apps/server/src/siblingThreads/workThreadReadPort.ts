@@ -3,7 +3,7 @@ import {
   type ThreadId,
   type ThreadToolCallRecord,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnState,
 } from "@octant/contracts";
 import { parseSiblingThreadReference } from "@octant/domain";
@@ -13,8 +13,8 @@ import { pageTranscript, transcriptEntries, type TranscriptPageEntry } from "./t
 /** The host's own Work records a search or paged read reads. */
 export interface WorkThreadReadDeps {
   /** Every projected Work thread. */
-  readonly listThreads: () => ReadonlyArray<WorkThread>;
-  readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
+  readonly listThreads: () => ReadonlyArray<ThreadWithFolderGrant>;
+  readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   /**
    * Every turn of the thread, oldest first. It re-checks that the window may
    * open the thread and throws when it may not.
@@ -44,7 +44,7 @@ const NOT_FOUND: ThreadLifecycleToolOutcome = {
  * mention quotes, so an agent can page back to a thread's first turn.
  */
 export function createWorkThreadReadPort(deps: WorkThreadReadDeps): ThreadReadToolPort {
-  const read = (id: string): WorkThread | undefined => {
+  const read = (id: string): ThreadWithFolderGrant | undefined => {
     try {
       return deps.readThread(decodeThreadId(id));
     } catch {
@@ -54,7 +54,7 @@ export function createWorkThreadReadPort(deps: WorkThreadReadDeps): ThreadReadTo
   const resolveThread = (
     callerThreadId: string,
     reference: string | undefined,
-  ): WorkThread | undefined => {
+  ): ThreadWithFolderGrant | undefined => {
     if (reference === undefined) return read(callerThreadId);
     const parsed = parseSiblingThreadReference(reference);
     if (parsed === undefined) return read(reference);
@@ -65,7 +65,7 @@ export function createWorkThreadReadPort(deps: WorkThreadReadDeps): ThreadReadTo
   };
   const turnsOf = async (
     windowId: WindowId,
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
   ): Promise<ReadonlyArray<WorkTurnState> | undefined> => {
     try {
       return await deps.turns(windowId, thread.id);

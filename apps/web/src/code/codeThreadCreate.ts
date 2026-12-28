@@ -1,6 +1,6 @@
 import {
   decodeCodeCommand,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   type CodeCommand,
   type CodeCommandResult,
 } from "@octant/contracts/code";
@@ -177,7 +177,7 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
     kind: "command",
     command: {
       kind: "create-code-thread",
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         id: input.threadId,
         projectId: input.projectId,
         bindingRevisionId: input.prepared.bindingRevisionId,

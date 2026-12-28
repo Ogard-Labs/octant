@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ProjectForgeHost } from "./projectForgeHost";
-import type { CodeThread, GithubAuthenticationSnapshot, LinkedIssueRef } from "@octant/contracts";
+import type {
+  ThreadWithCheckout,
+  GithubAuthenticationSnapshot,
+  LinkedIssueRef,
+} from "@octant/contracts";
 import type { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { linkedIssueUpdatePort } from "../trackerIssues/agentIssueUpdates";
 import { GhRepositoryCataloguePort } from "./ghRepositoryCataloguePort";
@@ -45,7 +49,7 @@ const thread = {
   version: 1,
   createdAt: "2026-08-11T00:00:00Z",
   updatedAt: "2026-08-11T00:00:00Z",
-} as unknown as CodeThread;
+} as unknown as ThreadWithCheckout;
 
 const issuePage = {
   kind: "issues" as const,
@@ -115,7 +119,7 @@ function setup(
   options: {
     projectProfile?: { host: string; login: string };
     snapshot?: GithubAuthenticationSnapshot;
-    currentThread?: CodeThread | undefined;
+    currentThread?: ThreadWithCheckout | undefined;
     read?: ReturnType<typeof vi.fn>;
     ingestion?: Pick<ExternalContentIngestionStore, "record">;
     issueUpdates?: GithubIssueUpdatePort;
@@ -525,7 +529,7 @@ describe("GithubReadToolService", () => {
       ...thread,
       profileDisplayName: "Reviewer",
       toolConstraints: ["octant_browser"],
-    } as CodeThread;
+    } as ThreadWithCheckout;
     const read = vi.fn();
     const snapshot = vi.fn(async () => readySnapshot);
     const service = new GithubReadToolService({
@@ -556,7 +560,7 @@ describe("GithubReadToolService", () => {
       ...thread,
       profileDisplayName: "Reviewer",
       toolConstraints: ["octant_browser"],
-    } as CodeThread;
+    } as ThreadWithCheckout;
     const read = vi.fn();
     const snapshot = vi.fn(async () => readySnapshot);
     const service = new GithubReadToolService({
@@ -584,7 +588,7 @@ describe("GithubReadToolService", () => {
       ...thread,
       profileDisplayName: "Reviewer",
       toolConstraints: ["octant_browser"],
-    } as CodeThread;
+    } as ThreadWithCheckout;
     const read = vi.fn();
     const snapshot = vi.fn(async () => readySnapshot);
     const service = new GithubReadToolService({
@@ -651,7 +655,7 @@ describe("GithubReadToolService", () => {
     expect(missing.read).not.toHaveBeenCalled();
 
     const rebound = setup({
-      currentThread: { ...thread, projectId: "project-2" } as CodeThread,
+      currentThread: { ...thread, projectId: "project-2" } as ThreadWithCheckout,
     });
     const outcome = await execute(rebound.toolSet, { operation: "issues" });
     expect(outcome.isError).toBe(true);
@@ -661,7 +665,7 @@ describe("GithubReadToolService", () => {
 
   it("fails closed for an inactive thread", async () => {
     const archived = setup({
-      currentThread: { ...thread, lifecycle: "archived" } as CodeThread,
+      currentThread: { ...thread, lifecycle: "archived" } as ThreadWithCheckout,
     });
     const outcome = await execute(archived.toolSet, { operation: "issues" });
     expect(outcome.isError).toBe(true);
@@ -678,7 +682,7 @@ describe("GithubReadToolService", () => {
     const malformed = {
       ...thread,
       deliveryTarget: { ...thread.deliveryTarget, proposedBaseRepository: "../escape" },
-    } as CodeThread;
+    } as ThreadWithCheckout;
     const toolSet = service.createToolSet({
       windowId: "window-1" as never,
       thread: malformed,

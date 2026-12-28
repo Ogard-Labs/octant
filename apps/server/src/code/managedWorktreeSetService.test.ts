@@ -20,7 +20,7 @@ import {
   decodeCodeProjectFilePath,
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodeProject,
   decodeProjectAction,
@@ -29,7 +29,7 @@ import {
   decodeUtcTimestamp,
   decodeWindowId,
   type CodeRelativePath,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -228,7 +228,7 @@ async function createMultiRepoFixture() {
     updatedAt: timestamp,
   });
 
-  const thread: CodeThread = decodeCodeThread({
+  const thread: ThreadWithCheckout = decodeThreadWithCheckout({
     id: threadId,
     projectId,
     bindingRevisionId,
@@ -452,8 +452,8 @@ describe("ManagedWorktreeSetService and multi-repository worktree lifecycle", ()
     expect(initialized).toEqual({ status: "observed", submodules: ["libs/core"] });
 
     const archived = createArchivedWorktrees({
-      readCodeThreads: () => [f.thread],
-      readCodeThread: (id) => (String(id) === String(threadId) ? f.thread : undefined),
+      readThreadsWithCheckout: () => [f.thread],
+      readThreadWithCheckout: (id) => (String(id) === String(threadId) ? f.thread : undefined),
       readCodeCheckout: () => undefined,
       loadReceipt: async () => undefined,
       loadSetForThread: (id) => f.setReceipts.loadSetForThread(id),

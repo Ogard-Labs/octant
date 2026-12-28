@@ -1,6 +1,6 @@
 import type { CodeClient, CodeFileOpenResult } from "@octant/client-runtime/code-client";
 import { CodeClientFailure } from "@octant/client-runtime/code-client";
-import type { CodeRelativePath, CodeThread } from "@octant/contracts/code";
+import type { CodeRelativePath, ThreadWithCheckout } from "@octant/contracts/code";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
 import type { CodeEditorFileProjection } from "./MonacoEditorPane";
@@ -45,7 +45,7 @@ export function useCodeEditorFile(options: {
   readonly relativePath?: CodeRelativePath;
   readonly threadId?: NonNullable<CodeController["activeView"]>["thread"]["id"];
   readonly checkoutId?: NonNullable<CodeController["activeView"]>["checkout"]["id"];
-  readonly executionPolicy?: CodeThread["executionPolicy"];
+  readonly executionPolicy?: ThreadWithCheckout["executionPolicy"];
 }): {
   readonly file: CodeEditorFileProjection | undefined;
   /** Why the open or last refresh was refused or failed; unset while opening. */
@@ -197,7 +197,7 @@ function editorFileFailureText(code: string): string {
 export function editorFileProjection(
   scope: {
     readonly checkoutId: NonNullable<CodeController["activeView"]>["checkout"]["id"];
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly path: CodeRelativePath;
     readonly threadId: NonNullable<CodeController["activeView"]>["thread"]["id"];
   },

@@ -10,12 +10,12 @@ import {
   type CodeEvidenceReference,
   type CodeOperationId,
   type CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
   type HostRestartRecoveryHold,
   type Project,
   type ProviderExecutionPolicy,
   type ProviderUsageLimit,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnState,
 } from "@octant/contracts";
 import { defaultDeliveryBranchIntent } from "@octant/domain/code-worktree-source-policy";
@@ -107,7 +107,9 @@ export interface ScriptedWorkflowWorkReceiverDependencies {
   ) => Promise<
     { readonly kind: "none" | "lifted" } | { readonly kind: "held"; readonly detail: string }
   >;
-  readonly readThread: (threadId: ReturnType<typeof decodeThreadId>) => WorkThread | undefined;
+  readonly readThread: (
+    threadId: ReturnType<typeof decodeThreadId>,
+  ) => ThreadWithFolderGrant | undefined;
   /** The host's record that a purge erased this Work thread. */
   readonly purgeRecorded: (threadId: string) => boolean;
   readonly readProject: (projectId: Project["id"]) => Project | undefined;
@@ -295,7 +297,7 @@ export interface ScriptedWorkflowCodeThreadCreation {
  */
 export interface ScriptedWorkflowCodeReceiver {
   /** A host-internal read of the thread; throws when the read fails. */
-  readonly readThread: (threadId: string) => CodeThread | undefined;
+  readonly readThread: (threadId: string) => ThreadWithCheckout | undefined;
   /** Any record of the thread id exists, a purge's tombstone included. */
   readonly threadOnRecord: (threadId: string) => boolean;
   /** A purge of the thread is recorded and the thread is gone. */
@@ -373,7 +375,7 @@ export interface ScriptedWorkflowCodeReceiverDependencies {
   /** What a window's first read does after a restart: it revalidates the waiting checkouts. */
   readonly recoverCheckouts: () => Promise<void>;
   readonly journal: Journal;
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly readRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   readonly threadOnRecord: (threadId: string) => boolean;
@@ -486,7 +488,7 @@ export function createScriptedWorkflowCodeReceiver(
       // be refused as unavailable on every claim until a person looked; the
       // host revalidates first, as that read would.
       const threadId = command["threadId"];
-      let thread: CodeThread | undefined;
+      let thread: ThreadWithCheckout | undefined;
       try {
         thread = typeof threadId === "string" ? readThread(threadId) : undefined;
       } catch {

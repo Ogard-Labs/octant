@@ -1,7 +1,7 @@
 import { isComputerUseSelection } from "@octant/plugin-host/computer-use";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
-import type { ChatThread } from "@octant/contracts/chat";
+import type { ThreadWithoutFolder } from "@octant/contracts/chat";
 import type { OctantMode } from "@octant/contracts/modes";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type {
@@ -51,7 +51,7 @@ function withoutOfferedToolSelections(
 export function useExtensionDraftSelections(options: {
   readonly client?: DraftSelectionClient;
   readonly providerFamily?: ExtensionProviderFamily;
-  readonly thread?: ChatThread;
+  readonly thread?: ThreadWithoutFolder;
   readonly mode?: OctantMode;
   readonly projectId?: string | null;
   readonly threadId?: string | null;

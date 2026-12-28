@@ -8,7 +8,7 @@ import {
   type ProviderLevelChangeRequest,
   type WorkLevelChangeRequest,
   type WorkRequestId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type ThreadId,
   type Questionnaire,
   type ProjectId,
@@ -73,7 +73,7 @@ export interface WorkRequestRuntimeOptions {
    */
   readonly readThread?: (
     threadId: ThreadId,
-  ) => Pick<WorkThread, "access" | "planReturnAccess"> | undefined;
+  ) => Pick<ThreadWithFolderGrant, "access" | "planReturnAccess"> | undefined;
   /**
    * Octant Shield, read when a provider asks for approval: it answers a Work
    * thread's prompts at Auto as it answers a Code thread's, whatever the
@@ -937,7 +937,7 @@ function withoutPathOrUrl(value: string): string {
  */
 function workLevelChangeRequest(
   asked: ProviderLevelChangeRequest,
-  thread: Pick<WorkThread, "access" | "planReturnAccess"> | undefined,
+  thread: Pick<ThreadWithFolderGrant, "access" | "planReturnAccess"> | undefined,
   formattedPlan?: string,
 ): WorkLevelChangeRequest {
   if (asked.kind === "enter-plan") return { to: "plan" };

@@ -1,4 +1,8 @@
-import { decodeWorkThread, decodeWorkThreadBootstrap, decodeThreadId } from "@octant/contracts";
+import {
+  decodeThreadWithFolderGrant,
+  decodeWorkThreadBootstrap,
+  decodeThreadId,
+} from "@octant/contracts";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { buildReviewEntries } from "../review/reviewModel";
@@ -17,7 +21,7 @@ function memoryStorage(): Pick<Storage, "getItem" | "setItem"> {
 const threadId = decodeThreadId("10000000-0000-4000-8000-000000000101");
 
 function workThread() {
-  return decodeWorkThread({
+  return decodeThreadWithFolderGrant({
     id: threadId,
     projectId: "20000000-0000-4000-8000-000000000101",
     title: "Research brief",
@@ -170,7 +174,7 @@ describe("useWorkThreadNavigation", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"));
     const before = result.current;
     const listedVersion = before.threadNow(threadId)?.version ?? 0;
-    const answered = decodeWorkThread({ ...workThread(), version: listedVersion + 1 });
+    const answered = decodeThreadWithFolderGrant({ ...workThread(), version: listedVersion + 1 });
 
     act(() => {
       before.applyThread(answered);
@@ -185,7 +189,7 @@ describe("useWorkThreadNavigation", () => {
 
     // An answer about a thread the list does not hold (an archived one) is
     // not kept: the host may have moved the thread since, so it is asked.
-    const unlisted = decodeWorkThread({
+    const unlisted = decodeThreadWithFolderGrant({
       ...workThread(),
       id: "30000000-0000-4000-8000-0000000009ff",
       lifecycle: "archived",
@@ -194,7 +198,7 @@ describe("useWorkThreadNavigation", () => {
     expect(result.current.threadNow(String(unlisted.id))).toBeUndefined();
 
     // Its Restore's answer lists it again, so it is back in its list at once.
-    const restored = decodeWorkThread({ ...unlisted, lifecycle: "active", version: 2 });
+    const restored = decodeThreadWithFolderGrant({ ...unlisted, lifecycle: "active", version: 2 });
     act(() => result.current.applyThread(restored));
     expect(result.current.threadNow(String(restored.id))?.version).toBe(2);
     expect(result.current.navigation.map((row) => row.threadId)).toContain(String(restored.id));
@@ -216,7 +220,7 @@ describe("useWorkThreadNavigation", () => {
 
     act(() =>
       result.current.applyThread(
-        decodeWorkThread({
+        decodeThreadWithFolderGrant({
           id: threadId,
           projectId: "20000000-0000-4000-8000-000000000101",
           title: "Renamed brief",
@@ -300,7 +304,7 @@ describe("useWorkThreadNavigation", () => {
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
     document.dispatchEvent(new Event("visibilitychange"));
     hiddenRead.resolve({
-      threads: [decodeWorkThread({ ...workThread(), title: "Stale title" })],
+      threads: [decodeThreadWithFolderGrant({ ...workThread(), title: "Stale title" })],
       runtime: [],
     });
     // Awaiting the read the hook itself awaited settles this on delivery order
@@ -350,7 +354,7 @@ describe("useWorkThreadNavigation", () => {
     await waitFor(() => expect(navigation).toHaveBeenCalledTimes(2));
     revisionRead.resolve({
       threads: [
-        decodeWorkThread({
+        decodeThreadWithFolderGrant({
           ...workThread(),
           title: "Newest title",
           updatedAt: "2026-08-02T20:00:00.000Z",
@@ -361,7 +365,7 @@ describe("useWorkThreadNavigation", () => {
     await waitFor(() => expect(result.current.navigation[0]?.title).toBe("Newest title"));
     timerRead.resolve({
       threads: [
-        decodeWorkThread({
+        decodeThreadWithFolderGrant({
           ...workThread(),
           title: "Older title",
           updatedAt: "2026-08-01T20:30:00.000Z",

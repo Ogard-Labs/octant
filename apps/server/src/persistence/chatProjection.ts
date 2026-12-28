@@ -24,7 +24,7 @@ import {
   decodeChatCitationRecorded,
   decodeChatSettings,
   decodeChatSettingsUpdated,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeChatNavigationThread,
   decodeChatThreadCreated,
   decodeThreadId,
@@ -51,7 +51,7 @@ import {
   type ChatAttachmentId,
   type ChatSettings,
   type ChatNavigationThread,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
   type ChatThreadWindow,
   type ChatTurnId,
@@ -808,7 +808,7 @@ export class ChatProjection implements Projection {
     assertEnvelope(String(payload.threadId) === String(event.aggregateId));
     const thread = readRawThread(connection, payload.threadId);
     if (thread === undefined) return;
-    const deleting = decodeChatThread({
+    const deleting = decodeThreadWithoutFolder({
       ...thread,
       lifecycle: "deleting",
       version: event.aggregateVersion,
@@ -830,7 +830,7 @@ export class ChatProjection implements Projection {
     assertEnvelope(String(payload.threadId) === String(event.aggregateId));
     const thread = readRawThread(connection, payload.threadId);
     if (thread !== undefined) {
-      const deleted = decodeChatThread({
+      const deleted = decodeThreadWithoutFolder({
         ...thread,
         lifecycle: "deleted",
         version: event.aggregateVersion,
@@ -850,7 +850,7 @@ export class ChatProjection implements Projection {
 
   #upsertThread(
     connection: SqliteConnection,
-    thread: ChatThread,
+    thread: ThreadWithoutFolder,
     event: EventEnvelope,
     creating = false,
   ): void {
@@ -947,16 +947,16 @@ export function readChatSettings(connection: SqliteConnection): ProjectedChatSet
   };
 }
 
-export function readChatThread(
+export function readThreadWithoutFolder(
   connection: SqliteConnection,
   threadId: ThreadId,
-): ChatThread | undefined {
+): ThreadWithoutFolder | undefined {
   return readRawThread(connection, threadId);
 }
 
 /**
  * The Chat threads with an attempt still queued or streaming, in the order
- * `readChatThreads` lists them. The start-time reaper reads only these: it
+ * `readThreadsWithoutFolder` lists them. The start-time reaper reads only these: it
  * used to decode every thread view, about 150 ms at 6,000 threads, to find
  * the few a stopped host left running.
  */
@@ -986,7 +986,7 @@ export function readChatThreadIdsWithRunningAttempts(
 export function readChatBootstrapThreads(
   connection: SqliteConnection,
   excludeIds: ReadonlyArray<string>,
-): ReadonlyArray<ChatThread> {
+): ReadonlyArray<ThreadWithoutFolder> {
   const rows = connection
     .prepare(`
       SELECT t.*, 'chat-thread' AS aggregate_type, NULL AS checkout_id,
@@ -1007,10 +1007,10 @@ export function readChatBootstrapThreads(
   return rows.map((row) => ({ ...listedChatThread(connection, row), version: row.head_version }));
 }
 
-export function readChatThreads(
+export function readThreadsWithoutFolder(
   connection: SqliteConnection,
   options?: { readonly settledOnly: boolean },
-): ReadonlyArray<ChatThread> {
+): ReadonlyArray<ThreadWithoutFolder> {
   if (!options?.settledOnly)
     return listThreadSnapshots(connection, "chat").map(requireConversation);
   const rows = connection
@@ -1032,7 +1032,7 @@ export function readChatThreads(
  * the cursor and hidden sidecars cut in SQL, as the navigation read cuts them,
  * so an archive of any size decodes only the rows it answers.
  */
-export function readArchivedChatThreads(
+export function readArchivedThreadsWithoutFolder(
   connection: SqliteConnection,
   options: {
     readonly excludeIds?: ReadonlyArray<string>;
@@ -1043,7 +1043,7 @@ export function readArchivedChatThreads(
     readonly projectId?: string;
     readonly limit: number;
   },
-): ReadonlyArray<ChatThread> {
+): ReadonlyArray<ThreadWithoutFolder> {
   const where: Array<{ readonly sql: string; readonly values: ReadonlyArray<string> }> = [];
   if (options.projectId !== undefined) {
     where.push({ sql: "t.project_id = ?", values: [options.projectId] });
@@ -1079,12 +1079,12 @@ export function readArchivedChatThreads(
   return rows.map((row) => listedChatThread(connection, row));
 }
 
-function requireConversation(thread: Thread): ChatThread {
+function requireConversation(thread: Thread): ThreadWithoutFolder {
   if (!isFolderlessThread(thread)) throw new Error("Unexpected folder in transcript stream");
   return thread;
 }
 
-function listedChatThread(connection: SqliteConnection, row: ListedThreadRow): ChatThread {
+function listedChatThread(connection: SqliteConnection, row: ListedThreadRow): ThreadWithoutFolder {
   return requireConversation(listedThread(connection, row));
 }
 
@@ -1304,7 +1304,7 @@ export function readChatNavigation(
 /** The current usage-limit stop on a thread's latest active turn, if any, and its attempt. */
 function readChatLimitedFact(
   connection: SqliteConnection,
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
 ): { readonly limited: ThreadUsageLimited; readonly attemptId: string } | undefined {
   const turnId = readTurnIds(connection, thread.id).active.at(-1);
   if (turnId === undefined) return undefined;
@@ -1603,7 +1603,7 @@ function compareIds(left: string, right: string): number {
  * its task list and follow-up, and the newest sequence any of its projections
  * reached, which is where a client's event stream continues from.
  */
-function readChatThreadViewHead(connection: SqliteConnection, thread: ChatThread) {
+function readChatThreadViewHead(connection: SqliteConnection, thread: ThreadWithoutFolder) {
   const threadId = thread.id;
   const workState = readThreadWorkState(connection, threadId);
   const lastSequenceRow = connection
@@ -1834,7 +1834,7 @@ function withStreamedResponses(connection: SqliteConnection, turn: ChatTurn): Ch
 export function searchChatThreads(
   connection: SqliteConnection,
   query: string,
-): ReadonlyArray<ChatThread> {
+): ReadonlyArray<ThreadWithoutFolder> {
   const normalized = normalizeSearchText(query);
   if (normalized.length === 0) return [];
   const rows = connection
@@ -1853,7 +1853,7 @@ export function searchChatThreads(
   }>;
   return rows.map(({ schema_version, thread_json }) => {
     assertChatProjectionSchema(schema_version);
-    return decodeChatThread(JSON.parse(thread_json));
+    return decodeThreadWithoutFolder(JSON.parse(thread_json));
   });
 }
 
@@ -1920,7 +1920,7 @@ export function searchChatTranscript(
   for (const row of rows.slice(0, limit)) {
     assertChatProjectionSchema(row.search_schema_version);
     assertChatProjectionSchema(row.thread_schema_version);
-    const thread = decodeChatThread(JSON.parse(row.thread_json));
+    const thread = decodeThreadWithoutFolder(JSON.parse(row.thread_json));
     if (thread.lifecycle !== "active" && thread.lifecycle !== "archived") continue;
     const clipped = clipTranscriptSearchSnippet(row.body_text, normalized);
     hits.push({
@@ -2090,12 +2090,18 @@ export function readPendingChatPurges(
   }));
 }
 
-function readRawThread(connection: SqliteConnection, threadId: string): ChatThread | undefined {
+function readRawThread(
+  connection: SqliteConnection,
+  threadId: string,
+): ThreadWithoutFolder | undefined {
   const thread = readThreadSnapshot(connection, threadId, "chat");
   return thread === undefined ? undefined : requireConversation(thread);
 }
 
-function readStoredThread(connection: SqliteConnection, threadId: string): ChatThread | undefined {
+function readStoredThread(
+  connection: SqliteConnection,
+  threadId: string,
+): ThreadWithoutFolder | undefined {
   const thread = readThreadSnapshot(connection, threadId, "chat", { storedOnly: true });
   return thread === undefined ? undefined : requireConversation(thread);
 }

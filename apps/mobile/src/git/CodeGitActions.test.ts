@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadMobileCodeThread } from "@octant/client-runtime";
-import type { CodeThread } from "@octant/contracts";
+import type { ThreadWithCheckout } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import { createMobileMockScenario } from "../dev/mobileMockScenario";
 import { CodeGitActions, codeGitOffers, type CodeGitStanding } from "./CodeGitActions";
@@ -112,7 +112,10 @@ async function sample() {
 }
 
 describe("what the phone offers on a Code thread's checkout", () => {
-  const offers = (policy: CodeThread["executionPolicy"], standing: Partial<CodeGitStanding>) =>
+  const offers = (
+    policy: ThreadWithCheckout["executionPolicy"],
+    standing: Partial<CodeGitStanding>,
+  ) =>
     codeGitOffers(
       { executionPolicy: policy },
       { watchingOnly: false, actsAsHostPerson: true, onServer: false, ...standing },

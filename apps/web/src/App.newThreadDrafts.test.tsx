@@ -10,10 +10,10 @@ import { applyWorkspaceOperation } from "@octant/domain";
 import {
   decodeMentionableThreadId,
   decodeWorkSettingsUpdated,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   type AggregateVersion,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import {
   decodeBindingRevisionId,
@@ -2145,8 +2145,8 @@ describe("Work scratch folders and Turn into Project", () => {
     id: ReturnType<typeof decodeThreadId>,
     boundProjectId: ProjectId,
     title: string,
-  ): WorkThread {
-    return decodeWorkThread({
+  ): ThreadWithFolderGrant {
+    return decodeThreadWithFolderGrant({
       id,
       projectId: boundProjectId,
       title,
@@ -2161,7 +2161,7 @@ describe("Work scratch folders and Turn into Project", () => {
     });
   }
 
-  function makeWorkClients(initialThreads: ReadonlyArray<WorkThread> = []) {
+  function makeWorkClients(initialThreads: ReadonlyArray<ThreadWithFolderGrant> = []) {
     const threads = [...initialThreads];
     const workThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [...threads] })),

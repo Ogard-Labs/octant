@@ -1,9 +1,9 @@
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWindowId,
   type CodeCommand,
   type CodeSettings,
-  type CodeThread,
+  type ThreadWithCheckout,
   type NativeHarnessSlot,
   type NativeHarnessSlotCandidate,
   type Project,
@@ -53,8 +53,8 @@ function slot(
   } as NativeHarnessSlot;
 }
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function codeThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: PROJECT,
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -109,7 +109,7 @@ function harness(
     readonly reviewFlows?: CoordinatorServicePorts["readReviewFlows"];
   } = {},
 ) {
-  const threads = new Map<string, CodeThread>([
+  const threads = new Map<string, ThreadWithCheckout>([
     [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true })],
   ]);
   const executed: Array<{ readonly command: CodeCommand; readonly context: unknown }> = [];

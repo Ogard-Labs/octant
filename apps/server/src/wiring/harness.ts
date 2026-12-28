@@ -49,7 +49,7 @@ import { recordShieldReviewUsage, recordOneShotUsage } from "../shield/shieldUsa
 import { createRuntimeForgeChangeObserver } from "../shield/runtimeForgeChanges";
 import {
   AggregateId,
-  type CodeThread,
+  type ThreadWithCheckout,
   decodeThreadId,
   decodeProjectId,
   decodeNativeHarnessTurnId,
@@ -199,7 +199,9 @@ import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly projectGithubAccounts: Pick<ProjectGithubAccounts, "launch">;
   readonly threadSecrets: Pick<ThreadSecretService, "ownsFile">;
-  readonly projectForge: (projectId: CodeThread["projectId"]) => Promise<"gitlab" | undefined>;
+  readonly projectForge: (
+    projectId: ThreadWithCheckout["projectId"],
+  ) => Promise<"gitlab" | undefined>;
   readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "mark">;
 } & Pick<
     AuthorityWiring,
@@ -565,7 +567,7 @@ export function wireHarness(deps: HarnessDependencies) {
   /** The Project a Code or Work thread belongs to, whose own server list applies. */
   const threadProjectId = (threadId: string): string | undefined => {
     const projectId =
-      persistence.readCodeThread(threadId as never)?.projectId ??
+      persistence.readThreadWithCheckout(threadId as never)?.projectId ??
       workThreadProjection.read(threadId as never)?.projectId;
     return projectId === undefined ? undefined : String(projectId);
   };
@@ -931,7 +933,7 @@ export function wireHarness(deps: HarnessDependencies) {
         providerInstance: (id) => persistence.readProviderInstance(id),
         codeCheckout: (id) => {
           try {
-            const thread = persistence.readCodeThread(decodeThreadId(id));
+            const thread = persistence.readThreadWithCheckout(decodeThreadId(id));
             return thread === undefined
               ? undefined
               : persistence.readCodeCheckout(thread.checkoutId);
@@ -1352,7 +1354,7 @@ export function wireHarness(deps: HarnessDependencies) {
     },
   };
   const readTurnExecutionPolicy = codeTurnExecutionPolicyReader({
-    readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+    readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
     codeSessionAuthority,
     codeOperationRuntime: { threadWithActiveTurnPosture: codeParentActiveTurn },
   });
@@ -1364,7 +1366,7 @@ export function wireHarness(deps: HarnessDependencies) {
         denialsPerThread: settings.shieldDenialsPerThread,
       };
     },
-    readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+    readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
     chosenReviewer: (thread) => {
       const project = persistence.readProject(thread.projectId);
       if (project?.type === "work") {
@@ -1385,12 +1387,12 @@ export function wireHarness(deps: HarnessDependencies) {
         ?.refusesBackgroundModelCalls,
     readTurnExecutionPolicy: (threadId) => readTurnExecutionPolicy(threadId),
     readTurnAutoApprove: codeTurnAutoApproveReader({
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       codeOperationRuntime: { threadWithActiveTurnPosture: codeParentActiveTurn },
     }),
     // Work threads are reviewed at Auto as Code threads are; a Work turn's
     // level is its running turn's, else the thread's own.
-    readWorkThread: (threadId) => workThreadProjection.read(threadId),
+    readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
     readWorkTurnAccess: (threadId) => runningWorkTurnAccess(threadId),
     // What the person wrote: each turn's prompt, leaving out the turns the host
     // itself accepted to deliver a subagent's result.
@@ -1535,7 +1537,7 @@ export function wireHarness(deps: HarnessDependencies) {
   // never opens commands the turn has not run yet; turning it on applies
   // at once, since that only narrows.
   const threadKeepsSandbox = (threadId: string): boolean => {
-    const code = persistence.readCodeThread(threadId as never);
+    const code = persistence.readThreadWithCheckout(threadId as never);
     if (code !== undefined) {
       return (codeParentActiveTurn?.(code) ?? code).fullAccessSandbox === true;
     }
@@ -1557,7 +1559,7 @@ export function wireHarness(deps: HarnessDependencies) {
   const windowsHarnessCommandShell =
     windowsHarnessOptions && createNativeHarnessShell(windowsHarnessOptions);
   const projectForge = async (threadId: string) => {
-    const thread = persistence.readCodeThread(decodeThreadId(threadId));
+    const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
     return thread === undefined ? undefined : deps.projectForge(thread.projectId);
   };
   const runtimeForgeChanges = createRuntimeForgeChangeObserver({
@@ -1585,14 +1587,14 @@ export function wireHarness(deps: HarnessDependencies) {
       branches: (threadId) => {
         if (
           projectId === undefined ||
-          persistence.readCodeThread(decodeThreadId(threadId)) !== undefined
+          persistence.readThreadWithCheckout(decodeThreadId(threadId)) !== undefined
         )
           return codeThreadBranches(persistence, threadId);
         const project = persistence.readProject(decodeProjectId(projectId));
         return {
           agentsMayMerge: project?.type === "work" || codeProjectAgentsMayMerge(project),
           otherThreadBranches: persistence
-            .readCodeThreads()
+            .readThreadsWithCheckout()
             .filter(
               (other) => String(other.projectId) === projectId && other.lifecycle === "active",
             )
@@ -1648,7 +1650,7 @@ export function wireHarness(deps: HarnessDependencies) {
           }),
         };
       }
-      const thread = persistence.readCodeThread(decodeThreadId(input.threadId));
+      const thread = persistence.readThreadWithCheckout(decodeThreadId(input.threadId));
       if (
         project.type !== "code" ||
         !thread ||
@@ -1829,7 +1831,7 @@ export function wireHarness(deps: HarnessDependencies) {
       return access === undefined ? undefined : workThreadAccessOf(access).executionPolicy;
     },
     readCodeExecutionPolicy: codeTurnExecutionPolicyReader({
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       codeSessionAuthority,
       codeOperationRuntime: { threadWithActiveTurnPosture: codeParentActiveTurn },
     }),
@@ -1884,7 +1886,7 @@ export function wireHarness(deps: HarnessDependencies) {
   // what later areas add.
   contributeChildTools((input) => nativeHarnessComposition.forAgentRun(input));
   const prepareCredentialCommand = createCommandCredentialPreparation({
-    readThread: (id) => persistence.readCodeThread(id),
+    readThread: (id) => persistence.readThreadWithCheckout(id),
     providerKind: (thread) =>
       persistence.readProviderInstance(thread.providerInstanceId)?.driverKind,
     ordinary: nativeHarnessComposition,
@@ -1961,7 +1963,10 @@ export type HarnessWiring = ReturnType<typeof wireHarness>;
  * is refused.
  */
 export function codeThreadBranches(
-  persistence: Pick<PersistenceService, "readCodeThread" | "readCodeThreads" | "readProject">,
+  persistence: Pick<
+    PersistenceService,
+    "readThreadWithCheckout" | "readThreadsWithCheckout" | "readProject"
+  >,
   threadId: string,
 ): {
   readonly ownBranch?: string;
@@ -1973,9 +1978,9 @@ export function codeThreadBranches(
    */
   readonly codeThread?: true;
 } {
-  let thread: CodeThread | undefined;
+  let thread: ThreadWithCheckout | undefined;
   try {
-    thread = persistence.readCodeThread(decodeThreadId(threadId));
+    thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
   } catch {
     return { otherThreadBranches: [], agentsMayMerge: false };
   }
@@ -1987,7 +1992,7 @@ export function codeThreadBranches(
     // A Code thread whose Project cannot be read is refused its merge.
     agentsMayMerge: codeProjectAgentsMayMerge(persistence.readProject(own.projectId)),
     otherThreadBranches: persistence
-      .readCodeThreads()
+      .readThreadsWithCheckout()
       .filter(
         (other) =>
           String(other.projectId) === String(own.projectId) &&

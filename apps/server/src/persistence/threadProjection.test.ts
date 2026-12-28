@@ -5,8 +5,8 @@ import { randomUUID } from "node:crypto";
 import { decodeThreadId, type Thread } from "@octant/contracts/thread";
 import { threadRoute } from "@octant/domain/thread-policy";
 import { describe, expect, it } from "vitest";
-import { readChatThread, ChatProjection } from "./chatProjection";
-import { readCodeThread, CodeProjection } from "./codeProjection";
+import { readThreadWithoutFolder, ChatProjection } from "./chatProjection";
+import { readThreadWithCheckout, CodeProjection } from "./codeProjection";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { Journal } from "./journal";
 import { catchUpProjection, rebuildProjections } from "./projection";
@@ -132,10 +132,10 @@ describe("one thread projection", () => {
         );
         expect(live.read(otherId)).toEqual(changed);
         expect(live.list()).toEqual([changed]);
-        expect(readChatThread(db, id)).toEqual(records[0]);
-        expect(readCodeThread(db, checkout.id)).toEqual(records[2]);
-        expect(readCodeThread(db, id)).toBeUndefined();
-        expect(readChatThread(db, checkout.id)).toBeUndefined();
+        expect(readThreadWithoutFolder(db, id)).toEqual(records[0]);
+        expect(readThreadWithCheckout(db, checkout.id)).toEqual(records[2]);
+        expect(readThreadWithCheckout(db, id)).toBeUndefined();
+        expect(readThreadWithoutFolder(db, checkout.id)).toBeUndefined();
         expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       }
     } finally {
@@ -197,8 +197,8 @@ describe("one thread projection", () => {
         readAgentThread({ readThread: (threadId) => readThread(db, threadId) }, id),
       ).toBeUndefined();
       expect(readThreadRoutes(db, [id, otherId])).toEqual(new Map([[otherId, "work"]]));
-      expect(readChatThread(db, id)).toEqual(text);
-      expect(readCodeThread(db, id)).toMatchObject({
+      expect(readThreadWithoutFolder(db, id)).toEqual(text);
+      expect(readThreadWithCheckout(db, id)).toMatchObject({
         id,
         projectId,
         checkoutId,

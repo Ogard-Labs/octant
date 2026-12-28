@@ -219,10 +219,10 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       agentRuns: persistence.agentRunProjection,
       threadExists: (input) => {
         if (input.threadType === "chat-thread") {
-          return persistence.readChatThread(input.threadId as never) !== undefined;
+          return persistence.readThreadWithoutFolder(input.threadId as never) !== undefined;
         }
         if (input.threadType === "code-thread") {
-          return persistence.readCodeThread(input.threadId as never) !== undefined;
+          return persistence.readThreadWithCheckout(input.threadId as never) !== undefined;
         }
         return workThreadProjection.read(input.threadId as never) !== undefined;
       },
@@ -270,7 +270,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     );
     const shellService = new ShellService({
       persistence,
-      readWorkThread: (threadId) => workThreadProjection.read(threadId),
+      readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
       serverCodeProjects: {
         has: (projectId) => serverProjectStore.codeProject(String(projectId)) !== undefined,
         holdsThread: (thread) => serverProjectOf(serverProjectStore, thread) !== undefined,
@@ -304,7 +304,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const themeRoutes = createThemeRouteHandler({ service: themeService, windowAuthorityStore });
     const threadFolderService = new ThreadFolderService({
       persistence,
-      readWorkThreads: () => workThreadProjection.list(),
+      readThreadsWithFolderGrant: () => workThreadProjection.list(),
       ...(readThreadStatus === undefined ? {} : { readThreadStatus }),
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
@@ -396,7 +396,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     }): boolean => {
       let thread;
       try {
-        thread = persistence.readCodeThread(threadId as never);
+        thread = persistence.readThreadWithCheckout(threadId as never);
       } catch {
         return false;
       }
@@ -406,7 +406,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     // What a paired device's plan, goal and loop requests are judged by: it has
     // no workspace here, so the thread and its Project must both be active.
     const threadPlanLookup: GoalThreadLookup = {
-      readWorkThread: (threadId) => {
+      readThreadWithFolderGrant: (threadId) => {
         try {
           const thread = workThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined
@@ -416,9 +416,9 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
           return undefined;
         }
       },
-      readCodeThread: (threadId) => {
+      readThreadWithCheckout: (threadId) => {
         try {
-          const thread = persistence.readCodeThread(decodeThreadId(threadId));
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           return thread === undefined
             ? undefined
             : { projectId: String(thread.projectId), lifecycle: thread.lifecycle };
@@ -532,10 +532,10 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const playbookRoutes = createPlaybookRouteHandler({
       service: playbookService,
       windowAuthorityStore,
-      readCodeThread: (threadId) => {
+      readThreadWithCheckout: (threadId) => {
         let thread;
         try {
-          thread = persistence.readCodeThread(decodeThreadId(threadId));
+          thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         } catch {
           return undefined;
         }
@@ -648,12 +648,12 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     }) {
       const threadId = String(scopeId);
       if (threadKind === "chat-thread") {
-        return persistence.readChatThread(decodeThreadId(threadId))?.projectId;
+        return persistence.readThreadWithoutFolder(decodeThreadId(threadId))?.projectId;
       }
       if (threadKind === "work-thread") {
         return workThreadProjection.read(decodeThreadId(threadId))?.projectId;
       }
-      return persistence.readCodeThread(decodeThreadId(threadId))?.projectId;
+      return persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId;
     }
     const keptVideoChoices = createKeptImageGenerationChoices({
       media: "video",

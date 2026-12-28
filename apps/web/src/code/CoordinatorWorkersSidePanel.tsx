@@ -1,6 +1,6 @@
 import { lazy, Suspense, useId, useMemo, useRef, useState } from "react";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeProviderSessionId } from "@octant/contracts/providers";
@@ -25,9 +25,9 @@ const BoardBranchDialog = lazy(() => import("./BoardBranchDialog"));
 export interface CoordinatorBranchPreviewContext {
   readonly projectId: ProjectId;
   readonly projectName: string;
-  readonly coordinatorThread: Pick<CodeThread, "id" | "checkoutId" | "deliveryTarget">;
+  readonly coordinatorThread: Pick<ThreadWithCheckout, "id" | "checkoutId" | "deliveryTarget">;
   readonly codeClient: CodeClient;
-  readonly threads: ReadonlyArray<CodeThread>;
+  readonly threads: ReadonlyArray<ThreadWithCheckout>;
   readonly checkouts: ReadonlyArray<CodeCheckoutIdentity>;
   readonly onOpenThread?: (target: CodeThreadOpenTarget) => void;
 }

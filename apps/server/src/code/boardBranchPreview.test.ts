@@ -6,7 +6,7 @@ import {
   decodeCodeCheckoutIdentity,
   decodeCodeCheckoutId,
   decodeWorktreeReceiptId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWindowId,
 } from "@octant/contracts";
 import {
@@ -43,7 +43,7 @@ function branchQuery(...branches: string[]) {
 const query = branchQuery("parser", "formatter", "examples");
 const sixBranches = branchQuery("parser", "formatter", "api", "docs", "style", "examples");
 const branchThread = (source: (typeof query.sources)[number]) =>
-  decodeCodeThread({
+  decodeThreadWithCheckout({
     id: source.threadId,
     projectId: query.projectId,
     bindingRevisionId: id(2),
@@ -834,7 +834,7 @@ describe("Board branch preview", () => {
         previewBranchOrder.mock.calls.length === 0
           ? threads
           : threads.map((thread, index) =>
-              index === 1 ? decodeCodeThread({ ...thread, ...change }) : thread,
+              index === 1 ? decodeThreadWithCheckout({ ...thread, ...change }) : thread,
             );
       expect(await previewBoardBranches(query, { ...access, listed })).toMatchObject({
         kind: "refused",
@@ -943,7 +943,7 @@ describe("Board branch preview", () => {
     ]) {
       const listed = async () =>
         threads.map((thread, index) =>
-          index === 1 ? decodeCodeThread({ ...thread, ...changes }) : thread,
+          index === 1 ? decodeThreadWithCheckout({ ...thread, ...changes }) : thread,
         );
       expect(await previewBoardBranches(query, { ...access, listed })).toMatchObject({
         kind: "refused",
@@ -1171,7 +1171,7 @@ describe("Board branch conflicts", () => {
         previewBranchOrder.mock.calls.length === 0
           ? threads
           : threads.map((thread, index) =>
-              index === 1 ? decodeCodeThread({ ...thread, ...change }) : thread,
+              index === 1 ? decodeThreadWithCheckout({ ...thread, ...change }) : thread,
             );
       expect(await boardBranchConflicts(selection, { ...scope, listed })).toEqual([]);
       expect(previewBranchOrder).toHaveBeenCalledOnce();
@@ -1191,7 +1191,7 @@ describe("Board branch conflicts", () => {
       }),
     ).toEqual([]);
     expect(previewBranchOrder).not.toHaveBeenCalled();
-    const extra = decodeCodeThread({
+    const extra = decodeThreadWithCheckout({
       ...threads[0],
       title: "extra",
       id: id(70),
@@ -1227,7 +1227,7 @@ describe("Board branch conflicts", () => {
           threads
             .slice(0, 2)
             .map((thread, index) =>
-              index === 0 ? thread : decodeCodeThread({ ...thread, ...change }),
+              index === 0 ? thread : decodeThreadWithCheckout({ ...thread, ...change }),
             ),
       })),
     ]) {

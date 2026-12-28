@@ -12,7 +12,7 @@ import {
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
 import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
 import { buildModelPickerGroups, type CreateHostViewScope } from "@octant/domain";
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -275,7 +275,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
                 ? {}
                 : {
                     renderThreadExtras: (
-                      thread: CodeThread,
+                      thread: ThreadWithCheckout,
                       checkout: CodeCheckoutIdentity | undefined,
                       preview: (page: ThreadServerPreview) => void,
                     ) => {

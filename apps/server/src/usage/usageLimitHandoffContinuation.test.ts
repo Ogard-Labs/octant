@@ -3,15 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeChatThreadView,
   decodeCodeEvidenceBatchResponse,
   decodeCodeEvidenceContentId,
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
   decodeCodeRuntimeWork,
-  decodeCodeThread,
-  decodeWorkThread,
+  decodeThreadWithCheckout,
+  decodeThreadWithFolderGrant,
   decodeWorkTurnState,
   type ChatCommandResult,
   type CodeOperationCommand,
@@ -67,7 +67,7 @@ function openConnection(): SqliteConnection {
 const onTarget = { providerInstanceId: ids.target };
 
 function chatThread(overrides: Record<string, unknown> = {}) {
-  return decodeChatThread({
+  return decodeThreadWithoutFolder({
     id: ids.thread,
     title: "Provider-neutral Chat",
     lifecycle: "active",
@@ -124,7 +124,7 @@ function chatView(attemptId: string) {
 }
 
 function workThread(overrides: Record<string, unknown> = {}) {
-  return decodeWorkThread({
+  return decodeThreadWithFolderGrant({
     id: ids.thread,
     projectId: ids.project,
     title: "Draft brief",
@@ -181,7 +181,7 @@ function stoppedWorkTurn(turnId = ids.turn) {
 }
 
 function codeThread(overrides: Record<string, unknown> = {}) {
-  return decodeCodeThread({
+  return decodeThreadWithCheckout({
     id: ids.thread,
     projectId: ids.project,
     bindingRevisionId: ids.binding,

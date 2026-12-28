@@ -3,7 +3,7 @@ import type {
   CleanedUpWorktreeRefusalReason,
   CodeCheckoutId,
   CodeCheckoutIdentity,
-  CodeThread,
+  ThreadWithCheckout,
   ThreadId,
   RestoreCleanedUpWorktreeResult,
 } from "@octant/contracts";
@@ -12,8 +12,8 @@ import type { ManagedWorktreeReceipt } from "./managedWorktreeReceiptStore";
 import type { ManagedWorktreeReclaimResult } from "./managedWorktreeReclaim";
 
 export interface CleanedUpWorktreesDependencies {
-  readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
-  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThreadsWithCheckout: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
   readonly restore: (
@@ -111,7 +111,9 @@ export function cleanedUpWorktreeOf(
  * person's, at a window on this computer; the sweep never restores.
  */
 export function createCleanedUpWorktrees(dependencies: CleanedUpWorktreesDependencies) {
-  async function receiptOf(thread: CodeThread): Promise<ManagedWorktreeReceipt | undefined> {
+  async function receiptOf(
+    thread: ThreadWithCheckout,
+  ): Promise<ManagedWorktreeReceipt | undefined> {
     const checkout = dependencies.readCodeCheckout(thread.checkoutId);
     if (checkout?.kind !== "managed-worktree") return undefined;
     const receipt = await dependencies
@@ -123,7 +125,7 @@ export function createCleanedUpWorktrees(dependencies: CleanedUpWorktreesDepende
   return {
     async list(): Promise<ReadonlyArray<CleanedUpWorktree>> {
       const listed: CleanedUpWorktree[] = [];
-      for (const thread of dependencies.readCodeThreads()) {
+      for (const thread of dependencies.readThreadsWithCheckout()) {
         const receipt = await receiptOf(thread);
         if (receipt?.reclaim === undefined) continue;
         const state = cleanedUpStanding(receipt);
@@ -142,7 +144,7 @@ export function createCleanedUpWorktrees(dependencies: CleanedUpWorktreesDepende
     },
 
     async restore(threadId: ThreadId): Promise<RestoreCleanedUpWorktreeResult> {
-      const thread = dependencies.readCodeThread(threadId);
+      const thread = dependencies.readThreadWithCheckout(threadId);
       if (thread === undefined) return cleanedUpRefusal("not-found");
       const receipt = await receiptOf(thread);
       if (receipt === undefined) return cleanedUpRefusal("not-cleaned-up");

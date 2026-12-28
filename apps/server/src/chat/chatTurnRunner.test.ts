@@ -15,7 +15,7 @@ import {
   decodeProviderServiceLimits,
   decodeProviderSessionId,
   type ChatAttempt,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import { Deferred, Effect, Exit, Fiber, Queue, Stream } from "effect";
@@ -50,7 +50,7 @@ const subject = decodeContextSubjectRef({
   aggregateId: String(threadId),
 });
 
-const thread = (): ChatThread =>
+const thread = (): ThreadWithoutFolder =>
   ({
     id: threadId,
     title: "Turn runner",
@@ -63,7 +63,7 @@ const thread = (): ChatThread =>
     version: 1,
     createdAt: now,
     updatedAt: now,
-  }) as ChatThread;
+  }) as ThreadWithoutFolder;
 
 const attempt = (outcome: ChatAttempt["outcome"] = "queued"): ChatAttempt =>
   ({

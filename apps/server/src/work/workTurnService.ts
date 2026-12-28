@@ -104,7 +104,7 @@ import {
   type WorkAttachmentReference,
   type WorkAccess,
   type ComputerUseDestinationSelection,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkThreadTranscript,
   type WorkThreadTranscriptWindow,
   type WorkThreadTranscriptWindowRequest,
@@ -145,6 +145,8 @@ import {
   type EventActor,
   type AutoReviewer,
   type ProviderCapabilities,
+  type ProviderInstanceId,
+  type ProviderModelId,
 } from "@octant/contracts";
 import type { olderFollowUpSenders } from "../automation/automationMessageSender";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
@@ -469,10 +471,10 @@ export interface WorkTurnStartOptions {
  */
 export interface ServerWorkTurns {
   /** Whether the thread runs in a server Work Project, on the binding that Project derives. */
-  readonly holds: (thread: WorkThread) => boolean;
+  readonly holds: (thread: ThreadWithFolderGrant) => boolean;
   /** The turn's folder on the server and its tools there, or why it cannot run. */
   readonly bind: (
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
     turn: { readonly windowId: WindowId; readonly routineRun?: AutomationRunReference },
   ) =>
     | {
@@ -514,12 +516,10 @@ export interface WorkTurnServiceDependencies {
     readonly readProject: (projectId: ProjectId) => Project | undefined;
     /** The Project's memory, whose active entries every turn in it carries. */
     readonly readProjectMemory?: (projectId: ProjectId) => ProjectMemoryView;
-    readonly readProviderInstance: (
-      instanceId: WorkThread["providerInstanceId"],
-    ) => ProviderInstance | undefined;
+    readonly readProviderInstance: (instanceId: ProviderInstanceId) => ProviderInstance | undefined;
     readonly readProviderModel?: (
-      instanceId: WorkThread["providerInstanceId"],
-      modelId: WorkThread["modelId"],
+      instanceId: ProviderInstanceId,
+      modelId: ProviderModelId,
     ) => ProviderModel | undefined;
     readonly journal: {
       readonly latestAggregateEvent?: (input: {
@@ -546,10 +546,13 @@ export interface WorkTurnServiceDependencies {
   };
   readonly threads: {
     readonly bootstrap: (windowId: WindowId) => Promise<{
-      readonly threads: ReadonlyArray<WorkThread>;
+      readonly threads: ReadonlyArray<ThreadWithFolderGrant>;
     }>;
-    readonly read: (windowId: WindowId, threadId: ThreadId) => Promise<WorkThread | undefined>;
-    readonly readForHostExport?: (threadId: ThreadId) => WorkThread | undefined;
+    readonly read: (
+      windowId: WindowId,
+      threadId: ThreadId,
+    ) => Promise<ThreadWithFolderGrant | undefined>;
+    readonly readForHostExport?: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   };
   readonly projects: {
     readonly bootstrap: (windowId: WindowId) => Promise<{
@@ -568,16 +571,14 @@ export interface WorkTurnServiceDependencies {
       workingDirectory: ThreadWorkingDirectory,
     ) => Promise<string>;
   };
-  readonly resolveDriver: (
-    providerInstanceId: WorkThread["providerInstanceId"],
-  ) => ProviderDriver | undefined;
+  readonly resolveDriver: (providerInstanceId: ProviderInstanceId) => ProviderDriver | undefined;
   /**
    * Journals that an empty thread continues a provider session begun outside
    * Octant, marking it as carrying outside content first. Absent, no Work
    * thread is started from such a session.
    */
   readonly recordAdoptedSession?: (
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
     adopted: WorkThreadAdoptedSession,
     history: ImportedSessionHistory,
     actor?: EventActor,
@@ -613,14 +614,14 @@ export interface WorkTurnServiceDependencies {
    * models. Absent or false keeps refusing a follow-up whose model differs
    * from the session's.
    */
-  readonly supportsModelSwitch?: (providerInstanceId: WorkThread["providerInstanceId"]) => boolean;
+  readonly supportsModelSwitch?: (providerInstanceId: ProviderInstanceId) => boolean;
   /**
    * Selects the thread's own earlier conversation for a turn that moves it to
    * a provider keeping its history in a session of its own. Absent on a host
    * that cannot hand a conversation over, which then refuses such a switch.
    */
   readonly selectConversationHandoff?: (
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
     /** Why the turn starts a new session; the receiving model is told which. */
     purpose: "provider-switch" | "rewind" | "fork",
   ) => AgentRunParentContextSelection;
@@ -635,8 +636,8 @@ export interface WorkTurnServiceDependencies {
   readonly accountSessionCarrier?: AccountSessionCarrier;
   readonly platform?: NodeJS.Platform;
   readonly supportsAttachments?: (input: {
-    readonly providerInstanceId: WorkThread["providerInstanceId"];
-    readonly modelId: WorkThread["modelId"];
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly modelId: ProviderModelId;
   }) => boolean;
   /**
    * Whether the provider takes an attached file of this type as it is (a PDF
@@ -645,8 +646,8 @@ export interface WorkTurnServiceDependencies {
    */
   readonly takesFileNatively?: (
     input: {
-      readonly providerInstanceId: WorkThread["providerInstanceId"];
-      readonly modelId: WorkThread["modelId"];
+      readonly providerInstanceId: ProviderInstanceId;
+      readonly modelId: ProviderModelId;
     },
     mediaType: string,
   ) => boolean;
@@ -657,8 +658,8 @@ export interface WorkTurnServiceDependencies {
   readonly describeImages?: (input: {
     readonly threadId: ThreadId;
     readonly projectId: ProjectId;
-    readonly providerInstanceId: WorkThread["providerInstanceId"];
-    readonly modelId: WorkThread["modelId"];
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly modelId: ProviderModelId;
     readonly images: ReadonlyArray<TurnImage>;
     readonly signal?: AbortSignal;
   }) => Promise<TurnImagesDescription>;
@@ -683,14 +684,14 @@ export interface WorkTurnServiceDependencies {
    * Settings'). Octant Shield chosen means the provider's own reviewer stays
    * off, so its prompts reach Octant.
    */
-  readonly chosenAutoReviewer?: (thread: WorkThread) => AutoReviewer | undefined;
+  readonly chosenAutoReviewer?: (thread: ThreadWithFolderGrant) => AutoReviewer | undefined;
   /**
    * Resolves the cached provider capabilities for a thread's provider, so the
    * service can check `harnessAutoReview` without re-probing on every turn.
    * Absent means capabilities are unknown, so delegation is never enabled.
    */
   readonly resolveProviderCapabilities?: (
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
   ) => Pick<ProviderCapabilities, "harnessAutoReview"> | undefined;
   /**
    * Reads whether a thread has ingested untrusted external content. Used to
@@ -712,7 +713,7 @@ export interface WorkTurnServiceDependencies {
    * pretending a provider can reach the folder.
    */
   readonly resolveAppManagedTools?: (input: {
-    readonly thread: WorkThread;
+    readonly thread: ThreadWithFolderGrant;
     readonly projectRoot: string;
     /** The Project's extra folders, which file tools treat as the root. */
     readonly extraFolders?: ReadonlyArray<string>;
@@ -726,12 +727,12 @@ export interface WorkTurnServiceDependencies {
   }) => AppManagedToolSet | undefined;
   /** The Work thread's sole running desktop when the host has no screen of its own. */
   readonly threadDesktopDestination?: (
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
   ) => ComputerUseDestinationSelection | undefined;
   /** Whether this turn can bind Computer to the selected disposable desktop lease. */
   readonly admitsComputerUseDestination?: (input: {
     readonly windowId: WindowId;
-    readonly thread: WorkThread;
+    readonly thread: ThreadWithFolderGrant;
     readonly turnAccess: WorkAccess;
     readonly destination: ComputerUseDestinationSelection;
     readonly routineRun?: AutomationRunReference;
@@ -786,7 +787,7 @@ export interface WorkTurnServiceDependencies {
    * principal other than a window on this host).
    */
   readonly personMemoryBlock?: (input: {
-    readonly thread: WorkThread;
+    readonly thread: ThreadWithFolderGrant;
     readonly windowId: WindowId;
     /** The turn starts a provider session that does not resume an earlier one. */
     readonly startsFreshSession: boolean;
@@ -802,7 +803,7 @@ export interface WorkTurnServiceDependencies {
    * order. Every turn gets them, whoever started it: they grant nothing.
    */
   readonly octantInstructionBlocks?: (input: {
-    readonly thread: WorkThread;
+    readonly thread: ThreadWithFolderGrant;
   }) => ReadonlyArray<OctantInstructionsBlock>;
   /**
    * Host-written roster and worker state notices for a designated Work
@@ -857,7 +858,7 @@ export interface WorkTurnServiceDependencies {
   readonly turnFileObserver?: WorkTurnFileObserver;
   readonly onProjectHookTurnSettled?: (input: {
     readonly windowId: WindowId;
-    readonly thread: WorkThread;
+    readonly thread: ThreadWithFolderGrant;
     readonly requestId: WorkTurnRequestId;
     readonly root: string;
     readonly current: () => boolean;
@@ -1196,7 +1197,7 @@ export class WorkTurnService {
    * given.
    */
   #selectConversationHandoff(
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
     previous: WorkTurnState,
     reason: "provider-switch" | "branch" | "rewind",
     /** Why a move to another account of the same provider did not carry its session. */
@@ -1662,7 +1663,9 @@ export class WorkTurnService {
    * current binding, with the thread's own folder, provider and model. A thread
    * with no turn has nothing to judge here.
    */
-  turnStandingRefusal(thread: WorkThread): "project-unavailable" | "binding-changed" | undefined {
+  turnStandingRefusal(
+    thread: ThreadWithFolderGrant,
+  ): "project-unavailable" | "binding-changed" | undefined {
     const last = this.#projection.latestForThread(thread.id)?.authority;
     if (last === undefined) return undefined;
     // A server thread's binding is the one its Project derives; it stands
@@ -1700,7 +1703,7 @@ export class WorkTurnService {
    * goes through ordinary admission, which takes up that session again.
    */
   restartContinuationReadiness(
-    thread: WorkThread | undefined,
+    thread: ThreadWithFolderGrant | undefined,
     cut: Pick<WorkTurnCutOffByRestart, "requestId" | "reachedRuntime">,
   ): RestartContinuationReadiness {
     if (thread === undefined || thread.lifecycle !== "active") return { kind: "settled" };
@@ -1964,7 +1967,7 @@ export class WorkTurnService {
    * is admitted.
    */
   #conversationRefusal(
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
   ): { readonly message: string; readonly adopted?: ProviderNativeSessionId } | undefined {
     if (
       thread.adoptedSession !== undefined ||
@@ -1993,7 +1996,7 @@ export class WorkTurnService {
   ): Promise<
     | {
         readonly status: "ready";
-        readonly thread: WorkThread;
+        readonly thread: ThreadWithFolderGrant;
         readonly projectRoot: string;
         /** What the Project granted the thread's folder when the target was read. */
         readonly folderAuthority: string;
@@ -2069,7 +2072,10 @@ export class WorkTurnService {
 
   // A Work turn has its own aggregate. Even an unchanged thread version
   // can have an intervening turn, including a turn since rewound.
-  #requireFirstTurn(command: StartWorkThreadTurnCommand, thread: WorkThread | undefined) {
+  #requireFirstTurn(
+    command: StartWorkThreadTurnCommand,
+    thread: ThreadWithFolderGrant | undefined,
+  ) {
     const expected = command.expectedFirstTurn;
     if (!expected) return;
     if (
@@ -3997,7 +4003,7 @@ export class WorkTurnService {
 
   async #runTurn(input: {
     readonly command: ReturnType<typeof decodeStartWorkThreadTurnCommand>;
-    readonly thread?: WorkThread;
+    readonly thread?: ThreadWithFolderGrant;
     /** The thread's access, narrowed to ask-first when its caller held it. */
     readonly access?: WorkAccess;
     /** The thread's sandbox choice at Full access when the turn starts. */
@@ -4979,7 +4985,7 @@ export class WorkTurnService {
   async #backfillStatus(
     projectId: ProjectId,
     canonicalRoot: string,
-    thread: WorkThread | undefined,
+    thread: ThreadWithFolderGrant | undefined,
     wroteFiles: WorkTurnWrittenFiles,
   ): Promise<void> {
     const files = this.#projectStatusFiles;
@@ -5585,8 +5591,8 @@ export class WorkTurnService {
   }
 
   #modelReadsImages(authority: {
-    readonly providerInstanceId: WorkThread["providerInstanceId"];
-    readonly modelId: WorkThread["modelId"];
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly modelId: ProviderModelId;
   }): boolean {
     return this.#supportsAttachments?.(authority) === true;
   }
@@ -5610,7 +5616,7 @@ export class WorkTurnService {
    * the thread has ingested untrusted content.
    */
   #resolveHarnessAutoReview(
-    thread: WorkThread | undefined,
+    thread: ThreadWithFolderGrant | undefined,
     access: WorkAccess | undefined,
     strict: boolean,
   ): boolean {
@@ -5688,7 +5694,7 @@ function workTurnProjectFacts(
 
 /** The thread as the Work turn decision reads it. */
 function workTurnThreadFacts(
-  thread: WorkThread | undefined,
+  thread: ThreadWithFolderGrant | undefined,
 ): Parameters<typeof decideWorkTurnAuthority>[0]["thread"] {
   return thread === undefined
     ? undefined
@@ -5825,7 +5831,7 @@ function wakeupsOption(wakeups: ProviderWakeupSchedule | undefined): {
  */
 function adoptionFolderAuthority(
   project: Project | undefined,
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
 ): string | undefined {
   if (project?.type !== "work" || project.lifecycle !== "active") return undefined;
   let workingFolder: string | undefined;
@@ -5844,7 +5850,7 @@ function adoptionFolderAuthority(
 
 /** The thread's terms a kept session is held to; see {@link workSessionTerms}. */
 function sessionTermsOption(
-  thread: WorkThread | undefined,
+  thread: ThreadWithFolderGrant | undefined,
   project: Project | undefined,
 ): { readonly sessionTerms?: string } {
   const terms = thread === undefined ? undefined : workSessionTerms(thread, project);

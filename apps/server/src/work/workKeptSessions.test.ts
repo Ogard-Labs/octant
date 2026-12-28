@@ -3,9 +3,9 @@ import { Effect, Exit, Scope, Stream } from "effect";
 import {
   decodeProviderModelId,
   decodeProviderSessionId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   type Project,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ProviderConnection } from "@octant/provider-sdk/driver";
 import { OutlivingSessions } from "../providers/outlivingSessions";
@@ -16,7 +16,7 @@ const sessionId = decodeProviderSessionId("97000000-0000-4000-8000-000000000001"
 const now = "2026-11-15T12:00:00.000Z";
 const projectId = "97000000-0000-4000-8000-000000000003";
 const bindingRevisionId = "97000000-0000-4000-8000-000000000005";
-const idle: WorkThread = decodeWorkThread({
+const idle: ThreadWithFolderGrant = decodeThreadWithFolderGrant({
   id: "97000000-0000-4000-8000-000000000002",
   projectId,
   title: "Preview the site",
@@ -117,7 +117,7 @@ const reads = (keeper: OutlivingSessions, project: Project = workProject()) => (
   readProject: () => project,
 });
 
-const updated = (thread: Partial<WorkThread>) => ({
+const updated = (thread: Partial<ThreadWithFolderGrant>) => ({
   events: [
     {
       aggregateType: "work-thread",
@@ -143,7 +143,7 @@ describe("a kept Work session when its thread changes", () => {
     async (_name, change) => {
       const { keeper, stopped } = await keptSession();
       await stopKeptSessionsOfChangedWorkThreads(
-        updated(change as Partial<WorkThread>),
+        updated(change as Partial<ThreadWithFolderGrant>),
         reads(keeper),
       );
       expect(stopped).toEqual([String(sessionId)]);

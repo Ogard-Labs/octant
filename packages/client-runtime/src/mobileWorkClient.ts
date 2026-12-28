@@ -26,7 +26,7 @@ import {
   type WorkCoordinatorProposalOutcome,
   type WorkCoordinatorView,
   type WorkCoordinatorWorkerLevel,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type ComputerUseDestinationSelection,
   WorkCoordinatorCommandOutcome as WorkCoordinatorCommandOutcomeSchema,
   WorkCoordinatorProposalOutcome as WorkCoordinatorProposalOutcomeSchema,
@@ -72,7 +72,11 @@ export interface MobileWorkProjectOption {
   readonly cloudMachine?: ServerProjectCloudMachine;
 }
 
-function workRow(hostId: string, thread: WorkThread, coordinator?: boolean): MobileInboxRow {
+function workRow(
+  hostId: string,
+  thread: ThreadWithFolderGrant,
+  coordinator?: boolean,
+): MobileInboxRow {
   return {
     hostId,
     mode: "work",
@@ -508,7 +512,7 @@ async function decodeJson<T>(
 export async function loadMobileWorkThread(
   transport: MobileRemoteTransport,
   threadId: string,
-): Promise<WorkThread> {
+): Promise<ThreadWithFolderGrant> {
   const single = await transport.authenticatedFetch({
     method: "GET",
     path: `/api/work/threads/${encodeURIComponent(threadId)}`,
@@ -683,7 +687,7 @@ export async function sendMobileWorkTurn(input: {
   /** The person typed the prompt into the composer; a claim, believed only on their own routes. */
   readonly typedByPerson?: true;
   readonly transport: MobileRemoteTransport;
-  readonly thread: WorkThread;
+  readonly thread: ThreadWithFolderGrant;
   readonly prompt: string;
   /** Images already staged for this thread with `uploadMobileWorkAttachment`. */
   readonly attachmentIds?: ReadonlyArray<string>;
@@ -804,7 +808,7 @@ async function createWorkThreadOnHost(input: {
   readonly threadId?: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
   readonly terminalSession?: TerminalSessionImportRequest;
-}): Promise<WorkThread> {
+}): Promise<ThreadWithFolderGrant> {
   const title = input.title.trim();
   if (title.length === 0) {
     throw new MobileInboxFailure("unavailable", "Enter a thread title.");
@@ -1121,7 +1125,7 @@ export async function loadMobileWorkCoordinator(
 /** Reads a Work coordinator thread's own pending worker proposals. */
 export async function loadMobileWorkCoordinatorProposals(
   transport: MobileRemoteTransport,
-  thread: Pick<WorkThread, "id" | "projectId">,
+  thread: Pick<ThreadWithFolderGrant, "id" | "projectId">,
 ): Promise<ReadonlyArray<MobileWorkCoordinatorProposal>> {
   const view = await loadMobileWorkCoordinator(transport, String(thread.projectId));
   return view.proposals.filter(
@@ -1161,8 +1165,12 @@ export async function designateMobileWorkCoordinator(
 }
 
 export type MobileWorkCoordinatorProposalApproval =
-  | { readonly status: "approved"; readonly thread: WorkThread }
-  | { readonly status: "not-started"; readonly thread: WorkThread; readonly message: string }
+  | { readonly status: "approved"; readonly thread: ThreadWithFolderGrant }
+  | {
+      readonly status: "not-started";
+      readonly thread: ThreadWithFolderGrant;
+      readonly message: string;
+    }
   | { readonly status: "refused"; readonly message: string };
 
 /**
@@ -1172,7 +1180,7 @@ export type MobileWorkCoordinatorProposalApproval =
 export async function approveMobileWorkCoordinatorProposal(input: {
   readonly transport: MobileRemoteTransport;
   readonly entry: MobileWorkCoordinatorProposal;
-  readonly coordinator: WorkThread;
+  readonly coordinator: ThreadWithFolderGrant;
   readonly uuid?: () => string;
 }): Promise<MobileWorkCoordinatorProposalApproval> {
   const { entry, coordinator } = input;

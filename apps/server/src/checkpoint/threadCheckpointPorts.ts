@@ -1,15 +1,15 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import {
   decodeThreadId,
   type ThreadId,
   decodeCodeCommand,
   type CodeCommand,
   type CodeCommandResult,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
   type ChatTurnId,
   type CodeOperationId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type EventEnvelope,
   type Project,
   type ProjectId,
@@ -25,7 +25,7 @@ import {
 import type { ThreadCheckpointChatPort, ThreadCheckpointCodePort } from "./threadCheckpointService";
 
 export interface CheckpointChatPortDeps {
-  readonly readChatThread: (threadId: ThreadId) => ChatThread | undefined;
+  readonly readThreadWithoutFolder: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
   readonly readChatThreadView: (threadId: ThreadId) => ChatThreadView | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly execute: (command: unknown) => Promise<unknown>;
@@ -43,7 +43,7 @@ export interface CheckpointChatPortDeps {
 export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCheckpointChatPort {
   return {
     facts: (threadId: ThreadId, turnId: ChatTurnId): CheckpointChatThreadFacts | undefined => {
-      const thread = readToolEnabledChatThread(deps, threadId);
+      const thread = readToolEnabledThreadWithoutFolder(deps, threadId);
       if (thread === undefined) return undefined;
       const view = deps.readChatThreadView(threadId);
       const project =
@@ -65,7 +65,7 @@ export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCh
       };
     },
     branch: async (input) => {
-      const thread = readToolEnabledChatThread(deps, input.threadId);
+      const thread = readToolEnabledThreadWithoutFolder(deps, input.threadId);
       if (thread === undefined) return { status: "refused", reason: "thread-unavailable" };
       const result = await deps
         .execute({
@@ -84,7 +84,7 @@ export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCh
 }
 
 export interface CheckpointCodePortDeps {
-  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   /** The first journaled frame of one Code operation, which starts its turn. */
   readonly readOperationStart: (operationId: CodeOperationId) => EventEnvelope | undefined;
@@ -113,7 +113,7 @@ export function createCheckpointCodePort(deps: CheckpointCodePortDeps): ThreadCh
       threadId: ThreadId,
       operationId: CodeOperationId,
     ): CheckpointCodeThreadFacts | undefined => {
-      const thread = deps.readCodeThread(threadId);
+      const thread = deps.readThreadWithCheckout(threadId);
       if (thread === undefined) return undefined;
       const project = deps.readProject(thread.projectId);
       const envelope = deps.readOperationStart(operationId);
@@ -141,7 +141,7 @@ export function createCheckpointCodePort(deps: CheckpointCodePortDeps): ThreadCh
       };
     },
     restore: async (input) => {
-      const source = deps.readCodeThread(input.sourceThreadId);
+      const source = deps.readThreadWithCheckout(input.sourceThreadId);
       if (source === undefined) return { status: "refused", reason: "thread-unavailable" };
       const threadId = decodeThreadId(deps.uuid());
       const confirmedAt = deps.clock();

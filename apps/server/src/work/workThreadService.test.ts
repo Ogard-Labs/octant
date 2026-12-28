@@ -26,7 +26,7 @@ import {
   decodeThreadWorkingDirectory,
   decodeUtcTimestamp,
   decodeProjectExtraFolder,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeProviderModel,
   decodeWorkThreadBootstrap,
   decodeThreadId,
@@ -3417,8 +3417,8 @@ function workProject(): Project {
   } as Project;
 }
 
-function thread(overrides: Partial<ReturnType<typeof decodeWorkThread>> = {}) {
-  return decodeWorkThread({
+function thread(overrides: Partial<ReturnType<typeof decodeThreadWithFolderGrant>> = {}) {
+  return decodeThreadWithFolderGrant({
     id: ids.thread,
     projectId: ids.project,
     title: "Draft brief",

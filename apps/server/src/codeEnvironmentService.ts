@@ -2,7 +2,7 @@ import {
   type CodeCheckoutIdentity,
   decodeCodeEnvironmentObservation,
   type CodeEnvironmentObservation,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type ProjectId,
   type WindowId,
@@ -31,11 +31,13 @@ export interface CodeEnvironmentServiceApi {
 }
 
 export interface CodeEnvironmentThreadSource {
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
-  readonly readCheckout: (checkoutId: CodeThread["checkoutId"]) => CodeCheckoutIdentity | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
+  readonly readCheckout: (
+    checkoutId: ThreadWithCheckout["checkoutId"],
+  ) => CodeCheckoutIdentity | undefined;
   readonly resolveCheckoutRoot: (
     authenticatedWindowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     signal?: AbortSignal,
   ) => Promise<string | undefined>;

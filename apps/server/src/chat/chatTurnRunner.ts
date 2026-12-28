@@ -35,7 +35,7 @@ import {
   type ChatContentReference,
   type ChatFailure,
   type HarnessRetryNotice,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ProviderAttachmentInput,
   type CapacityReservationId,
   type ContextPlanId,
@@ -416,7 +416,7 @@ interface OpenChatQuestion {
 
 export interface ChatTurnRunnerInput {
   readonly inputsCurrent?: () => boolean;
-  readonly thread: ChatThread;
+  readonly thread: ThreadWithoutFolder;
   readonly attempt: ChatAttempt;
   readonly prompt: string;
   readonly context?: ReadonlyArray<ProviderContextBlock>;

@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
-  CodeThread,
+  ThreadWithCheckout,
   WindowId,
   WorktreeReceiptId,
+  ThreadId,
 } from "@octant/contracts";
 import type {
   CodeBranchPreview,
@@ -27,11 +28,11 @@ export interface BoardBranchAccess {
   readonly signal: AbortSignal;
   readonly current: () => boolean;
   readonly canAccessProject: () => boolean;
-  readonly listed: () => Promise<ReadonlyArray<CodeThread>>;
-  readonly currentThread: (thread: CodeThread) => boolean;
-  readonly checkout: (thread: CodeThread) => CodeCheckoutIdentity | undefined;
+  readonly listed: () => Promise<ReadonlyArray<ThreadWithCheckout>>;
+  readonly currentThread: (thread: ThreadWithCheckout) => boolean;
+  readonly checkout: (thread: ThreadWithCheckout) => CodeCheckoutIdentity | undefined;
   readonly resolve: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
   ) => Promise<Root | undefined>;
   readonly git: Pick<GitObservationPort, "observeIntegrationSource" | "previewBranchOrder">;
@@ -60,9 +61,9 @@ function checksum(value: unknown) {
 }
 
 export function boardBranchEntry(
-  projectId: CodeThread["projectId"],
+  projectId: ThreadWithCheckout["projectId"],
   source: CodeBranchPreviewQuery["sources"][number],
-  thread: CodeThread | undefined,
+  thread: ThreadWithCheckout | undefined,
   access: BoardBranchAccess,
 ) {
   if (
@@ -98,7 +99,7 @@ export type BoardBranchEntry = NonNullable<ReturnType<typeof boardBranchEntry>>;
 /** An idle thread ID can survive a change to its checkout, scope or delivery target. */
 export function boardBranchStillListed(
   { thread, checkout, branch }: BoardBranchEntry,
-  listed: ReadonlyMap<CodeThread["id"], CodeThread>,
+  listed: ReadonlyMap<ThreadId, ThreadWithCheckout>,
   access: BoardBranchAccess,
 ) {
   const source = { threadId: thread.id, checkoutId: checkout.id, branch };
@@ -113,7 +114,10 @@ export function boardBranchStillListed(
 }
 
 export function boardBranchCurrent(
-  { thread, checkout }: { readonly thread: CodeThread; readonly checkout: CodeCheckoutIdentity },
+  {
+    thread,
+    checkout,
+  }: { readonly thread: ThreadWithCheckout; readonly checkout: CodeCheckoutIdentity },
   access: BoardBranchAccess,
 ) {
   if (!access.currentThread(thread)) return false;
@@ -144,7 +148,7 @@ export async function previewBoardBranches(
 
 /** An offline review choice. Neither the Board query nor merge evidence supplies it. */
 interface ResolutionReview {
-  readonly threadId: CodeThread["id"];
+  readonly threadId: ThreadId;
   readonly parent: string;
   readonly attempt: number;
   readonly favor: GitConflictResolution["favor"];

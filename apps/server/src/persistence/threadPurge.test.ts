@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeBrowserThreadId,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeThreadId,
   decodeCodeCheckoutId,
   decodeEventActor,
@@ -1929,7 +1929,7 @@ function seedChatProjection(harness: Harness, threadId: string, marker: string):
         occurredAt: now,
         payload: {
           kind: "thread-created",
-          thread: decodeChatThread({
+          thread: decodeThreadWithoutFolder({
             id: threadId,
             title: "Chat thread",
             lifecycle: "active",

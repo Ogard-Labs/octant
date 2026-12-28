@@ -54,8 +54,8 @@ function setup(
       options.abandon ?? { status: "reclaimed", receipt: receipt("reclaimed") },
   );
   const worktrees = createCleanedUpWorktrees({
-    readCodeThreads: () => [thread] as never,
-    readCodeThread: () => thread as never,
+    readThreadsWithCheckout: () => [thread] as never,
+    readThreadWithCheckout: () => thread as never,
     readCodeCheckout: () => ({ kind: "managed-worktree", ownershipReceiptId: receiptId }) as never,
     loadReceipt: async () => loaded,
     restore,

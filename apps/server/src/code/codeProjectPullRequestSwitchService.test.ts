@@ -15,7 +15,7 @@ import {
 import { CHECK_WAIT_EVENT, CHECK_WAIT_STREAM, type CheckWaitHost } from "./codeCheckWaits";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain/thread-completion-policy";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeThread, type CodeThread } from "@octant/contracts/code";
+import { decodeThreadWithCheckout, type ThreadWithCheckout } from "@octant/contracts/code";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
 import { ScriptedTestHarness } from "../scriptedWorkflows/scriptedTestScript.test-support";
@@ -2759,7 +2759,7 @@ describe("a person's check snooze on the shared observation pass", () => {
     const journal = openJournal();
     const host = forge === "gitlab" ? "gitlab.example" : "github.com";
     const chosen = { ...target, host, forge, headSha };
-    const rows = new Map<string, CodeThread>();
+    const rows = new Map<string, ThreadWithCheckout>();
     const finish = vi.fn<CheckWaitHost["finish"]>();
     const canRead = vi.fn(() => true);
     const raisedHand = vi.fn(() => false);
@@ -2791,7 +2791,7 @@ describe("a person's check snooze on the shared observation pass", () => {
     const session = f.service.checkWaits?.session(windowId, current);
     if (!session) throw new Error("Missing check wait service");
     const makeThread = (id: typeof threadId) =>
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         id,
         projectId: target.projectId,
         bindingRevisionId: randomUUID(),
@@ -2835,7 +2835,7 @@ describe("a person's check snooze on the shared observation pass", () => {
           },
         ],
       });
-      const asleep = decodeCodeThread({
+      const asleep = decodeThreadWithCheckout({
         ...thread,
         snooze: { at: time, until: INDEFINITE_SNOOZE_UNTIL, checkWaitGeneration: wait.generation },
       });
@@ -3108,14 +3108,14 @@ describe("a person's check snooze on the shared observation pass", () => {
           case "replace":
             f.rows.set(
               threadId,
-              decodeCodeThread({
+              decodeThreadWithCheckout({
                 ...asleep,
                 snooze: { ...asleep.snooze, checkWaitGeneration: randomUUID() },
               }),
             );
             break;
           case "settle":
-            f.rows.set(threadId, decodeCodeThread({ ...asleep, completedAt: time }));
+            f.rows.set(threadId, decodeThreadWithCheckout({ ...asleep, completedAt: time }));
             break;
           case "revoke":
             f.canRead.mockReturnValue(false);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CodeCheckoutIdentity, CodeThread, Project } from "@octant/contracts";
+import type { CodeCheckoutIdentity, ThreadWithCheckout, Project } from "@octant/contracts";
 import type { ManagedWorktreeReceipt } from "../code/managedWorktreeReceiptStore";
 import { eligibleTerminalSessionFolders } from "./terminalSessionScopes";
 
@@ -30,7 +30,7 @@ const thread = {
   projectId: "project",
   bindingRevisionId: "revision",
   repositoryId: "repository",
-} as CodeThread;
+} as ThreadWithCheckout;
 const checkout = {
   kind: "managed-worktree",
   availability: "available",
@@ -76,9 +76,13 @@ describe("terminal session source scopes", () => {
       expect(await scopes({ ...receipt, ...changed })).toEqual([]);
     }
     expect(
-      await scopes(receipt, [{ ...thread, bindingRevisionId: "old-revision" } as CodeThread]),
+      await scopes(receipt, [
+        { ...thread, bindingRevisionId: "old-revision" } as ThreadWithCheckout,
+      ]),
     ).toEqual([]);
-    expect(await scopes(receipt, [{ ...thread, projectId: "foreign" } as CodeThread])).toEqual([]);
+    expect(
+      await scopes(receipt, [{ ...thread, projectId: "foreign" } as ThreadWithCheckout]),
+    ).toEqual([]);
     expect(
       await scopes(receipt, [thread], { ...project, lifecycle: "archived" } as Project),
     ).toEqual([]);

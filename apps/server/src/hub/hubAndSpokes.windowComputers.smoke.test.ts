@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeHubWindowComputers,
   decodeHubWindowNoteAnswer,
   decodeWindowId,
@@ -70,7 +70,7 @@ const ACT_PROJECT = "00000000-0000-4000-8000-000000000906";
 const OTHER_PROJECT = "30000000-0000-4000-8000-0000000000aa";
 const OTHER_THREAD = "00000000-0000-4000-8000-0000000009a2";
 const now = "2026-07-20T22:00:00.000Z";
-const thread = decodeCodeThread({
+const thread = decodeThreadWithCheckout({
   id: "00000000-0000-4000-8000-000000000902",
   projectId: ACT_PROJECT,
   bindingRevisionId: "00000000-0000-4000-8000-000000000907",

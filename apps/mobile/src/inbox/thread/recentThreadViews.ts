@@ -3,7 +3,12 @@ import type {
   MobileHostRead,
   MobileUntracedThreadsRead,
 } from "@octant/client-runtime";
-import type { ChatThreadView, CodeThread, CodeThreadView, WorkThread } from "@octant/contracts";
+import type {
+  ChatThreadView,
+  ThreadWithCheckout,
+  CodeThreadView,
+  ThreadWithFolderGrant,
+} from "@octant/contracts";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
 import { KEPT_PAGE_MAX_BYTES } from "../keptPages";
 import { UNTRACED_FRESH_MS } from "../keptPagesStore";
@@ -12,10 +17,10 @@ import type { WorkTurnRun } from "./workTurnRun";
 
 export type RecentThreadView =
   | { readonly mode: "chat"; readonly view: ChatThreadView; readonly hasEarlier: boolean }
-  | { readonly mode: "work"; readonly thread: WorkThread; readonly run: WorkTurnRun }
+  | { readonly mode: "work"; readonly thread: ThreadWithFolderGrant; readonly run: WorkTurnRun }
   | {
       readonly mode: "code";
-      readonly thread: CodeThread;
+      readonly thread: ThreadWithCheckout;
       readonly checkoutKind: CodeThreadView["checkout"]["kind"];
       readonly conversation: MobileCodeConversation;
       readonly anchor: string | undefined;

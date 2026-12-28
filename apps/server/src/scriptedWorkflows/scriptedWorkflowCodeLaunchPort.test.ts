@@ -3,10 +3,10 @@ import {
   decodeCodeEvidenceReference,
   decodeCodeFailure,
   decodeCodeOperationResult,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   type CodeEvidenceReference,
   type CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import type { ScriptedWorkflowFoldedRun } from "@octant/domain/scripted-workflow-policy";
 import { afterEach, describe, expect, it } from "vitest";
@@ -51,8 +51,8 @@ function sha256(text: string): string {
   return createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex");
 }
 
-function codeThread(id: string): CodeThread {
-  return decodeCodeThread({
+function codeThread(id: string): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: PROJECT_ID,
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -85,7 +85,7 @@ function codeThread(id: string): CodeThread {
  * answers; nothing here is evidence about the real Code runtime.
  */
 class StubCode implements ScriptedWorkflowCodeReceiver {
-  readonly threads = new Map<string, CodeThread>();
+  readonly threads = new Map<string, ThreadWithCheckout>();
   readonly records = new Map<string, CodeOperationObservedRecord[]>();
   readonly asks = new Map<string, Array<{ ask: "question" | "approval"; requestId: string }>>();
   readonly live = new Set<string>();

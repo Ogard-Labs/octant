@@ -14,7 +14,7 @@ import {
   type CodeProjectPullRequestSwitchOutcome,
   type CodeProjectPullRequestSwitchTarget,
   type CodeProjectPullRequestView,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type EventActor,
   type PullRequestReviewTarget,
@@ -57,21 +57,21 @@ const MAX_PR_TOOL_RESPONSE_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES - 1_024;
 const PR_READ_FLAGS_HEADROOM_BYTES = 384;
 
 export interface PullRequestExtendedServiceDeps {
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly resolveRepository: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => Promise<
     { readonly host: string; readonly owner: string; readonly name: string } | undefined
   >;
   readonly refreshBoard: (
     windowId: WindowId,
-    projectId: CodeThread["projectId"],
+    projectId: ThreadWithCheckout["projectId"],
     signal: AbortSignal,
   ) => Promise<CodeProjectPullRequestView>;
   readonly refreshDetail: (
     windowId: WindowId,
     target: {
-      readonly projectId: CodeThread["projectId"];
+      readonly projectId: ThreadWithCheckout["projectId"];
       readonly repositoryOwner: GithubRepositoryOwner;
       readonly repositoryName: GithubRepositoryName;
       readonly number: number;
@@ -103,7 +103,9 @@ export interface PullRequestExtendedServiceDeps {
    * read from the host's own state at the moment of the merge. Absent, no
    * stored choice allows it.
    */
-  readonly standingMergeAllowance?: (thread: CodeThread) => ReadonlyArray<CodeMergeStandingSource>;
+  readonly standingMergeAllowance?: (
+    thread: ThreadWithCheckout,
+  ) => ReadonlyArray<CodeMergeStandingSource>;
   readonly actions: ForgePullRequestActionPort | undefined;
   /**
    * The GitLab Project's own authority. Review, comment and update on a
@@ -189,7 +191,7 @@ export function createPullRequestExtendedPort(
     entry.name.toLowerCase() === repo.name.toLowerCase();
 
   const resolveTarget = async (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     explicitNumber: number | undefined,
     resolveRepository = deps.resolveRepository,
   ): Promise<
@@ -198,7 +200,7 @@ export function createPullRequestExtendedPort(
         readonly owner: string;
         readonly name: string;
         readonly number: number;
-        readonly projectId: CodeThread["projectId"];
+        readonly projectId: ThreadWithCheckout["projectId"];
       }
     | { readonly error: string; readonly message: string }
   > => {
@@ -270,7 +272,7 @@ export function createPullRequestExtendedPort(
   };
 
   const toSchemaTarget = (target: {
-    readonly projectId: CodeThread["projectId"];
+    readonly projectId: ThreadWithCheckout["projectId"];
     readonly owner: string;
     readonly name: string;
     readonly number: number;
@@ -299,7 +301,7 @@ export function createPullRequestExtendedPort(
   };
 
   const endOwnWatch = async (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     target: Parameters<typeof toSchemaTarget>[0],
   ): Promise<void> => {
     await deps
@@ -1565,7 +1567,7 @@ function pullRequestUrlOnAnotherHost(raw: string, projectHost: string): boolean 
 
 function activeLinksForThread(
   links: PullRequestLinkReader,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
 ): ReadonlyArray<PullRequestLinkRecord> {
   const unlinked = thread.unlinkedPullRequests ?? [];
   return links

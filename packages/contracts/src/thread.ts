@@ -1,10 +1,15 @@
 import { Schema } from "effect";
-import { ChatThread, ThreadConversationFields } from "./chat";
-import { CodeThread, CodeThreadForkOrigin, ThreadCheckoutFields } from "./code";
+import { ThreadWithoutFolder, ThreadConversationFields } from "./chat";
+import { ThreadWithCheckout, CheckoutForkOrigin, ThreadCheckoutFields } from "./code";
 import { BindingRevisionId, ProjectId } from "./projects";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadFields, ThreadLifecycle, ThreadWorkspaceFields } from "./threadFields";
-import { ThreadDocumentFields, WorkAccess, WorkThread, WorkThreadForkOrigin } from "./workThreads";
+import {
+  ThreadDocumentFields,
+  WorkAccess,
+  ThreadWithFolderGrant,
+  FolderForkOrigin,
+} from "./workThreads";
 
 export { ThreadLifecycle } from "./threadFields";
 export { decodeThreadId, ThreadId } from "./threadId";
@@ -22,7 +27,7 @@ const ThreadRecord = Schema.Struct({
   personalityInstructions: Schema.optional(ThreadConversationFields.personalityInstructions),
   ...ThreadWorkspaceFields,
   bindingRevisionId: Schema.optional(BindingRevisionId),
-  forkedFrom: Schema.optional(Schema.Union([WorkThreadForkOrigin, CodeThreadForkOrigin])),
+  forkedFrom: Schema.optional(Schema.Union([FolderForkOrigin, CheckoutForkOrigin])),
   ...ThreadDocumentFields,
   // A default from an old folder API must never add access to another snapshot.
   access: Schema.optional(WorkAccess),
@@ -34,9 +39,9 @@ const ThreadRecord = Schema.Struct({
   deliveryTarget: Schema.optional(ThreadCheckoutFields.deliveryTarget),
 });
 
-const text = Schema.is(ChatThread);
-const folder = Schema.is(WorkThread);
-const checkout = Schema.is(CodeThread);
+const text = Schema.is(ThreadWithoutFolder);
+const folder = Schema.is(ThreadWithFolderGrant);
+const checkout = Schema.is(ThreadWithCheckout);
 
 /** A single stored record. Refuse incomplete or mixed grants, including
  * a checkout on a folder-only snapshot or tools on a restricted endpoint. */
@@ -44,10 +49,12 @@ export const Thread = ThreadRecord.check(
   Schema.makeFilter((record) => {
     const keys = Object.keys(record);
     if (record.checkoutId !== undefined)
-      return keys.every((key) => Object.hasOwn(CodeThread.fields, key)) && checkout(record);
+      return keys.every((key) => Object.hasOwn(ThreadWithCheckout.fields, key)) && checkout(record);
     if (record.access !== undefined)
-      return keys.every((key) => Object.hasOwn(WorkThread.fields, key)) && folder(record);
-    return keys.every((key) => Object.hasOwn(ChatThread.fields, key)) && text(record);
+      return (
+        keys.every((key) => Object.hasOwn(ThreadWithFolderGrant.fields, key)) && folder(record)
+      );
+    return keys.every((key) => Object.hasOwn(ThreadWithoutFolder.fields, key)) && text(record);
   }),
 );
 export type Thread = typeof Thread.Type;

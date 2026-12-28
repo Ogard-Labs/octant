@@ -10,9 +10,9 @@ import {
   type CodeEvidenceReference,
   type CodeOperationCommand,
   type CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnLookupResult,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -68,7 +68,7 @@ const refusalDetail = (error: unknown): string =>
 export function createWorkAgentResultDeliveryPort(
   input: AgentResultDeliveryPortDependencies & {
     readonly isEnabled: () => boolean;
-    readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
+    readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
     readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
   },
 ): AgentResultDeliveryModePort {
@@ -146,7 +146,7 @@ export function createWorkAgentResultDeliveryPort(
  */
 export function createCodeAgentResultDeliveryPort(
   input: AgentResultDeliveryPortDependencies & {
-    readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+    readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
     /** Whether the thread's session is being compacted, which holds every new turn. */
     readonly compacting?: (threadId: ThreadId) => boolean;
     readonly stageEvidence?: (

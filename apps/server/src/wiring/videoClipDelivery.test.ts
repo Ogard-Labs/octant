@@ -3,19 +3,19 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProject,
   decodeProviderInstanceId,
   decodeVideoJob,
   decodeVideoModelCapabilities,
   decodeWindowId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   LOCAL_HOST_ID,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProviderInstance,
   type ProviderObservedState,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { CREATE_VIDEO_TOOL_NAME } from "@octant/plugin-host/media-tools";
@@ -217,11 +217,11 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
           };
           const workProject = makeProject("work");
           const codeProject = makeProject("code");
-          const workThread: WorkThread = decodeWorkThread({
+          const workThread: ThreadWithFolderGrant = decodeThreadWithFolderGrant({
             ...workProject.common,
             access: "full-access",
           });
-          const codeThread: CodeThread = decodeCodeThread({
+          const codeThread: ThreadWithCheckout = decodeThreadWithCheckout({
             ...codeProject.common,
             repositoryId: `repo_${"a".repeat(64)}`,
             checkoutId: randomUUID(),
@@ -305,7 +305,7 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
             windowId,
             thread: codeThread,
             verificationScope: async () => ({ paths: [] }),
-            readThread: () => persistence.readCodeThread(codeThread.id),
+            readThread: () => persistence.readThreadWithCheckout(codeThread.id),
             folders: [codeProject.root],
             askPerson: async () => "denied",
           });

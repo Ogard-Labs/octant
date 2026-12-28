@@ -6,7 +6,7 @@ import {
   type ThreadId,
   decodeThreadWorkItemId,
   type AggregateVersion,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ThreadWorkItemId,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
@@ -53,7 +53,7 @@ function openConnection(): SqliteConnection {
   return connection;
 }
 
-function thread(overrides: Partial<ChatThread> = {}): ChatThread {
+function thread(overrides: Partial<ThreadWithoutFolder> = {}): ThreadWithoutFolder {
   return {
     id: decodeThreadId(ids.thread),
     title: "Work list thread",
@@ -67,12 +67,12 @@ function thread(overrides: Partial<ChatThread> = {}): ChatThread {
     createdAt: now,
     updatedAt: now,
     ...overrides,
-  } as ChatThread;
+  } as ThreadWithoutFolder;
 }
 
 function fixture(options?: {
   readonly chatEnabled?: boolean;
-  readonly lifecycle?: ChatThread["lifecycle"];
+  readonly lifecycle?: ThreadWithoutFolder["lifecycle"];
 }): {
   persistence: PersistenceService;
   service: ThreadWorkService;
@@ -111,11 +111,11 @@ function fixture(options?: {
       updatedAt: now,
     }),
     readChatSettings: () => undefined,
-    readChatThread: (threadId: ThreadId) =>
+    readThreadWithoutFolder: (threadId: ThreadId) =>
       String(threadId) === ids.thread
         ? thread({ lifecycle: options?.lifecycle ?? "active" })
         : undefined,
-    readChatThreads: () => [thread({ lifecycle: options?.lifecycle ?? "active" })],
+    readThreadsWithoutFolder: () => [thread({ lifecycle: options?.lifecycle ?? "active" })],
     readChatThreadView: () => undefined,
     readChatContent: () => undefined,
     searchChatThreads: () => [],

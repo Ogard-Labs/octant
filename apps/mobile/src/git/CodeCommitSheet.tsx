@@ -21,7 +21,7 @@ import {
   type MobileRemoteTransport,
   type MobileWorkingTreeFileRead,
 } from "@octant/client-runtime";
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { ChangedFilePager } from "../pulls/ChangedFilePager";
@@ -78,7 +78,7 @@ export interface CodeCommitSheetProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   /** The host lets this person move the checkout, so a new branch is offered. */
   readonly canMakeBranch: boolean;
   /** The host can draft a message; it has no model session on a server's checkout. */
@@ -767,7 +767,7 @@ function CommitFileDiff(props: {
   readonly file: MobileCommitFile;
   readonly files: ReadonlyArray<MobileCommitFile>;
   readonly stateToken: string;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly transport: MobileRemoteTransport;
   readonly onOpen: (path: string) => void;
   readonly onBack: () => void;

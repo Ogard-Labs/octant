@@ -1,5 +1,5 @@
 import type { ThreadRestOutcome } from "../app/threadRestRowActions";
-import type { ThreadUsageLimited } from "@octant/contracts";
+import type { ThreadUsageLimited, AggregateVersion } from "@octant/contracts";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import {
   ChatClientFailure,
@@ -18,7 +18,7 @@ import type {
   ChatEventFrame,
   ChatNavigationThread,
   ChatSubmissionId,
-  ChatThread,
+  ThreadWithoutFolder,
   ChatThreadView,
   ChatThreadWindow,
   ChatTurnId,
@@ -123,7 +123,10 @@ function pendingTextTurns(client: ChatClient): PendingTextTurns {
   return turns;
 }
 
-function readRecentChatThread(client: ChatClient, threadId: string): CachedChatThread | undefined {
+function readRecentThreadWithoutFolder(
+  client: ChatClient,
+  threadId: string,
+): CachedChatThread | undefined {
   const bucket = recentChatThreadsByClient.get(client);
   const entry = bucket?.get(threadId);
   if (bucket !== undefined && entry !== undefined) {
@@ -321,8 +324,8 @@ async function readChatTail(client: ChatClient, threadId: ThreadId): Promise<Cha
 }
 
 function sameSnooze(
-  left: ChatThread["snooze"] | undefined,
-  right: ChatThread["snooze"] | undefined,
+  left: ThreadWithoutFolder["snooze"] | undefined,
+  right: ThreadWithoutFolder["snooze"] | undefined,
 ): boolean {
   if (left === undefined || right === undefined) return left === right;
   return left.until === right.until && left.at === right.at && left.duringTurn === right.duringTurn;
@@ -1260,7 +1263,7 @@ export function useChatController(options: ChatControllerOptions) {
     const cached =
       options.activeThreadId === undefined
         ? undefined
-        : readRecentChatThread(client, String(options.activeThreadId));
+        : readRecentThreadWithoutFolder(client, String(options.activeThreadId));
     // Reopening a recently visited thread paints its last known snapshot
     // immediately while `activateThread` catches up in the background.
     if (cached !== undefined) {
@@ -1925,7 +1928,7 @@ export function useChatController(options: ChatControllerOptions) {
   const cachedActiveThread =
     options.activeThreadId === undefined
       ? undefined
-      : readRecentChatThread(client, String(options.activeThreadId));
+      : readRecentThreadWithoutFolder(client, String(options.activeThreadId));
   const visibleActiveView =
     activeView !== undefined &&
     String(activeView.thread.id) === String(options.activeThreadId ?? "")
@@ -1938,7 +1941,7 @@ export function useChatController(options: ChatControllerOptions) {
    * no archived thread, so the answer is folded in here: a pin shows at once
    * and an archived thread leaves the list, which holds active threads only.
    */
-  const foldThread = useCallback((thread: ChatThread) => {
+  const foldThread = useCallback((thread: ThreadWithoutFolder) => {
     setBootstrap((current) => {
       if (current === undefined) return current;
       const listed = current.threads.find(
@@ -1969,7 +1972,7 @@ export function useChatController(options: ChatControllerOptions) {
   // chain (Undo's reopen, then pin) is sent before that render.
   const readThroughCommand = useRef(new Map<string, number>());
   const keepRead = useCallback(
-    async (threadId: ThreadId, version: ChatThread["version"]) => {
+    async (threadId: ThreadId, version: AggregateVersion) => {
       const after = await client.thread(threadId).catch(() => undefined);
       if (after === undefined || !mounted.current || after.thread.version !== version) return;
       readThroughCommand.current.set(String(threadId), after.lastSequence);
@@ -1993,7 +1996,7 @@ export function useChatController(options: ChatControllerOptions) {
   const restCommand = useCallback(
     async (
       threadId: ThreadId,
-      command: (expectedVersion: ChatThread["version"], thread: ChatThread) => ChatCommand,
+      command: (expectedVersion: AggregateVersion, thread: ThreadWithoutFolder) => ChatCommand,
     ): Promise<ChatThreadRestOutcome> => {
       const listed = bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(threadId),
@@ -2056,7 +2059,7 @@ export function useChatController(options: ChatControllerOptions) {
     [bootstrap, client, execute, foldThread, keepRead, loadBootstrap],
   );
   const completeThread = useCallback(
-    (threadId: ThreadId, undoVersion?: ChatThread["version"]) =>
+    (threadId: ThreadId, undoVersion?: AggregateVersion) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "complete-chat-thread",
         threadId,
@@ -2067,7 +2070,10 @@ export function useChatController(options: ChatControllerOptions) {
   const reopenThread = useCallback(
     (
       threadId: ThreadId,
-      options?: { readonly undoesSettle?: true; readonly expectedVersion?: ChatThread["version"] },
+      options?: {
+        readonly undoesSettle?: true;
+        readonly expectedVersion?: AggregateVersion;
+      },
     ) =>
       restCommand(threadId, (expectedVersion, thread) => ({
         kind: "reopen-chat-thread",
@@ -2101,7 +2107,7 @@ export function useChatController(options: ChatControllerOptions) {
   );
   /** A sidebar pin from a row, which has nowhere else to show a refusal. */
   const setThreadPin = useCallback(
-    (threadId: ThreadId, pinned: boolean, undoVersion?: ChatThread["version"]) =>
+    (threadId: ThreadId, pinned: boolean, undoVersion?: AggregateVersion) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "pin-chat-thread",
         threadId,
@@ -2240,7 +2246,7 @@ export function useChatController(options: ChatControllerOptions) {
   // A dropped response may follow a committed turn. Only a person can send
   // again, and the same draft then names the original submission on the host.
   const sendToolsOffDraft = useCallback(
-    async (thread: ChatThread, firstPrompt?: string): Promise<boolean> => {
+    async (thread: ThreadWithoutFolder, firstPrompt?: string): Promise<boolean> => {
       if (thread.toolsOff !== true || client.toolsOffReadOnly === true) return false;
       const draft = composerDraftRef.current;
       const prompt = draft.readFor(thread.id)?.text.trim();
@@ -2287,7 +2293,7 @@ export function useChatController(options: ChatControllerOptions) {
   }, [sendToolsOffDraft, visibleActiveView]);
 
   const sendFirstToolsOffTurn = useCallback(
-    (thread: ChatThread, prompt: string) => sendToolsOffDraft(thread, prompt),
+    (thread: ThreadWithoutFolder, prompt: string) => sendToolsOffDraft(thread, prompt),
     [sendToolsOffDraft],
   );
 
@@ -2311,7 +2317,7 @@ export function useChatController(options: ChatControllerOptions) {
        * render that made it, so without this the send would present a version
        * the earlier command has already moved past and be refused as stale.
        */
-      expectedVersion?: ChatThread["version"],
+      expectedVersion?: AggregateVersion,
       /**
        * Whether this send consumes the composer's draft. A turn the composer did
        * not write, such as asking the agent to fill a new Canvas, keeps it: the

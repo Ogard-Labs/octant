@@ -2,7 +2,7 @@ import type {
   ProjectId,
   WorkCoordinatorCommand,
   WorkCoordinatorWorkerLevel,
-  WorkThread,
+  ThreadWithFolderGrant,
   ThreadId,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
@@ -43,7 +43,7 @@ export interface WorkProjectCoordinatorProps {
   >;
   readonly turnClient?: Pick<WorkTurnClient, "startFirstTurn">;
   readonly hostId?: HostId;
-  readonly threads: ReadonlyArray<WorkThread>;
+  readonly threads: ReadonlyArray<ThreadWithFolderGrant>;
   readonly navigationRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
   readonly changeRevision?: number;

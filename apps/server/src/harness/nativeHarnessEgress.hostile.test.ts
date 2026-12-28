@@ -23,7 +23,7 @@ import {
   type AgentRun,
   type AgentRunAuthority,
   type NativeHarnessApproval,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProviderExecutionPolicy,
   type ToolActionAuthority,
 } from "@octant/contracts";
@@ -431,7 +431,7 @@ async function hostileCodeLead(options: {
     projectId: authority.projectId,
     providerInstanceId: authority.providerInstanceId,
     modelId: "harness-model",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
   /** Each call composes the tool set afresh, the way each new turn does. */
   const nextTurn = () => {
     const tools = composition.forCode({ thread, checkoutRoot, windowId: "window-1" });
@@ -1024,7 +1024,7 @@ describe("native harness inference and tool egress stay apart", () => {
         projectId: authority.projectId,
         providerInstanceId: authority.providerInstanceId,
         modelId: "harness-model",
-      } as unknown as CodeThread,
+      } as unknown as ThreadWithCheckout,
       checkoutRoot: temporaryDirectory("octant-egress-checkout-"),
       windowId: "window-1",
     });
@@ -1220,7 +1220,7 @@ describe("native harness command network", () => {
       projectId: authority.projectId,
       providerInstanceId: authority.providerInstanceId,
       modelId: "harness-model",
-    } as unknown as CodeThread;
+    } as unknown as ThreadWithCheckout;
     const lead = composition.forCode({ thread, checkoutRoot, windowId: "window-1" });
     if (lead === undefined) throw new Error("the harness offered no tools");
     const child = (childAuthority: Pick<AgentRunAuthority, "network" | "executionPolicy">) => {
@@ -4592,7 +4592,7 @@ describe("native harness tool egress grants and learn mode", () => {
           projectId: String(egressProject),
           providerInstanceId: authority.providerInstanceId,
           modelId: "harness-model",
-        } as unknown as CodeThread,
+        } as unknown as ThreadWithCheckout,
         checkoutRoot,
         windowId: "window-1",
       });
@@ -5342,7 +5342,7 @@ describe("native harness tool egress grants and learn mode", () => {
           projectId: String(egressProject),
           providerInstanceId: authority.providerInstanceId,
           modelId: "harness-model",
-        } as unknown as CodeThread,
+        } as unknown as ThreadWithCheckout,
         checkoutRoot,
         windowId: "window-1",
       });

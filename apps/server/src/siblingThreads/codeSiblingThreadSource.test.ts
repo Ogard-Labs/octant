@@ -1,9 +1,9 @@
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProjectId,
   decodeSiblingThreadId,
   type CodeRuntimeWork,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type WindowId,
 } from "@octant/contracts";
@@ -20,8 +20,8 @@ const projectA = decodeProjectId("a1000000-0000-4000-8000-000000000001");
 const projectB = decodeProjectId("b1000000-0000-4000-8000-000000000001");
 const windowId = "a1000000-0000-4000-8000-0000000000ff" as WindowId;
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function codeThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: projectA,
     bindingRevisionId: "a1000000-0000-4000-8000-000000000002",
@@ -70,7 +70,7 @@ function work(
 }
 
 function evidenceFor(input: {
-  readonly threads: ReadonlyArray<CodeThread>;
+  readonly threads: ReadonlyArray<ThreadWithCheckout>;
   readonly works?: Readonly<Record<string, ReadonlyArray<ProjectedCodeRuntimeWork>>>;
   readonly parked?: ReadonlyArray<string>;
   readonly decisions?: ReadonlyArray<string>;

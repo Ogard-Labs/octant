@@ -1,5 +1,5 @@
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   type ThreadId,
   type CodeDeliveryTarget,
@@ -53,7 +53,7 @@ export function createWorkPromotionCodeThreadPort(
       }
 
       const now = options.clock();
-      const thread = decodeCodeThread({
+      const thread = decodeThreadWithCheckout({
         id: threadId,
         projectId: input.targetCodeProjectId,
         bindingRevisionId: prepared.bindingRevisionId,
@@ -127,7 +127,7 @@ function assertApprovalGated(policy: string): void {
 }
 
 function assertNoAuthorityLeakage(
-  thread: ReturnType<typeof decodeCodeThread>,
+  thread: ReturnType<typeof decodeThreadWithCheckout>,
   artifactRefs: ReadonlyArray<WorkArtifactRef>,
 ): void {
   // Branch names and owner/repo delivery fields legitimately contain `/`.

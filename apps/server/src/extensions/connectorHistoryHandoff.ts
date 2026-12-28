@@ -10,13 +10,13 @@ import {
   decodeAggregateVersion,
   decodeThreadId,
   decodeUtcTimestamp,
-  type ChatThreadBranchOrigin,
-  type CodeThreadForkOrigin,
+  type ConversationBranchOrigin,
+  type CheckoutForkOrigin,
   type ContextManifest,
   type ContextPlan,
   type EventActor,
   type WindowId,
-  type WorkThreadForkOrigin,
+  type FolderForkOrigin,
 } from "@octant/contracts";
 import { activeChatTurns } from "@octant/domain";
 import { randomUUID } from "node:crypto";
@@ -98,13 +98,13 @@ export interface ConnectorHistoryPolicy {
 interface ConnectorHistoryThreadReaders {
   readonly chat: (
     id: ReturnType<typeof decodeThreadId>,
-  ) => { readonly branchedFrom?: ChatThreadBranchOrigin | undefined } | undefined;
+  ) => { readonly branchedFrom?: ConversationBranchOrigin | undefined } | undefined;
   readonly code: (
     id: ReturnType<typeof decodeThreadId>,
-  ) => { readonly forkedFrom?: CodeThreadForkOrigin | undefined } | undefined;
+  ) => { readonly forkedFrom?: CheckoutForkOrigin | undefined } | undefined;
   readonly work: (
     id: ReturnType<typeof decodeThreadId>,
-  ) => { readonly forkedFrom?: WorkThreadForkOrigin | undefined } | undefined;
+  ) => { readonly forkedFrom?: FolderForkOrigin | undefined } | undefined;
 }
 
 export function connectorHistoryAncestor(

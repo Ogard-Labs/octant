@@ -13,7 +13,7 @@ import {
   WorkThreadFailure as WorkThreadFailureSchema,
   EventId,
   UtcTimestamp,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeWorkThreadBootstrap,
   decodeThreadId,
   type ThreadId,
@@ -29,7 +29,7 @@ import {
   type ThreadFinishedReceipt,
   type AggregateVersion,
   type WorkSettings,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type ThreadHelperModel,
   type WorkThreadAdoptedSession,
   type WorkArchivedThreads,
@@ -102,7 +102,7 @@ import {
   GUARDRAIL_LEVEL_CHANGED,
   GUARDRAIL_LEVEL_LOWERED,
 } from "@octant/contracts/guardrail-lowering";
-import type { PermissionMode } from "@octant/contracts/providers";
+import type { PermissionMode, ProviderInstanceId } from "@octant/contracts/providers";
 import {
   assertProviderAllowedByProjectPolicy,
   defaultShellSettings,
@@ -235,9 +235,7 @@ export interface WorkThreadServiceDependencies {
       | { readonly settings: { readonly workEnabled: boolean } }
       | undefined;
     readonly readProject: (projectId: ProjectId) => Project | undefined;
-    readonly readProviderInstance: (
-      instanceId: WorkThread["providerInstanceId"],
-    ) => ProviderInstance | undefined;
+    readonly readProviderInstance: (instanceId: ProviderInstanceId) => ProviderInstance | undefined;
     readonly journal: {
       append: (request: {
         readonly aggregate: {
@@ -291,7 +289,7 @@ export interface WorkThreadServiceDependencies {
   /** The workflow whose run claimed this turn, by name; that run alone continues it. */
   readonly workflowOwnerOfTurn?: (threadId: string, turnId: string) => string | undefined;
   readonly probeProvider?: (
-    providerInstanceId: WorkThread["providerInstanceId"],
+    providerInstanceId: ProviderInstanceId,
     selection?: ProjectModelSelection,
   ) => Promise<ProviderProbeResult>;
   /**
@@ -299,11 +297,11 @@ export interface WorkThreadServiceDependencies {
    * before its tool authority is read. Never rejects.
    */
   readonly verifyModelToolsOnFirstUse?: (
-    providerInstanceId: WorkThread["providerInstanceId"],
+    providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
   ) => Promise<void>;
   readonly readProviderModel?: (
-    providerInstanceId: WorkThread["providerInstanceId"],
+    providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
   ) => ProviderModel | undefined;
   readonly uuid: () => string;
@@ -396,7 +394,7 @@ export interface ServerWorkProjectThreads {
   /** The binding a new thread in this server Work Project is created against. */
   readonly bindingRevisionId: (projectId: ProjectId) => BindingRevisionId | undefined;
   /** Whether the thread runs in a server Work Project, on the binding that Project derives. */
-  readonly holdsThread: (thread: WorkThread) => boolean;
+  readonly holdsThread: (thread: ThreadWithFolderGrant) => boolean;
 }
 
 /** Host-only facts a caller adds to a command; the wire commands cannot carry them. */
@@ -542,7 +540,7 @@ export class WorkThreadService {
     readonly access: WorkAccess;
     readonly ownerMemberId: string;
     readonly freshFull: boolean;
-  }): WorkThread {
+  }): ThreadWithFolderGrant {
     this.#assertReady();
     const current = this.#projection.read(input.threadId);
     if (current === undefined) throw this.#failure("invalid", "Thread was not found.");
@@ -566,7 +564,7 @@ export class WorkThreadService {
       String(current.bindingRevisionId) !== String(project.bindingHistory.at(-1)?.revisionId)
     )
       throw this.#failure("stale", "Project binding changed. Reload and unlock again.");
-    const updated = decodeWorkThread({
+    const updated = decodeThreadWithFolderGrant({
       ...threadAtAccess(current, input.access),
       version: current.version + 1,
       updatedAt: decodeTimestamp(this.#clock()),
@@ -612,7 +610,7 @@ export class WorkThreadService {
     readonly kind: "enter-plan" | "exit-plan";
     readonly actor: EventActor;
   }):
-    | { readonly status: "changed"; readonly thread: WorkThread }
+    | { readonly status: "changed"; readonly thread: ThreadWithFolderGrant }
     | { readonly status: "refused"; readonly message: string } {
     this.#assertReady();
     const refused = {
@@ -637,7 +635,7 @@ export class WorkThreadService {
     // Neither target is Full access, so the sandbox choice is dropped as
     // the level menu drops it.
     const { fullAccessSandbox: _sandbox, ...unsandboxed } = current;
-    const updated = decodeWorkThread({
+    const updated = decodeThreadWithFolderGrant({
       ...threadAtAccess(unsandboxed, target.to, target.planReturnAccess),
       version: current.version + 1,
       updatedAt: decodeTimestamp(this.#clock()),
@@ -677,13 +675,13 @@ export class WorkThreadService {
    * cannot be marked, or that changed since `current` was read, is refused.
    */
   recordAdoptedSession(
-    current: WorkThread,
+    current: ThreadWithFolderGrant,
     adopted: WorkThreadAdoptedSession,
     history?: ImportedSessionHistory,
     /** Who asked: the local person or the paired device; absent, the local person. */
     actor?: EventActor,
   ):
-    | { readonly status: "recorded"; readonly thread: WorkThread }
+    | { readonly status: "recorded"; readonly thread: ThreadWithFolderGrant }
     | { readonly status: "refused"; readonly message: string } {
     this.#assertReady();
     const latest = this.#projection.read(current.id);
@@ -704,7 +702,7 @@ export class WorkThreadService {
         status: "refused",
         message: "The thread could not be marked as carrying outside content.",
       };
-    const updated = decodeWorkThread({
+    const updated = decodeThreadWithFolderGrant({
       ...latest,
       adoptedSession: adopted,
       version: latest.version + 1,
@@ -786,7 +784,7 @@ export class WorkThreadService {
    * threads out, so a window or phone that opens one (from the Archive page or
    * search) reads it here.
    */
-  async thread(authenticatedWindowId: WindowId, threadId: string): Promise<WorkThread> {
+  async thread(authenticatedWindowId: WindowId, threadId: string): Promise<ThreadWithFolderGrant> {
     this.#assertReady();
     const found = this.#projection.list().find((thread) => String(thread.id) === threadId);
     const accessible = await this.#activeWorkProjectIds(authenticatedWindowId);
@@ -844,7 +842,7 @@ export class WorkThreadService {
     if (current === undefined || current.lifecycle !== "active" || current.messageWake === true) {
       return;
     }
-    const updated = decodeWorkThread({
+    const updated = decodeThreadWithFolderGrant({
       ...current,
       messageWake: true,
       version: current.version + 1,
@@ -861,7 +859,7 @@ export class WorkThreadService {
   }
 
   async #runtimeRows(
-    threads: ReadonlyArray<WorkThread>,
+    threads: ReadonlyArray<ThreadWithFolderGrant>,
     kind: "navigation" | "bootstrap",
     projects?: ReadonlyMap<string, Project | undefined>,
   ): Promise<ReadonlyArray<WorkThreadNavigationRuntime>> {
@@ -925,7 +923,7 @@ export class WorkThreadService {
    * when this host keeps no positions, so an older client reads nothing new.
    */
   #visibleActivity(
-    threads: ReadonlyArray<WorkThread>,
+    threads: ReadonlyArray<ThreadWithFolderGrant>,
     runtime: ReadonlyArray<WorkThreadNavigationRuntime>,
   ): ReadonlyArray<{ readonly threadId: ThreadId; readonly lastSequence: number }> | undefined {
     if (this.#turnProjection.lastSequenceOf === undefined) return undefined;
@@ -946,7 +944,7 @@ export class WorkThreadService {
   }
 
   #visibleCoordinatorThreadIds(
-    threads: ReadonlyArray<WorkThread>,
+    threads: ReadonlyArray<ThreadWithFolderGrant>,
   ): ReadonlyArray<ThreadId> | undefined {
     const raw = this.#coordinatorThreadIds?.();
     const conversations = this.#visibleProjectConversationIds(threads) ?? [];
@@ -970,7 +968,7 @@ export class WorkThreadService {
   }
 
   #visibleProjectConversationIds(
-    threads: ReadonlyArray<WorkThread>,
+    threads: ReadonlyArray<ThreadWithFolderGrant>,
   ): ReadonlyArray<ThreadId> | undefined {
     const ids: ThreadId[] = [];
     for (const thread of threads) {
@@ -983,7 +981,9 @@ export class WorkThreadService {
     return ids.length === 0 ? undefined : ids;
   }
 
-  #visibleWaits(threads: ReadonlyArray<WorkThread>): ReadonlyMap<string, string> | undefined {
+  #visibleWaits(
+    threads: ReadonlyArray<ThreadWithFolderGrant>,
+  ): ReadonlyMap<string, string> | undefined {
     return this.#threadsWaitingSince?.(
       threads
         .filter((thread) => this.#turnProjection.hasChildObservations?.(thread.id) !== false)
@@ -1004,7 +1004,7 @@ export class WorkThreadService {
    * Needs you and ended the thread's snooze to the reset the moment it was set.
    */
   #waitingFacts(
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
     activity: WorkThreadRuntimeActivity,
     turn: WorkTurnState | undefined,
   ):
@@ -1048,7 +1048,7 @@ export class WorkThreadService {
   }
 
   #waitingSinceFor(
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
     activity: WorkThreadRuntimeActivity,
     waitingFacts: Pick<WorkThreadNavigationRuntime, "awaitingInput">,
     waits: ReadonlyMap<string, string> | undefined,
@@ -1073,7 +1073,7 @@ export class WorkThreadService {
 
   /** Authoritative sidebar status facts for one Work thread, used by folder rules. */
   threadStatusFacts(
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
     activity: WorkThreadRuntimeActivity,
     nowIso: string,
     waits?: ReadonlyMap<string, string>,
@@ -1108,7 +1108,7 @@ export class WorkThreadService {
   async read(
     _authenticatedWindowId: WindowId,
     threadId: ThreadId,
-  ): Promise<WorkThread | undefined> {
+  ): Promise<ThreadWithFolderGrant | undefined> {
     this.#assertReady();
     const thread = this.#projection.read(threadId);
     if (thread === undefined) return undefined;
@@ -1128,7 +1128,7 @@ export class WorkThreadService {
    * and threads in archived Projects. Used only by local-owner host export;
    * ordinary window routes still call `read` and `bootstrap`.
    */
-  readForHostExport(threadId: ThreadId): WorkThread | undefined {
+  readForHostExport(threadId: ThreadId): ThreadWithFolderGrant | undefined {
     this.#assertReady();
     const thread = this.#projection.read(threadId);
     if (thread === undefined || thread.lifecycle === "deleted") return undefined;
@@ -1140,7 +1140,7 @@ export class WorkThreadService {
    * Root validation belongs to bootstrap and command admission; performing it
    * here would turn an ordinary sidebar tick into filesystem observation.
    */
-  listActiveThreads(_authenticatedWindowId: WindowId): ReadonlyArray<WorkThread> {
+  listActiveThreads(_authenticatedWindowId: WindowId): ReadonlyArray<ThreadWithFolderGrant> {
     this.#assertReady();
     return this.#activeThreads().threads;
   }
@@ -1231,12 +1231,12 @@ export class WorkThreadService {
    * its Archived group list. A thread being deleted, or one in a Project that
    * is gone or not a Work Project, is never searched.
    */
-  listSearchableThreads(_authenticatedWindowId: WindowId): ReadonlyArray<WorkThread> {
+  listSearchableThreads(_authenticatedWindowId: WindowId): ReadonlyArray<ThreadWithFolderGrant> {
     this.#assertReady();
     return this.#searchableThreads();
   }
 
-  #searchableThreads(): WorkThread[] {
+  #searchableThreads(): ThreadWithFolderGrant[] {
     return this.#projection
       .list()
       .filter((thread) => {
@@ -1303,7 +1303,7 @@ export class WorkThreadService {
    * with a turn running or waiting on the person, unfinished child work, an
    * open follow-up, or a resume the usage limit armed, is left alone.
    */
-  #isProjectConversation(thread: WorkThread): boolean {
+  #isProjectConversation(thread: ThreadWithFolderGrant): boolean {
     return (
       (this.#projection.projectConversationId(thread.projectId) ??
         workProjectConversationId(this.#persistence.journal, thread.projectId)) === thread.id
@@ -1396,9 +1396,9 @@ export class WorkThreadService {
     return true;
   }
 
-  #settleAsHost(latest: WorkThread, settledBy: "inactivity" | "quiet-automation"): void {
+  #settleAsHost(latest: ThreadWithFolderGrant, settledBy: "inactivity" | "quiet-automation"): void {
     const updatedAt = decodeTimestamp(this.#clock());
-    const settled = decodeWorkThread(
+    const settled = decodeThreadWithFolderGrant(
       editThread(latest, { kind: "settle", by: settledBy }, updatedAt),
     );
     this.#append(
@@ -1660,7 +1660,7 @@ export class WorkThreadService {
           if (prepared.status === "refused") throw this.#failure("invalid", prepared.message);
           terminalSession = prepared.prepared;
         }
-        const requested = decodeWorkThread(
+        const requested = decodeThreadWithFolderGrant(
           createThread({
             id: command.threadId,
             projectId: command.projectId,
@@ -1874,7 +1874,7 @@ export class WorkThreadService {
             ...(await this.#restSignals(current.id)),
             unfinishedWork: this.#unfinishedWork?.(String(current.id)),
           }).status !== "refused";
-        const confirmed = decodeWorkThread({
+        const confirmed = decodeThreadWithFolderGrant({
           ...(putAway
             ? editThread(current, { kind: "settle", by: "marked-done" }, markedAt)
             : { ...current, ...nextThreadRevision(current, markedAt) }),
@@ -1977,7 +1977,7 @@ export class WorkThreadService {
             decision.message,
           );
         }
-        const updated = decodeWorkThread({
+        const updated = decodeThreadWithFolderGrant({
           ...withUsageLimitHandoff(current, target, command.continuesTurn),
           version: command.expectedVersion + 1,
           updatedAt: decodeTimestamp(this.#clock()),
@@ -2032,7 +2032,7 @@ export class WorkThreadService {
             ? {}
             : { origin: executionContext.usageResumeOrigin }),
         };
-        const updated = decodeWorkThread({
+        const updated = decodeThreadWithFolderGrant({
           ...current,
           usageResume: { record, status: "scheduled" },
           version: command.expectedVersion + 2,
@@ -2062,7 +2062,7 @@ export class WorkThreadService {
         // The cancel event already deleted the resume row; the emitted thread
         // must not keep reporting the opt-in it just withdrew.
         const { usageResume: _withdrawn, ...withdrawnThread } = current;
-        const updated = decodeWorkThread({
+        const updated = decodeThreadWithFolderGrant({
           ...withdrawnThread,
           version: command.expectedVersion + 2,
           updatedAt: usageResumeUpdatedAt,
@@ -2089,7 +2089,7 @@ export class WorkThreadService {
           return { kind: "thread-updated", thread: current };
         }
         const { restartContinuationOff: _off, ...rest } = current;
-        const updated = decodeWorkThread({
+        const updated = decodeThreadWithFolderGrant({
           ...rest,
           ...(off ? { restartContinuationOff: true } : {}),
           version: command.expectedVersion + 1,
@@ -2107,7 +2107,7 @@ export class WorkThreadService {
           return { kind: "thread-updated", thread: current };
         }
         const { messageWake: _wake, ...rest } = current;
-        const updated = decodeWorkThread({
+        const updated = decodeThreadWithFolderGrant({
           ...rest,
           ...(command.wake ? { messageWake: true } : {}),
           version: command.expectedVersion + 1,
@@ -2138,7 +2138,7 @@ export class WorkThreadService {
           return { kind: "thread-updated", thread: current };
         }
         const { helperModel: _previous, ...rest } = current;
-        const updated = decodeWorkThread({
+        const updated = decodeThreadWithFolderGrant({
           ...rest,
           ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
           version: command.expectedVersion + 1,
@@ -2163,7 +2163,7 @@ export class WorkThreadService {
           return { kind: "thread-updated", thread: current };
         }
         const { coordinatorWakeOff: _off, ...rest } = current;
-        const updated = decodeWorkThread({
+        const updated = decodeThreadWithFolderGrant({
           ...rest,
           ...(off ? { coordinatorWakeOff: true } : {}),
           version: command.expectedVersion + 1,
@@ -2188,7 +2188,7 @@ export class WorkThreadService {
             "invalid",
             "Only an active task can choose its default Browser profile.",
           );
-        const updated = decodeWorkThread({
+        const updated = decodeThreadWithFolderGrant({
           ...current,
           browserTaskProfile: command.browserTaskProfile,
           version: command.expectedVersion + 1,
@@ -2226,7 +2226,7 @@ export class WorkThreadService {
         // The choice takes effect when the next turn launches its provider:
         // the turn reads it from the thread, so a running turn keeps the
         // launch it started with and the next one carries the new choice.
-        const updated = decodeWorkThread({
+        const updated = decodeThreadWithFolderGrant({
           ...current,
           documentDelivery: command.documentDelivery,
           version: command.expectedVersion + 1,
@@ -2287,7 +2287,7 @@ export class WorkThreadService {
         // Strict holds at every level: kept from the command, else from the
         // thread; null returns the thread to its Project's and Settings' default.
         const strict = command.strict === undefined ? currentStrict : command.strict;
-        const updated = decodeWorkThread({
+        const updated = decodeThreadWithFolderGrant({
           ...threadAtAccess(unsandboxed, command.access, command.planReturnAccess),
           ...(sandboxed ? { fullAccessSandbox: true } : {}),
           ...(runFlag ? { fullAccessRunFlag: true } : {}),
@@ -2382,8 +2382,8 @@ export class WorkThreadService {
       }
       // The host observes live work and the current binding before applying a shared edit.
       const edit = (change: ThreadLifecycleEdit, at = decodeTimestamp(this.#clock())) =>
-        decodeWorkThread(editThread(current, change, at));
-      let updated: WorkThread;
+        decodeThreadWithFolderGrant(editThread(current, change, at));
+      let updated: ThreadWithFolderGrant;
       switch (command.kind) {
         case "rename-work-thread":
           updated = edit({ kind: "rename", title: command.title });
@@ -2458,7 +2458,7 @@ export class WorkThreadService {
         case "change-work-thread-provider": {
           const updatedAt = decodeTimestamp(this.#clock());
           const { modelOptionValues: _previousModelOptions, ...withoutModelOptions } = current;
-          updated = decodeWorkThread({
+          updated = decodeThreadWithFolderGrant({
             ...withoutModelOptions,
             ...(command.modelOptionValues === undefined
               ? {}
@@ -2483,7 +2483,7 @@ export class WorkThreadService {
           break;
         }
         case "change-work-thread-working-directory":
-          updated = decodeWorkThread({
+          updated = decodeThreadWithFolderGrant({
             ...current,
             workingDirectory: command.workingDirectory,
             ...(command.workingFolderId === undefined
@@ -2527,7 +2527,7 @@ export class WorkThreadService {
    */
   async #moveThread(
     authenticatedWindowId: WindowId,
-    current: WorkThread,
+    current: ThreadWithFolderGrant,
     source: Extract<Project, { readonly type: "work" }>,
     command: Extract<WorkThreadCommand, { readonly kind: "move-work-thread" }>,
     actor: EventActor,
@@ -2608,7 +2608,7 @@ export class WorkThreadService {
     // The destination's highest level holds the thread from its first turn
     // there, so a level above it is lowered with the move and recorded.
     const updated = this.#heldToProjectLimit(
-      decodeWorkThread({
+      decodeThreadWithFolderGrant({
         ...current,
         projectId: destination.id,
         bindingRevisionId: destinationRevision.revisionId,
@@ -2635,15 +2635,19 @@ export class WorkThreadService {
    * the thread is written: one set while the request waited holds it too, and
    * setting it could not lower a thread that did not exist there yet.
    */
-  #heldToProjectLimit(thread: WorkThread): WorkThread {
+  #heldToProjectLimit(thread: ThreadWithFolderGrant): ThreadWithFolderGrant {
     const project = this.#persistence.readProject(thread.projectId);
     if (project?.type !== "work") return thread;
     const held = threadWithinProjectLimit(thread, project.accessLimit);
-    return held === thread ? thread : decodeWorkThread(held);
+    return held === thread ? thread : decodeThreadWithFolderGrant(held);
   }
 
   /** Records a thread's update with the level change it makes, if it makes one. */
-  #appendWithLevelChange(current: WorkThread, updated: WorkThread, actor: EventActor): void {
+  #appendWithLevelChange(
+    current: ThreadWithFolderGrant,
+    updated: ThreadWithFolderGrant,
+    actor: EventActor,
+  ): void {
     this.#inUnit(() => {
       this.#append(
         current.id,
@@ -2680,7 +2684,7 @@ export class WorkThreadService {
       const held = threadWithinProjectLimit(current, project.accessLimit);
       if (held === current) continue;
       const updatedAt = decodeTimestamp(this.#clock());
-      const updated = decodeWorkThread({
+      const updated = decodeThreadWithFolderGrant({
         ...held,
         ...nextThreadRevision(current, updatedAt, "preserve"),
       });
@@ -2753,7 +2757,7 @@ export class WorkThreadService {
     if (this.#projection.read(command.threadId) !== undefined) {
       throw this.#failure("invalid", "Thread already exists.");
     }
-    const created = decodeWorkThread(
+    const created = decodeThreadWithFolderGrant(
       createThread({
         id: command.threadId,
         projectId: command.projectId,
@@ -2808,7 +2812,7 @@ export class WorkThreadService {
     return offered.length === 0 ? {} : { offeredExtensionIds: offered };
   }
 
-  #requireInitialSandbox(thread: WorkThread): void {
+  #requireInitialSandbox(thread: ThreadWithFolderGrant): void {
     if (thread.access !== "full-access" || thread.fullAccessSandbox !== true) return;
     const provider = this.#persistence.readProviderInstance(thread.providerInstanceId);
     if (provider === undefined || !fullAccessSandboxSupported(provider.driverKind)) {
@@ -2825,7 +2829,7 @@ export class WorkThreadService {
     readonly authenticatedWindowId: WindowId;
     readonly executionContext: WorkThreadExecutionContext | undefined;
     /** The thread being changed; absent while it is being created. */
-    readonly thread?: WorkThread;
+    readonly thread?: ThreadWithFolderGrant;
     readonly choice: ThreadHelperModel | undefined;
     /** A change command, which is checked even when it clears the choice. */
     readonly changes?: true;
@@ -2921,13 +2925,13 @@ export class WorkThreadService {
    * sidebar.
    */
   async #dueRemindersByThread(
-    threads: ReadonlyArray<WorkThread>,
+    threads: ReadonlyArray<ThreadWithFolderGrant>,
     projects?: ReadonlyMap<string, Project | undefined>,
   ): Promise<ReadonlyMap<string, WorkStatusDatedItem>> {
     const port = this.#projectDueReminder;
     const reminders = new Map<string, WorkStatusDatedItem>();
     if (port === undefined) return reminders;
-    const newestByProject = new Map<string, WorkThread>();
+    const newestByProject = new Map<string, ThreadWithFolderGrant>();
     for (const thread of threads) {
       if (thread.lifecycle !== "active" || thread.completedAt !== undefined) continue;
       const key = String(thread.projectId);
@@ -2973,7 +2977,7 @@ export class WorkThreadService {
 
   async admitsMoveProject(
     projectId: ProjectId,
-    providerInstanceId: WorkThread["providerInstanceId"],
+    providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
   ) {
     const project = await this.#requireAccessibleActiveWorkProject(
@@ -2994,7 +2998,7 @@ export class WorkThreadService {
   }
 
   async #requireProviderModel(
-    providerInstanceId: WorkThread["providerInstanceId"],
+    providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
     /**
      * The local Work Project whose provider policy applies; absent for a
@@ -3114,7 +3118,7 @@ export class WorkThreadService {
     const current = this.#projection.read(threadId);
     if (current === undefined) return;
     if (current.completedAt === undefined && current.snooze === undefined) return;
-    const updated = decodeWorkThread({
+    const updated = decodeThreadWithFolderGrant({
       ...withoutThreadRest(current),
       version: current.version + 1,
       updatedAt: decodeTimestamp(this.#clock()),
@@ -3142,15 +3146,15 @@ export class WorkThreadService {
   #changeRestAsHost(
     threadId: ThreadId,
     rested: (
-      thread: WorkThread,
-    ) => Omit<WorkThread, "completedAt" | "snooze"> &
-      Pick<Partial<WorkThread>, "completedAt" | "snooze">,
+      thread: ThreadWithFolderGrant,
+    ) => Omit<ThreadWithFolderGrant, "completedAt" | "snooze"> &
+      Pick<Partial<ThreadWithFolderGrant>, "completedAt" | "snooze">,
   ): void {
     const current = this.#projection.read(threadId);
     if (current === undefined) return;
     const rest = rested(current);
     if (rest.completedAt === current.completedAt && rest.snooze === current.snooze) return;
-    const updated = decodeWorkThread({
+    const updated = decodeThreadWithFolderGrant({
       ...rest,
       version: current.version + 1,
       updatedAt: decodeTimestamp(this.#clock()),
@@ -3215,7 +3219,7 @@ export class WorkThreadService {
     }
     const latest = this.#projection.read(threadId);
     if (latest === undefined) return undefined;
-    const updated = decodeWorkThread({
+    const updated = decodeThreadWithFolderGrant({
       ...withUsageLimitHandoffOutcome(latest, {
         kind: detail === undefined ? "handed-off" : "stopped",
         stopId: limitStopId,
@@ -3256,7 +3260,7 @@ export class WorkThreadService {
     if (current === undefined) return;
     const recorded = withUsageLimitContinuation(current, stopId, continuation);
     if (recorded === current) return;
-    const updated = decodeWorkThread({
+    const updated = decodeThreadWithFolderGrant({
       ...recorded,
       version: current.version + 1,
       updatedAt: decodeTimestamp(this.#clock()),
@@ -3294,7 +3298,7 @@ export class WorkThreadService {
     ) {
       return { status: "skipped", reason: "not-due" };
     }
-    const updated = decodeWorkThread(
+    const updated = decodeThreadWithFolderGrant(
       editThread(current, { kind: "archive" }, decodeTimestamp(this.#clock())),
     );
     this.#append(
@@ -3430,7 +3434,7 @@ export class WorkThreadService {
     );
     const access = workProjectNewThreadAccess(project, settings.defaultAccess);
     const timestamp = decodeTimestamp(this.#clock());
-    const requested = decodeWorkThread(
+    const requested = decodeThreadWithFolderGrant(
       createThread({
         id: decodeThreadId(this.#uuid()),
         projectId: project.id,
@@ -3570,7 +3574,7 @@ export class WorkThreadService {
       throw this.#failure("stale", "The Project folder changed. Reload and try again.");
     }
     const now = decodeTimestamp(this.#clock());
-    const fork = decodeWorkThread(
+    const fork = decodeThreadWithFolderGrant(
       createThread({
         id: command.threadId,
         projectId: source.projectId,
@@ -3899,10 +3903,10 @@ const WORK_SNOOZE_REFUSALS = {
  * Full access). Outside Plan it remembers none.
  */
 function threadAtAccess(
-  current: Omit<WorkThread, "fullAccessSandbox">,
+  current: Omit<ThreadWithFolderGrant, "fullAccessSandbox">,
   access: WorkAccess,
   asked?: WorkPlanReturnAccess,
-): Omit<WorkThread, "fullAccessSandbox"> {
+): Omit<ThreadWithFolderGrant, "fullAccessSandbox"> {
   const { planReturnAccess: remembered, ...rest } = current;
   const planReturnAccess =
     access !== "plan"
@@ -3919,9 +3923,9 @@ function threadAtAccess(
  * with it. The same thread when nothing is above the limit.
  */
 function threadWithinProjectLimit(
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
   limit: ProjectAccessLimit | undefined,
-): Omit<WorkThread, "fullAccessSandbox"> {
+): Omit<ThreadWithFolderGrant, "fullAccessSandbox"> {
   const access = workAccessWithinProjectLimit(thread.access, limit);
   const returnsTo =
     thread.planReturnAccess === undefined

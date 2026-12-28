@@ -225,7 +225,7 @@ export class CodePlannerService {
             message: "The Project conversation cannot be designated for board surveys.",
           }),
         );
-      const candidate = this.#persistence.readCodeThread(command.threadId);
+      const candidate = this.#persistence.readThreadWithCheckout(command.threadId);
       const decision = decideCodePlannerDesignation({
         project,
         thread: this.#threadFacts(command.threadId),
@@ -239,7 +239,7 @@ export class CodePlannerService {
                 // No planner is designated here (the policy refused that), so
                 // the Project's coordinators are the threads holding the role.
                 otherCoordinators: this.#persistence
-                  .readCodeThreads()
+                  .readThreadsWithCheckout()
                   .filter(
                     (thread) =>
                       String(thread.projectId) === String(command.projectId) &&
@@ -411,7 +411,7 @@ export class CodePlannerService {
     } catch {
       return { status: "refused", message: "The proposal is invalid or over its bounds." };
     }
-    const thread = this.#persistence.readCodeThread(coordinatorThreadId);
+    const thread = this.#persistence.readThreadWithCheckout(coordinatorThreadId);
     if (
       thread === undefined ||
       !readsAsCoordinator({
@@ -570,7 +570,7 @@ export class CodePlannerService {
         }
       >();
       for (const depId of proposedAfter) {
-        const dep = this.#persistence.readCodeThread(depId as ThreadId);
+        const dep = this.#persistence.readThreadWithCheckout(depId as ThreadId);
         if (
           dep !== undefined &&
           String(dep.coordinatorThreadId) === String(decision.proposal.plannerThreadId) &&
@@ -620,7 +620,7 @@ export class CodePlannerService {
     }
 
     const submittedId = createdThreadId(command.creation);
-    if (this.#persistence.readCodeThread(submittedId) !== undefined)
+    if (this.#persistence.readThreadWithCheckout(submittedId) !== undefined)
       return {
         status: "refused",
         reason: "proposal-changed",
@@ -666,7 +666,7 @@ export class CodePlannerService {
         executionContext,
       );
       if (creation.kind === "creation-not-started") {
-        if (this.#persistence.readCodeThread(submittedId) !== undefined) {
+        if (this.#persistence.readThreadWithCheckout(submittedId) !== undefined) {
           this.#recoverCreatedProposal(admitted, admittedVersion);
           return {
             status: "refused",
@@ -896,7 +896,7 @@ export class CodePlannerService {
   #recoverCreatedProposal(proposal: CodePlannerWorkProposal, version: number): boolean {
     if (proposal.status !== "pending" || proposal.creationAttempt?.status !== "creating")
       return false;
-    const thread = this.#persistence.readCodeThread(proposal.creationAttempt.threadId);
+    const thread = this.#persistence.readThreadWithCheckout(proposal.creationAttempt.threadId);
     if (thread === undefined || String(thread.projectId) !== String(proposal.projectId))
       return false;
     try {
@@ -977,7 +977,7 @@ export class CodePlannerService {
   }
 
   #threadFacts(threadId: ThreadId): CodePlannerThreadFacts | undefined {
-    const thread = this.#persistence.readCodeThread(threadId);
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
     return thread === undefined
       ? undefined
       : { id: thread.id, projectId: thread.projectId, lifecycle: thread.lifecycle };
@@ -1025,7 +1025,7 @@ export class CodePlannerService {
    * should say so; only a resolution is the user's act.
    */
   #agentActor(threadId: ThreadId): EventActor {
-    const thread = this.#persistence.readCodeThread(threadId);
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) throw this.#unavailable();
     return {
       kind: "agent",

@@ -15,14 +15,15 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import {
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeEventActor,
   decodeProject,
   decodeProjectId,
   decodeThreadMessageQueueScope,
   type ChatSettings,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type Project,
+  type ThreadId,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -58,8 +59,8 @@ import {
 import {
   CHAT_SETTINGS_AGGREGATE_ID,
   readChatSettings,
-  readChatThread,
-  readChatThreads,
+  readThreadWithoutFolder,
+  readThreadsWithoutFolder,
   readChatThreadView,
   writeChatContent,
 } from "./chatProjection";
@@ -163,8 +164,8 @@ function append(
   });
 }
 
-function thread(id: string, title: string, version = 1): ChatThread {
-  return decodeChatThread({
+function thread(id: string, title: string, version = 1): ThreadWithoutFolder {
+  return decodeThreadWithoutFolder({
     id,
     title,
     lifecycle: "active",
@@ -187,7 +188,7 @@ function createThread(store: Store, id: string, title: string): void {
 }
 
 function renameThread(store: Store, id: string, title: string): void {
-  const current = readChatThread(store.connection, id as ChatThread["id"]);
+  const current = readThreadWithoutFolder(store.connection, id as ThreadId);
   if (current === undefined) throw new Error("the thread must exist to be renamed");
   append(store, "chat-thread", id, "chat.thread-updated@1", {
     kind: "thread-updated",
@@ -262,7 +263,7 @@ function storeHash(folder: string): string {
 function titleIn(folder: string, id: string): string | undefined {
   const store = openStore(folder);
   try {
-    return readChatThread(store.connection, id as ChatThread["id"])?.title;
+    return readThreadWithoutFolder(store.connection, id as ThreadId)?.title;
   } finally {
     store.close();
   }
@@ -472,10 +473,10 @@ describe("importing Octant's data into Nightly", () => {
     expect(outcome.conflicts).toEqual([]);
     expect(outcome.counts.threads).toBe(1);
     const merged = openStore(paths.nightly);
-    expect(readChatThread(merged.connection, ids.shared as ChatThread["id"])?.title).toBe(
+    expect(readThreadWithoutFolder(merged.connection, ids.shared as ThreadId)?.title).toBe(
       "From Octant",
     );
-    expect(readChatThread(merged.connection, ids.nightlyOwn as ChatThread["id"])?.title).toBe(
+    expect(readThreadWithoutFolder(merged.connection, ids.nightlyOwn as ThreadId)?.title).toBe(
       "Nightly's own",
     );
     expect(readProject(merged.connection, ids.project)?.name).toBe("Octant notes");
@@ -1356,7 +1357,7 @@ describe("importing Octant's data into Nightly", () => {
 
     // The same selections Nightly's start makes before continuing anything.
     const merged = openStore(paths.nightly);
-    const reapable = readChatThreads(merged.connection).flatMap((thread) =>
+    const reapable = readThreadsWithoutFolder(merged.connection).flatMap((thread) =>
       (readChatThreadView(merged.connection, thread.id)?.turns ?? []).flatMap((turn) =>
         turn.attempts.filter(
           (attempt) =>
@@ -1525,7 +1526,7 @@ describe("importing Octant's data into Nightly", () => {
 
     const merged = openStore(paths.nightly);
     expect(listPendingUsageResumes(merged.connection)).toEqual([]);
-    expect(readChatThread(merged.connection, ids.shared as ChatThread["id"])).toMatchObject({
+    expect(readThreadWithoutFolder(merged.connection, ids.shared as ThreadId)).toMatchObject({
       version: 5,
       usageResume: { status: "invalidated" },
     });

@@ -1,4 +1,7 @@
-import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
+import {
+  readToolEnabledThreadWithoutFolder,
+  readToolEnabledChatView,
+} from "../chat/chatToolAuthority";
 import {
   documentToolsForTurn,
   type ResolveDocumentAgentBinding,
@@ -34,7 +37,7 @@ import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActSc
 import { eventActorForPrincipal } from "../principalEventActor";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
-import { decodeBrowserThreadId } from "@octant/contracts";
+import { decodeBrowserThreadId, type ProviderInstanceId, type Thread } from "@octant/contracts";
 import { browserToolTransport } from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
@@ -72,7 +75,7 @@ import {
   LOCAL_HOST_ID,
   personalSignInRefusals,
   type AutomationRunReference,
-  type CodeThread,
+  type ThreadWithCheckout,
   type MessageSender,
   PLAN_APPROVED_TURN_PROMPT,
   RUNTIME_STARTED_TURN_PROMPT,
@@ -81,7 +84,7 @@ import {
   type ProviderModelOptionValues,
   type WindowId,
   type WorkAccess,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkStatusDatedItem,
 } from "@octant/contracts";
 import { Effect, Schema } from "effect";
@@ -480,7 +483,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
       readonly projectId: string;
       readonly workspaceRoot?: string;
       readonly fullAccess: () => boolean;
-      readonly previewLead?: Pick<WorkThread, "providerInstanceId" | "modelId">;
+      readonly previewLead?: Pick<Thread, "providerInstanceId" | "modelId">;
       readonly allowed?: () => boolean;
     }) => AppManagedToolSet | undefined;
   };
@@ -615,9 +618,9 @@ export function wireWork(deps: WorkDependencies) {
   const admitComposerPrompt = createComposerPromptAdmission({
     canvases: persistence.canvasProjection,
     threadProjectId: composerThreadProjectId({
-      chat: (threadId) => persistence.readChatThread(decodeThreadId(threadId)),
+      chat: (threadId) => persistence.readThreadWithoutFolder(decodeThreadId(threadId)),
       work: (threadId) => workThreadProjection.read(decodeThreadId(threadId)),
-      code: (threadId) => persistence.readCodeThread(decodeThreadId(threadId)),
+      code: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
     }),
   });
   return Effect.gen(function* () {
@@ -941,7 +944,7 @@ export function wireWork(deps: WorkDependencies) {
     // The card an action asks under Strict, or a launch above its caller's
     // level, shows on the calling Work thread.
     const askOnWorkThread =
-      (thread: WorkThread) => async (summary: string, signal?: AbortSignal) => {
+      (thread: ThreadWithFolderGrant) => async (summary: string, signal?: AbortSignal) => {
         const outcome = await nativeHarnessApprovals.ask({
           threadId: String(thread.id),
           mode: "work",
@@ -970,7 +973,7 @@ export function wireWork(deps: WorkDependencies) {
      */
     const workThreadActionsFor = (input: {
       readonly windowId: WindowId;
-      readonly callerProviderInstanceId: WorkThread["providerInstanceId"];
+      readonly callerProviderInstanceId: ProviderInstanceId;
       readonly askApproval: (
         summary: string,
         signal?: AbortSignal,
@@ -1219,7 +1222,7 @@ export function wireWork(deps: WorkDependencies) {
     // host's routine records alone, never on a folder.
     const routineToolsForWorkTurn = (input: {
       readonly windowId: WindowId;
-      readonly thread: WorkThread;
+      readonly thread: ThreadWithFolderGrant;
       readonly routineRun?: AutomationRunReference;
       /** The running turn, on this host only; a server Project's turn has none here. */
       readonly turnId?: unknown;
@@ -2966,7 +2969,7 @@ export function wireWork(deps: WorkDependencies) {
               const thread =
                 codeService instanceof CodeService
                   ? codeService.readForHostExport(id)
-                  : persistence.readCodeThread(id);
+                  : persistence.readThreadWithCheckout(id);
               if (thread === undefined) return undefined;
               return {
                 threadId: String(thread.id),
@@ -2992,7 +2995,7 @@ export function wireWork(deps: WorkDependencies) {
             const thread =
               codeService instanceof CodeService
                 ? codeService.readForHostExport(threadId)
-                : persistence.readCodeThread(threadId);
+                : persistence.readThreadWithCheckout(threadId);
             if (thread === undefined) throw new Error("Thread is unavailable.");
             return codeBoardEventStore.conversation({
               threadId,
@@ -3051,7 +3054,7 @@ export function wireWork(deps: WorkDependencies) {
       const resolved = resolveCanvasWorkspace({ mode, threadId });
       const currentProjectId =
         mode === "chat"
-          ? (persistence.readChatThread(decodeThreadId(threadId))?.projectId ?? null)
+          ? (persistence.readThreadWithoutFolder(decodeThreadId(threadId))?.projectId ?? null)
           : resolved?.projectId;
       if (!resolved || currentProjectId !== projectId) {
         return {
@@ -3401,7 +3404,7 @@ export function wireWork(deps: WorkDependencies) {
         );
         return result.kind === "accepted";
       }
-      const thread = persistence.readCodeThread(decodeThreadId(threadId));
+      const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
       if (
         thread === undefined ||
         routeCodeService.stageEvidence === undefined ||
@@ -3744,7 +3747,7 @@ export function wireWork(deps: WorkDependencies) {
       chat: chatService,
       work: workThreadServiceWithWorkflows,
       code: codeService,
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readProject: (projectId) => persistence.readProject(projectId),
       isMarkedWithOutsideContent: (threadId) =>
         readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested,
@@ -3809,7 +3812,8 @@ export function wireWork(deps: WorkDependencies) {
     }): boolean => {
       if (
         input.mode === "chat" &&
-        readToolEnabledChatThread(persistence, decodeThreadId(input.threadId)) === undefined
+        readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(input.threadId)) ===
+          undefined
       )
         return false;
       const turnKey =
@@ -3932,9 +3936,10 @@ export function wireWork(deps: WorkDependencies) {
               return running === undefined || own === undefined ? undefined : { running, own };
             }
             const turn = codeActiveTurns.get(String(scope.threadId));
-            const thread = persistence.readCodeThread(decodeThreadId(scope.threadId));
+            const thread = persistence.readThreadWithCheckout(decodeThreadId(scope.threadId));
             if (turn === undefined || thread === undefined) return undefined;
-            const levelOf = (code: CodeThread) => workThreadAccessOfMode(permissionModeOf(code));
+            const levelOf = (code: ThreadWithCheckout) =>
+              workThreadAccessOfMode(permissionModeOf(code));
             return {
               // As the turn runs: with its own window's session grant.
               running: levelOf(
@@ -4089,7 +4094,7 @@ export function wireWork(deps: WorkDependencies) {
       chatRow: (threadId) => chatService.navigationRow(decodeThreadId(threadId)),
       workThread: (threadId) => workThreadProjection.read(decodeThreadId(threadId)),
       workRuntime: (threadId) => observeWorkThreadRuntime(decodeThreadId(threadId)),
-      codeThread: (threadId) => persistence.readCodeThread(decodeThreadId(threadId)),
+      codeThread: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
       codeActivity: (threadId) =>
         codeService instanceof CodeService
           ? codeService.threadActivity(decodeThreadId(threadId))
@@ -4292,7 +4297,7 @@ export function wireWork(deps: WorkDependencies) {
         workTurnService.adoptNativeSession(windowId, threadId, nativeSessionId, actor),
     });
     const isWorkCoordinatorThread = (threadId: string): boolean => {
-      let thread: WorkThread | undefined;
+      let thread: ThreadWithFolderGrant | undefined;
       try {
         thread = workThreadProjection.read(decodeThreadId(threadId));
       } catch {
@@ -4496,8 +4501,8 @@ export function wireWork(deps: WorkDependencies) {
     const closeSecretCards = closeSecretCardsOnMessage({
       service: threadSecretFacts.service,
       threadProjectId: codeOrWorkThreadProjectId({
-        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
-        readWorkThread: (threadId) => workThreadProjection.read(threadId),
+        readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
+        readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
       }),
       hubActScope: deps.hubActScopeSlot.current,
     });
@@ -4525,7 +4530,7 @@ export function wireWork(deps: WorkDependencies) {
             ? persistence.readProject(thread.projectId)?.type === "work"
             : windowHoldsProject(windowId, thread.projectId, "work");
         }
-        const thread = persistence.readCodeThread(decodeThreadId(threadId));
+        const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         if (thread === undefined) return false;
         return device
           ? codeProjectAccess.hasActiveCodeProject(thread.projectId)

@@ -20,7 +20,7 @@ import { WorkRequestClientFailure } from "@octant/client-runtime/work-request-cl
 import {
   decodeProjectSummary,
   decodeThreadMessageQueueSnapshot,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
 } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
@@ -5693,7 +5693,7 @@ function workTurn(overrides: Record<string, unknown> = {}) {
 }
 
 function workThread(overrides: Record<string, unknown> = {}) {
-  return decodeWorkThread({
+  return decodeThreadWithFolderGrant({
     id: threadId,
     projectId: "20000000-0000-4000-8000-000000000101",
     title: "Draft brief",

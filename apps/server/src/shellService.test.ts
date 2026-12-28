@@ -3,13 +3,13 @@ import {
   decodeAggregateVersion,
   decodeThreadId,
   decodeEnvironmentPresentationState,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeProjectId,
   decodeShellCommand,
   decodeShellSettings,
   decodeWindowId,
   decodeWorkspaceTabId,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ShellCommand,
   type Project,
   type WindowWorkspace,
@@ -336,7 +336,7 @@ describe("ShellService", () => {
     const work = base.layouts.work;
     if (work.kind !== "pane") throw new Error("expected pane");
     const threadId = decodeThreadId("00000000-0000-4000-8000-000000000212");
-    const thread = decodeWorkThread({
+    const thread = decodeThreadWithFolderGrant({
       id: threadId,
       projectId,
       title: "Bound Work thread",
@@ -350,7 +350,7 @@ describe("ShellService", () => {
     const fixture = persistenceStub({ project: projectFixture("work") });
     const service = new ShellService({
       persistence: fixture.persistence,
-      readWorkThread: (candidate) => (candidate === threadId ? thread : undefined),
+      readThreadWithFolderGrant: (candidate) => (candidate === threadId ? thread : undefined),
       uuid: uuidSequence(),
       clock: () => now,
     });
@@ -607,7 +607,7 @@ describe("ShellService", () => {
     const fixture = persistenceStub({});
     const service = new ShellService({
       persistence: fixture.persistence,
-      readWorkThread: (threadId) =>
+      readThreadWithFolderGrant: (threadId) =>
         String(threadId) === serverThreadId
           ? ({ id: serverThreadId, projectId, lifecycle: "active" } as never)
           : undefined,
@@ -1064,7 +1064,7 @@ describe("ShellService", () => {
 
   it("restores a Canvas tab that names no Project while its Chat thread still holds the Canvas, and quarantines it otherwise", () => {
     const canvasId = "11111111-1111-4111-8111-111111111112" as never;
-    const ownerThread = (lifecycle: ChatThread["lifecycle"]) =>
+    const ownerThread = (lifecycle: ThreadWithoutFolder["lifecycle"]) =>
       ({
         id: decodeThreadId("99999999-9999-4999-8999-999999999999"),
         title: "Memo thread",
@@ -1077,7 +1077,7 @@ describe("ShellService", () => {
         version: 1,
         createdAt: now,
         updatedAt: now,
-      }) as ChatThread;
+      }) as ThreadWithoutFolder;
     const projectionWith = (canvasProjectId: typeof projectId | null) => {
       const projection = new CanvasProjection();
       projection.applyCreated({
@@ -1139,7 +1139,7 @@ describe("ShellService", () => {
     } as never;
     const surfaceWith = (
       canvasProjection: CanvasProjection,
-      chatThread: ChatThread | undefined,
+      chatThread: ThreadWithoutFolder | undefined,
     ) => {
       const fixture = persistenceStub({
         workspace: { workspace: restored, aggregateVersion: 2 as never },
@@ -1210,7 +1210,7 @@ describe("ShellService", () => {
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "chat" as const };
     const chat = base.layouts.chat;
     if (chat.kind !== "pane") throw new Error("expected pane");
-    const open = (lifecycle: ChatThread["lifecycle"]) => {
+    const open = (lifecycle: ThreadWithoutFolder["lifecycle"]) => {
       const fixture = persistenceStub({
         workspace: { workspace: base, aggregateVersion: base.version },
         canvasProjection: projection,
@@ -1226,7 +1226,7 @@ describe("ShellService", () => {
           version: 1,
           createdAt: now,
           updatedAt: now,
-        } as ChatThread,
+        } as ThreadWithoutFolder,
       });
       const service = new ShellService({
         persistence: fixture.persistence,
@@ -3463,7 +3463,7 @@ describe("ShellService", () => {
       version: 1,
       createdAt: now,
       updatedAt: now,
-    } as ChatThread;
+    } as ThreadWithoutFolder;
     const fixture = persistenceStub({
       workspace: { workspace: base, aggregateVersion: base.version },
       project: projectFixture("chat"),
@@ -3609,7 +3609,7 @@ describe("ShellService", () => {
       version: 1,
       createdAt: now,
       updatedAt: now,
-    } as ChatThread;
+    } as ThreadWithoutFolder;
     const fixture = persistenceStub({
       workspace: { workspace: anchored, aggregateVersion: 1 as never },
       projectFor: (id) =>
@@ -3873,8 +3873,8 @@ function persistenceStub(
     readonly projectFor?: (
       projectId: Parameters<PersistenceService["readProject"]>[0],
     ) => ReturnType<PersistenceService["readProject"]>;
-    readonly chatThread?: ReturnType<PersistenceService["readChatThread"]>;
-    readonly codeThread?: ReturnType<PersistenceService["readCodeThread"]>;
+    readonly chatThread?: ReturnType<PersistenceService["readThreadWithoutFolder"]>;
+    readonly codeThread?: ReturnType<PersistenceService["readThreadWithCheckout"]>;
     readonly canvasProjection?: CanvasProjection;
     readonly appendError?: Error;
     readonly statusState?: "current" | "recovery-required";
@@ -3894,8 +3894,8 @@ function persistenceStub(
       options.workspaces ?? (options.workspace === undefined ? [] : [options.workspace]),
     readProject: (projectId: Parameters<PersistenceService["readProject"]>[0]) =>
       options.projectFor === undefined ? options.project : options.projectFor(projectId),
-    readChatThread: () => options.chatThread,
-    readCodeThread: () => options.codeThread,
+    readThreadWithoutFolder: () => options.chatThread,
+    readThreadWithCheckout: () => options.codeThread,
     canvasProjection: options.canvasProjection ?? new CanvasProjection(),
     status: () => ({
       state: options.statusState ?? "current",

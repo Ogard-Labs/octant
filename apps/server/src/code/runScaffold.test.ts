@@ -1,4 +1,4 @@
-import type { CodeThread } from "@octant/contracts";
+import type { ThreadWithCheckout } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { CURATED_SCAFFOLDS } from "../scaffold/curatedScaffoldCatalog";
 import {
@@ -38,7 +38,7 @@ const thread = {
   version: 1,
   createdAt: now,
   updatedAt: now,
-} as unknown as CodeThread;
+} as unknown as ThreadWithCheckout;
 
 const checkout = {
   id: ids.checkout,

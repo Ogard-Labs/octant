@@ -1,9 +1,9 @@
-import type { CodeThread } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/code";
 import { describe, expect, it } from "vitest";
 import { keepArchivedThreads, rememberThreads } from "./keptArchivedThreads";
 
-const row = (id: string, lifecycle: CodeThread["lifecycle"] = "active") =>
-  ({ id, lifecycle, title: id }) as unknown as CodeThread;
+const row = (id: string, lifecycle: ThreadWithCheckout["lifecycle"] = "active") =>
+  ({ id, lifecycle, title: id }) as unknown as ThreadWithCheckout;
 
 describe("the archived threads a window keeps", () => {
   it("keeps a thread it knew archived when a list read no longer lists it", () => {

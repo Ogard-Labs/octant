@@ -1072,9 +1072,9 @@ describe("CanvasShareService", () => {
   });
 
   it("identifies Work and Code Plan threads while excluding non-Plan and Chat threads", () => {
-    const readWorkThread = (id: string) =>
+    const readThreadWithFolderGrant = (id: string) =>
       id === "work-plan" ? { access: "plan" } : id === "work-auto" ? { access: "auto" } : undefined;
-    const readCodeThread = (id: string) =>
+    const readThreadWithCheckout = (id: string) =>
       id === "code-plan"
         ? { executionPolicy: "plan" }
         : id === "code-auto"
@@ -1084,36 +1084,36 @@ describe("CanvasShareService", () => {
     expect(
       isCanvasProvenanceInPlanMode({
         provenance: { mode: "work", threadId: "work-plan" as never },
-        readWorkThread,
-        readCodeThread,
+        readThreadWithFolderGrant,
+        readThreadWithCheckout,
       }),
     ).toBe(true);
     expect(
       isCanvasProvenanceInPlanMode({
         provenance: { mode: "code", threadId: "code-plan" as never },
-        readWorkThread,
-        readCodeThread,
+        readThreadWithFolderGrant,
+        readThreadWithCheckout,
       }),
     ).toBe(true);
     expect(
       isCanvasProvenanceInPlanMode({
         provenance: { mode: "work", threadId: "work-auto" as never },
-        readWorkThread,
-        readCodeThread,
+        readThreadWithFolderGrant,
+        readThreadWithCheckout,
       }),
     ).toBe(false);
     expect(
       isCanvasProvenanceInPlanMode({
         provenance: { mode: "code", threadId: "code-auto" as never },
-        readWorkThread,
-        readCodeThread,
+        readThreadWithFolderGrant,
+        readThreadWithCheckout,
       }),
     ).toBe(false);
     expect(
       isCanvasProvenanceInPlanMode({
         provenance: { mode: "chat", threadId: "work-plan" as never },
-        readWorkThread,
-        readCodeThread,
+        readThreadWithFolderGrant,
+        readThreadWithCheckout,
       }),
     ).toBe(false);
   });

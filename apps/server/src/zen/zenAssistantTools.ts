@@ -11,7 +11,7 @@ import {
   ZEN_ASSISTANT_TOOL_NAME,
   ZenAssistantOperation,
   ZenError,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ProviderToolDefinition,
   type WindowId,
   type ZenAssistantAction,
@@ -45,7 +45,7 @@ const isOperation = Schema.is(ZenAssistantOperation);
 export class ZenAssistantTools {
   constructor(readonly dependencies: ZenAssistantToolsDependencies) {}
 
-  forThread(windowId: WindowId, thread: ChatThread): AppManagedToolSet | undefined {
+  forThread(windowId: WindowId, thread: ThreadWithoutFolder): AppManagedToolSet | undefined {
     if (this.dependencies.isEffective?.() === false) return undefined;
     if (!this.dependencies.zenService.isAssistantThread(windowId, thread.id)) return undefined;
     return withToolFamilyHelp(

@@ -1,7 +1,7 @@
 import {
   decodeCodeOperationId,
-  decodeCodeThread,
-  type CodeThread,
+  decodeThreadWithCheckout,
+  type ThreadWithCheckout,
   type WindowId,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
@@ -16,8 +16,8 @@ const forkId = "90000000-0000-4000-8000-000000000002";
 const otherForkId = "90000000-0000-4000-8000-000000000003";
 const through = "90000000-0000-4000-8000-000000000090";
 
-function codeThread(id: string, forkedFrom?: CodeThread["forkedFrom"]): CodeThread {
-  return decodeCodeThread({
+function codeThread(id: string, forkedFrom?: ThreadWithCheckout["forkedFrom"]): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: "90000000-0000-4000-8000-000000000006",
     bindingRevisionId: "90000000-0000-4000-8000-000000000007",

@@ -26,7 +26,7 @@ import {
   decodeRemotePortForwardResult,
   decodeRemoteServerGrantResult,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type RemoteServerGrantResult,
 } from "@octant/contracts";
 import {
@@ -188,7 +188,7 @@ async function setup(
   const readable = new Set<string>([String(threadId)]);
   const holding: Harness["holding"] = { value: "held", asked: 0 };
   const code = { enabled: true };
-  const threads = new Map<string, Pick<CodeThread, "lifecycle" | "executionPolicy">>([
+  const threads = new Map<string, Pick<ThreadWithCheckout, "lifecycle" | "executionPolicy">>([
     [String(threadId), { lifecycle: "active", executionPolicy: "approval-gated" }],
   ]);
   const grants = new RemoteServerGrantService({

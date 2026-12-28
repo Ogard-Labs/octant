@@ -8,9 +8,11 @@ import {
   useState,
 } from "react";
 import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { AggregateVersion } from "@octant/contracts/events";
 import {
   decodeCodeRelativePath,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeThreadRepositoryCommand,
   type CodeThreadRepositoryResult,
 } from "@octant/contracts/code";
@@ -29,7 +31,7 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import "./thread-repositories.css";
 
 export interface RepositoryControls extends Pick<
-  CodeThread,
+  ThreadWithCheckout,
   "version" | "checkoutId" | "bindingRevisionId"
 > {
   readonly client: Pick<CodeClient, "execute">;
@@ -42,7 +44,7 @@ type Selection = Extract<CodeThreadRepositoryResult, { kind: "thread-repositorie
 type Repository = Selection["repositories"][number];
 type OpenFile = Extract<CodeThreadRepositoryResult, { kind: "thread-repository-file" }>;
 type Changes = Extract<CodeThreadRepositoryResult, { kind: "thread-repository-diff" }> & {
-  readonly expectedVersion: CodeThread["version"];
+  readonly expectedVersion: AggregateVersion;
 };
 type Access = NonNullable<Repository["fileAccess"]>;
 type AgentAccess = NonNullable<Repository["agentAccess"]>;
@@ -78,7 +80,7 @@ function restoreLineEndings(value: string, original: string) {
 /** These permissions belong to one thread and never add a Project folder. */
 export default function ThreadRepositoriesDialog(
   props: RepositoryControls & {
-    readonly threadId: CodeThread["id"];
+    readonly threadId: ThreadId;
     readonly plan: boolean;
     readonly onClose: () => void;
   },

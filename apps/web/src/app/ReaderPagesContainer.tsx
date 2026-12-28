@@ -8,8 +8,12 @@ import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { CodeCheckChoice } from "../code/codeThreadCommands";
-import type { CodeThread } from "@octant/contracts/code";
-import { decodeUtcTimestamp, type WorkBoardQuery, type WorkThread } from "@octant/contracts";
+import type { ThreadWithCheckout } from "@octant/contracts/code";
+import {
+  decodeUtcTimestamp,
+  type WorkBoardQuery,
+  type ThreadWithFolderGrant,
+} from "@octant/contracts";
 import { LOCAL_HOST_ID, type HostPlatform } from "@octant/contracts/host";
 import { memo, useMemo, useSyncExternalStore } from "react";
 import type { RefreshTicks } from "../host/usePairedComputerReads";
@@ -186,7 +190,7 @@ export interface ReaderPagesContainerProps {
   readonly codeWorkerListingSettings?: Parameters<typeof workerListingFor>[0];
   readonly codePullRequestsOpen: boolean;
   readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
-  readonly codeThreads: ReadonlyArray<CodeThread> | undefined;
+  readonly codeThreads: ReadonlyArray<ThreadWithCheckout> | undefined;
   /** The Chat sidebar's rows, so the Projects page counts a Chat Project's threads too. */
   readonly chatThreadRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly environmentNames: ReadonlyMap<string, string>;
@@ -247,7 +251,7 @@ export interface ReaderPagesContainerProps {
   readonly windowCapability: string;
   readonly workNavigationRows: ReturnType<typeof useWorkThreadNavigation>["navigation"];
   readonly workProviderGroups: ReturnType<typeof buildModelPickerGroups>;
-  readonly workThreads: ReadonlyArray<WorkThread> | undefined;
+  readonly workThreads: ReadonlyArray<ThreadWithFolderGrant> | undefined;
   readonly workspace: NonNullable<ShellController["workspace"]>;
 }
 

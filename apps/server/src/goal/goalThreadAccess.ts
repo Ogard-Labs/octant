@@ -4,7 +4,7 @@ import type { ThreadPlanAccessLookup } from "../plan/planRoutes";
 
 export type GoalThreadLookup = Pick<
   ThreadPlanAccessLookup,
-  "projectIsActive" | "readCodeThread" | "readWorkThread"
+  "projectIsActive" | "readThreadWithCheckout" | "readThreadWithFolderGrant"
 >;
 
 export interface GoalThreadRequest {
@@ -38,8 +38,8 @@ export function authorizeGoalThread(
   return options.modes.some((mode) => {
     const thread =
       mode === "work"
-        ? options.lookup.readWorkThread(threadId)
-        : options.lookup.readCodeThread(threadId);
+        ? options.lookup.readThreadWithFolderGrant(threadId)
+        : options.lookup.readThreadWithCheckout(threadId);
     return (
       thread !== undefined &&
       thread.lifecycle === "active" &&

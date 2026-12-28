@@ -1,7 +1,7 @@
 import {
   decodeBindingRevisionId,
   decodeCodeCheckoutHead,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeOperationId,
   decodeCodeOperationResult,
   decodeThreadId,
@@ -9,7 +9,8 @@ import {
   decodeProjectId,
   type CodeDeliveryOutcomeKind,
   type CodeOperationEventFrame,
-  type CodeThread,
+  type ThreadWithCheckout,
+  type ThreadId,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -526,13 +527,13 @@ const ids = {
 
 function thread(
   overrides: {
-    readonly id?: CodeThread["id"];
-    readonly lifecycle?: CodeThread["lifecycle"];
+    readonly id?: ThreadId;
+    readonly lifecycle?: ThreadWithCheckout["lifecycle"];
     readonly outcomeKind?: CodeDeliveryOutcomeKind;
     readonly markedDoneAt?: string;
   } = {},
-): CodeThread {
-  return decodeCodeThread({
+): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: overrides.id ?? ids.thread,
     projectId: ids.project,
     bindingRevisionId: ids.binding,

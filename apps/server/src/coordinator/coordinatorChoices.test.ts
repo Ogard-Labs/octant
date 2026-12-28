@@ -1,10 +1,10 @@
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProjectId,
   decodeWindowId,
   type CodeCommand,
   type CodeSettings,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CoordinatorChoices,
   type NativeHarnessRoutingConfiguration,
   type NativeHarnessRoutingSettings,
@@ -83,8 +83,8 @@ const flows = decodeReviewFlowsDocument({
   otherChecks: [],
 });
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function codeThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: PROJECT,
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -137,7 +137,7 @@ function countStore() {
  */
 function harness(choices: CoordinatorChoices | undefined = ownRoles) {
   const own = choices === undefined ? {} : { coordinatorChoices: choices };
-  const threads = new Map<string, CodeThread>([
+  const threads = new Map<string, ThreadWithCheckout>([
     [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true, ...own })],
     [WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR, coordinatorFlow: "Security" })],
     // A thread that kept choices and was then designated planner reads none.
@@ -199,7 +199,7 @@ function harness(choices: CoordinatorChoices | undefined = ownRoles) {
   const service = new CoordinatorService(ports);
   const stopCoordinating = () => {
     const { coordinator: _role, coordinatorChoices: _choices, ...rest } = threads.get(COORDINATOR)!;
-    threads.set(COORDINATOR, rest as CodeThread);
+    threads.set(COORDINATOR, rest as ThreadWithCheckout);
   };
   return Object.assign(self, { service, threads, executed, stopCoordinating });
 }

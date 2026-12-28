@@ -15,7 +15,7 @@ import type {
   CodeOperationCommand,
   CodePullRequestReview,
   CodePullRequestReviewObserved,
-  CodeThread,
+  ThreadWithCheckout,
 } from "@octant/contracts";
 import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
 import { ChangedFilePager } from "../pulls/ChangedFilePager";
@@ -80,7 +80,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [projectId, setProjectId] = useState<string | undefined>();
-  const [loadedThread, setLoadedThread] = useState<CodeThread | undefined>();
+  const [loadedThread, setLoadedThread] = useState<ThreadWithCheckout | undefined>();
   const [createPrOpen, setCreatePrOpen] = useState(false);
   const [guideView, setGuideView] = useState<PullRequestGuideView | undefined>();
   const [guideBusy, setGuideBusy] = useState(false);

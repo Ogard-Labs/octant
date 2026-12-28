@@ -3,7 +3,7 @@ import {
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type CodeRepositoryId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
 } from "@octant/contracts";
 import { folderContainsPath, projectExtraFolderRoots } from "@octant/domain";
@@ -68,7 +68,7 @@ export function isProjectMainExistingWorktree(input: {
  */
 export function isExternalLinkedWorktreeCheckout(input: {
   readonly thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId"
   >;
   readonly checkout: CodeCheckoutIdentity | undefined;
@@ -137,7 +137,7 @@ export type ResolvedCodeCheckoutRoot =
 
 export interface ResolveCodeCheckoutRootInput {
   readonly thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId"
   >;
   readonly checkout: CodeCheckoutIdentity | undefined;
@@ -458,7 +458,7 @@ export async function resolveCodeCheckoutRoot(
  */
 export function resolveCodeCheckoutRootPathSync(input: {
   readonly thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId"
   >;
   readonly checkout: CodeCheckoutIdentity | undefined;

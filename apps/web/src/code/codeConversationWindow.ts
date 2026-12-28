@@ -1,5 +1,5 @@
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeThread } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/code";
 import {
   decodeCodeOperationId,
   type CodeConversationTurn,
@@ -71,7 +71,7 @@ export function oldestOwnOperation(
 export function nextEarlierRead(
   state: CodeEarlierConversation,
   messages: ReadonlyArray<CodeConversationMessage>,
-  forkedFrom: CodeThread["forkedFrom"],
+  forkedFrom: ThreadWithCheckout["forkedFrom"],
 ): CodeEarlierRead {
   const oldest = oldestOwnOperation(messages);
   if (state.ownHasEarlier && oldest !== undefined) return { kind: "own", before: oldest };
@@ -92,7 +92,7 @@ export function nextEarlierRead(
 export function earlierRowState(
   state: CodeEarlierConversation,
   messages: ReadonlyArray<CodeConversationMessage>,
-  forkedFrom: CodeThread["forkedFrom"],
+  forkedFrom: ThreadWithCheckout["forkedFrom"],
 ): LoadEarlierMessagesState | undefined {
   const next = nextEarlierRead(state, messages, forkedFrom);
   if (!state.offered && next.kind === "none") return undefined;

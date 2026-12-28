@@ -127,7 +127,7 @@ import {
   CodeCitedFileResultEnvelope,
   MAX_CODE_CITED_FILE_PATH_LENGTH,
   CodeFileSaveResultEnvelope,
-  CodeThread,
+  ThreadWithCheckout,
   CodeToolchainInventory,
   decodeHostAnswer,
   OWNER_UNLOCK_HEADER,
@@ -213,7 +213,7 @@ export interface CodeFileSave {
 /** Choices from the thread's cached, authorized list. Admission rechecks the head on the host. */
 export function pendingCodeCheckTargets(
   view: CodeProjectPullRequestView,
-  thread: Pick<CodeThread, "id" | "projectId">,
+  thread: Pick<ThreadWithCheckout, "id" | "projectId">,
 ): ReadonlyArray<CodeCheckTarget> {
   const project = view.projects.find((entry) => entry.projectId === thread.projectId);
   const freshness =
@@ -2134,7 +2134,7 @@ function decodeThreadView(value: unknown): CodeThreadView {
     throw new Error("invalid");
   }
   return {
-    thread: decodeHostAnswer(CodeThread)(value.thread),
+    thread: decodeHostAnswer(ThreadWithCheckout)(value.thread),
     checkout: decodeHostAnswer(CodeCheckoutIdentity)(value.checkout),
     lastSequence: value.lastSequence as CodeThreadView["lastSequence"],
     ...cleanupOf(value.worktreeCleanup),

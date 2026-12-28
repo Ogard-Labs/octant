@@ -21,7 +21,7 @@ import {
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
   decodeCodeSettings,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeWorktreeSourcePreview,
 } from "./code";
 
@@ -198,11 +198,11 @@ describe("Code aggregate contracts", () => {
   });
 
   it("decodes one strict Code thread with an immutable delivery target", () => {
-    expect(decodeCodeThread(thread)).toEqual(thread);
+    expect(decodeThreadWithCheckout(thread)).toEqual(thread);
     // A completed or snoozed thread carries its rest on the record; a journal
     // written before either existed still decodes because both are optional.
     expect(
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         ...thread,
         completedAt: now,
         snooze: { until: "2026-01-02T09:00:00.000Z", at: now, duringTurn: true },
@@ -212,13 +212,15 @@ describe("Code aggregate contracts", () => {
       snooze: { until: "2026-01-02T09:00:00.000Z", at: now, duringTurn: true },
     });
     expect(() =>
-      decodeCodeThread({ ...thread, snooze: { until: now, at: now, reason: "later" } }),
+      decodeThreadWithCheckout({ ...thread, snooze: { until: now, at: now, reason: "later" } }),
     ).toThrow();
-    expect(decodeCodeThread({ ...thread, workingDirectory: "packages/app" })).toMatchObject({
-      workingDirectory: "packages/app",
-    });
+    expect(decodeThreadWithCheckout({ ...thread, workingDirectory: "packages/app" })).toMatchObject(
+      {
+        workingDirectory: "packages/app",
+      },
+    );
     expect(
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         ...thread,
         profileId: "00000000-0000-4000-8000-000000000099",
         profileDisplayName: "Reviewer",
@@ -238,7 +240,9 @@ describe("Code aggregate contracts", () => {
         approvedSkillIds: ["code-reviewer"],
       },
     });
-    expect(() => decodeCodeThread({ ...thread, repositoryRoot: "/private/repo" })).toThrow();
+    expect(() =>
+      decodeThreadWithCheckout({ ...thread, repositoryRoot: "/private/repo" }),
+    ).toThrow();
     expect(() =>
       decodeCodeCommand({
         kind: "change-code-delivery-target",
@@ -413,7 +417,7 @@ describe("Code aggregate contracts", () => {
     const olderSettings = codeContracts.CodeSettings.mapFields(Struct.omit(["worktrees"]));
     const olderBootstrap = Schema.Struct({
       settings: olderSettings,
-      threads: Schema.Array(codeContracts.CodeThread),
+      threads: Schema.Array(codeContracts.ThreadWithCheckout),
       checkouts: Schema.Array(codeContracts.CodeCheckoutIdentity),
     });
     const settings = {
@@ -547,7 +551,11 @@ describe("Code aggregate contracts", () => {
 
   it("replays both retired forms of Full access, sandboxed and with the sandbox off, as Full access", () => {
     for (const sandboxOff of [true, false]) {
-      const decoded = decodeCodeThread({ ...thread, executionPolicy: "full-access", sandboxOff });
+      const decoded = decodeThreadWithCheckout({
+        ...thread,
+        executionPolicy: "full-access",
+        sandboxOff,
+      });
       expect(decoded.executionPolicy).toBe("full-access");
       expect(decoded).not.toHaveProperty("sandboxOff");
       const stored = decodeCodeSettings({
@@ -952,7 +960,7 @@ describe("Code delivery outcome contracts", () => {
         expectedVersion: 1,
       }),
     ).toEqual({ kind: "mark-code-thread-done", threadId: ids.thread, expectedVersion: 1 });
-    expect(decodeCodeThread({ ...thread, markedDoneAt: now }).markedDoneAt).toBe(now);
+    expect(decodeThreadWithCheckout({ ...thread, markedDoneAt: now }).markedDoneAt).toBe(now);
     expect(() =>
       decodeCodeCommand({
         kind: "confirm-work-thread-completion",
@@ -1103,10 +1111,10 @@ describe("Code persistence contracts", () => {
       coordinatorThreadId: "10000000-0000-4000-8000-0000000000c0",
       coordinatorFlow: "Security",
     };
-    expect(decodeCodeThread(worker)).toEqual(worker);
-    expect(decodeCodeThread(thread)).not.toHaveProperty("coordinatorFlow");
+    expect(decodeThreadWithCheckout(worker)).toEqual(worker);
+    expect(decodeThreadWithCheckout(thread)).not.toHaveProperty("coordinatorFlow");
     for (const coordinatorFlow of ["", " Security", "x".repeat(41), "two\nlines"]) {
-      expect(() => decodeCodeThread({ ...worker, coordinatorFlow })).toThrow();
+      expect(() => decodeThreadWithCheckout({ ...worker, coordinatorFlow })).toThrow();
     }
 
     const settings = {
@@ -1180,11 +1188,11 @@ describe("Code persistence contracts", () => {
       defaultFlow: "Security",
     };
     const coordinator = { ...thread, coordinator: true, coordinatorChoices };
-    expect(decodeCodeThread(coordinator)).toEqual(coordinator);
-    expect(decodeCodeThread(thread)).not.toHaveProperty("coordinatorChoices");
+    expect(decodeThreadWithCheckout(coordinator)).toEqual(coordinator);
+    expect(decodeThreadWithCheckout(thread)).not.toHaveProperty("coordinatorChoices");
     // Each part stands alone: a coordinator may keep only one of the three.
     for (const part of [{}, { reviewFlows: "off" }, { defaultFlow: "Security" }]) {
-      expect(decodeCodeThread({ ...thread, coordinatorChoices: part })).toMatchObject({
+      expect(decodeThreadWithCheckout({ ...thread, coordinatorChoices: part })).toMatchObject({
         coordinatorChoices: part,
       });
     }
@@ -1202,7 +1210,7 @@ describe("Code persistence contracts", () => {
       },
       { modelRoles: [{ id: "slow", label: "Mine", candidates: [model] }] },
     ]) {
-      expect(() => decodeCodeThread({ ...thread, coordinatorChoices: refused })).toThrow();
+      expect(() => decodeThreadWithCheckout({ ...thread, coordinatorChoices: refused })).toThrow();
     }
 
     const decode = codeContracts.decodeCodePersistenceEventPayload;
@@ -1570,7 +1578,7 @@ describe("Code managed thread creation contracts", () => {
     } as const;
     expect(codeContracts.decodeCoordinatorDoneWhen(valid)).toEqual(valid);
     expect(
-      decodeCodeThread({ ...thread, coordinator: true, coordinatorDoneWhen: valid }),
+      decodeThreadWithCheckout({ ...thread, coordinator: true, coordinatorDoneWhen: valid }),
     ).toMatchObject({ coordinatorDoneWhen: valid });
     expect(
       decodeCodeCommand({
@@ -1644,18 +1652,18 @@ describe("Code managed thread creation contracts", () => {
     };
 
     // Single-repo threads omit linkedCheckouts completely.
-    const single = decodeCodeThread(thread);
+    const single = decodeThreadWithCheckout(thread);
     expect(single.linkedCheckouts).toBeUndefined();
     expect("linkedCheckouts" in single).toBe(false);
 
     // Multi-repo threads carry 1..MAX_CODE_THREAD_LINKED_CHECKOUTS entries.
-    const multi = decodeCodeThread({ ...thread, linkedCheckouts: [linkedCheckout] });
+    const multi = decodeThreadWithCheckout({ ...thread, linkedCheckouts: [linkedCheckout] });
     expect(multi.linkedCheckouts).toEqual([linkedCheckout]);
 
     // Empty and oversized linkedCheckouts arrays are rejected.
-    expect(() => decodeCodeThread({ ...thread, linkedCheckouts: [] })).toThrow();
+    expect(() => decodeThreadWithCheckout({ ...thread, linkedCheckouts: [] })).toThrow();
     expect(() =>
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         ...thread,
         linkedCheckouts: Array.from(
           { length: codeContracts.MAX_CODE_THREAD_LINKED_CHECKOUTS + 1 },

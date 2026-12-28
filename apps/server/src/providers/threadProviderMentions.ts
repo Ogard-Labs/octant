@@ -6,7 +6,7 @@ import {
   decodeThreadWorkingDirectory,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
   type ProjectId,
   type ProviderInstance,
@@ -17,7 +17,7 @@ import {
   type ThreadNativeSetupRequest,
   type ThreadWorkingDirectory,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorktreeReceiptId,
 } from "@octant/contracts";
 import { isProviderAllowedByProjectPolicy } from "@octant/domain";
@@ -123,9 +123,9 @@ export interface ThreadProviderMentionsSources {
     projectId: ProjectId,
     mode: "work" | "code",
   ) => Promise<boolean> | boolean;
-  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
-  readonly readWorkThread: (threadId: ThreadId) => WorkThread | undefined;
+  readonly readThreadWithFolderGrant: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readProviderInstance: (id: ProviderInstanceId) => ProviderInstance | undefined;
   readonly readThreadNativeSetup?: (threadId: string) => "on" | "off" | undefined;
@@ -142,7 +142,7 @@ export interface ThreadProviderMentionsSources {
    * `resolveManagedWorktreePath` fallback.
    */
   readonly resolveCheckoutRoot?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     project: Extract<Project, { readonly type: "code" }>,
   ) => Promise<string | undefined>;
@@ -232,7 +232,7 @@ export async function readThreadProviderMentions(
       executionPolicy,
     });
   } else if (request.mode === "code") {
-    const thread = sources.readCodeThread(decodeThreadId(request.threadId));
+    const thread = sources.readThreadWithCheckout(decodeThreadId(request.threadId));
     if (thread === undefined || thread.lifecycle === "archived") {
       return { status: "ok", mentions: [] };
     }
@@ -302,7 +302,7 @@ export async function readThreadProviderMentions(
       executionPolicy: thread.executionPolicy,
     });
   } else {
-    const thread = sources.readWorkThread(decodeThreadId(request.threadId));
+    const thread = sources.readThreadWithFolderGrant(decodeThreadId(request.threadId));
     if (thread === undefined || thread.lifecycle !== "active") {
       return { status: "ok", mentions: [] };
     }

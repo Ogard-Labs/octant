@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeSideTaskReportOwed,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type SideTaskReportOwed,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { ChatServiceError } from "../chat/chatService";
 import {
@@ -27,8 +27,8 @@ const report = (parentMode: SideTaskReportOwed["parentMode"]) =>
     owedAt: now,
   });
 
-function chatPort(lifecycle: ChatThread["lifecycle"], refusal?: ChatServiceError) {
-  const thread = { id: parent, version: 1, lifecycle } as unknown as ChatThread;
+function chatPort(lifecycle: ThreadWithoutFolder["lifecycle"], refusal?: ChatServiceError) {
+  const thread = { id: parent, version: 1, lifecycle } as unknown as ThreadWithoutFolder;
   const execute = vi.fn(async () => {
     throw (
       refusal ??
@@ -116,7 +116,7 @@ describe("a parent that cannot take a side task's report", () => {
     const port = createWorkSideTaskReportDeliveryPort({
       uuid: () => "00000000-0000-4000-8000-0000000000b2",
       isEnabled: () => true,
-      readThread: () => ({ id: parent, lifecycle: "deleted" }) as unknown as WorkThread,
+      readThread: () => ({ id: parent, lifecycle: "deleted" }) as unknown as ThreadWithFolderGrant,
       listTurns: () => [],
       startFirstTurn,
     });

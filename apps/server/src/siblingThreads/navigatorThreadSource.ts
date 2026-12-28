@@ -1,6 +1,6 @@
 import {
   decodeSiblingThreadId,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ThreadId,
   type WindowId,
 } from "@octant/contracts";
@@ -27,7 +27,7 @@ import {
 export function navigatorThreadSource(input: {
   readonly reach: SiblingThreadSource;
   /** Navigator's conversation as the host holds it now, re-read on every call. */
-  readonly conversation: () => Pick<ChatThread, "id" | "title" | "lifecycle"> | undefined;
+  readonly conversation: () => Pick<ThreadWithoutFolder, "id" | "title" | "lifecycle"> | undefined;
   readonly clock: () => string;
 }): SiblingThreadSource {
   const caller = (): SiblingThreadSnapshot | undefined => {
@@ -70,8 +70,8 @@ export function navigatorThreadTools(deps: {
   /** Whether a person sent this turn from a local window or a device they paired in full. */
   readonly personTurn: (windowId: WindowId) => boolean;
   /** The host's wider view of open Work and Code threads for this window and model. */
-  readonly reach: (windowId: WindowId, thread: ChatThread) => SiblingThreadSource;
-  readonly conversation: (threadId: ThreadId) => ChatThread | undefined;
+  readonly reach: (windowId: WindowId, thread: ThreadWithoutFolder) => SiblingThreadSource;
+  readonly conversation: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
   readonly service: Pick<SiblingThreadsService, "answer">;
   readonly connectorHistory: ConnectorHistoryPolicy;
   readonly strict: (threadId: string) => boolean;
@@ -79,7 +79,7 @@ export function navigatorThreadTools(deps: {
   readonly waitsPerTurn: () => number;
   readonly waitLimitMs: () => number;
   readonly clock: () => string;
-}): (windowId: WindowId, thread: ChatThread) => AppManagedToolSet | undefined {
+}): (windowId: WindowId, thread: ThreadWithoutFolder) => AppManagedToolSet | undefined {
   return (windowId, thread) => {
     const navigatorThreadId = deps.navigatorThreadId();
     if (navigatorThreadId === undefined || String(navigatorThreadId) !== String(thread.id)) {

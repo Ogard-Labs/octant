@@ -2,20 +2,21 @@ import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import {
   decodeThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
   type ProjectId,
   type ProviderInstance,
   type ProviderInstanceId,
   type ThreadProjectCode,
-  type WorkThread,
+  type ThreadWithFolderGrant,
+  type ThreadId,
 } from "@octant/contracts";
 import { projectCodeEntries, projectCodeTrust } from "@octant/domain";
 import { projectTrustsProvider } from "./providerNativeSetup";
 
 export interface ThreadProjectCodeSources {
-  readonly readWorkThread: (threadId: WorkThread["id"]) => WorkThread | undefined;
-  readonly readCodeThread: (threadId: CodeThread["id"]) => CodeThread | undefined;
+  readonly readThreadWithFolderGrant: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readProviderInstance: (id: ProviderInstanceId) => ProviderInstance | undefined;
   /** Whether an entry exists at this path; a symbolic link counts without being followed. */
@@ -39,8 +40,8 @@ export async function readThreadProjectCode(
 ): Promise<ThreadProjectCode> {
   const thread =
     input.mode === "work"
-      ? sources.readWorkThread(decodeThreadId(input.threadId))
-      : sources.readCodeThread(decodeThreadId(input.threadId));
+      ? sources.readThreadWithFolderGrant(decodeThreadId(input.threadId))
+      : sources.readThreadWithCheckout(decodeThreadId(input.threadId));
   if (thread === undefined) return { status: "none" };
   const project = sources.readProject(thread.projectId);
   if (project === undefined || project.type === "chat") return { status: "none" };

@@ -18,7 +18,7 @@ import { ZenBackgroundStore } from "../zen/zenBackgroundStore";
 import {
   LOCAL_HOST_ID,
   ZenError,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ThreadId,
   type WindowId,
 } from "@octant/contracts";
@@ -382,7 +382,7 @@ export function wireZen(deps: ZenDependencies) {
     !isRoutineHostScope(windowId) &&
     !isRestrictedDeviceScope(windowId) &&
     (isPairedDeviceScope(windowId) || windowAuthorityStore.listWindowIds().includes(windowId));
-  const navigatorReach = (windowId: WindowId, thread: ChatThread) =>
+  const navigatorReach = (windowId: WindowId, thread: ThreadWithoutFolder) =>
     hostSiblingThreadSource({
       slot: hostSiblingThreadsSlot,
       // Navigator belongs to neither mode; this names only whose

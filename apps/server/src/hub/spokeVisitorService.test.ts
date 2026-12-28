@@ -37,12 +37,13 @@ vi.mock("node:crypto", async (importOriginal) => {
 const projections = vi.hoisted(() => ({ chat: undefined as unknown, code: undefined as unknown }));
 vi.mock("../persistence/chatProjection", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../persistence/chatProjection")>()),
-  readChatThread: () => (projections.chat as { readonly thread: unknown } | undefined)?.thread,
+  readThreadWithoutFolder: () =>
+    (projections.chat as { readonly thread: unknown } | undefined)?.thread,
   readChatThreadView: () => projections.chat,
 }));
 vi.mock("../persistence/codeProjection", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../persistence/codeProjection")>()),
-  readCodeThread: () => projections.code,
+  readThreadWithCheckout: () => projections.code,
 }));
 
 const SPOKE = "11111111-1111-4111-8111-111111111111" as HubMemberId;

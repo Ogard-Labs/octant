@@ -1,5 +1,5 @@
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   CodeSettings,
   ContextSubjectRef,
   Project,
@@ -7,7 +7,7 @@ import type {
   WindowId,
   WorkAccess,
   WorkSettings,
-  WorkThread,
+  ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { type ThreadId, decodeThreadId } from "@octant/contracts";
 import {
@@ -20,8 +20,8 @@ import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStor
 import type { TaskAccessSubjectFacts } from "./taskAccessFacts";
 
 export interface TaskAccessSubjectDependencies {
-  readonly code: (id: ThreadId) => CodeThread | undefined;
-  readonly work: (id: ThreadId) => WorkThread | undefined;
+  readonly code: (id: ThreadId) => ThreadWithCheckout | undefined;
+  readonly work: (id: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly project: (id: ProjectId) => Project | undefined;
   readonly codeSettings: () =>
     | Pick<CodeSettings, "defaultExecutionPolicy" | "defaultAutoApprove">
@@ -29,12 +29,12 @@ export interface TaskAccessSubjectDependencies {
   readonly workSettings: () => Pick<WorkSettings, "defaultAccess"> | undefined;
   readonly canAccessCodeProject: (scope: WindowId, project: ProjectId) => boolean;
   readonly session: Pick<CodeSessionAuthorityStore, "effectiveThread">;
-  readonly activeCode: (thread: CodeThread) => CodeThread;
+  readonly activeCode: (thread: ThreadWithCheckout) => ThreadWithCheckout;
   readonly runningWork: (id: string) => WorkAccess | undefined;
   /** The existing server Work catalog's exact binding predicate, not a local Project grant. */
-  readonly holdsServerWorkThread?: (thread: WorkThread) => boolean;
+  readonly holdsServerWorkThread?: (thread: ThreadWithFolderGrant) => boolean;
   readonly workStanding?: (
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
   ) => "project-unavailable" | "binding-changed" | undefined;
   readonly tainted: (id: string) => boolean;
 }

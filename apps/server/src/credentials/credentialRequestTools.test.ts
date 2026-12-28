@@ -1,4 +1,4 @@
-import { decodeCodeThread, type CodeThread } from "@octant/contracts";
+import { decodeThreadWithCheckout, type ThreadWithCheckout } from "@octant/contracts";
 import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 import { describe, expect, it } from "vitest";
 import { CredentialRequests } from "./credentialRequests";
@@ -6,8 +6,8 @@ import { registeredCredentialOperations } from "./credentialRequestTools";
 import { createCredentialTool, type CredentialToolSource } from "./credentialTool";
 import { linearCredentialOperation } from "../plugins/linear/linearCredentialOperation";
 const now = "2026-11-03T12:00:00.000Z";
-function codeThread(overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function codeThread(overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: "20000000-0000-4000-8000-000000000001",
     projectId: "40000000-0000-4000-8000-000000000001",
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -44,8 +44,8 @@ const nothingSaved: CredentialToolSource<never> = {
 
 function credentialTool(input: {
   readonly service: CredentialRequests;
-  readonly thread?: CodeThread;
-  readonly current?: CodeThread;
+  readonly thread?: ThreadWithCheckout;
+  readonly current?: ThreadWithCheckout;
   readonly operations?: () => ReadonlyArray<CredentialOperation>;
   readonly windowCurrent?: () => boolean;
 }) {

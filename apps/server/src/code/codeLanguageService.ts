@@ -26,7 +26,7 @@ import type {
   CodeFileId,
   CodeLanguageServerPresetId,
   CodeRelativePath,
-  CodeThread,
+  ThreadWithCheckout,
   ThreadId,
   DiagnosticLanguageServers,
   ProjectId,
@@ -237,14 +237,14 @@ export interface CodeLanguageServerComponent {
 }
 
 export interface CodeLanguageAuthority {
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
-  readonly readThreads: () => ReadonlyArray<CodeThread>;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
+  readonly readThreads: () => ReadonlyArray<ThreadWithCheckout>;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   /**
    * The canonical real path of the folder a thread's checkout is, read on the
    * host with no window; undefined when it cannot be told.
    */
-  readonly readThreadFolder: (thread: CodeThread) => string | undefined;
+  readonly readThreadFolder: (thread: ThreadWithCheckout) => string | undefined;
   /** Reach: a local window's Project binding, or a paired device's Code reach. */
   readonly canAccessProject: (scopeId: WindowId, projectId: ProjectId) => boolean;
   /**
@@ -254,10 +254,10 @@ export interface CodeLanguageAuthority {
    * when omitted.
    */
   readonly canAccessProjectLive?: (scopeId: WindowId, projectId: ProjectId) => boolean;
-  readonly effectiveThread: (scopeId: WindowId, thread: CodeThread) => CodeThread;
+  readonly effectiveThread: (scopeId: WindowId, thread: ThreadWithCheckout) => ThreadWithCheckout;
   readonly resolveRoot: (
     scopeId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     relativePath: CodeRelativePath,
   ) => Promise<CodeFolderRootResolution | undefined> | CodeFolderRootResolution | undefined;
@@ -479,7 +479,7 @@ interface DocumentReference {
 type Authorized =
   | {
       readonly status: "authorized";
-      readonly thread: CodeThread;
+      readonly thread: ThreadWithCheckout;
       readonly checkout: CodeCheckoutIdentity;
     }
   | { readonly status: "refused"; readonly reason: CodeLanguageRefusalReason };
@@ -2208,7 +2208,7 @@ export class CodeLanguageService {
   }
 
   /** A thread whose folder cannot be told counts as writing the server's. */
-  #writesFolder(thread: CodeThread, record: ServerRecord): boolean {
+  #writesFolder(thread: ThreadWithCheckout, record: ServerRecord): boolean {
     if (String(thread.checkoutId) === String(record.checkoutId)) return true;
     let folder: string | undefined;
     try {
@@ -2704,7 +2704,7 @@ function editorHolds(document: OpenDocument): boolean {
   return [...document.holders].some((holder) => !isAgentHolder(holder));
 }
 
-function isActiveThread(thread: CodeThread): boolean {
+function isActiveThread(thread: ThreadWithCheckout): boolean {
   return thread.lifecycle === "active" && thread.completedAt === undefined;
 }
 

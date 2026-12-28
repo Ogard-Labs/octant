@@ -4,16 +4,22 @@ import type {
   CoordinatorDoneWhen,
   CoordinatorWorkerLevel,
   UtcTimestamp,
+  AggregateVersion,
 } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckTarget, CodeCommand, CodeFailure, CodeThread } from "@octant/contracts/code";
+import type {
+  CodeCheckTarget,
+  CodeCommand,
+  CodeFailure,
+  ThreadWithCheckout,
+} from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 
-export function findCodeThread(
-  threads: ReadonlyArray<CodeThread> | undefined,
+export function findThreadWithCheckout(
+  threads: ReadonlyArray<ThreadWithCheckout> | undefined,
   threadId: ThreadId,
-): CodeThread | undefined {
+): ThreadWithCheckout | undefined {
   return threads?.find((thread) => String(thread.id) === String(threadId));
 }
 
@@ -36,7 +42,7 @@ export function restRefusalWords(
   return failure?.message ?? "This computer could not change this thread.";
 }
 
-export function renameCodeThread(thread: CodeThread, title: string): CodeCommand {
+export function renameCodeThread(thread: ThreadWithCheckout, title: string): CodeCommand {
   return {
     kind: "rename-code-thread",
     threadId: thread.id,
@@ -45,7 +51,7 @@ export function renameCodeThread(thread: CodeThread, title: string): CodeCommand
   };
 }
 
-export function moveCodeThread(thread: CodeThread, projectId: ProjectId): CodeCommand {
+export function moveCodeThread(thread: ThreadWithCheckout, projectId: ProjectId): CodeCommand {
   return {
     kind: "move-code-thread",
     threadId: thread.id,
@@ -55,7 +61,7 @@ export function moveCodeThread(thread: CodeThread, projectId: ProjectId): CodeCo
 }
 
 export function pinCodeThread(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   pinned: boolean,
   expectedVersion = thread.version,
 ): CodeCommand {
@@ -67,7 +73,7 @@ export function pinCodeThread(
   };
 }
 
-export function archiveCodeThread(thread: CodeThread): CodeCommand {
+export function archiveCodeThread(thread: ThreadWithCheckout): CodeCommand {
   return {
     kind: "change-code-thread-lifecycle",
     threadId: thread.id,
@@ -77,7 +83,7 @@ export function archiveCodeThread(thread: CodeThread): CodeCommand {
 }
 
 /** Restore: Archive's own command with `active`, which the host admits where it admits Archive. */
-export function restoreCodeThread(thread: CodeThread): CodeCommand {
+export function restoreCodeThread(thread: ThreadWithCheckout): CodeCommand {
   return {
     kind: "change-code-thread-lifecycle",
     threadId: thread.id,
@@ -87,7 +93,7 @@ export function restoreCodeThread(thread: CodeThread): CodeCommand {
 }
 
 export function completeCodeThread(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   expectedVersion = thread.version,
 ): CodeCommand {
   return {
@@ -103,8 +109,11 @@ export function completeCodeThread(
  * Settle: a host that predates the mark records none and refuses the field.
  */
 export function reopenCodeThread(
-  thread: CodeThread,
-  options: { readonly undoesSettle?: true; readonly expectedVersion?: CodeThread["version"] } = {},
+  thread: ThreadWithCheckout,
+  options: {
+    readonly undoesSettle?: true;
+    readonly expectedVersion?: AggregateVersion;
+  } = {},
 ): CodeCommand {
   return {
     kind: "reopen-code-thread",
@@ -118,7 +127,7 @@ export function reopenCodeThread(
 
 /** Undo a legacy Done thread's Reopen at the version the host just accepted. */
 export function restoreCodeThreadDoneMark(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   expectedVersion = thread.version,
 ): CodeCommand {
   return {
@@ -134,7 +143,7 @@ export function restoreCodeThreadDoneMark(
  * pull request again.
  */
 export function unlinkCodeThreadPullRequest(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   pullRequest: {
     readonly repositoryOwner: string;
     readonly repositoryName: string;
@@ -154,11 +163,11 @@ export function unlinkCodeThreadPullRequest(
 /** Read together so a chooser cannot replace a newer decision from another window. */
 export interface CodeCheckChoice {
   readonly target: CodeCheckTarget;
-  readonly expectedVersion: CodeThread["version"];
+  readonly expectedVersion: AggregateVersion;
 }
 
 export function snoozeCodeThread(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   until: UtcTimestamp,
   expectedVersion = thread.version,
 ): CodeCommand {
@@ -171,7 +180,7 @@ export function snoozeCodeThread(
 }
 
 export function snoozeCodeThreadUntilChecks(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   target: CodeCheckTarget,
   expectedVersion = thread.version,
 ): CodeCommand {
@@ -183,7 +192,10 @@ export function snoozeCodeThreadUntilChecks(
   };
 }
 
-export function wakeCodeThread(thread: CodeThread, expectedVersion = thread.version): CodeCommand {
+export function wakeCodeThread(
+  thread: ThreadWithCheckout,
+  expectedVersion = thread.version,
+): CodeCommand {
   return {
     kind: "wake-code-thread",
     threadId: thread.id,
@@ -196,7 +208,7 @@ export function wakeCodeThread(thread: CodeThread, expectedVersion = thread.vers
  * A worker level fixes every worker's level and is accepted only while making.
  */
 export function setCodeThreadCoordinator(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   coordinator: boolean,
   workerLevel?: CoordinatorWorkerLevel,
 ): CodeCommand {
@@ -211,7 +223,7 @@ export function setCodeThreadCoordinator(
 
 /** A coordinator's wake, round and start bounds; a bound left out returns to its default. */
 export function setCodeThreadCoordinatorBounds(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   bounds: CoordinatorBounds,
 ): CodeCommand {
   return {
@@ -227,7 +239,7 @@ export function setCodeThreadCoordinatorBounds(
  * The choices replace the stored ones; a part left out returns to the Project's.
  */
 export function setCodeThreadCoordinatorChoices(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   choices: CoordinatorChoices,
 ): CodeCommand {
   return {
@@ -240,7 +252,7 @@ export function setCodeThreadCoordinatorChoices(
 
 /** A coordinator's host-checked done-when condition; absent clears it. */
 export function setCodeThreadCoordinatorDoneWhen(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   doneWhen: CoordinatorDoneWhen | undefined,
 ): CodeCommand {
   return {
@@ -252,7 +264,7 @@ export function setCodeThreadCoordinatorDoneWhen(
 }
 
 /** The thread's Wake when a message arrives switch. */
-export function setCodeThreadMessageWake(thread: CodeThread, wake: boolean): CodeCommand {
+export function setCodeThreadMessageWake(thread: ThreadWithCheckout, wake: boolean): CodeCommand {
   return {
     kind: "set-code-thread-message-wake",
     threadId: thread.id,
@@ -263,7 +275,7 @@ export function setCodeThreadMessageWake(thread: CodeThread, wake: boolean): Cod
 
 /** Whether the host may settle this thread on its own; Default lifts Never. */
 export function setCodeThreadAutoSettle(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   autoSettle: "default" | "never",
 ): CodeCommand {
   return {
@@ -276,7 +288,7 @@ export function setCodeThreadAutoSettle(
 
 /** The thread's Continue after restart switch. */
 export function setCodeThreadRestartContinuation(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   continueAfterRestart: boolean,
 ): CodeCommand {
   return {
@@ -288,7 +300,10 @@ export function setCodeThreadRestartContinuation(
 }
 
 /** A worker's Wake for coordinator switch. */
-export function setCodeThreadCoordinatorWake(thread: CodeThread, wake: boolean): CodeCommand {
+export function setCodeThreadCoordinatorWake(
+  thread: ThreadWithCheckout,
+  wake: boolean,
+): CodeCommand {
   return {
     kind: "set-code-thread-coordinator-wake",
     threadId: thread.id,

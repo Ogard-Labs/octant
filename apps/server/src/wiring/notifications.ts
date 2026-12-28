@@ -1,4 +1,4 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { projectConversationId } from "../code/projectConversationBinding";
 import { randomUUID } from "node:crypto";
 import {
@@ -113,7 +113,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       const filters = settings.mobileThreadViews?.filters ?? [];
       const needsCoordinator = filters.some((filter) => filter.mode === "coordinators");
       const chatId = decoded(decodeThreadId, threadId);
-      const chat = chatId === undefined ? undefined : persistence.readChatThread(chatId);
+      const chat = chatId === undefined ? undefined : persistence.readThreadWithoutFolder(chatId);
       if (chat !== undefined) {
         if (
           chat.toolsOff === true ||
@@ -158,7 +158,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         };
       }
       const codeId = decoded(decodeThreadId, threadId);
-      const code = codeId === undefined ? undefined : persistence.readCodeThread(codeId);
+      const code = codeId === undefined ? undefined : persistence.readThreadWithCheckout(codeId);
       if (code !== undefined && modes.includes("code")) {
         const projectName = projectNameFor(String(code.projectId));
         return {
@@ -579,7 +579,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           }
           if (
             status === undefined ||
-            readToolEnabledChatThread(persistence, thread.id) === undefined
+            readToolEnabledThreadWithoutFolder(persistence, thread.id) === undefined
           )
             continue;
           byThreadId.set(id, {
@@ -626,7 +626,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       }
 
       if (modes.includes("code")) {
-        for (const thread of persistence.readCodeThreads()) {
+        for (const thread of persistence.readThreadsWithCheckout()) {
           const id = String(thread.id);
           const request = escalationWait(unansweredRequestsOf(id));
           const pending =

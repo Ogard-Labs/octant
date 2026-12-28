@@ -490,7 +490,7 @@ async function smokeChatTurn(
   threadId: string,
   attachmentId: string,
 ): Promise<void> {
-  const view = await readChatThread(capability, threadId);
+  const view = await readThreadWithoutFolder(capability, threadId);
   const thread = isRecord(view.thread) ? view.thread : undefined;
   if (thread === undefined || typeof thread.version !== "number") {
     throw new Error("Packaged Chat thread version evidence is invalid.");
@@ -548,7 +548,7 @@ async function waitForCompletedChatThread(
 ): Promise<Record<string, unknown>> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const view = await readChatThread(capability, threadId);
+    const view = await readThreadWithoutFolder(capability, threadId);
     const turns = Array.isArray(view.turns) ? view.turns : [];
     const outcomes = turns.flatMap((turn) => {
       if (!isRecord(turn) || !Array.isArray(turn.attempts)) return [];
@@ -565,7 +565,7 @@ async function waitForCompletedChatThread(
   throw new Error(`Packaged Chat turn did not complete within ${timeoutMs}ms.`);
 }
 
-async function readChatThread(
+async function readThreadWithoutFolder(
   capability: string,
   threadId: string,
 ): Promise<Record<string, unknown>> {

@@ -7,7 +7,7 @@ import {
   type ProjectId,
   type WindowId,
   type ThreadId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkArtifactId,
   type ProjectWorkingFolderId,
   type Project,
@@ -49,9 +49,9 @@ export interface WorkMutationRouteDependencies {
     | {
         readonly projectId: ProjectId;
         readonly workingDirectory?: string | undefined;
-        readonly bindingRevisionId?: WorkThread["bindingRevisionId"];
-        readonly access?: WorkThread["access"];
-        readonly lifecycle?: WorkThread["lifecycle"];
+        readonly bindingRevisionId?: ThreadWithFolderGrant["bindingRevisionId"];
+        readonly access?: ThreadWithFolderGrant["access"];
+        readonly lifecycle?: ThreadWithFolderGrant["lifecycle"];
         readonly completionConfirmed?: boolean | undefined;
         readonly workingFolderId?: ProjectWorkingFolderId | undefined;
       }

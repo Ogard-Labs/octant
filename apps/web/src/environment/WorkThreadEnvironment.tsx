@@ -1,6 +1,14 @@
-import { findWorkThread, type WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import {
+  findThreadWithFolderGrant,
+  type WorkThreadClient,
+} from "@octant/client-runtime/work-thread-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
-import type { ProjectId, ProjectSummary, WorkThread, WorkspaceTab } from "@octant/contracts";
+import type {
+  ProjectId,
+  ProjectSummary,
+  ThreadWithFolderGrant,
+  WorkspaceTab,
+} from "@octant/contracts";
 import { deriveWorkEnvironmentProjection } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
@@ -37,7 +45,7 @@ export interface WorkThreadEnvironmentProps {
   readonly active?: boolean;
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly threadClient: WorkThreadClient;
-  readonly initialThread?: WorkThread;
+  readonly initialThread?: ThreadWithFolderGrant;
   readonly children: ReactNode;
   readonly agentRunClient?: AgentRunClient;
   /** Opens the Agents tool; with a run id, on that subagent. */
@@ -69,7 +77,7 @@ export interface WorkThreadEnvironmentProps {
 export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
   const environmentOpen = props.environmentOpen === true;
   const [project, setProject] = useState<WorkProject | undefined>(undefined);
-  const [thread, setThread] = useState<WorkThread | undefined>(undefined);
+  const [thread, setThread] = useState<ThreadWithFolderGrant | undefined>(undefined);
   const workingFolderRow = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -86,7 +94,7 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
     let cancelled = false;
     setProject(undefined);
     setThread(undefined);
-    void findWorkThread(props.threadClient, String(props.tab.threadId))
+    void findThreadWithFolderGrant(props.threadClient, String(props.tab.threadId))
       .then((nextThread) => {
         if (cancelled) return;
         const candidate = props.projects.find(

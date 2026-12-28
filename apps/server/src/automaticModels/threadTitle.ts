@@ -11,7 +11,7 @@ import {
   decodeProviderSessionId,
   decodeSpendCeilingReservationId,
   decodeUtcTimestamp,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   type OctantMode,
   type ProviderInstanceId,
 } from "@octant/contracts";
@@ -293,7 +293,7 @@ export function createThreadTitleGenerator(input: {
       ],
     });
     if (mode === "work") {
-      workThreads.apply({ ...payload, thread: decodeWorkThread(payload.thread) });
+      workThreads.apply({ ...payload, thread: decodeThreadWithFolderGrant(payload.thread) });
     }
     return title;
   }

@@ -1,6 +1,6 @@
 import {
   decodeCodeWorktreeRef,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeWorktreeRef,
 } from "@octant/contracts/code";
 import type {
@@ -315,7 +315,7 @@ export type ServerPullRequestTarget =
 export async function serverPullRequestTarget(
   options: ServerWorktreeOptions,
   thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId" | "deliveryTarget"
   >,
   admittedHosts: ReadonlySet<string>,

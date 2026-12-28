@@ -123,7 +123,7 @@ import {
   type CodeRepositoryTestRun,
   type CodeRepositoryTestStatus,
   type CodeReviewFinding,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeRuntimeRemoteStep,
   type CodeRuntimeWork,
   type ThreadId,
@@ -374,18 +374,20 @@ const PROVIDER_TERMINAL_PERSON_ONLY =
 export interface CodeOperationAuthorityPort {
   readonly currentProjectAccess?: (
     windowId: WindowId,
-    projectId: CodeThread["projectId"],
+    projectId: ThreadWithCheckout["projectId"],
   ) => boolean;
-  readonly readThread: (threadId: CodeOperationCommand["threadId"]) => CodeThread | undefined;
+  readonly readThread: (
+    threadId: CodeOperationCommand["threadId"],
+  ) => ThreadWithCheckout | undefined;
   /** A pending or completed move holds writes while its owner can still read retained history. */
   readonly readHistoryThread?: CodeOperationAuthorityPort["readThread"];
-  readonly effectiveThread?: (windowId: WindowId, thread: CodeThread) => CodeThread;
+  readonly effectiveThread?: (windowId: WindowId, thread: ThreadWithCheckout) => ThreadWithCheckout;
   readonly readCheckout: (
     checkoutId: Extract<CodeOperationCommand, { readonly checkoutId: unknown }>["checkoutId"],
   ) => CodeCheckoutIdentity | undefined;
   readonly canAccessProject: (
     windowId: WindowId,
-    projectId: CodeThread["projectId"],
+    projectId: ThreadWithCheckout["projectId"],
   ) => Awaitable<boolean>;
   /** Where a managed worktree's cleanup stands, when the host removed its folder. */
   readonly cleanedUpWorktree?: (
@@ -397,11 +399,11 @@ export interface CodeOperationAuthorityPort {
    */
   readonly retainProjectAccess?: (
     windowId: WindowId,
-  ) => ((projectId: CodeThread["projectId"]) => boolean) | undefined;
+  ) => ((projectId: ThreadWithCheckout["projectId"]) => boolean) | undefined;
   readonly approvalContextDigest?: (
     windowId: WindowId,
     command: CodeOperationCommand,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
   ) => Awaitable<string | undefined>;
   /**
@@ -410,7 +412,7 @@ export interface CodeOperationAuthorityPort {
    */
   readonly resolveCheckoutRoot: (
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     signal?: AbortSignal,
   ) => Awaitable<
@@ -584,7 +586,7 @@ export interface CodeOperationTerminalPort {
       readonly reference: string;
     }[];
     readonly launcher?: TerminalLauncher;
-    readonly executionPolicy?: CodeThread["executionPolicy"];
+    readonly executionPolicy?: ThreadWithCheckout["executionPolicy"];
     /** The thread's resolved Strict value, passed on a host without Octant's sandbox. */
     readonly strict?: boolean;
     /** What the shell runs instead of opening interactively: a provider terminal's program. */
@@ -767,10 +769,10 @@ export interface CodeOperationRepositoryTestPort {
       CodeOperationCommand,
       { readonly kind: "run-repository-test" }
     >["definition"];
-    readonly threadId: CodeThread["id"];
-    readonly checkoutId: CodeThread["checkoutId"];
+    readonly threadId: ThreadId;
+    readonly checkoutId: ThreadWithCheckout["checkoutId"];
     readonly checkoutRevision: string;
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly checkoutRoot: string;
     readonly environment: Readonly<Record<string, string | undefined>>;
     /** The thread's resolved Strict value, passed on a host without Octant's sandbox. */
@@ -791,9 +793,9 @@ export interface CodeOperationScaffoldPort {
     readonly runId: string;
     readonly entry: ScaffoldEntry;
     readonly directoryName: string;
-    readonly threadId: CodeThread["id"];
-    readonly checkoutId: CodeThread["checkoutId"];
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly threadId: ThreadId;
+    readonly checkoutId: ThreadWithCheckout["checkoutId"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly checkoutRoot: string;
     readonly strict?: boolean;
   }) => Promise<
@@ -861,7 +863,7 @@ export interface CodeOperationGitPort {
     readonly checkoutRoot: string;
     readonly paths: readonly string[];
     readonly expectedStateToken: string;
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   readonly unstage: (input: {
@@ -869,7 +871,7 @@ export interface CodeOperationGitPort {
     readonly checkoutRoot: string;
     readonly paths: readonly string[];
     readonly expectedStateToken: string;
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   readonly discard: (input: {
@@ -877,7 +879,7 @@ export interface CodeOperationGitPort {
     readonly checkoutRoot: string;
     readonly paths: readonly string[];
     readonly expectedStateToken: string;
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   readonly commit: (input: {
@@ -892,7 +894,7 @@ export interface CodeOperationGitPort {
       readonly index: string;
       readonly worktree: string;
     }[];
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   /**
@@ -905,7 +907,7 @@ export interface CodeOperationGitPort {
     readonly branch: string;
     readonly dirty: "refuse" | "stash";
     readonly expectedStateToken: string;
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   /**
@@ -918,7 +920,7 @@ export interface CodeOperationGitPort {
     readonly checkoutRoot: string;
     readonly branch: string;
     readonly expectedStateToken: string;
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   /**
@@ -935,7 +937,7 @@ export interface CodeOperationGitPort {
     readonly git: "host" | "confined";
     readonly timeoutMs: number;
     /** Absent for the host's own automatic pull, which no thread's level narrows. */
-    readonly executionPolicy?: CodeThread["executionPolicy"];
+    readonly executionPolicy?: ThreadWithCheckout["executionPolicy"];
     readonly current?: () => boolean;
     readonly fetched?: true;
   }) => Promise<GitMutationOutcome>;
@@ -950,7 +952,7 @@ export interface CodeOperationGitPort {
     readonly expectedStateToken: string;
     readonly force?: Extract<CodeOperationCommand, { readonly kind: "push-git" }>["force"];
     readonly authority: "approved" | "full-access";
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly current?: () => boolean;
     /** A verified named head in another worktree of this repository; see `branchWorktree`. */
     readonly namedHead?: { readonly branch: string; readonly worktreeRoot: string };
@@ -1016,7 +1018,7 @@ export interface CodeOperationGitPort {
     readonly checkoutRoot: string;
     readonly branch: string;
     readonly authority: "approved" | "full-access";
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome & { readonly undo?: CodeCheckpoint }>;
   /**
@@ -1026,7 +1028,7 @@ export interface CodeOperationGitPort {
   readonly checkpoint?: (input: {
     readonly checkoutId: string;
     readonly checkoutRoot: string;
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
   }) => Promise<
     | { readonly status: "captured"; readonly snapshot: CodeCheckpoint }
     | { readonly status: "unavailable" }
@@ -1036,7 +1038,7 @@ export interface CodeOperationGitPort {
    * no provider for the thread simply reports the draft unavailable.
    */
   readonly draft?: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly checkoutRoot: string;
     readonly purpose: "commit-message" | "pull-request";
     readonly reviewedPullRequest?: CodeGitDraftReview;
@@ -1050,7 +1052,7 @@ export interface CodeOperationGitPort {
     readonly snapshot: CodeCheckpoint;
     readonly rewind?: GitRewindCheck;
     readonly current?: () => boolean;
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
   }) => Promise<GitMutationOutcome & { readonly undo?: CodeCheckpoint }>;
   /**
    * What differs between a checkpoint's working tree and the checkout now.
@@ -1108,7 +1110,7 @@ interface CodeOperationPullRequestIdentity {
 export interface CodeOperationPullRequestPort {
   readonly ensure: (
     input: {
-      readonly threadId: CodeThread["id"];
+      readonly threadId: ThreadId;
       readonly checkoutId?: CodeCheckoutId;
       readonly title: string;
       readonly body: string;
@@ -1129,7 +1131,7 @@ export interface CodeOperationPullRequestPort {
   /** Absent on a host that cannot change pull requests; the update is then unavailable. */
   readonly update?: (
     input: {
-      readonly threadId: CodeThread["id"];
+      readonly threadId: ThreadId;
       readonly checkoutId?: CodeCheckoutId;
       readonly title?: string;
       readonly body?: string;
@@ -1147,7 +1149,7 @@ export interface CodeOperationPullRequestPort {
   >;
   /** The thread's own pull request in a state, found by its head. Absent: labels, close, and reopen are unavailable. */
   readonly locate?: (
-    threadId: CodeThread["id"],
+    threadId: ThreadId,
     state: "open" | "closed",
     signal: AbortSignal,
     checkoutId?: CodeCheckoutId,
@@ -1160,7 +1162,7 @@ export interface CodeOperationPullRequestPort {
   readonly actions?: CodeOperationPullRequestActions;
   readonly observeReview: (
     input: {
-      readonly threadId: CodeThread["id"];
+      readonly threadId: ThreadId;
       readonly checkoutId?: CodeCheckoutId;
       readonly maxDiffBytes: number;
     },
@@ -1175,7 +1177,7 @@ export interface CodeOperationPullRequestActions {
    * checkout names one.
    */
   readonly defaultBranch?: (
-    input: { readonly threadId: CodeThread["id"]; readonly checkoutId?: CodeCheckoutId },
+    input: { readonly threadId: ThreadId; readonly checkoutId?: CodeCheckoutId },
     signal: AbortSignal,
   ) => Promise<string | undefined>;
   readonly editLabels: (
@@ -1350,7 +1352,7 @@ export interface CodeOperationTurnPort {
     /** Options must come from this admitted request, even during concurrent retries. */
     readonly command: Extract<CodeOperationCommand, { kind: "start-provider-turn" }>;
     readonly windowId: WindowId;
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     /**
      * The start's own operation. Two starts on one thread can overlap (a
      * stopped one still preparing, the next already sent), so the runtime
@@ -1431,7 +1433,7 @@ export interface CodeOperationTurnPort {
     readonly admission?: "refused";
   }>;
   readonly answerInput: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly checkoutRoot: string;
     readonly requestId: string;
     readonly response: string;
@@ -1445,7 +1447,7 @@ export interface CodeOperationTurnPort {
     readonly secret?: true;
   }) => Promise<CodeOperationTurnResult>;
   readonly answerApproval: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly checkoutRoot: string;
     readonly approvalId: string;
     readonly decision: "approved" | "denied";
@@ -1474,7 +1476,7 @@ export interface CodeOperationTurnPort {
     readonly reason?: string;
   }) => Promise<CodeOperationTurnResult>;
   readonly forceStop?: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly checkoutRoot: string;
     readonly turnOperationId: CodeOperationId;
     /** Who gave the Stop command; the host's own interrupts and cleanup omit it. */
@@ -1483,7 +1485,7 @@ export interface CodeOperationTurnPort {
     readonly stopRequestedAs?: CodeOperationEventAuthor;
   }) => Promise<CodeOperationTurnResult>;
   readonly cancel: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly checkoutRoot: string;
     /** When set, only this turn may be stopped; a different live turn is left running. */
     readonly turnOperationId?: CodeOperationId;
@@ -1508,7 +1510,7 @@ export interface CodeOperationTurnPort {
   readonly holdsOperation?: (operationId: CodeOperationId) => boolean;
   readonly reviewPreview?: (input: {
     readonly windowId: WindowId;
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly operationId: CodeOperationId;
     readonly refresh: boolean;
     readonly admissionCurrent?: () => boolean;
@@ -1521,7 +1523,7 @@ export interface CodeOperationTurnPort {
   readonly threadsWritingIn?: (
     checkoutRoot: string,
     exceptThreadId: ThreadId,
-  ) => ReadonlyArray<CodeThread>;
+  ) => ReadonlyArray<ThreadWithCheckout>;
   /**
    * Whether any turn, Plan included, is live in this checkout root. A port
    * that cannot say answers true, so the host's automatic pull never moves
@@ -1699,7 +1701,7 @@ export interface CodeOperationServiceOptions {
    */
   readonly admitPrompt?: ComposerPromptAdmit;
   readonly projectHooksBeforeCommit?: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly operationId: CodeOperationCommand["operationId"];
     readonly root: string;
     readonly current: () => boolean;
@@ -1722,10 +1724,10 @@ export interface CodeOperationServiceOptions {
    * Whether Strict is on for a thread now, read as each provider turn starts.
    * Absent reads as Strict.
    */
-  readonly threadStrict?: (thread: CodeThread) => boolean;
+  readonly threadStrict?: (thread: ThreadWithCheckout) => boolean;
   /** The driver kind for a thread's provider instance, used for host admission. */
   readonly providerDriverKind?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => ProviderDriverKind | undefined | Promise<ProviderDriverKind | undefined>;
   /**
    * A thread's provider instance as its personal sign-in check reads it: its
@@ -1733,7 +1735,7 @@ export interface CodeOperationServiceOptions {
    * driver kind alone, which keeps every limit the kind declares.
    */
   readonly providerSignIn?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => ProviderSignInFacts | undefined | Promise<ProviderSignInFacts | undefined>;
   /** Host platform override for tests; defaults to `process.platform`. */
   readonly platform?: NodeJS.Platform;
@@ -1751,13 +1753,13 @@ export interface CodeOperationServiceOptions {
   ) => Awaitable<void>;
   /** Verify the exact activated checkout without starting a setup recipe. */
   readonly inspectMovedTurn?: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly checkout: CodeCheckoutIdentity;
     readonly operationId: CodeOperationId;
     readonly root: string;
   }) => Promise<(() => boolean) | undefined>;
   readonly prepareWorktree?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     root: string,
     current: () => boolean,
   ) => Promise<string | undefined>;
@@ -1771,14 +1773,14 @@ export interface CodeOperationServiceOptions {
    * derives. Its turns run with the server's tools; nothing else here acts
    * on its folder. Absent, every `remote-root` thread is refused.
    */
-  readonly holdsServerThread?: (thread: CodeThread) => boolean;
+  readonly holdsServerThread?: (thread: ThreadWithCheckout) => boolean;
   /**
    * Copies files a server thread's turn names by path to the thread's
    * attachments folder on its server, where its file tools read them. Absent,
    * such a turn is refused before it starts.
    */
   readonly transferServerAttachments?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     files: ReadonlyArray<ProviderAttachmentInput>,
   ) => Promise<
     | { readonly status: "transferred"; readonly files: ReadonlyArray<AttachedFileByPath> }
@@ -1786,18 +1788,20 @@ export interface CodeOperationServiceOptions {
   >;
   /** The login a server thread's terminal opens on its server, or undefined when it has none now. */
   readonly serverTerminalLogin?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => ServerTerminalLogin | ServerTerminalRefusal | undefined;
   /**
    * Git on a server thread's server, for the Git panel, or undefined when the
    * thread has none now. Every command it runs is on the server.
    */
-  readonly serverGit?: (thread: CodeThread) => CodeOperationGitPort | undefined;
+  readonly serverGit?: (thread: ThreadWithCheckout) => CodeOperationGitPort | undefined;
   /**
    * The Tests panel on a server thread's server, or undefined when the thread
    * has none now. Its runs are on the server, never on this host.
    */
-  readonly serverRepositoryTests?: (thread: CodeThread) => CodeOperationServerTestPort | undefined;
+  readonly serverRepositoryTests?: (
+    thread: ThreadWithCheckout,
+  ) => CodeOperationServerTestPort | undefined;
   /**
    * Runs after the command has passed thread, checkout, lifecycle, and Project
    * scope checks, but before operation approval or any side effect. Runtime
@@ -1807,20 +1811,20 @@ export interface CodeOperationServiceOptions {
   readonly onScopedOperation?: (input: {
     readonly windowId: WindowId;
     readonly command: CodeOperationCommand;
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly checkout: CodeCheckoutIdentity;
     readonly executeOptions?: CodeOperationExecuteOptions;
     /** The turn repeats the prompt a usage limit stopped, by itself or on Resume now. */
     readonly resent?: true;
   }) => void;
   /** Refuses a new provider turn when the Project policy changed since thread creation. */
-  readonly isProviderModelAllowed?: (thread: CodeThread) => boolean;
+  readonly isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
   /**
    * The highest level the thread's Project allows, read as each turn starts:
    * it holds a routine's own level and a recovered start as it holds the
    * thread's. Absent is no limit.
    */
-  readonly projectAccessLimit?: (thread: CodeThread) => ProjectAccessLimit | undefined;
+  readonly projectAccessLimit?: (thread: ThreadWithCheckout) => ProjectAccessLimit | undefined;
   readonly approvals?: CodeApprovalValidationPort;
   readonly terminals: CodeOperationTerminalPort;
   /**
@@ -1838,7 +1842,7 @@ export interface CodeOperationServiceOptions {
    * start that asks for one is then refused and starts no terminal.
    */
   readonly providerTerminal?: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly shell: string;
     readonly strict: boolean;
     /** A turn of the thread holds a chosen sandbox policy. */
@@ -1852,7 +1856,7 @@ export interface CodeOperationServiceOptions {
    * Absent on a host that cannot resolve one, which refuses the merge rather
    * than merging into a checkout nobody located.
    */
-  readonly resolveBaseCheckout?: (thread: CodeThread) => Promise<
+  readonly resolveBaseCheckout?: (thread: ThreadWithCheckout) => Promise<
     | {
         readonly status: "observed";
         readonly checkoutRoot: string;
@@ -1870,7 +1874,9 @@ export interface CodeOperationServiceOptions {
    * The Project's repository host; undefined when it does not resolve, and no
    * forge is asked for it. Absent: github.com.
    */
-  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => Promise<string | undefined>;
+  readonly repositoryHost?: (
+    projectId: ThreadWithCheckout["projectId"],
+  ) => Promise<string | undefined>;
   /**
    * Enterprise hosts the person's `gh` is signed in to, so a checkout whose
    * only remote is on one counts as having a GitHub remote.
@@ -1883,7 +1889,7 @@ export interface CodeOperationServiceOptions {
   readonly pullRequestLinks?: PullRequestLinkRecorder & Partial<PullRequestLinkReader>;
   /** A person or agent opened and linked a new pull request from this thread's own local checkout. */
   readonly onPullRequestOpened?: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly link: PullRequestLinkRecord;
   }) => void;
   /**
@@ -1893,7 +1899,7 @@ export interface CodeOperationServiceOptions {
    * clears a step that did land. Absent: such steps stay unconfirmed.
    */
   readonly unconfirmedSteps?: {
-    readonly list: (threadId: CodeThread["id"]) => ReadonlyArray<CodeRuntimeWork>;
+    readonly list: (threadId: ThreadId) => ReadonlyArray<CodeRuntimeWork>;
     /**
      * `interrupted`: the person stopped waiting without saying how it ended.
      * Answers whether the settled record reached the journal.
@@ -1907,7 +1913,7 @@ export interface CodeOperationServiceOptions {
      * step reaches the remote: a comment's pull request and prior matches.
      */
     readonly describe: (
-      threadId: CodeThread["id"],
+      threadId: ThreadId,
       operationId: CodeOperationCommand["operationId"],
       remoteStep: CodeRuntimeRemoteStep,
     ) => void;
@@ -1918,20 +1924,22 @@ export interface CodeOperationServiceOptions {
    * started it. Absent reads none, so a merge then needs an approval for the
    * act.
    */
-  readonly standingMergeAllowance?: (thread: CodeThread) => ReadonlyArray<CodeMergeStandingSource>;
+  readonly standingMergeAllowance?: (
+    thread: ThreadWithCheckout,
+  ) => ReadonlyArray<CodeMergeStandingSource>;
   /**
    * The Project's stored choices for comments and default-branch pushes, read
    * at each act. Absent reads neither, so a comment below Full access and a
    * push to the default branch each need an approval for the act.
    */
-  readonly projectForgeChoices?: (thread: CodeThread) => ProjectForgeChoices;
+  readonly projectForgeChoices?: (thread: ThreadWithCheckout) => ProjectForgeChoices;
   /**
    * Whether the thread has read outside content under Strict, read at each
    * post. Such a thread's comment below Full access needs an approval for the
    * act whatever the Project chose; outside Strict the mark adds no ask.
    * Absent reads as marked.
    */
-  readonly threadReadOutsideContent?: (thread: CodeThread) => boolean;
+  readonly threadReadOutsideContent?: (thread: ThreadWithCheckout) => boolean;
   readonly reviewFindings: CodeOperationReviewFindingPort;
   readonly recordReviewContent?: (
     input: RecordExternalContentIngestionInput,
@@ -1973,20 +1981,20 @@ export interface CodeOperationServiceOptions {
   /** Gives each local turn the thread's durable folder for runtime scratch. */
   readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   /** Whether the thread's own provider and model can read an image. */
-  readonly supportsAttachments?: (thread: CodeThread) => boolean;
+  readonly supportsAttachments?: (thread: ThreadWithCheckout) => boolean;
   /**
    * Whether the thread's provider takes an attached file of this type as it
    * is (a PDF where its model reads documents). Any other file that is not
    * an image is named by its path in the thread's attachments folder.
    */
-  readonly takesFileNatively?: (thread: CodeThread, mediaType: string) => boolean;
+  readonly takesFileNatively?: (thread: ThreadWithCheckout, mediaType: string) => boolean;
   /**
    * Sees images: describes a starting turn's images for a thread whose model
    * cannot read them, or refuses with the reason. Absent, such a turn is
    * refused as before.
    */
   readonly describeImages?: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly images: ReadonlyArray<TurnImage>;
     readonly signal?: AbortSignal;
   }) => Promise<TurnImagesDescription>;
@@ -2018,7 +2026,7 @@ export interface CodeOperationServiceOptions {
    * preview promises it.
    */
   readonly supportsSessionRollback?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     lastKeptTurn: CodeOperationId | undefined,
     providerRoot?: string,
   ) => Awaitable<boolean>;
@@ -2052,7 +2060,7 @@ export interface CodeOperationServiceOptions {
     readonly fileMentionPaths: ReadonlyArray<string>;
     readonly windowId: WindowId;
     readonly threadId: ThreadId;
-    readonly checkoutId: CodeThread["checkoutId"];
+    readonly checkoutId: ThreadWithCheckout["checkoutId"];
   }) => Promise<ReadonlyArray<ProviderContextBlock>>;
   /**
    * Takes the notes the user pointed at the running product and hands them to
@@ -2148,7 +2156,7 @@ export interface CodeOperationServiceOptions {
  * returns (a stuck credential read) must not block restores until a restart.
  */
 interface StartingTurn {
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly operationId: CodeOperationId;
   readonly checkoutRoot: string;
   readonly extraFolders: ReadonlyArray<string>;
@@ -3340,7 +3348,7 @@ export class CodeOperationService {
   async #recoverStaleProviderTurn(
     windowId: WindowId,
     command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     cached: CodeOperationResult,
     stopped: CodeOperationResult,
@@ -3441,7 +3449,7 @@ export class CodeOperationService {
   /** Fresh sends and replayed starts hold the same lease until the runtime
    * accepts them or a stop releases them, even if provider preparation stalls. */
   #holdStartingTurn(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     operationId: CodeOperationId,
     root: NonNullable<Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>,
     stopped: CodeOperationResult,
@@ -3962,7 +3970,7 @@ export class CodeOperationService {
     windowId: WindowId,
     input: CodeTerminalLiveRequest,
     stream: LiveTerminalStream,
-    retained: ((projectId: CodeThread["projectId"]) => Awaitable<boolean>) | undefined,
+    retained: ((projectId: ThreadWithCheckout["projectId"]) => Awaitable<boolean>) | undefined,
     release: () => void,
   ): AsyncGenerator<CodeTerminalLiveFrame> {
     const terminals = this.#options.terminals;
@@ -4129,7 +4137,7 @@ export class CodeOperationService {
     },
     useEffectiveThread: boolean,
     /** A kept admission, for a check made after the request that held it returned. */
-    access?: (projectId: CodeThread["projectId"]) => Awaitable<boolean>,
+    access?: (projectId: ThreadWithCheckout["projectId"]) => Awaitable<boolean>,
   ): Promise<void> {
     const stored = this.#options.authority.readThread(input.threadId);
     const thread =
@@ -4193,7 +4201,7 @@ export class CodeOperationService {
    */
   async admitsTurn(
     windowId: WindowId,
-    thread: Pick<CodeThread, "id" | "checkoutId">,
+    thread: Pick<ThreadWithCheckout, "id" | "checkoutId">,
   ): Promise<boolean> {
     const scope = await this.#scope(windowId, {
       threadId: thread.id,
@@ -4746,7 +4754,7 @@ export class CodeOperationService {
 
   async #selectedReviewFindings(
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     selection: ReadonlyArray<{ findingId: CodeReviewFinding["id"]; expectedVersion: number }>,
   ): Promise<
     ReadonlyArray<{
@@ -4830,7 +4838,7 @@ export class CodeOperationService {
 
   async #prepareReviewCorrection(
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     selection: ReadonlyArray<{ findingId: CodeReviewFinding["id"]; expectedVersion: number }>,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
@@ -5445,7 +5453,7 @@ export class CodeOperationService {
     command: Pick<CodeOperationCommand, "threadId" | "checkoutId">,
     reachScope: CodeCheckoutReachScope = "primary-only",
   ): Promise<
-    | { readonly thread: CodeThread; readonly checkout: CodeCheckoutIdentity }
+    | { readonly thread: ThreadWithCheckout; readonly checkout: CodeCheckoutIdentity }
     | { readonly failure: "invalid" | "unauthorized" | "waiting"; readonly message: string }
   > {
     const storedThread = this.#options.authority.readThread(command.threadId);
@@ -5484,7 +5492,7 @@ export class CodeOperationService {
   async #authorize(
     windowId: WindowId,
     command: CodeOperationCommand,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     initiator: CodeOperationInitiator = "agent",
   ): Promise<"allow" | "waiting" | "unauthorized"> {
@@ -5589,7 +5597,7 @@ export class CodeOperationService {
    * `authority.effectiveThread`), so a Full-access thread running an
    * approval-gated turn is decided as approval-gated.
    */
-  #pullRequestCommentDecision(thread: CodeThread) {
+  #pullRequestCommentDecision(thread: ThreadWithCheckout) {
     return decidePullRequestComment({
       fullAccess: thread.executionPolicy === "full-access",
       projectAllowsComments: this.#options.projectForgeChoices?.(thread).comments === true,
@@ -5597,14 +5605,14 @@ export class CodeOperationService {
     });
   }
 
-  #standingMergeBacked(source: CodeMergeStandingSource, thread: CodeThread): boolean {
+  #standingMergeBacked(source: CodeMergeStandingSource, thread: ThreadWithCheckout): boolean {
     return this.#options.standingMergeAllowance?.(thread).includes(source) === true;
   }
 
   #isApprovedTerminalContinuation(
     windowId: WindowId,
     command: CodeOperationCommand,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
   ): boolean {
     if (
@@ -5624,7 +5632,7 @@ export class CodeOperationService {
   async #execute(
     command: CodeOperationCommand,
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     root: NonNullable<Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>,
     /** The images the caller resolved for a starting provider turn. */
@@ -6896,7 +6904,7 @@ export class CodeOperationService {
   async #terminalInput(
     command: Extract<CodeOperationCommand, { readonly kind: "write-terminal" | "resize-terminal" }>,
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
   ): Promise<CodeOperationResult> {
     const owner = await this.#resolveTerminalOwner(command, windowId, thread, checkout);
@@ -6928,7 +6936,7 @@ export class CodeOperationService {
   async #resolveTerminalOwner(
     command: Extract<CodeOperationCommand, { readonly terminalId: string }>,
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
   ): Promise<"ok" | "absent" | "unauthorized"> {
     const owner = this.#terminalOwners.get(command.terminalId);
@@ -6958,7 +6966,7 @@ export class CodeOperationService {
    */
   async #reviewRun(
     command: Extract<CodeOperationCommand, { readonly kind: "review-run" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
   ): Promise<CodeOperationResult> {
     const compare = this.#options.git.compareBranch;
@@ -7024,7 +7032,7 @@ export class CodeOperationService {
    */
   async #mergeRun(
     command: Extract<CodeOperationCommand, { readonly kind: "merge-run" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     runCheckoutRoot: string,
     admissionCurrent?: () => boolean,
   ): Promise<CodeOperationResult> {
@@ -7190,7 +7198,7 @@ export class CodeOperationService {
    * unconfirmed rather than guessing.
    */
   async #settleLostPushes(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
     git: CodeOperationGitPort,
     stepSignal?: () => AbortSignal,
@@ -7229,7 +7237,7 @@ export class CodeOperationService {
    * told apart from an earlier one this way, so they stay unconfirmed.
    */
   async #settleLostPullRequestSteps(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     stepSignal?: () => AbortSignal,
   ): Promise<void> {
     const steps = this.#options.unconfirmedSteps;
@@ -7371,11 +7379,11 @@ export class CodeOperationService {
 
   #checkoutCurrent(
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     root: NonNullable<Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>,
     admissionCurrent?: () => boolean,
-    requestAccess?: (projectId: CodeThread["projectId"]) => boolean,
+    requestAccess?: (projectId: ThreadWithCheckout["projectId"]) => boolean,
   ): () => boolean {
     const threadProof = JSON.stringify(thread);
     const checkoutProof = JSON.stringify(checkout);
@@ -7414,7 +7422,7 @@ export class CodeOperationService {
       }
     >,
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     root: NonNullable<Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>,
     git: CodeOperationGitPort | undefined,
@@ -7618,7 +7626,7 @@ export class CodeOperationService {
 
   async #gitDraft(
     command: Extract<CodeOperationCommand, { readonly kind: "draft-git-text" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
     git: CodeOperationGitPort,
   ): Promise<CodeOperationResult> {
@@ -7651,7 +7659,10 @@ export class CodeOperationService {
    * A starting turn's thread carries its clamped posture, so a Plan turn
    * holds nothing back.
    */
-  #threadsWritingIn(checkoutRoot: string, exceptThreadId: ThreadId): ReadonlyArray<CodeThread> {
+  #threadsWritingIn(
+    checkoutRoot: string,
+    exceptThreadId: ThreadId,
+  ): ReadonlyArray<ThreadWithCheckout> {
     const starting = checkoutWriters(this.#startingTurns, checkoutRoot, exceptThreadId);
     return [
       ...(this.#options.turns.threadsWritingIn?.(checkoutRoot, exceptThreadId) ?? []),
@@ -7666,7 +7677,7 @@ export class CodeOperationService {
    * here or waits for the overwrite.
    */
   #checkoutOverwriteRefusal(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
     action: "restore" | "discard" | "switch" = "restore",
   ): readonly ["unavailable" | "conflict", string] | undefined {
@@ -7695,7 +7706,7 @@ export class CodeOperationService {
 
   /** Overwrite the checkout with a checkpoint; callers check `#checkoutOverwriteRefusal` first. */
   async #restoreInPlace(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     checkoutRoot: string,
     checkpoint: CodeCheckpoint,
@@ -7736,7 +7747,7 @@ export class CodeOperationService {
    */
   #rewindTurns(
     operationId: CodeOperationId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     fromOperationId: CodeOperationId,
   ):
     | {
@@ -7769,7 +7780,7 @@ export class CodeOperationService {
    * nothing, not even the capture a restore takes first.
    */
   #rewindFilePoint(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     all: ReadonlyArray<CodeConversationTurn>,
     fromOperationId: CodeOperationId,
@@ -7809,7 +7820,7 @@ export class CodeOperationService {
 
   async #previewRewind(
     command: Extract<CodeOperationCommand, { kind: "preview-code-rewind" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     checkoutRoot: string,
     providerRoot?: string,
@@ -7872,7 +7883,7 @@ export class CodeOperationService {
    */
   async #rewind(
     command: Extract<CodeOperationCommand, { kind: "rewind-code-thread" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     checkoutRoot: string,
     checkoutCurrent: () => boolean,
@@ -8053,7 +8064,7 @@ export class CodeOperationService {
    * turn changes no file, so the restore point it would buy restores nothing.
    */
   async #checkpoint(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutId: string,
     checkoutRoot: string,
   ): Promise<CodeCheckpoint | undefined> {
@@ -8080,7 +8091,7 @@ export class CodeOperationService {
   async #namedHead(
     git: CodeOperationGitPort,
     checkoutRoot: string,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     command: Extract<CodeOperationCommand, { readonly kind: "push-git" }>,
   ): Promise<
     | {
@@ -8114,7 +8125,7 @@ export class CodeOperationService {
    * branch does.
    */
   async readNamedHead(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
     branch: string,
     git: CodeOperationGitPort | undefined = this.#options.git,
@@ -8150,7 +8161,7 @@ export class CodeOperationService {
 
   async #pullRequest(
     command: Extract<CodeOperationCommand, { readonly kind: "create-pull-request" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
     initiator: CodeOperationInitiator,
@@ -8234,7 +8245,7 @@ export class CodeOperationService {
 
   async #updatePullRequest(
     command: Extract<CodeOperationCommand, { readonly kind: "update-pull-request" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
     caller: GitlabPullRequestCaller,
@@ -8324,7 +8335,7 @@ export class CodeOperationService {
 
   async #commentPullRequest(
     command: Extract<CodeOperationCommand, { readonly kind: "comment-pull-request" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
     caller: GitlabPullRequestCaller,
@@ -8412,7 +8423,7 @@ export class CodeOperationService {
    */
   async #settleEarlierComment(
     command: Extract<CodeOperationCommand, { readonly kind: "comment-pull-request" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     target: ForgePullRequestIdentityRequest,
   ): Promise<
     | { readonly status: "posted" }
@@ -8456,7 +8467,7 @@ export class CodeOperationService {
 
   async #mergePullRequest(
     command: Extract<CodeOperationCommand, { readonly kind: "merge-pull-request" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
     checkout: CodeCheckoutIdentity,
@@ -8593,7 +8604,7 @@ export class CodeOperationService {
   }
 
   async #locatePullRequest(
-    threadId: CodeThread["id"],
+    threadId: ThreadId,
     state: "open" | "closed",
     checkoutId?: CodeCheckoutId,
   ): Promise<
@@ -8669,7 +8680,7 @@ export class CodeOperationService {
 
   async #pullRequestReview(
     command: Extract<CodeOperationCommand, { readonly kind: "observe-pull-request" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
   ): Promise<CodeOperationResult> {
@@ -8756,7 +8767,7 @@ export class CodeOperationService {
   }
 
   #samePullRequest(
-    projectId: CodeThread["projectId"],
+    projectId: ThreadWithCheckout["projectId"],
     left: ForgePullRequestIdentityRequest,
     right: ForgePullRequestIdentityRequest,
   ): boolean {
@@ -8785,7 +8796,7 @@ export class CodeOperationService {
   }
 
   async #recordPullRequestLink(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     pr: CodeOperationPullRequestIdentity,
   ): Promise<PullRequestLinkObservationResult | undefined> {
     if (this.#options.pullRequestLinks === undefined) return;
@@ -8821,7 +8832,7 @@ export class CodeOperationService {
       .catch(() => undefined);
   }
 
-  async #repositoryHost(projectId: CodeThread["projectId"]): Promise<string | undefined> {
+  async #repositoryHost(projectId: ThreadWithCheckout["projectId"]): Promise<string | undefined> {
     return this.#options.repositoryHost === undefined
       ? "github.com"
       : await this.#options.repositoryHost(projectId);
@@ -8848,7 +8859,7 @@ export class CodeOperationService {
       CodeOperationCommand,
       { readonly kind: "create-pull-request" | "update-pull-request" | "comment-pull-request" }
     >,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     caller: GitlabPullRequestCaller,
   ): Promise<CodeOperationResult | undefined> {
     if (caller.checkout.kind === "remote-root") return undefined;
@@ -9009,7 +9020,7 @@ export class CodeOperationService {
   async #providerTurn(
     command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
     references: ReadonlyArray<CodeAttachmentReference>,
     admissionCurrent?: () => boolean,
@@ -9523,7 +9534,7 @@ export class CodeOperationService {
    * it and where the words are.
    */
   async #describeStartImages(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     references: ReadonlyArray<CodeAttachmentReference>,
     signal: AbortSignal,
   ): Promise<
@@ -9707,7 +9718,7 @@ export class CodeOperationService {
    * thread record, so a later profile edit cannot change a running thread.
    */
   async #resolveProfileContext(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ): Promise<Pick<ComposedCodeProfileContext, "blocks" | "sent">> {
     if (thread.profileContext === undefined)
       return { blocks: [], sent: { instructions: [], skills: [] } };
@@ -9780,7 +9791,7 @@ export class CodeOperationService {
   async #resolveFileMentions(
     fileMentionPaths: ReadonlyArray<string> | undefined,
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ): Promise<ReadonlyArray<ProviderContextBlock>> {
     if (fileMentionPaths === undefined || fileMentionPaths.length === 0) return [];
     const resolve = this.#options.resolveFileMentionContext;
@@ -9808,7 +9819,7 @@ export class CodeOperationService {
   async #providerInput(
     windowId: WindowId,
     command: Extract<CodeOperationCommand, { readonly kind: "answer-provider-input" }>,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkoutRoot: string,
     initiator: "user" | "agent",
     admissionCurrent?: () => boolean,
@@ -9930,7 +9941,7 @@ export class CodeOperationService {
    * Strict and refuses under it. Elsewhere the launch keeps the confinement it
    * has at every setting, so nothing is passed.
    */
-  #windowsStrict(thread: CodeThread): { readonly strict?: boolean } {
+  #windowsStrict(thread: ThreadWithCheckout): { readonly strict?: boolean } {
     return process.platform === "win32"
       ? { strict: this.#options.threadStrict?.(thread) ?? true }
       : {};
@@ -10401,7 +10412,7 @@ function recordedTurnAttachments(
 
 function recordedTurnAccessPosture(
   frames: ReadonlyArray<CodeOperationEventFrame>,
-): CodeThread["executionPolicy"] | undefined {
+): ThreadWithCheckout["executionPolicy"] | undefined {
   for (const frame of frames) {
     if (frame.event.kind === "conversation-turn-started") return frame.event.executionPolicy;
   }
@@ -10423,13 +10434,13 @@ function recordedTurnAccessPosture(
  * as a message the person queued there would be.
  */
 function turnAccessPosture(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
-  recorded: CodeThread["executionPolicy"] | undefined,
+  recorded: ThreadWithCheckout["executionPolicy"] | undefined,
   coordinator: boolean,
   strict: () => boolean,
   routineRun: AutomationRunReference | undefined,
-): CodeThread["executionPolicy"] {
+): ThreadWithCheckout["executionPolicy"] {
   const requested = recorded ?? command.executionPolicy;
   const posture =
     routineTurnAtItsLevel(thread, command, routineRun) && requested !== undefined
@@ -10446,7 +10457,7 @@ function turnAccessPosture(
 
 /** Whether a routine run's turn runs at the level its routine was given (Plan aside). */
 function routineTurnAtItsLevel(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
   routineRun: AutomationRunReference | undefined,
 ): boolean {
@@ -10462,7 +10473,7 @@ function routineTurnAtItsLevel(
  * own when it runs at its level, since Auto and Ask first share a posture.
  */
 function routineTurnAutoApprove(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
   routineRun: CodeRoutineRun | undefined,
 ): boolean | undefined {
@@ -10479,7 +10490,7 @@ function routineTurnAutoApprove(
  * routine starting it) still grants it.
  */
 function turnAutoApprove(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
   routineRun: CodeRoutineRun | undefined,
   withoutAuto: boolean,
@@ -10499,9 +10510,9 @@ function turnAutoApprove(
  * turn would.
  */
 function heldTurnAutoApprove(
-  thread: CodeThread,
-  ownLevel: CodeThread["executionPolicy"],
-  turnThread: CodeThread,
+  thread: ThreadWithCheckout,
+  ownLevel: ThreadWithCheckout["executionPolicy"],
+  turnThread: ThreadWithCheckout,
   continuesHeld: boolean,
 ): { readonly autoApprove?: boolean } {
   const turnAuto = turnThread.autoApprove === true;
@@ -10522,10 +10533,10 @@ function recordedTurnAutoApprove(
 }
 
 function threadForTurn(
-  thread: CodeThread,
-  executionPolicy: CodeThread["executionPolicy"],
+  thread: ThreadWithCheckout,
+  executionPolicy: ThreadWithCheckout["executionPolicy"],
   autoApprove?: boolean,
-): CodeThread {
+): ThreadWithCheckout {
   const sameAuto = autoApprove === undefined || (thread.autoApprove === true) === autoApprove;
   if (thread.executionPolicy === executionPolicy && sameAuto) return thread;
   return {
@@ -10538,7 +10549,7 @@ function threadForTurn(
 function sameConversationStart(
   event: Extract<CodeOperationEvent, { readonly kind: "conversation-turn-started" }>,
   command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
 ): boolean {
   return (
     event.providerInstanceId === thread.providerInstanceId &&

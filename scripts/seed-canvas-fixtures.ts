@@ -598,7 +598,7 @@ async function seedInto(input: {
   const seededProjectId = projectId;
   const existingThread = (name: CanvasFixtureName) =>
     persistence
-      .readChatThreads()
+      .readThreadsWithoutFolder()
       .find(
         (thread) =>
           thread.lifecycle === "active" &&

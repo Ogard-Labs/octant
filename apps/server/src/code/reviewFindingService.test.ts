@@ -31,7 +31,7 @@ function fixture(options: { readonly authorized?: boolean } = {}) {
   const records = new Map<string, ReturnType<typeof decodeCodeReviewFinding>>();
   const persistence: ReviewFindingPersistencePort = {
     journal: { append: vi.fn() },
-    readCodeThread: vi.fn(
+    readThreadWithCheckout: vi.fn(
       () => ({ id: ids.thread, projectId: ids.project, checkoutId: ids.checkout }) as never,
     ),
     readReviewFinding: vi.fn((id) => records.get(String(id))),
@@ -109,7 +109,7 @@ describe("ReviewFindingService", () => {
     expect(unauthorized.persistence.journal.append).not.toHaveBeenCalled();
 
     const missing = fixture();
-    vi.mocked(missing.persistence.readCodeThread).mockReturnValue(undefined);
+    vi.mocked(missing.persistence.readThreadWithCheckout).mockReturnValue(undefined);
     await expect(missing.service.create(ids.window, input)).rejects.toMatchObject({
       failure: "invalid",
     });

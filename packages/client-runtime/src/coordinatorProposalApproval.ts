@@ -9,7 +9,7 @@ import {
   type CodePlannerProposalCommand,
   type CodePlannerProposalOutcome,
   type CodePlannerView,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
@@ -31,10 +31,7 @@ export interface CoordinatorProposalDecisionPort {
   readonly executePlannerProposal: (
     command: CodePlannerProposalCommand,
   ) => Promise<CodePlannerProposalOutcome>;
-  readonly putEvidence: (
-    threadId: CodeThread["id"],
-    text: string,
-  ) => Promise<CodeEvidenceReference>;
+  readonly putEvidence: (threadId: ThreadId, text: string) => Promise<CodeEvidenceReference>;
   readonly executeOperation: (command: CodeOperationCommand) => Promise<CodeOperationResult>;
   /**
    * The branch prefix the person chose in Settings › Worktrees. Without
@@ -49,8 +46,12 @@ export interface CoordinatorProposalDecisionPort {
  * failed, interrupted or lost); the person opens it to retry.
  */
 export type CoordinatorProposalApproval =
-  | { readonly status: "approved"; readonly thread: CodeThread }
-  | { readonly status: "not-started"; readonly thread: CodeThread; readonly message: string }
+  | { readonly status: "approved"; readonly thread: ThreadWithCheckout }
+  | {
+      readonly status: "not-started";
+      readonly thread: ThreadWithCheckout;
+      readonly message: string;
+    }
   | { readonly status: "refused"; readonly message: string };
 
 /**
@@ -78,7 +79,7 @@ export function coordinatorProposalLevel(entry: CoordinatorProposalEntry): Provi
 export async function approveCoordinatorProposal(input: {
   readonly port: CoordinatorProposalDecisionPort;
   readonly entry: CoordinatorProposalEntry;
-  readonly coordinator: CodeThread;
+  readonly coordinator: ThreadWithCheckout;
   readonly uuid?: () => string;
   readonly now?: () => Date;
 }): Promise<CoordinatorProposalApproval> {
@@ -244,7 +245,7 @@ export interface CoordinatorProposalBatchOutcome {
 export async function approveCoordinatorProposalBatch(input: {
   readonly port: CoordinatorProposalDecisionPort;
   readonly entries: ReadonlyArray<CoordinatorProposalEntry>;
-  readonly coordinator: CodeThread;
+  readonly coordinator: ThreadWithCheckout;
   readonly uuid?: () => string;
   readonly now?: () => Date;
 }): Promise<CoordinatorProposalBatchOutcome> {

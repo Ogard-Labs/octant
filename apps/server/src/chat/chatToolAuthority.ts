@@ -1,4 +1,4 @@
-import type { ChatThread, ThreadId, ChatThreadView } from "@octant/contracts";
+import type { ThreadWithoutFolder, ThreadId, ChatThreadView } from "@octant/contracts";
 import type { ChatService } from "./chatService";
 import type { PersistenceService } from "../persistence/persistenceService";
 
@@ -7,20 +7,20 @@ import type { PersistenceService } from "../persistence/persistenceService";
  * background task. Check the durable choice before loading any transcript,
  * including on recovery when there is no longer an initiating request.
  */
-export function readToolEnabledChatThread(
-  persistence: Pick<PersistenceService, "readChatThread">,
+export function readToolEnabledThreadWithoutFolder(
+  persistence: Pick<PersistenceService, "readThreadWithoutFolder">,
   threadId: ThreadId,
-): ChatThread | undefined {
-  const thread = persistence.readChatThread(threadId);
+): ThreadWithoutFolder | undefined {
+  const thread = persistence.readThreadWithoutFolder(threadId);
   return thread?.toolsOff === true ? undefined : thread;
 }
 
 export function readToolEnabledChatView(
-  persistence: Pick<PersistenceService, "readChatThread" | "readChatThreadView">,
+  persistence: Pick<PersistenceService, "readThreadWithoutFolder" | "readChatThreadView">,
   threadId: ThreadId,
   service?: Pick<ChatService, "read">,
 ): ChatThreadView | undefined {
-  if (readToolEnabledChatThread(persistence, threadId) === undefined) return undefined;
+  if (readToolEnabledThreadWithoutFolder(persistence, threadId) === undefined) return undefined;
   // Consumers issuing commands need the service's journal-head version.
   return service === undefined ? persistence.readChatThreadView(threadId) : service.read(threadId);
 }

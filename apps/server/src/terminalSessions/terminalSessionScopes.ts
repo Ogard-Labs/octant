@@ -1,4 +1,9 @@
-import type { CodeCheckoutIdentity, CodeThread, ThreadId, Project } from "@octant/contracts";
+import type {
+  CodeCheckoutIdentity,
+  ThreadWithCheckout,
+  ThreadId,
+  Project,
+} from "@octant/contracts";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
 import type { ManagedWorktreeReceipt } from "../code/managedWorktreeReceiptStore";
@@ -9,7 +14,7 @@ import type { RepositoryIdentityObservation } from "../code/repositoryIdentity";
 export async function eligibleTerminalSessionFolders(input: {
   readonly project: Project | undefined;
   readonly projectFolder: string;
-  readonly threads: ReadonlyArray<CodeThread>;
+  readonly threads: ReadonlyArray<ThreadWithCheckout>;
   readonly readCheckout: (threadId: ThreadId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
   readonly loadManagedSetForThread?: (

@@ -1,20 +1,22 @@
-import type { ChatThread } from "@octant/contracts/chat";
-import type { CodeThread } from "@octant/contracts/code";
+import type { ThreadWithoutFolder } from "@octant/contracts/chat";
+import type { ThreadWithCheckout } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { Thread } from "@octant/contracts/thread";
-import type { WorkThread } from "@octant/contracts/work-threads";
+import type { ThreadWithFolderGrant } from "@octant/contracts/work-threads";
 
 /** Narrow a validated record for a resource-specific adapter. No predicate
  * here grants access. A host must still check the current binding and grants. */
-export function hasThreadCheckout(thread: Thread): thread is CodeThread {
+export function hasThreadCheckout(thread: Thread): thread is ThreadWithCheckout {
   return thread.checkoutId !== undefined;
 }
 
-export function hasThreadFolder(thread: Thread): thread is WorkThread | CodeThread {
+export function hasThreadFolder(
+  thread: Thread,
+): thread is ThreadWithFolderGrant | ThreadWithCheckout {
   return thread.access !== undefined || hasThreadCheckout(thread);
 }
 
-export function isFolderlessThread(thread: Thread): thread is ChatThread {
+export function isFolderlessThread(thread: Thread): thread is ThreadWithoutFolder {
   return !hasThreadFolder(thread);
 }
 

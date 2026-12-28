@@ -1,5 +1,5 @@
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   ThreadId,
   CodeThreadLinkedPullRequest,
   CodeThreadOperationalMetadataView,
@@ -28,17 +28,17 @@ const merged: CodeThreadLinkedPullRequest = {
   matchesDeliveryBranch: true,
 };
 
-function codeThread(id: string, extra: Partial<CodeThread> = {}): CodeThread {
+function codeThread(id: string, extra: Partial<ThreadWithCheckout> = {}): ThreadWithCheckout {
   return {
     id: id as ThreadId,
     projectId: "project-1",
     lifecycle: "active",
     ...extra,
-  } as CodeThread;
+  } as ThreadWithCheckout;
 }
 
 function fixture(options: {
-  readonly threads: ReadonlyArray<CodeThread>;
+  readonly threads: ReadonlyArray<ThreadWithCheckout>;
   readonly evidence: Readonly<
     Record<
       string,
@@ -63,7 +63,7 @@ function fixture(options: {
       _same: (left: MergedPullRequest, right: MergedPullRequest) => boolean,
     ): MergedThreadPutAwayOutcome => ({ status: "put-away" }),
   );
-  const project = vi.fn(async (entries: ReadonlyArray<{ readonly thread: CodeThread }>) => {
+  const project = vi.fn(async (entries: ReadonlyArray<{ readonly thread: ThreadWithCheckout }>) => {
     const threadId = entries[0]?.thread.id;
     const evidence = threadId === undefined ? undefined : options.evidence[String(threadId)];
     return {

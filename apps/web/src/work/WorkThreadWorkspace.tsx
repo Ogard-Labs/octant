@@ -71,13 +71,15 @@ import {
   type WorkAttachmentId,
   type WorkAttachmentReference,
   type WorkRequest,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnRequestId,
   type WorkTurnId,
   type WorkTurnState,
   type WorkTurnStreamFrame,
   type HarnessRetryNotice,
   type StrictKeptProtections,
+  type ProviderInstanceId,
+  type ProviderModelId,
 } from "@octant/contracts";
 import type { ProjectSummary, ProjectId } from "@octant/contracts/projects";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
@@ -113,7 +115,10 @@ import {
   WorkRequestClientFailure,
   type WorkRequestClient,
 } from "@octant/client-runtime/work-request-client";
-import { findWorkThread, type WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import {
+  findThreadWithFolderGrant,
+  type WorkThreadClient,
+} from "@octant/client-runtime/work-thread-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -459,7 +464,7 @@ const WORK_TRANSCRIPT_RECONNECTING_MESSAGE = "The thread is reconnecting.";
 const MAX_RECENT_WORK_THREADS = 8;
 const recentWorkThreadsByClient = new WeakMap<WorkTurnClient, Map<string, WorkLoadedTurns>>();
 
-function readRecentWorkThread(
+function readRecentThreadWithFolderGrant(
   client: WorkTurnClient | undefined,
   threadId: string,
 ): WorkLoadedTurns | undefined {
@@ -888,7 +893,7 @@ export interface WorkThreadWorkspaceProps {
   /** Called once `revealTurnId` is on screen or the thread proves not to hold it; the jump is spent. */
   readonly onTurnRevealed?: () => void;
   /** Machine-owned navigation snapshot; avoids rescanning every Project before transcript read. */
-  readonly initialThread?: WorkThread;
+  readonly initialThread?: ThreadWithFolderGrant;
   readonly projects?: ReadonlyArray<ProjectSummary>;
   /** Work's Strict default in Settings, which a thread and Project that did not choose follow. */
   readonly workDefaultStrict?: boolean;
@@ -936,9 +941,9 @@ export interface WorkThreadWorkspaceProps {
     threadId: string,
     cards: ReadonlyArray<CanvasThreadReferenceCard>,
   ) => void;
-  readonly onThreadUpdated?: (thread: WorkThread) => void;
+  readonly onThreadUpdated?: (thread: ThreadWithFolderGrant) => void;
   /** Opens a thread this one made, such as a fork; absent, Fork from here is not offered. */
-  readonly onOpenWorkThread?: (thread: WorkThread) => void;
+  readonly onOpenWorkThread?: (thread: ThreadWithFolderGrant) => void;
   /** Worker cards and waiting worker asks shown at the end of a coordinator's transcript. */
   readonly coordinatorWorkers?: ReactNode;
   /** The thread is its Project's conversation, so an empty one says what that is for. */
@@ -1223,7 +1228,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     project: serverWorkProject,
     autoWake: !readOnly,
   });
-  const [thread, setThread] = useState<WorkThread | undefined>(props.initialThread);
+  const [thread, setThread] = useState<ThreadWithFolderGrant | undefined>(props.initialThread);
   const [lessonSource, setLessonSource] = useState<{
     readonly threadId: string;
     readonly excerpt: string;
@@ -1296,7 +1301,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     provider: composerProviderCommands(props.providerGroups, thread?.providerInstanceId),
   });
   const [loaded, setLoaded] = useState<WorkLoadedTurns>(
-    () => readRecentWorkThread(props.turnClient, String(props.threadId)) ?? NO_LOADED_TURNS,
+    () =>
+      readRecentThreadWithFolderGrant(props.turnClient, String(props.threadId)) ?? NO_LOADED_TURNS,
   );
   useEffect(() => {
     rememberRecentWorkThread(props.turnClient, String(props.threadId), loaded);
@@ -2360,7 +2366,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     const requestGeneration = ++transcriptGeneration.current;
     const streamAbort = new AbortController();
     let cancelled = false;
-    const cached = readRecentWorkThread(props.turnClient, String(props.threadId));
+    const cached = readRecentThreadWithFolderGrant(props.turnClient, String(props.threadId));
     if (cached !== undefined) {
       setLoaded(cached);
       props.onDisplayReadyChange?.(true);
@@ -2372,7 +2378,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         const thread =
           String(initialThread.current?.id) === String(props.threadId)
             ? initialThread.current
-            : await findWorkThread(props.threadClient, String(props.threadId), streamAbort.signal);
+            : await findThreadWithFolderGrant(
+                props.threadClient,
+                String(props.threadId),
+                streamAbort.signal,
+              );
         if (cancelled || requestGeneration !== transcriptGeneration.current) return;
         if (thread === undefined) {
           composerDraft.purge(String(props.threadId));
@@ -2665,7 +2675,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
 
   /** Save the thread's choice of its agents' model under its current version. */
   const changeHelperModel = useCallback(
-    async (helperModel: WorkThread["helperModel"]) => {
+    async (helperModel: ThreadWithFolderGrant["helperModel"]) => {
       if (thread === undefined) return;
       setErrorMessage(undefined);
       try {
@@ -2692,8 +2702,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
 
   const changeProvider = useCallback(
     async (selection: {
-      readonly providerInstanceId: WorkThread["providerInstanceId"];
-      readonly modelId: WorkThread["modelId"];
+      readonly providerInstanceId: ProviderInstanceId;
+      readonly modelId: ProviderModelId;
       readonly modelOptionValues?: ProviderModelOptionValues;
     }) => {
       if (

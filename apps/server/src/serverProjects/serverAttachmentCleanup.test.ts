@@ -12,14 +12,14 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeThreadRetentionThreadId,
   decodeUtcTimestamp,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import {
@@ -157,9 +157,9 @@ function appendServerCodeThread(
   journal: Journal,
   project: ServerProject,
   threadId: string,
-): CodeThread {
+): ThreadWithCheckout {
   const derived = serverCodeCheckout(project);
-  const thread = decodeCodeThread({
+  const thread = decodeThreadWithCheckout({
     id: decodeThreadId(threadId),
     projectId: project.id,
     bindingRevisionId: derived.bindingRevisionId,

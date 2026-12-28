@@ -2,7 +2,7 @@ import { threadModeOfAggregateType } from "./threadIdentity";
 import {
   decodeCodeThreadActivity,
   type Thread,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeThreadActivity,
   type EventEnvelope,
   type Project,
@@ -110,15 +110,15 @@ export class KeptRows<V> {
 class KeptThreads extends KeptRows<Thread> {
   readonly #lists = new Map<
     "navigation" | "coordinator",
-    { readonly dataVersion: number; readonly threads: ReadonlyArray<CodeThread> }
+    { readonly dataVersion: number; readonly threads: ReadonlyArray<ThreadWithCheckout> }
   >();
 
   /** Only the host service observes commits. Direct projection reads always read SQLite. */
   list(
     scope: "navigation" | "coordinator",
     connection: SqliteConnection,
-    read: () => ReadonlyArray<CodeThread>,
-  ): ReadonlyArray<CodeThread> {
+    read: () => ReadonlyArray<ThreadWithCheckout>,
+  ): ReadonlyArray<ThreadWithCheckout> {
     // data_version covers other connections. Local commits, purges and
     // rebuilds call forget or clear, as does any replacement or eviction.
     const dataVersion = connection.pragma("data_version", { simple: true });

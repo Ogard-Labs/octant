@@ -3,11 +3,11 @@ import {
   decodeThreadMessageQueueScope,
   decodeWindowId,
   type ChatNavigationThread,
-  type CodeThread,
+  type ThreadWithCheckout,
   type OctantMode,
   type SideTaskChildState,
   type ThreadMessageQueueRefusalReason,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
 import type { OfferingTurnStanding, SideTaskHereOutcome, SideTaskTurnInput } from "./sideTaskStart";
@@ -178,12 +178,12 @@ export interface SideTaskChildReaders {
   readonly chatRow: (
     threadId: string,
   ) => Pick<ChatNavigationThread, "executing" | "awaitingInput" | "followUpOpen"> | undefined;
-  readonly workThread: (threadId: string) => Pick<WorkThread, "lifecycle"> | undefined;
+  readonly workThread: (threadId: string) => Pick<ThreadWithFolderGrant, "lifecycle"> | undefined;
   readonly workRuntime: (threadId: string) => {
     readonly executing: boolean;
     readonly awaitingInput?: boolean | undefined;
   };
-  readonly codeThread: (threadId: string) => Pick<CodeThread, "lifecycle"> | undefined;
+  readonly codeThread: (threadId: string) => Pick<ThreadWithCheckout, "lifecycle"> | undefined;
   readonly codeActivity: (threadId: string) => {
     readonly executing?: boolean;
     readonly awaitingInput?: boolean;

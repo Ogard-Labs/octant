@@ -1,5 +1,5 @@
 import { readAgentThread } from "../threadReadAuthority";
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import {
   decodeThreadId,
   type ThreadId,
@@ -8,14 +8,14 @@ import {
   type AgentRun,
   type AgentRunAuthority,
   type AgentRunParentThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type OctantMode,
   type ProjectId,
   type ProviderExecutionPolicy,
   type ProviderInstanceId,
   type WindowId,
   type WorkAccess,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkspaceLayoutNode,
 } from "@octant/contracts";
 import {
@@ -58,7 +58,7 @@ const chatParentLiveGrant = (): AgentRunAuthority =>
 
 type WorkThreadReader = (
   threadId: ThreadId,
-) => Pick<WorkThread, "access" | "fullAccessSandbox"> | undefined;
+) => Pick<ThreadWithFolderGrant, "access" | "fullAccessSandbox"> | undefined;
 
 /**
  * What decides a Work parent's grant beside the thread itself: Strict as the
@@ -119,7 +119,7 @@ const workParentLiveGrant = (
 const workParentGrantFor = (
   reads: WorkParentGrantReads,
   threadId: string,
-  thread: Pick<WorkThread, "access" | "fullAccessSandbox">,
+  thread: Pick<ThreadWithFolderGrant, "access" | "fullAccessSandbox">,
 ): AgentRunAuthority => {
   const stored = workThreadAccessOf(thread.access).executionPolicy;
   let strict = true;
@@ -152,7 +152,7 @@ const workParentGrantFor = (
 const workParentReviewed = (
   reads: WorkParentGrantReads,
   threadId: string,
-  thread: Pick<WorkThread, "access">,
+  thread: Pick<ThreadWithFolderGrant, "access">,
   grant: AgentRunAuthority,
 ): boolean => {
   if (thread.access !== "auto" || grant.executionPolicy !== "approval-gated") return false;
@@ -166,8 +166,8 @@ const workParentReviewed = (
 };
 
 const codeParentLiveGrant = (
-  executionPolicy: CodeThread["executionPolicy"],
-  permissionPersistence: CodeThread["permissionPersistence"],
+  executionPolicy: ThreadWithCheckout["executionPolicy"],
+  permissionPersistence: ThreadWithCheckout["permissionPersistence"],
 ): AgentRunAuthority => {
   const planOnly = executionPolicy === "plan";
   return resolveAgentRunLiveParentGrant({
@@ -189,7 +189,7 @@ const codeParentLiveGrant = (
  * runs at Accept edits: inside the same wall with its commands asking, never
  * at an open Full access the parent did not choose.
  */
-const codeThreadLiveGrant = (thread: CodeThread): AgentRunAuthority =>
+const codeThreadLiveGrant = (thread: ThreadWithCheckout): AgentRunAuthority =>
   thread.executionPolicy === "full-access" && thread.fullAccessSandbox === true
     ? codeParentLiveGrant("auto-accept-edits", "current-session")
     : codeParentLiveGrant(thread.executionPolicy, thread.permissionPersistence);
@@ -199,7 +199,7 @@ const codeThreadLiveGrant = (thread: CodeThread): AgentRunAuthority =>
  * thread (to Plan, say) gives its children no more than the turn holds. The
  * host supplies this; without one the thread is judged as it is stored.
  */
-export type CodeParentActiveTurn = (thread: CodeThread) => CodeThread;
+export type CodeParentActiveTurn = (thread: ThreadWithCheckout) => ThreadWithCheckout;
 
 /**
  * Whether a parent thread runs at Full access: the level its running turn
@@ -359,7 +359,10 @@ function authorizeParentThread(
 
 export function boundAgentRunLiveAuthority(
   input: {
-    readonly persistence: Pick<PersistenceService, "readCodeThread" | "readChatThread">;
+    readonly persistence: Pick<
+      PersistenceService,
+      "readThreadWithCheckout" | "readThreadWithoutFolder"
+    >;
     readonly run: Pick<AgentRun, "requestId" | "parentThreadId"> & {
       readonly routingReceipt: Pick<AgentRun["routingReceipt"], "mode">;
       readonly authority?: AgentRunAuthority;
@@ -371,7 +374,7 @@ export function boundAgentRunLiveAuthority(
     readonly codeSessionAuthority: CodeSessionAuthorityStore;
     readonly windowAuthorityStore: Pick<WindowAuthorityStore, "listWindowIds">;
     readonly activeTurn?: CodeParentActiveTurn;
-    readonly readWorkThread?: WorkThreadReader;
+    readonly readThreadWithFolderGrant?: WorkThreadReader;
   } & WorkParentGrantReads,
 ): AgentRunAuthority | undefined {
   const binding = input.executionWindows.get(input.run.requestId);
@@ -385,7 +388,9 @@ export function boundAgentRunLiveAuthority(
     ...(input.runningWorkTurnSandbox === undefined
       ? {}
       : { runningWorkTurnSandbox: input.runningWorkTurnSandbox }),
-    ...(input.readWorkThread === undefined ? {} : { readWorkThread: input.readWorkThread }),
+    ...(input.readThreadWithFolderGrant === undefined
+      ? {}
+      : { readThreadWithFolderGrant: input.readThreadWithFolderGrant }),
     ...(input.activeTurn === undefined ? {} : { activeTurn: input.activeTurn }),
     // Cached bindings do not extend a window's lifetime. The store's read
     // expires capabilities and revokes their session grants even when no
@@ -415,7 +420,10 @@ export function boundAgentRunLiveAuthority(
  */
 export function scheduledAgentRunLiveAuthority(
   input: {
-    readonly persistence: Pick<PersistenceService, "readCodeThread" | "readChatThread">;
+    readonly persistence: Pick<
+      PersistenceService,
+      "readThreadWithCheckout" | "readThreadWithoutFolder"
+    >;
     readonly run: Pick<AgentRun, "parentThreadId"> & {
       readonly routingReceipt: Pick<AgentRun["routingReceipt"], "mode">;
       /** The run's own authority; absent, the parent's grant is returned whole. */
@@ -427,7 +435,7 @@ export function scheduledAgentRunLiveAuthority(
     };
     readonly activeTurn?: CodeParentActiveTurn;
     /** A Work parent as it is stored now; absent, or unreadable, it reads as outside Plan. */
-    readonly readWorkThread?: WorkThreadReader;
+    readonly readThreadWithFolderGrant?: WorkThreadReader;
   } & WorkParentGrantReads,
 ): AgentRunAuthority | undefined {
   // A run's checks compare it with the grant narrowed to its own level, so an
@@ -441,7 +449,7 @@ export function scheduledAgentRunLiveAuthority(
   switch (input.run.routingReceipt.mode) {
     case "chat": {
       try {
-        const thread = readToolEnabledChatThread(
+        const thread = readToolEnabledThreadWithoutFolder(
           input.persistence,
           decodeThreadId(String(input.run.parentThreadId)),
         );
@@ -451,11 +459,13 @@ export function scheduledAgentRunLiveAuthority(
       }
     }
     case "work": {
-      let thread: Pick<WorkThread, "access" | "fullAccessSandbox"> = {
+      let thread: Pick<ThreadWithFolderGrant, "access" | "fullAccessSandbox"> = {
         access: DEFAULT_WORK_ACCESS,
       };
       try {
-        thread = input.readWorkThread?.(decodeThreadId(String(input.run.parentThreadId))) ?? thread;
+        thread =
+          input.readThreadWithFolderGrant?.(decodeThreadId(String(input.run.parentThreadId))) ??
+          thread;
       } catch {
         thread = { access: DEFAULT_WORK_ACCESS };
       }
@@ -468,7 +478,7 @@ export function scheduledAgentRunLiveAuthority(
     case "code": {
       let codeThread;
       try {
-        codeThread = input.persistence.readCodeThread(
+        codeThread = input.persistence.readThreadWithCheckout(
           decodeThreadId(String(input.run.parentThreadId)),
         );
       } catch {

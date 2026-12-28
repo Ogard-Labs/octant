@@ -11,7 +11,7 @@ import {
   decodeCodeCheckoutId,
   decodeThreadId,
   decodeCodeRelativePath,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeWorkTurnState,
 } from "@octant/contracts";
 import { workTurnCapabilityFacts } from "@octant/domain";
@@ -689,7 +689,7 @@ it("keeps local proposals when refreshed account choices remount the viewer and 
 });
 
 function reportThread(access: "plan" | "ask-first", version = access === "plan" ? 2 : 1) {
-  return decodeWorkThread({
+  return decodeThreadWithFolderGrant({
     id: "10000000-0000-4000-8000-000000000001",
     projectId: word.target.projectId,
     title: "Report",

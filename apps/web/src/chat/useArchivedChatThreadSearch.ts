@@ -1,5 +1,5 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { ChatThread } from "@octant/contracts/chat";
+import type { ThreadWithoutFolder } from "@octant/contracts/chat";
 import { useEffect, useState } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 
@@ -18,7 +18,7 @@ export interface ArchivedChatThreadSearchOptions {
 }
 
 export interface ArchivedChatThreadSearch {
-  readonly threads: ReadonlyArray<ChatThread>;
+  readonly threads: ReadonlyArray<ThreadWithoutFolder>;
   readonly status: ArchivedChatThreadSearchStatus;
 }
 
@@ -37,7 +37,7 @@ export function useArchivedChatThreadSearch(
   const { client, enabled } = options;
   const query = options.query.trim();
   const debouncedQuery = useDebouncedValue(query, 120);
-  const [threads, setThreads] = useState<ReadonlyArray<ChatThread>>([]);
+  const [threads, setThreads] = useState<ReadonlyArray<ThreadWithoutFolder>>([]);
   const [status, setStatus] = useState<ArchivedChatThreadSearchStatus>("idle");
 
   useEffect(() => {

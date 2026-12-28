@@ -114,7 +114,7 @@ describe("seeding Canvas fixtures", () => {
     if (outcome.status !== "seeded")
       throw new Error(`Expected a seeded directory: ${outcome.message}`);
     const threads = await inspect(dataDirectory, (persistence) =>
-      persistence.readChatThreads().map((thread) => ({
+      persistence.readThreadsWithoutFolder().map((thread) => ({
         id: String(thread.id),
         turns: persistence.readChatThreadView(thread.id)?.turns.length,
       })),

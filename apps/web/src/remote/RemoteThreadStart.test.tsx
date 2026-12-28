@@ -10,7 +10,7 @@ import {
 } from "@octant/contracts/folder-browse";
 import type { CodeCommand } from "@octant/contracts/code";
 import { decodeProject, decodeProjectSummary } from "@octant/contracts/projects";
-import { decodeWorkThread } from "@octant/contracts/work-threads";
+import { decodeThreadWithFolderGrant } from "@octant/contracts/work-threads";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -1144,7 +1144,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       if (command.kind !== "create-work-thread") throw new Error("unexpected command");
       return {
         kind: "thread-created",
-        thread: decodeWorkThread({
+        thread: decodeThreadWithFolderGrant({
           id: command.threadId,
           projectId: command.projectId,
           title: command.title,

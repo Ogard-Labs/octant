@@ -1,4 +1,4 @@
-import type { CanvasInventoryEntry, ChatThread, ProjectId } from "@octant/contracts";
+import type { CanvasInventoryEntry, ThreadWithoutFolder, ProjectId } from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 
 export type CanvasTabAuthority = "bound" | "unavailable";
@@ -42,7 +42,7 @@ export function classifyCanvasTabRestore(input: {
  * a Canvas the routes would refuse.
  */
 export function chatThreadHoldsCanvas(
-  thread: { readonly lifecycle: ChatThread["lifecycle"] } | undefined,
+  thread: { readonly lifecycle: ThreadWithoutFolder["lifecycle"] } | undefined,
 ): boolean {
   return thread !== undefined && thread.lifecycle !== "deleted" && thread.lifecycle !== "deleting";
 }
@@ -59,7 +59,7 @@ export type ThreadOwnedCanvasTabAuthority = "bound" | "unavailable-canvas" | "un
 export function classifyThreadOwnedCanvasTab(input: {
   readonly mode: OctantMode;
   readonly canvas: { readonly projectId: ProjectId | null } | undefined;
-  readonly thread: { readonly lifecycle: ChatThread["lifecycle"] } | undefined;
+  readonly thread: { readonly lifecycle: ThreadWithoutFolder["lifecycle"] } | undefined;
 }): ThreadOwnedCanvasTabAuthority {
   if (input.mode !== "chat" || input.canvas === undefined || input.canvas.projectId !== null) {
     return "unavailable-canvas";

@@ -1,7 +1,7 @@
 import {
   type AggregateVersion,
   type UtcTimestamp,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   decodeProjectId,
 } from "@octant/contracts";
@@ -248,8 +248,8 @@ describe("WorkThreadProjection", () => {
   });
 });
 
-function thread(overrides: Partial<ReturnType<typeof decodeWorkThread>> = {}) {
-  return decodeWorkThread({
+function thread(overrides: Partial<ReturnType<typeof decodeThreadWithFolderGrant>> = {}) {
+  return decodeThreadWithFolderGrant({
     id: ids.thread,
     projectId: ids.project,
     title: "Draft brief",

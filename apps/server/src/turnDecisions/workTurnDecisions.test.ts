@@ -1,8 +1,8 @@
 import {
   decodeWindowId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeWorkTurnState,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnState,
 } from "@octant/contracts";
 import { DecisionHistory, decisionKey, type DecisionHistoryRead } from "./decisionHistory";
@@ -222,8 +222,8 @@ describe("Work turn decisions", () => {
   });
 });
 
-function workThread(overrides: Partial<Record<string, unknown>> = {}): WorkThread {
-  return decodeWorkThread({
+function workThread(overrides: Partial<Record<string, unknown>> = {}): ThreadWithFolderGrant {
+  return decodeThreadWithFolderGrant({
     id: threadId,
     projectId,
     title: "Quarterly report",

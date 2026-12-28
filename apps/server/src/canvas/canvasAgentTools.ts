@@ -26,13 +26,15 @@ import {
   type CanvasPresentation,
   type CanvasDefinition,
   type CanvasProvenance,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type HostId,
   type PermissionPersistence,
   type ProviderExecutionPolicy,
   type ProviderToolImage,
   type ThreadCanvasPreviewReceipt,
   type WindowId,
+  type ProviderInstanceId,
+  type ProviderModelId,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { CanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
@@ -424,8 +426,8 @@ export interface CanvasAgentToolPort {
 export interface CanvasAuthoringThread {
   readonly id: string;
   readonly projectId: string;
-  readonly providerInstanceId: ChatThread["providerInstanceId"];
-  readonly modelId: ChatThread["modelId"];
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly modelId: ProviderModelId;
 }
 
 type CanvasToolOwner =
@@ -1895,7 +1897,7 @@ export function createCanvasAgentTools(
      */
     readonly hostRun?: true;
   } & (
-    | { readonly mode?: "chat"; readonly thread: ChatThread }
+    | { readonly mode?: "chat"; readonly thread: ThreadWithoutFolder }
     | { readonly mode: "work" | "code"; readonly thread: CanvasAuthoringThread }
   ),
 ): AppManagedToolSet {

@@ -12,7 +12,7 @@ import {
   decodeWindowId,
   GIT_HOST_CREDENTIAL_REFERENCE,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
   type UtcTimestamp,
   type WindowId,
 } from "@octant/contracts";
@@ -147,7 +147,7 @@ function setupRealGitFixture() {
     checkoutId: CHECKOUT_ID,
     lifecycle: "active",
     executionPolicy: "approval-gated",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
 
   const checkoutRecord = {
     id: CHECKOUT_ID,
@@ -234,7 +234,7 @@ function setupRealGitFixture() {
       clock,
     });
     const checkoutObserver = createShipCheckoutObserver({
-      readCodeThread: (id) => (String(id) === String(THREAD_ID) ? threadRecord : undefined),
+      readThreadWithCheckout: (id) => (String(id) === String(THREAD_ID) ? threadRecord : undefined),
       readCodeCheckout: (id) => (String(id) === String(CHECKOUT_ID) ? checkoutRecord : undefined),
       resolveCheckoutRoot: async () => repoDir,
       gitObservationPort,

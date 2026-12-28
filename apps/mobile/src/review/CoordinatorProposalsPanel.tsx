@@ -14,7 +14,7 @@ import {
   type MobileRemoteTransport,
   type MobileWorkCoordinatorProposal,
 } from "@octant/client-runtime";
-import type { CodeThread, WorkThread } from "@octant/contracts";
+import type { ThreadWithCheckout, ThreadWithFolderGrant } from "@octant/contracts";
 import { accessLevelName } from "@octant/domain/access-level-names";
 import { useTheme } from "../../design-system/theme";
 import { radii, space, typography } from "../../design-system/tokens";
@@ -26,14 +26,14 @@ type CoordinatorProposalProps =
   | {
       readonly mode?: "code";
       readonly transport: MobileRemoteTransport;
-      readonly thread: CodeThread;
+      readonly thread: ThreadWithCheckout;
       /** What the host said of this session; absent or false shows no decision. */
       readonly actsAsHostPerson?: boolean;
     }
   | {
       readonly mode: "work";
       readonly transport: MobileRemoteTransport;
-      readonly thread: WorkThread;
+      readonly thread: ThreadWithFolderGrant;
       /** What the host said of this session; absent or false shows no decision. */
       readonly actsAsHostPerson?: boolean;
     };

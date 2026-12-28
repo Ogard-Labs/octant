@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { expect, it } from "vitest";
 import { decodeWindowId, decodeBindingRevisionId } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { decodeWorkThread } from "@octant/contracts/work-threads";
+import { decodeThreadWithFolderGrant } from "@octant/contracts/work-threads";
 import { ServerProject } from "@octant/contracts/server-projects";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { serverWorkBindingRevisionId } from "./serverWorkThreads";
@@ -18,7 +18,7 @@ it("binds Work action authority to the live window's exact server task and inval
     mode: "work",
     boundAt: "2026-11-07T10:00:00.000Z",
   });
-  const initial = decodeWorkThread({
+  const initial = decodeThreadWithFolderGrant({
     id: randomUUID(),
     projectId: project.id,
     bindingRevisionId: serverWorkBindingRevisionId(project),
@@ -64,9 +64,9 @@ it("binds Work action authority to the live window's exact server task and inval
   expect(admitted.current()).toBe(false);
   thread = initial;
   for (const changed of [
-    decodeWorkThread({ ...initial, modelId: "changed" }),
+    decodeThreadWithFolderGrant({ ...initial, modelId: "changed" }),
     { ...initial, bindingRevisionId: decodeBindingRevisionId(randomUUID()) },
-    decodeWorkThread({ ...initial, completedAt: "2026-11-07T11:00:00.000Z" }),
+    decodeThreadWithFolderGrant({ ...initial, completedAt: "2026-11-07T11:00:00.000Z" }),
   ]) {
     thread = changed;
     expect(admitted.current()).toBe(false);

@@ -16,10 +16,10 @@ function harnessFor(stored: {
   return createNativeHarnessAuthority({
     hostId: "00000000-0000-4000-8000-0000000000aa" as never,
     persistence: {
-      readChatThread: () => undefined,
+      readThreadWithoutFolder: () => undefined,
       readProject: () =>
         ({ type: "code", lifecycle: "active", bindingHistory: [{ revisionId }] }) as never,
-      readCodeThread: () =>
+      readThreadWithCheckout: () =>
         ({
           id: threadId,
           lifecycle: "active",
@@ -100,10 +100,10 @@ describe("native harness authority for a Work thread on a server", () => {
     createNativeHarnessAuthority({
       hostId: "00000000-0000-4000-8000-0000000000aa" as never,
       persistence: {
-        readChatThread: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         // The server Project is in its own catalog: the local one names nothing.
         readProject: () => undefined,
-        readCodeThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
         readProviderInstance: () => ({ enabled: true }) as never,
       },
       workThreads: { read: () => workThread },

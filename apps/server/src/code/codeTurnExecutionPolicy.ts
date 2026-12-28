@@ -1,7 +1,7 @@
 import {
   decodeThreadId,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
 import type { CodeOperationRuntime } from "./codeOperationRuntime";
@@ -17,7 +17,9 @@ import type { CodeSessionAuthorityStore } from "./codeSessionAuthorityStore";
  * the safe answer, because the turn may be narrower than it.
  */
 export function codeTurnExecutionPolicyReader(input: {
-  readonly readCodeThread: (threadId: ReturnType<typeof decodeThreadId>) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (
+    threadId: ReturnType<typeof decodeThreadId>,
+  ) => ThreadWithCheckout | undefined;
   readonly codeSessionAuthority: Pick<CodeSessionAuthorityStore, "effectiveThread">;
   readonly codeOperationRuntime:
     | Pick<CodeOperationRuntime, "threadWithActiveTurnPosture">
@@ -25,7 +27,7 @@ export function codeTurnExecutionPolicyReader(input: {
 }): (threadId: string, windowId?: string) => ProviderExecutionPolicy | undefined {
   return (threadId, windowId) => {
     try {
-      const stored = input.readCodeThread(decodeThreadId(threadId));
+      const stored = input.readThreadWithCheckout(decodeThreadId(threadId));
       if (stored === undefined) return undefined;
       const session =
         windowId === undefined
@@ -45,14 +47,16 @@ export function codeTurnExecutionPolicyReader(input: {
  * thread's Auto does not answer for it. One that cannot be read is not Auto.
  */
 export function codeTurnAutoApproveReader(input: {
-  readonly readCodeThread: (threadId: ReturnType<typeof decodeThreadId>) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (
+    threadId: ReturnType<typeof decodeThreadId>,
+  ) => ThreadWithCheckout | undefined;
   readonly codeOperationRuntime:
     | Pick<CodeOperationRuntime, "threadWithActiveTurnPosture">
     | undefined;
 }): (threadId: string) => boolean | undefined {
   return (threadId) => {
     try {
-      const stored = input.readCodeThread(decodeThreadId(threadId));
+      const stored = input.readThreadWithCheckout(decodeThreadId(threadId));
       if (stored === undefined) return undefined;
       return (
         (input.codeOperationRuntime?.threadWithActiveTurnPosture?.(stored) ?? stored)

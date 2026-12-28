@@ -97,7 +97,7 @@ import { providerTerminalOffer } from "./code/providerTerminalOffer";
 import { threadAccessOf, workThreadAccessOf } from "@octant/domain/guardrail-policy";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
 import {
-  findWorkThread,
+  findThreadWithFolderGrant,
   WorkThreadClientFailure,
   type WorkThreadClient,
 } from "@octant/client-runtime/work-thread-client";
@@ -231,7 +231,7 @@ import {
   decodeCodeAttachmentId,
   decodeCodeAttachmentMediaType,
   decodeCodeTerminalId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeRelativePath,
   decodeCodeTestRunId,
   type CodeTerminalId,
@@ -248,8 +248,9 @@ import {
   decodeWorkTurnRequestId,
   decodeThreadWorkingDirectory,
   type WorkAttachmentId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkThreadCommand,
+  type AggregateVersion,
 } from "@octant/contracts";
 import { pastedImageName } from "./chat/composerImagePaste";
 import {
@@ -3955,12 +3956,12 @@ function LaunchedShell(
   );
   // Navigation leaves archived threads out, so a tab restored on one has no row
   // to name it until its own thread is read.
-  const readUnlistedCodeThread = codeController.readUnlistedThread;
+  const readUnlistedThreadWithCheckout = codeController.readUnlistedThread;
   const codeListedThreads = codeController.bootstrap?.threads;
   useEffect(() => {
     if (codeListedThreads === undefined) return;
-    for (const threadId of openCodeThreadIds) void readUnlistedCodeThread(threadId);
-  }, [codeListedThreads, openCodeThreadIds, readUnlistedCodeThread]);
+    for (const threadId of openCodeThreadIds) void readUnlistedThreadWithCheckout(threadId);
+  }, [codeListedThreads, openCodeThreadIds, readUnlistedThreadWithCheckout]);
   const activeCodeThreadFacts = useCodeThreadShellFacts(codeThreadControllers, activeCodeThreadId);
   const codeProviderRequestsByThreadId = useOpenCodeThreadProviderRequests(
     codeThreadControllers,
@@ -9569,14 +9570,17 @@ function LaunchedShell(
   // the host's answer is folded back into the navigation list.
   async function tryWorkRestCommand(
     threadId: string,
-    command: (expectedVersion: WorkThread["version"], thread: WorkThread) => WorkThreadCommand,
+    command: (
+      expectedVersion: AggregateVersion,
+      thread: ThreadWithFolderGrant,
+    ) => WorkThreadCommand,
   ): Promise<ThreadRestOutcome> {
     // The thread as the list or this window's last answer holds it, whichever
     // is newer: a second command of one chain is sent before the first one's
     // answer has rendered. An archived thread is in neither; the host has it.
     const thread =
       workNavigation.threadNow(threadId) ??
-      (await findWorkThread(workThreadClient, threadId).catch(() => undefined));
+      (await findThreadWithFolderGrant(workThreadClient, threadId).catch(() => undefined));
     if (thread === undefined) {
       return { status: "refused", message: "This thread is no longer in the list." };
     }
@@ -9628,7 +9632,7 @@ function LaunchedShell(
   async function runWorkRestCommand(
     threadId: string,
     act: string,
-    command: (expectedVersion: WorkThread["version"]) => WorkThreadCommand,
+    command: (expectedVersion: AggregateVersion) => WorkThreadCommand,
   ): Promise<void> {
     const outcome = await tryWorkRestCommand(threadId, command);
     if (outcome.status === "refused") setWindowNotice(couldNot(act, outcome.message));
@@ -11855,7 +11859,7 @@ function LaunchedShell(
           false,
           prepared.checkout.id,
         );
-        const thread = decodeCodeThread({
+        const thread = decodeThreadWithCheckout({
           id: attempt.threadId,
           projectId: project.id,
           bindingRevisionId: prepared.bindingRevisionId,

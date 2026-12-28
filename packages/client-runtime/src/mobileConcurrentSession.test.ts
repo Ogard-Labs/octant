@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeChatBootstrap,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeCodeBootstrap,
   decodeCodeBoardView,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeWorkThreadBootstrap,
 } from "@octant/contracts";
 import { listMobileInbox, type MobileRemoteTransport } from "./mobileInboxClient";
@@ -12,7 +12,7 @@ import { listMobileInbox, type MobileRemoteTransport } from "./mobileInboxClient
 const hostId = "11111111-1111-4111-8111-111111111111";
 const now = "2026-08-05T10:00:00.000Z";
 
-const chatThread = decodeChatThread({
+const chatThread = decodeThreadWithoutFolder({
   id: "00000000-0000-4000-8000-000000000001",
   title: "Shared chat",
   lifecycle: "active",
@@ -26,7 +26,7 @@ const chatThread = decodeChatThread({
   updatedAt: now,
 });
 
-const workThread = decodeWorkThread({
+const workThread = decodeThreadWithFolderGrant({
   id: "00000000-0000-4000-8000-000000000101",
   projectId: "20000000-0000-4000-8000-000000000001",
   title: "Shared work",

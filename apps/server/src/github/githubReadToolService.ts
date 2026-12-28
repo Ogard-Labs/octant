@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { type ProjectForgeHost, signedOutRemediation } from "./projectForgeHost";
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   GithubAuthenticationSnapshot,
   GithubProfileRef,
   GithubCatalogueReadRequest,
   GithubCatalogueReadResponse,
   LinkedIssueRef,
   WindowId,
+  ThreadId,
 } from "@octant/contracts";
 import {
   decideGithubAgentRead,
@@ -131,8 +132,8 @@ interface CatalogueReadPort {
 export interface GithubIssueUpdatePort {
   readonly linked: () => ReadonlyArray<LinkedIssueRef>;
   readonly update: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly action:
       | { readonly kind: "set-state"; readonly state: string }
@@ -140,8 +141,8 @@ export interface GithubIssueUpdatePort {
     readonly signal?: AbortSignal;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
   readonly create?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: {
       readonly forge: "github";
       readonly owner: string;
@@ -154,14 +155,14 @@ export interface GithubIssueUpdatePort {
     readonly signal?: AbortSignal;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
   readonly link?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly signal?: AbortSignal;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
   readonly unlink?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly signal?: AbortSignal;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
@@ -171,8 +172,8 @@ type IssueUpdateAction = Parameters<GithubIssueUpdatePort["update"]>[0]["action"
 
 export interface GithubReadToolContext {
   readonly windowId: WindowId;
-  readonly thread: CodeThread;
-  readonly readThread: (windowId: WindowId, threadId: CodeThread["id"]) => CodeThread | undefined;
+  readonly thread: ThreadWithCheckout;
+  readonly readThread: (windowId: WindowId, threadId: ThreadId) => ThreadWithCheckout | undefined;
   /** Present on a turn whose agent may update its thread's linked issues. */
   readonly issueUpdates?: GithubIssueUpdatePort;
   /** Who reads the answer and takes its mark, when that is not the thread: a child run. */
@@ -188,7 +189,7 @@ export interface GithubReadToolContext {
 export class GithubReadToolService {
   readonly #catalogue: CatalogueReadPort;
   readonly #projectProfile:
-    | ((id: CodeThread["projectId"]) => GithubProfileRef | undefined)
+    | ((id: ThreadWithCheckout["projectId"]) => GithubProfileRef | undefined)
     | undefined;
   readonly #snapshot: (
     signal: AbortSignal,
@@ -197,11 +198,13 @@ export class GithubReadToolService {
   readonly #ingestion: GithubExternalContentIngestionPort;
   readonly #uuid: () => string;
   readonly #isEffective: (() => boolean) | undefined;
-  #projectHost: ((projectId: CodeThread["projectId"]) => Promise<ProjectForgeHost>) | undefined;
+  #projectHost:
+    | ((projectId: ThreadWithCheckout["projectId"]) => Promise<ProjectForgeHost>)
+    | undefined;
 
   constructor(options: {
     readonly catalogue: CatalogueReadPort;
-    readonly projectProfile?: (id: CodeThread["projectId"]) => GithubProfileRef | undefined;
+    readonly projectProfile?: (id: ThreadWithCheckout["projectId"]) => GithubProfileRef | undefined;
     readonly snapshot: (
       signal: AbortSignal,
       profile?: GithubProfileRef,
@@ -225,7 +228,7 @@ export class GithubReadToolService {
    * remote, reads go to github.com.
    */
   bindProjectHost(
-    resolve: (projectId: CodeThread["projectId"]) => Promise<ProjectForgeHost>,
+    resolve: (projectId: ThreadWithCheckout["projectId"]) => Promise<ProjectForgeHost>,
   ): void {
     this.#projectHost = resolve;
   }
@@ -611,8 +614,8 @@ function operationCapability(operation: GithubReadOperation): GithubAgentReadOpe
 }
 
 function threadAuthority(
-  started: CodeThread,
-  current: CodeThread | undefined,
+  started: ThreadWithCheckout,
+  current: ThreadWithCheckout | undefined,
 ): "current" | "stale" {
   if (
     current === undefined ||
@@ -703,7 +706,7 @@ function parseGithubManagementInput(value: string): GithubManagementInput | unde
 }
 
 function boundRepository(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
 ): { readonly owner: string; readonly name: string } | undefined {
   const parts = thread.deliveryTarget.proposedBaseRepository.split("/");
   if (parts.length !== 2) return undefined;

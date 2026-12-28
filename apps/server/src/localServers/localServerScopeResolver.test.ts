@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
-  CodeThread,
+  ThreadWithCheckout,
   ThreadId,
   ProjectId,
   WindowId,
@@ -19,13 +19,13 @@ const thread = {
   projectId,
   checkoutId,
   executionPolicy: "plan",
-} as unknown as CodeThread;
+} as unknown as ThreadWithCheckout;
 
 const checkout = { id: checkoutId } as unknown as CodeCheckoutIdentity;
 
 function resolver(
   overrides: {
-    readonly thread?: CodeThread | undefined;
+    readonly thread?: ThreadWithCheckout | undefined;
     readonly root?: string | undefined;
     readonly projectType?: "code" | "work";
     readonly ownedPids?: ReadonlySet<number>;

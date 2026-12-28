@@ -19,7 +19,7 @@ import {
 import {
   decodeAppleActionRequest,
   LOCAL_TOOL_HOST_ID,
-  type CodeThread,
+  type ThreadWithCheckout,
   type DeviceAccessLevel,
 } from "@octant/contracts";
 import type {
@@ -56,7 +56,7 @@ import { t, tShared } from "../language/translate";
 export interface SimulatorSurfacePanelProps {
   readonly transport: MobileRemoteTransport;
   readonly thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "checkoutId" | "projectId" | "providerInstanceId" | "executionPolicy"
   >;
   /** Whether the host said this session acts as its own person. */

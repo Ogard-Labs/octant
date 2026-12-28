@@ -2,12 +2,12 @@ import {
   decodeHostAnswer,
   ProjectBootstrap,
   type CodeSettings,
-  type CodeThread,
+  type ThreadWithCheckout,
   type PermissionMode,
   type ProjectAccessLimit,
   type ProjectSummary,
   type WorkSettings,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import {
   levelWithinProjectLimit,
@@ -31,11 +31,14 @@ export type MobileThreadLevelSubject =
   | {
       readonly mode: "code";
       readonly thread: Pick<
-        CodeThread,
+        ThreadWithCheckout,
         "id" | "version" | "executionPolicy" | "permissionPersistence" | "autoApprove"
       >;
     }
-  | { readonly mode: "work"; readonly thread: Pick<WorkThread, "id" | "version" | "access"> };
+  | {
+      readonly mode: "work";
+      readonly thread: Pick<ThreadWithFolderGrant, "id" | "version" | "access">;
+    };
 
 /** Said before the first Full access pick, in the words the desktop warning uses. */
 export const MOBILE_FULL_ACCESS_WARNING =

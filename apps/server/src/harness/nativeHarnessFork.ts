@@ -1,8 +1,8 @@
 import {
   decodeProviderSessionId,
   type CodeConversationTurn,
-  type CodeThread,
-  type CodeThreadForkOrigin,
+  type ThreadWithCheckout,
+  type CheckoutForkOrigin,
   type NativeHarnessTranscriptMessage,
   type ProviderDriverKind,
   type ProviderInstanceId,
@@ -118,7 +118,7 @@ export interface CodeForkHarnessSeedDependencies {
   readonly harnessDriverKind: (instanceId: ProviderInstanceId) => ProviderDriverKind | undefined;
   /** Every turn of a Code thread, oldest first; undefined when it cannot all be read. */
   readonly sourceTurns: (
-    threadId: CodeThreadForkOrigin["threadId"],
+    threadId: CheckoutForkOrigin["threadId"],
   ) => ReadonlyArray<CodeConversationTurn> | undefined;
   /**
    * The provider conversation each of the thread's turns ran on, by
@@ -126,7 +126,7 @@ export interface CodeForkHarnessSeedDependencies {
    * not the conversation a resume carried it into, so it cannot place a turn.
    */
   readonly sourceConversations: (
-    threadId: CodeThreadForkOrigin["threadId"],
+    threadId: CheckoutForkOrigin["threadId"],
   ) => ReadonlyMap<string, string> | undefined;
 }
 
@@ -140,8 +140,8 @@ export interface CodeForkHarnessSeedDependencies {
 export async function seedCodeForkHarnessSession(
   deps: CodeForkHarnessSeedDependencies,
   input: {
-    readonly fork: CodeThread;
-    readonly origin: CodeThreadForkOrigin;
+    readonly fork: ThreadWithCheckout;
+    readonly origin: CheckoutForkOrigin;
     readonly sessionId: ProviderSessionId;
     readonly checkoutRoot: string;
     readonly secrets: ReadonlyArray<string>;

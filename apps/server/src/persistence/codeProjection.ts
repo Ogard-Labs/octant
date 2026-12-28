@@ -44,7 +44,7 @@ import {
   type CodeRuntimeWorkId,
   type CodeReviewFindingId,
   type CodeReviewFinding,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type CodeThreadView,
   type EventEnvelope,
@@ -740,10 +740,10 @@ export function codeProjectHasThreadHistory(
   );
 }
 
-export function readCodeThread(
+export function readThreadWithCheckout(
   connection: SqliteConnection,
   threadId: ThreadId,
-): CodeThread | undefined {
+): ThreadWithCheckout | undefined {
   const thread = readThreadSnapshot(connection, threadId, "code");
   return thread && hasThreadCheckout(thread) ? thread : undefined;
 }
@@ -756,7 +756,7 @@ export function readCodeThread(
  */
 export function readCodeCoordinatorThreads(
   connection: SqliteConnection,
-): ReadonlyArray<CodeThread> {
+): ReadonlyArray<ThreadWithCheckout> {
   return readCodeThreadRows(
     connection,
     `WHERE json_extract(t.thread_json, '$.coordinatorThreadId') IS NOT NULL
@@ -773,7 +773,9 @@ export function readCodeCoordinatorThreads(
  * potential matches only. Each pass still checks the current record before
  * acting, including the checkout receipt and any open requests.
  */
-export function readSettledCodeThreads(connection: SqliteConnection): ReadonlyArray<CodeThread> {
+export function readSettledThreadsWithCheckout(
+  connection: SqliteConnection,
+): ReadonlyArray<ThreadWithCheckout> {
   return readCodeThreadRows(
     connection,
     "WHERE t.lifecycle = 'active' AND json_extract(t.thread_json, '$.completedAt') IS NOT NULL",
@@ -783,7 +785,7 @@ export function readSettledCodeThreads(connection: SqliteConnection): ReadonlyAr
 
 export function readManagedWorktreeThreads(
   connection: SqliteConnection,
-): ReadonlyArray<CodeThread> {
+): ReadonlyArray<ThreadWithCheckout> {
   return readCodeThreadRows(
     connection,
     `WHERE t.checkout_id IN (
@@ -796,7 +798,7 @@ export function readManagedWorktreeThreads(
 
 export function readCodeThreadsWithIssueHistory(
   connection: SqliteConnection,
-): ReadonlyArray<CodeThread> {
+): ReadonlyArray<ThreadWithCheckout> {
   // An unlink leaves history. The pass can still deliver a held notice.
   return readCodeThreadRows(
     connection,
@@ -808,7 +810,7 @@ export function readCodeThreadsWithIssueHistory(
 export function readPullRequestSettleCandidates(
   connection: SqliteConnection,
   cachedThreadIds: ReadonlyArray<ThreadId>,
-): ReadonlyArray<CodeThread> {
+): ReadonlyArray<ThreadWithCheckout> {
   // Keep both sources used by MergedThreadPutAway: refresh rows and journaled
   // observations (cachedGithubObservationFromHistory). Unary + removes TEXT
   // affinity so SQLite probes the thread and kind keys of the expression index
@@ -828,7 +830,9 @@ export function readPullRequestSettleCandidates(
   );
 }
 
-export function readCodeThreads(connection: SqliteConnection): ReadonlyArray<CodeThread> {
+export function readThreadsWithCheckout(
+  connection: SqliteConnection,
+): ReadonlyArray<ThreadWithCheckout> {
   return readCodeThreadRows(connection, "", []);
 }
 
@@ -837,7 +841,9 @@ export function readCodeThreads(connection: SqliteConnection): ReadonlyArray<Cod
  * for as long as the host keeps them, so a sidebar read that decoded them all
  * grew with history (5.7 MB of thread JSON at 6,000 threads).
  */
-export function readListedCodeThreads(connection: SqliteConnection): ReadonlyArray<CodeThread> {
+export function readListedThreadsWithCheckout(
+  connection: SqliteConnection,
+): ReadonlyArray<ThreadWithCheckout> {
   return readCodeThreadRows(connection, "WHERE t.lifecycle != 'archived'", []);
 }
 
@@ -849,7 +855,7 @@ export function readListedCodeThreads(connection: SqliteConnection): ReadonlyArr
  */
 export function readCodeThreadsWithOwnWorkingDirectory(
   connection: SqliteConnection,
-): ReadonlyArray<CodeThread> {
+): ReadonlyArray<ThreadWithCheckout> {
   return readCodeThreadRows(
     connection,
     `WHERE t.lifecycle = 'active'
@@ -865,10 +871,10 @@ export interface ArchivedThreadsPage {
 }
 
 /** One page of archived threads, newest first, ties broken by id. */
-export function readArchivedCodeThreads(
+export function readArchivedThreadsWithCheckout(
   connection: SqliteConnection,
   page: ArchivedThreadsPage,
-): ReadonlyArray<CodeThread> {
+): ReadonlyArray<ThreadWithCheckout> {
   const archive = archivePageSql(page.before);
   return readCodeThreadRows(
     connection,
@@ -885,7 +891,7 @@ function readCodeThreadRows(
   parameters: ReadonlyArray<string>,
   limit?: number,
   orderTime = "t.updated_at",
-): ReadonlyArray<CodeThread> {
+): ReadonlyArray<ThreadWithCheckout> {
   const rows = connection
     .prepare(`
       SELECT t.*, 'code-thread' AS aggregate_type, r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
@@ -1183,7 +1189,7 @@ export function readCodeThreadView(
   connection: SqliteConnection,
   threadId: ThreadId,
 ): CodeThreadView | undefined {
-  const thread = readCodeThread(connection, threadId);
+  const thread = readThreadWithCheckout(connection, threadId);
   if (thread === undefined) return undefined;
   const checkout = readCodeCheckout(connection, thread.checkoutId);
   if (checkout === undefined) return undefined;
@@ -1315,7 +1321,7 @@ export function reconcileCodeRestart(input: {
     .all() as ReadonlyArray<CodeRuntimeProjectionRow>;
   for (const row of remoteTurns) {
     const work = decodeRuntimeRow(row);
-    const thread = readCodeThread(input.connection, work.threadId);
+    const thread = readThreadWithCheckout(input.connection, work.threadId);
     if (thread === undefined) continue;
     if (readCodeCheckout(input.connection, thread.checkoutId)?.kind !== "remote-root") continue;
     const system = { kind: "system" as const, actorId: "00000000-0000-4000-8000-000000000021" };

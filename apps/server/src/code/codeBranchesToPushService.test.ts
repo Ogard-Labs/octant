@@ -5,12 +5,12 @@ import { join } from "node:path";
 import {
   decodeBindingRevisionId,
   decodeCodeCheckoutIdentity,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProjectId,
   decodeUtcTimestamp,
   decodeWindowId,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
@@ -61,9 +61,9 @@ function makeThread(overrides: {
   readonly projectId: typeof PROJECT_A;
   readonly checkoutId: string;
   readonly title: string;
-  readonly lifecycle?: CodeThread["lifecycle"];
-}): CodeThread {
-  return decodeCodeThread({
+  readonly lifecycle?: ThreadWithCheckout["lifecycle"];
+}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: overrides.id,
     projectId: overrides.projectId,
     bindingRevisionId: REV_A,
@@ -153,7 +153,7 @@ describe("CodeBranchesToPushService", () => {
       ],
     ]);
 
-    const threads: ReadonlyArray<CodeThread> = [
+    const threads: ReadonlyArray<ThreadWithCheckout> = [
       makeThread({
         id: wtThreadId,
         projectId: PROJECT_A,

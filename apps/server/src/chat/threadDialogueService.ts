@@ -23,7 +23,7 @@ export interface ThreadDialogueServiceOptions {
     windowId: WindowId,
     threadIds: ReadonlyArray<MentionableThreadId>,
   ) => Promise<ReadonlyArray<{ readonly threadId: MentionableThreadId; readonly title: string }>>;
-  readonly readChatThread: (threadId: ThreadId) => ChatThreadView;
+  readonly readThreadWithoutFolder: (threadId: ThreadId) => ChatThreadView;
   /**
    * Whether a mentioned id names a Chat thread at all. A turn that mentions
    * only Work or Code threads is not offered the ask, because every call would
@@ -148,7 +148,7 @@ export class ThreadDialogueService {
         }
         requestedTargetTitle = target.title;
         const targetThreadId = decodeThreadId(String(target.threadId));
-        const targetView = this.#options.readChatThread(targetThreadId);
+        const targetView = this.#options.readThreadWithoutFolder(targetThreadId);
         const prompt = `Message from thread "${input.sourceTitle}":\n\n${request.message}`;
         const result = await this.#options.executeChat(
           {
@@ -180,7 +180,7 @@ export class ThreadDialogueService {
             isError: true,
           };
         }
-        const reply = extractReply(this.#options.readChatThread(targetThreadId), turnId);
+        const reply = extractReply(this.#options.readThreadWithoutFolder(targetThreadId), turnId);
         if (reply === undefined) {
           return {
             result: failedResult(

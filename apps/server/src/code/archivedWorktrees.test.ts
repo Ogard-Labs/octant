@@ -60,8 +60,8 @@ function setup(options: {
       options.cleanup ?? { status: "removed", receipt: receipt(options.receiptState ?? "ready") },
   );
   const worktrees = createArchivedWorktrees({
-    readCodeThreads: () => [thread] as never,
-    readCodeThread: () => thread as never,
+    readThreadsWithCheckout: () => [thread] as never,
+    readThreadWithCheckout: () => thread as never,
     readCodeCheckout: () => ({ kind: "managed-worktree", ownershipReceiptId: receiptId }) as never,
     loadReceipt: async () => receipt(options.receiptState ?? "ready"),
     cleanup,
@@ -120,8 +120,8 @@ describe("archived worktrees", () => {
     };
     const asked: Array<() => boolean> = [];
     const worktrees = createArchivedWorktrees({
-      readCodeThreads: () => [thread] as never,
-      readCodeThread: () => thread as never,
+      readThreadsWithCheckout: () => [thread] as never,
+      readThreadWithCheckout: () => thread as never,
       readCodeCheckout: () =>
         ({ kind: "managed-worktree", ownershipReceiptId: receiptId }) as never,
       loadReceipt: async () => receipt("ready"),
@@ -167,8 +167,8 @@ describe("archived worktrees", () => {
         receipt: receipt("ready"),
       }));
       const worktrees = createArchivedWorktrees({
-        readCodeThreads: () => [thread] as never,
-        readCodeThread: () => thread as never,
+        readThreadsWithCheckout: () => [thread] as never,
+        readThreadWithCheckout: () => thread as never,
         readCodeCheckout: () =>
           ({ kind: "managed-worktree", ownershipReceiptId: receiptId }) as never,
         loadReceipt: async () => receipt("ready"),
@@ -217,8 +217,8 @@ describe("archived worktrees", () => {
     };
     const asked: Array<() => boolean> = [];
     const worktrees = createArchivedWorktrees({
-      readCodeThreads: () => [thread] as never,
-      readCodeThread: () => thread as never,
+      readThreadsWithCheckout: () => [thread] as never,
+      readThreadWithCheckout: () => thread as never,
       readCodeCheckout: () =>
         ({ kind: "managed-worktree", ownershipReceiptId: receiptId }) as never,
       loadReceipt: async () => receipt("ready"),
@@ -315,8 +315,8 @@ describe("archived worktrees", () => {
       members: [],
     }));
     const worktrees = createArchivedWorktrees({
-      readCodeThreads: () => [thread] as never,
-      readCodeThread: () => thread as never,
+      readThreadsWithCheckout: () => [thread] as never,
+      readThreadWithCheckout: () => thread as never,
       readCodeCheckout: () => undefined,
       loadReceipt: async () => undefined,
       loadSetForThread: async () => ({

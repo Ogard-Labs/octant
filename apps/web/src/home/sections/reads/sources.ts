@@ -18,7 +18,7 @@ import {
   type CodeBranchesToPushView,
   type CodeProjectPullRequestForge,
   type CodeProjectPullRequestView,
-  type CodeThread,
+  type ThreadWithCheckout,
   type GithubRepositoryRow,
   type LocalServerOpenTarget,
   type ProjectId,
@@ -178,7 +178,7 @@ export interface PinnedThreadEntry {
   /** Absent on a Chat thread filed under no Project. */
   readonly projectId?: string;
   readonly pinned?: boolean;
-  readonly lifecycle: CodeThread["lifecycle"];
+  readonly lifecycle: ThreadWithCheckout["lifecycle"];
   readonly projectConversation?: true;
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;

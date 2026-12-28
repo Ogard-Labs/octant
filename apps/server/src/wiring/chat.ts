@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import {
   LOCAL_HOST_ID,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ThreadId,
   decodeThreadId,
   decodeAgentRunParentThreadId,
@@ -24,7 +24,10 @@ import {
 import { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { Effect, Schema } from "effect";
 import { ChatService } from "../chat/chatService";
-import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
+import {
+  readToolEnabledThreadWithoutFolder,
+  readToolEnabledChatView,
+} from "../chat/chatToolAuthority";
 import { createToolsOffChatHost } from "../chat/toolsOffChatService";
 import { createChatRouteHandler } from "../chatRoutes";
 import {
@@ -466,7 +469,7 @@ export function wireChat(deps: ChatDependencies) {
     };
     type ChatToolContributor = (
       windowId: WindowId,
-      thread: ChatThread,
+      thread: ThreadWithoutFolder,
       turnId?: string,
     ) => AppManagedToolSet | undefined;
     const chatToolContributors: Array<ChatToolContributor> = [];
@@ -544,7 +547,7 @@ export function wireChat(deps: ChatDependencies) {
       admitPrompt: createComposerPromptAdmission({
         canvases: persistence.canvasProjection,
         threadProjectId: composerThreadProjectId({
-          chat: (threadId) => persistence.readChatThread(decodeThreadId(threadId)),
+          chat: (threadId) => persistence.readThreadWithoutFolder(decodeThreadId(threadId)),
         }),
       }),
       conversationInputTransfer,
@@ -835,7 +838,7 @@ export function wireChat(deps: ChatDependencies) {
                           mode: "chat",
                           modelId: String(thread.modelId),
                           resolveModelId: (threadId) => {
-                            const current = readToolEnabledChatThread(
+                            const current = readToolEnabledThreadWithoutFolder(
                               persistence,
                               decodeThreadId(String(threadId)),
                             );
@@ -1070,11 +1073,11 @@ export function wireChat(deps: ChatDependencies) {
         try {
           if (readerThreadId !== undefined) {
             const readerId = decodeThreadId(readerThreadId);
-            chatReader = persistence.readChatThread(readerId);
+            chatReader = persistence.readThreadWithoutFolder(readerId);
             if (chatReader?.toolsOff) return false;
             const sidecar = sideChatSidecars.findBySidecarThread(readerId);
             if (sidecar?.sourceMode === "chat") {
-              chatReader = readToolEnabledChatThread(
+              chatReader = readToolEnabledThreadWithoutFolder(
                 persistence,
                 decodeThreadId(String(sidecar.sourceThreadId)),
               );
@@ -1084,7 +1087,7 @@ export function wireChat(deps: ChatDependencies) {
             }
           }
           if (thread.mode === "chat") {
-            chatTarget = readToolEnabledChatThread(
+            chatTarget = readToolEnabledThreadWithoutFolder(
               persistence,
               decodeThreadId(String(thread.threadId)),
             );
@@ -1110,11 +1113,11 @@ export function wireChat(deps: ChatDependencies) {
         let target;
         let reader;
         try {
-          target = persistence.readCodeThread(decodeThreadId(String(thread.threadId)));
+          target = persistence.readThreadWithCheckout(decodeThreadId(String(thread.threadId)));
           reader =
             readerThreadId === undefined
               ? undefined
-              : persistence.readCodeThread(decodeThreadId(readerThreadId));
+              : persistence.readThreadWithCheckout(decodeThreadId(readerThreadId));
         } catch {
           return false;
         }
@@ -1134,9 +1137,9 @@ export function wireChat(deps: ChatDependencies) {
       strict: deps.resolveThreadStrict,
       resolveChatTargets: (windowId, threadIds) =>
         threadMentionService.chatDialogueTargets(windowId, threadIds),
-      readChatThread: (threadId) => chatService.readForTools(threadId),
+      readThreadWithoutFolder: (threadId) => chatService.readForTools(threadId),
       isChatThread: (threadId) =>
-        readToolEnabledChatThread(persistence, decodeThreadId(threadId)) !== undefined,
+        readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId)) !== undefined,
       executeChat: (command, context) => chatService.execute(command, context),
       // Unfinished claims count as sidecars too: the thread they name is
       // already a Side Chat, even before its selection is confirmed.
@@ -1263,13 +1266,14 @@ export function wireChat(deps: ChatDependencies) {
         }
       },
       chat: createCheckpointChatPort({
-        readChatThread: (threadId) => readToolEnabledChatThread(persistence, threadId),
+        readThreadWithoutFolder: (threadId) =>
+          readToolEnabledThreadWithoutFolder(persistence, threadId),
         readChatThreadView: (threadId) => readToolEnabledChatView(persistence, threadId),
         readProject: (projectId) => persistence.readProject(projectId),
         execute: (command) => chatService.execute(command),
       }),
       code: createCheckpointCodePort({
-        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+        readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
         readProject: (projectId) => persistence.readProject(projectId),
         readOperationStart: (operationId) =>
           persistence.journal.replayAggregate({
@@ -1332,7 +1336,7 @@ export function wireChat(deps: ChatDependencies) {
         // What the thread's own catalog leaves it able to use. A preset reads
         // this and reports; it never writes activation.
         resolveSkills: async (windowId, threadId) => {
-          const thread = persistence.readCodeThread(threadId);
+          const thread = persistence.readThreadWithCheckout(threadId);
           const scoped = filterSkillCatalogForScope(skillDiscoveryService.snapshot(), {
             mode: "code",
             projectId: thread === undefined ? null : String(thread.projectId),

@@ -1,7 +1,7 @@
 import { keptRowsOf } from "./keptRows";
 import { immutableProjection } from "./immutableProjection";
 import {
-  decodePersistedCodeThread,
+  decodePersistedThreadWithCheckout,
   WorkThreadCreated,
   WorkThreadUpdated,
   WorkThreadCompletionConfirmed,
@@ -143,7 +143,8 @@ function decodeRecord(row: ThreadRow): Thread {
   // Pre-outcome checkout snapshots had no delivery outcome. The versioned
   // decoder supplies the old default before the record enters the host.
   const value: unknown = JSON.parse(row.thread_json);
-  const thread = row.checkout_id === null ? decodeThread(value) : decodePersistedCodeThread(value);
+  const thread =
+    row.checkout_id === null ? decodeThread(value) : decodePersistedThreadWithCheckout(value);
   if (
     thread.id !== row.thread_id ||
     thread.version !== row.aggregate_version ||

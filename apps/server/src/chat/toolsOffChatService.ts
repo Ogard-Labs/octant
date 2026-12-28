@@ -6,7 +6,7 @@ import {
   decodeCapacityReservationId,
   decodeChatAttempt,
   decodeChatAttemptId,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeChatTurnId,
   decodeContextManifestId,
   decodeContextSubjectRef,
@@ -21,7 +21,7 @@ import {
   type TurnUsage,
   type ChatContentReference,
   type ChatFailure,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
   type ChatTurn,
 } from "@octant/contracts";
@@ -56,7 +56,7 @@ interface ToolsOffChatOptions extends ToolsOffTransport {
   /** Only the local person's own create or send. No automation or delegation. */
   readonly localPersonAuthorized: (threadId: ThreadId | undefined) => boolean;
   /** Record even a request that supplied no usage, as unreported. */
-  readonly recordUsage: (thread: ChatThread, usage: TurnUsage | undefined) => void;
+  readonly recordUsage: (thread: ThreadWithoutFolder, usage: TurnUsage | undefined) => void;
 }
 
 /** Each request carries its own live window check. Never retain it on the shared Chat service. */
@@ -108,7 +108,7 @@ export class ToolsOffChatService {
     this.#options = options;
   }
 
-  create(input: unknown): ChatThread {
+  create(input: unknown): ThreadWithoutFolder {
     const { reviewedEndpointDigest, ...creation } = decodeInput(decodeToolsOffChatCreation, input);
     this.#authorize(undefined);
     const endpoint = this.#endpoint(creation);
@@ -120,7 +120,7 @@ export class ToolsOffChatService {
     }
     const { persistence, clock, uuid } = this.#options;
     const now = decodeUtcTimestamp(clock());
-    const thread = decodeChatThread(
+    const thread = decodeThreadWithoutFolder(
       createThread({
         ...creation,
         ...(endpoint.digest === undefined ? {} : { toolsOffEndpointDigest: endpoint.digest }),
@@ -322,8 +322,8 @@ export class ToolsOffChatService {
     }
   }
 
-  #activeThread(threadId: ThreadId): ChatThread {
-    const thread = this.#options.persistence.readChatThread(threadId);
+  #activeThread(threadId: ThreadId): ThreadWithoutFolder {
+    const thread = this.#options.persistence.readThreadWithoutFolder(threadId);
     if (
       thread?.toolsOff !== true ||
       thread.id !== threadId ||
@@ -356,7 +356,7 @@ export class ToolsOffChatService {
     }
   }
 
-  #endpoint(selection: ChatThread | ReturnType<typeof decodeToolsOffChatCreation>) {
+  #endpoint(selection: ThreadWithoutFolder | ReturnType<typeof decodeToolsOffChatCreation>) {
     const { persistence, fetch, credentialResolver, admittedDriverKinds } = this.#options;
     const { providerInstanceId, modelId } = selection;
     const endpoint = toolsOffChatEndpoint({
@@ -378,7 +378,7 @@ export class ToolsOffChatService {
     return endpoint;
   }
 
-  #reserve(thread: ChatThread, estimatedTokens: number) {
+  #reserve(thread: ThreadWithoutFolder, estimatedTokens: number) {
     const { capacityScheduler: scheduler, spendCeiling, uuid, clock, recordUsage } = this.#options;
     const ceilingVersion = () =>
       readSpendCeiling(this.#options.persistence.connection, {

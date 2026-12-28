@@ -14,10 +14,10 @@ import {
   decodeMessageSender,
   type ChatAttemptOutcome,
   type CodeRuntimeWorkState,
-  type CodeThread,
+  type ThreadWithCheckout,
   type MessageSender,
   type ThreadMessageSteered,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnState,
 } from "@octant/contracts";
 import { activeChatTurns, parkedStopReleased } from "@octant/domain";
@@ -32,8 +32,8 @@ import {
   threadMessagesSteeredInto,
   threadMessageSteeredFrom,
 } from "../messageQueue/threadMessageSteeredRecord";
-import { readChatThread, readChatThreadView } from "../persistence/chatProjection";
-import { readCodeThread } from "../persistence/codeProjection";
+import { readThreadWithoutFolder, readChatThreadView } from "../persistence/chatProjection";
+import { readThreadWithCheckout } from "../persistence/codeProjection";
 import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
 import { flushDerivedViews } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -74,7 +74,7 @@ export type CodeTurnActivity = (threadId: ThreadId) => {
 
 /** A Code thread's state as a visitor reads it, from its lifecycle and its turn's activity. */
 export function codeVisitorState(
-  lifecycle: CodeThread["lifecycle"],
+  lifecycle: ThreadWithCheckout["lifecycle"],
   activity: ReturnType<CodeTurnActivity>,
 ): VisitorThreadState {
   if (lifecycle === "waiting" || activity.awaitingInput === true) return "owner-deciding";
@@ -143,7 +143,7 @@ export function workVisitorState(
 export interface WorkVisitorThreads {
   readonly thread: (
     threadId: ThreadId,
-  ) => Pick<WorkThread, "title" | "lifecycle" | "providerHandoff"> | undefined;
+  ) => Pick<ThreadWithFolderGrant, "title" | "lifecycle" | "providerHandoff"> | undefined;
   readonly turns: (threadId: ThreadId) => ReadonlyArray<{
     readonly requestId: WorkTurnState["requestId"];
     readonly turnId: string;
@@ -264,7 +264,7 @@ function readCode(
   } catch {
     return MISSING;
   }
-  const thread = readCodeThread(connection, id);
+  const thread = readThreadWithCheckout(connection, id);
   if (thread === undefined) return MISSING;
   // Each row carries its turn's work state: the turn runs under the operation
   // whose id names that record. A prompt row's own text also holds what was
@@ -350,7 +350,7 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
   } catch {
     return MISSING;
   }
-  if (readChatThread(connection, id)?.toolsOff === true) return MISSING;
+  if (readThreadWithoutFolder(connection, id)?.toolsOff === true) return MISSING;
   const view = readChatThreadView(connection, id);
   if (
     view === undefined ||

@@ -1,9 +1,4 @@
-import type {
-  CodeBoardView,
-  CodePlannerWorkProposal,
-  CodeThread,
-  WindowId,
-} from "@octant/contracts";
+import type { CodeBoardView, CodePlannerWorkProposal, WindowId, ThreadId } from "@octant/contracts";
 
 /**
  * Ceiling on cards one board read hands the provider. The board is ordered by
@@ -26,17 +21,17 @@ export interface CodePlannerToolPort {
    * only to decide whether the planner's operations are advertised at all;
    * every call still re-validates through {@link board} and {@link propose}.
    */
-  readonly isPlannerThread: (threadId: CodeThread["id"]) => boolean;
+  readonly isPlannerThread: (threadId: ThreadId) => boolean;
   readonly board: (
     windowId: WindowId,
-    threadId: CodeThread["id"],
+    threadId: ThreadId,
   ) => Promise<
     | { readonly status: "ok"; readonly board: CodeBoardView }
     | { readonly status: "refused"; readonly reason: string; readonly message: string }
   >;
   readonly propose: (
     windowId: WindowId,
-    threadId: CodeThread["id"],
+    threadId: ThreadId,
     draft: { readonly title: string; readonly intent: string; readonly rationale?: string },
   ) => Promise<
     | { readonly status: "proposed"; readonly proposal: CodePlannerWorkProposal }
@@ -65,7 +60,7 @@ export type PlannerBoardAnswer =
 export async function readPlannerBoard(
   port: CodePlannerToolPort,
   windowId: WindowId,
-  threadId: CodeThread["id"],
+  threadId: ThreadId,
 ): Promise<PlannerBoardAnswer> {
   let outcome: Awaited<ReturnType<CodePlannerToolPort["board"]>>;
   try {

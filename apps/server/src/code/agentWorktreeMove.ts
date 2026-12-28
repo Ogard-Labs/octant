@@ -1,10 +1,11 @@
 import type {
   CodeCommand,
   CodeCommandResult,
-  CodeThread,
+  ThreadWithCheckout,
   CodeThreadWorktreeMoveRefusal,
   ProviderExecutionPolicy,
   WindowId,
+  ThreadId,
 } from "@octant/contracts";
 
 /**
@@ -59,7 +60,7 @@ export interface WorktreeMoveOptions {
 export async function runAllowedWorktreeMove(
   input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThread["id"];
+    readonly threadId: ThreadId;
     readonly branchName?: string;
     readonly baseRef?: string;
     readonly startFromOrigin?: boolean;
@@ -75,12 +76,12 @@ export async function runAllowedWorktreeMove(
     readonly turnCompleted: boolean;
   },
   deps: {
-    readonly readThread: (threadId: CodeThread["id"]) => CodeThread | undefined;
+    readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
     readonly execute: (windowId: WindowId, command: CodeCommand) => Promise<CodeCommandResult>;
-    readonly notify: (threadId: CodeThread["id"], text: string) => Promise<void>;
+    readonly notify: (threadId: ThreadId, text: string) => Promise<void>;
     readonly startContinuationTurn?: (
       windowId: WindowId,
-      threadId: CodeThread["id"],
+      threadId: ThreadId,
       prompt: string,
       executionPolicy: ProviderExecutionPolicy,
     ) => Promise<ContinuationStart>;

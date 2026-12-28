@@ -42,14 +42,14 @@ import {
   decodeChatBootstrap,
   decodeChatNavigation,
   decodeChatCommandResult,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeChatThreadView,
-  type ChatThread,
+  type ThreadWithoutFolder,
 } from "@octant/contracts/chat";
 import {
   decodeCodeThreadActivity,
   decodeCodeProjectReport,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
 } from "@octant/contracts/code";
 
 /**
@@ -399,9 +399,9 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
 }
 
 /** One archived Chat thread, as only the host's thread search can report it. */
-export function archivedChatThread(): ChatThread {
+export function archivedChatThread(): ThreadWithoutFolder {
   const now = "2026-07-20T08:00:00.000Z";
-  return decodeChatThread({
+  return decodeThreadWithoutFolder({
     id: archivedChatThreadId,
     title: "Retired chat",
     lifecycle: "archived",
@@ -575,13 +575,13 @@ export async function projectConversationCodes(): Promise<CodeClient> {
   const api = codes();
   const bootstrap = await api.bootstrap();
   const view = await api.thread(codeThreadId);
-  const conversation = decodeCodeThread({
+  const conversation = decodeThreadWithCheckout({
     ...view.thread,
     id: "00000000-0000-4000-8000-000000000891",
     title: "Octant",
     coordinator: true,
   });
-  const worker = decodeCodeThread({
+  const worker = decodeThreadWithCheckout({
     ...view.thread,
     title: "Fix updater retries",
     coordinatorThreadId: conversation.id,

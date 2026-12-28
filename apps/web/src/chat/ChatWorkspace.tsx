@@ -37,6 +37,7 @@ import type {
   ProviderInstanceId,
   ProviderModelOptionValues,
   ThreadCanvasPreviewReceipt,
+  AggregateVersion,
 } from "@octant/contracts";
 import {
   decodeChatAttachmentId,
@@ -44,7 +45,7 @@ import {
   type ChatAttachmentId,
   type ChatAttempt,
   type ChatResearchRouting,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
   type ChatTurnId,
 } from "@octant/contracts/chat";
@@ -69,7 +70,11 @@ import { useThreadMentions } from "./useThreadMentions";
 import { useComposerThreadDropRegistration } from "./composerThreadDrop";
 import type { CanvasContextSelection } from "@octant/contracts/canvasContext";
 import type { PreviewContextSelection } from "@octant/contracts/previews";
-import type { ProviderObservedState, ProviderRegistrySnapshot } from "@octant/contracts/providers";
+import type {
+  ProviderObservedState,
+  ProviderRegistrySnapshot,
+  ProviderModelId,
+} from "@octant/contracts/providers";
 import { decodeProviderModelId } from "@octant/contracts/providers";
 import {
   parkedStopReleased,
@@ -269,7 +274,7 @@ export interface ChatWorkspaceProps {
   /** Called with the host's sidecar linkage so the shell can open its tab. */
   readonly onOpenSideChat?: (sidecar: SideChatSidecar) => void;
   /** Called with the thread a branch command created, so the shell can open it. */
-  readonly onThreadBranched?: (thread: ChatThread) => void;
+  readonly onThreadBranched?: (thread: ThreadWithoutFolder) => void;
   /** Scroll the transcript to this turn when the thread view is ready. */
   readonly revealTurnId?: ChatTurnId;
   /** Called once `revealTurnId` is on screen, so the shell can spend the jump. */
@@ -315,9 +320,9 @@ interface ChatSendContext {
  */
 interface ModelOptionBase {
   readonly threadId: string;
-  readonly version: ChatThread["version"];
-  readonly providerInstanceId: ChatThread["providerInstanceId"];
-  readonly modelId: ChatThread["modelId"];
+  readonly version: AggregateVersion;
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly modelId: ProviderModelId;
   readonly values: Readonly<Record<string, string>>;
 }
 
@@ -1420,7 +1425,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
         };
   }
 
-  function queuedVersion(previous: ModelOptionBase | undefined): ChatThread["version"] {
+  function queuedVersion(previous: ModelOptionBase | undefined): AggregateVersion {
     return queuedBase(previous).version;
   }
 
@@ -1504,8 +1509,8 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
 
   /** Select a provider/model behind the same queue an option change uses. */
   function selectProviderModel(selection: {
-    readonly providerInstanceId: ChatThread["providerInstanceId"];
-    readonly modelId: ChatThread["modelId"];
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly modelId: ProviderModelId;
     readonly modelOptionValues?: ProviderModelOptionValues;
   }) {
     return enqueueThreadCommand(async (previous) => {
@@ -1524,7 +1529,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
   }
 
   /** Save the thread's choice of its agents' model behind the same queue. */
-  function changeHelperModel(helperModel: ChatThread["helperModel"]) {
+  function changeHelperModel(helperModel: ThreadWithoutFolder["helperModel"]) {
     return enqueueThreadCommand(async (previous) => {
       const result = await props.controller.execute({
         kind: "set-chat-thread-helper-model",

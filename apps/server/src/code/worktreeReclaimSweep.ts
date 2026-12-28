@@ -1,7 +1,7 @@
 import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
-  CodeThread,
+  ThreadWithCheckout,
   ThreadId,
   ProjectId,
 } from "@octant/contracts";
@@ -25,7 +25,7 @@ export interface WorktreeReclaimSweepOptions {
   readonly cleanup: (projectId?: ProjectId) => WorktreeCleanupChoices | undefined;
   /** Optional quick check across every Project override when global cleanup is off. */
   readonly hasAnyCleanup?: () => boolean;
-  readonly threads: () => ReadonlyArray<CodeThread>;
+  readonly threads: () => ReadonlyArray<ThreadWithCheckout>;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
   /** Identifies threads owning a multi-repository worktree set, which automatic cleanup refuses. */
@@ -233,7 +233,7 @@ export class WorktreeReclaimSweep {
 
   /** What qualifies the thread's folder under the choices as they stand now, if anything. */
   #triggersNow(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     receipt: ManagedWorktreeReceipt,
   ): ReadonlyArray<WorktreeReclaimTrigger> {
     const choices = this.#options.cleanup(thread.projectId);
@@ -253,7 +253,7 @@ export class WorktreeReclaimSweep {
    * its journal, so the receipt's own "ready again" time counts too; without
    * it a worktree a person just restored would be removed on the next pass.
    */
-  #lastActivityAt(thread: CodeThread, receipt: ManagedWorktreeReceipt): number {
+  #lastActivityAt(thread: ThreadWithCheckout, receipt: ManagedWorktreeReceipt): number {
     const changed = Date.parse(thread.updatedAt);
     const journaled = this.#options.lastActivityAt(thread.id);
     const handedBack = receipt.readyAgainAt === undefined ? 0 : Date.parse(receipt.readyAgainAt);

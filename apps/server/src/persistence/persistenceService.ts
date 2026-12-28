@@ -13,7 +13,7 @@ import type {
   AgentProfileId,
   AgentProfileScope,
   ChatAttempt,
-  ChatThread,
+  ThreadWithoutFolder,
   ThreadId,
   ChatThreadView,
   OctantMode,
@@ -25,7 +25,7 @@ import type {
   CodeReviewFinding,
   CodeRuntimeWork,
   CodeRuntimeWorkId,
-  CodeThread,
+  ThreadWithCheckout,
   CodeThreadActivity,
   CodeThreadView,
   MemoryEntry,
@@ -116,9 +116,9 @@ import {
   readChatAttempt,
   readChatContent,
   readChatSettings,
-  readChatThread,
-  readChatThreads,
-  readArchivedChatThreads,
+  readThreadWithoutFolder,
+  readThreadsWithoutFolder,
+  readArchivedThreadsWithoutFolder,
   readChatNavigation,
   readChatThreadView,
   readChatThreadWindow,
@@ -143,7 +143,7 @@ import type { PendingChatPurge, ProjectedChatContent } from "./chatPersistenceSc
 import type { ProjectedCodeSettings } from "./codePersistenceSchema";
 import {
   type ArchivedThreadsPage,
-  readArchivedCodeThreads,
+  readArchivedThreadsWithCheckout,
   readCodeCheckout,
   readCodeCheckoutsById,
   readCodeCheckoutAggregateVersion,
@@ -158,13 +158,13 @@ import {
   readCodeRuntimeWorksForThreads,
   readCodeCoordinatorThreads,
   readCodeThreadsWithUnconfirmedRemoteSteps,
-  readListedCodeThreads,
+  readListedThreadsWithCheckout,
   readCodeReviewFinding,
   readCodeReviewFindings,
   readCodeSettings,
-  readCodeThread,
+  readThreadWithCheckout,
   readCodeThreadActivity,
-  readCodeThreads,
+  readThreadsWithCheckout,
   readCodeThreadView,
   reconcileCodeRestart,
   type CodeTurnCutOffByRestart,
@@ -293,12 +293,12 @@ export interface PersistenceService {
   readonly readChatSettings: () => ProjectedChatSettings | undefined;
   readonly readThread: (threadId: ThreadId) => Thread | undefined;
   readonly readThreads: (routes: ReadonlyArray<OctantMode>) => ReadonlyArray<Thread>;
-  readonly readChatThread: (threadId: ThreadId) => ChatThread | undefined;
-  readonly readChatThreads: () => ReadonlyArray<ChatThread>;
-  /** One page of archived threads, newest first; see `readArchivedChatThreads`. */
-  readonly readArchivedChatThreads: (
-    options: Parameters<typeof readArchivedChatThreads>[1],
-  ) => ReadonlyArray<ChatThread>;
+  readonly readThreadWithoutFolder: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
+  readonly readThreadsWithoutFolder: () => ReadonlyArray<ThreadWithoutFolder>;
+  /** One page of archived threads, newest first; see `readArchivedThreadsWithoutFolder`. */
+  readonly readArchivedThreadsWithoutFolder: (
+    options: Parameters<typeof readArchivedThreadsWithoutFolder>[1],
+  ) => ReadonlyArray<ThreadWithoutFolder>;
   readonly readChatNavigation: (
     options?: Parameters<typeof readChatNavigation>[1],
   ) => ReturnType<typeof readChatNavigation>;
@@ -310,7 +310,7 @@ export interface PersistenceService {
   ) => ChatThreadWindowRead;
   readonly readChatContent: (contentId: string) => ProjectedChatContent | undefined;
   readonly readChatAttempt: (attemptId: string) => ChatAttempt | undefined;
-  readonly searchChatThreads: (query: string) => ReadonlyArray<ChatThread>;
+  readonly searchChatThreads: (query: string) => ReadonlyArray<ThreadWithoutFolder>;
   readonly searchChatTranscript: (
     query: string,
     excludeThreadIds?: ReadonlySet<string>,
@@ -326,19 +326,23 @@ export interface PersistenceService {
   readonly readOpenRemoteServerGrants: () => ReturnType<typeof readOpenRemoteServerGrants>;
   readonly readCodeSettings: () => ProjectedCodeSettings | undefined;
   readonly readThemeSettings: () => ProjectedThemeSettings | undefined;
-  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /** The modes whose journaled thread answers to this id; see `readThreadIdModes`. */
   readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
   /** Thread identities for a whole page in one read. */
   readonly readThreadRoutes: (
     threadIds: ReadonlyArray<string>,
   ) => ReturnType<typeof readThreadRoutes>;
-  readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
-  readonly readCodeCoordinatorThreads: () => ReadonlyArray<CodeThread>;
+  readonly readThreadsWithCheckout: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly readCodeCoordinatorThreads: () => ReadonlyArray<ThreadWithCheckout>;
   /** The threads a list shows: those not archived. */
-  readonly readListedCodeThreads: (scope?: "navigation" | "listed") => ReadonlyArray<CodeThread>;
+  readonly readListedThreadsWithCheckout: (
+    scope?: "navigation" | "listed",
+  ) => ReadonlyArray<ThreadWithCheckout>;
   /** One page of archived threads, newest first. */
-  readonly readArchivedCodeThreads: (page: ArchivedThreadsPage) => ReadonlyArray<CodeThread>;
+  readonly readArchivedThreadsWithCheckout: (
+    page: ArchivedThreadsPage,
+  ) => ReadonlyArray<ThreadWithCheckout>;
   readonly searchCodeTranscript: (
     query: string,
     visibleThreadIds: ReadonlySet<string>,
@@ -894,7 +898,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // overlapped on the worker wrote and checked the same snapshot path: both
     // were refused, or one put an empty store in place of the other's.
     let earlierBackups: Promise<unknown> = Promise.resolve();
-    const listed = () => readListedCodeThreads(connection);
+    const listed = () => readListedThreadsWithCheckout(connection);
     const coordinators = () => readCodeCoordinatorThreads(connection);
     const navigationHead = connection.prepare(
       "SELECT coalesce(max(global_sequence), 0) AS sequence FROM event_journal",
@@ -971,9 +975,10 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readChatSettings: () => readChatSettings(connection),
       readThread: (threadId) => readThread(connection, threadId),
       readThreads: (routes) => listThreadSnapshots(connection, routes),
-      readChatThread: (threadId) => readChatThread(connection, threadId),
-      readChatThreads: () => readChatThreads(connection),
-      readArchivedChatThreads: (options) => readArchivedChatThreads(connection, options),
+      readThreadWithoutFolder: (threadId) => readThreadWithoutFolder(connection, threadId),
+      readThreadsWithoutFolder: () => readThreadsWithoutFolder(connection),
+      readArchivedThreadsWithoutFolder: (options) =>
+        readArchivedThreadsWithoutFolder(connection, options),
       readChatNavigation: (options) => readChatNavigation(connection, options),
       readChatThreadView: (threadId) => readChatThreadView(connection, threadId),
       readChatThreadWindow: (threadId, request) =>
@@ -992,19 +997,19 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readOpenRemoteServerGrants: () => readOpenRemoteServerGrants(connection),
       readCodeSettings: () => readCodeSettings(connection),
       readThemeSettings: () => readThemeSettings(connection),
-      readCodeThread: (threadId) => readCodeThread(connection, threadId),
+      readThreadWithCheckout: (threadId) => readThreadWithCheckout(connection, threadId),
       readThreadIdModes: (threadId) => readThreadIdModes(connection, threadId),
       readThreadRoutes: (threadIds) => readThreadRoutes(connection, threadIds),
-      readCodeThreads: () => readCodeThreads(connection),
+      readThreadsWithCheckout: () => readThreadsWithCheckout(connection),
       readCodeCoordinatorThreads: () =>
         navigationPublished()
           ? keptRowsOf(connection).threads.list("coordinator", connection, coordinators)
           : coordinators(),
-      readListedCodeThreads: (scope) =>
+      readListedThreadsWithCheckout: (scope) =>
         scope === "navigation" && navigationPublished()
           ? keptRowsOf(connection).threads.list("navigation", connection, listed)
           : listed(),
-      readArchivedCodeThreads: (page) => readArchivedCodeThreads(connection, page),
+      readArchivedThreadsWithCheckout: (page) => readArchivedThreadsWithCheckout(connection, page),
       searchCodeTranscript: (query, visibleThreadIds) =>
         searchCodeTranscript(connection, query, visibleThreadIds),
       searchThreads: (query, visible, limit, order) =>

@@ -57,8 +57,8 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => undefined,
-        readCodeThread: () => undefined,
-        readChatThread: () =>
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () =>
           ({
             id: threadId,
             title: "Chat",
@@ -90,8 +90,8 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
       workThreads: {
@@ -131,7 +131,7 @@ describe("ServerBrowserAuthorityResolver", () => {
             type: "code",
             codeAccessPersistence: "current-session",
           }) as any,
-        readCodeThread: () =>
+        readThreadWithCheckout: () =>
           ({
             id: threadId,
             projectId,
@@ -140,7 +140,7 @@ describe("ServerBrowserAuthorityResolver", () => {
             providerInstanceId: providerId,
             lifecycle: "active",
           }) as any,
-        readChatThread: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
       workThreads: { read: () => undefined },
@@ -202,8 +202,8 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
       readWindowReach: (candidate) =>
@@ -310,8 +310,8 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: (id: string) => ({ ...baseProject, id, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       } as any,
       readWindowReach: (candidate) => (candidate === windowId ? (workspace as any) : undefined),
@@ -348,8 +348,8 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
       workThreads: {
@@ -374,8 +374,8 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
       workThreads: {
@@ -403,8 +403,8 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => ({ ...provider, enabled: false }) as any,
       },
       workThreads: {
@@ -433,7 +433,7 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "code" }) as any,
-        readCodeThread: () =>
+        readThreadWithCheckout: () =>
           ({
             id: threadId,
             projectId,
@@ -442,7 +442,7 @@ describe("ServerBrowserAuthorityResolver", () => {
             lifecycle: "active",
             providerInstanceId: providerId,
           }) as any,
-        readChatThread: () =>
+        readThreadWithoutFolder: () =>
           ({
             id: threadId,
             projectId,

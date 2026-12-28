@@ -8,7 +8,6 @@ import type {
   CodeCommandResult,
   CodeEventFrame,
   CodeFailure,
-  CodeThread,
   CodeThreadView,
 } from "@octant/contracts/code";
 import {
@@ -36,6 +35,8 @@ import {
   type TurnLoopNotice,
   type TurnStallNotice,
   type UtcTimestamp,
+  type ProviderInstanceId,
+  type ProviderModelId,
 } from "@octant/contracts";
 import { foldCodeTurnUsage } from "@octant/domain";
 import { stoppedByPerson } from "@octant/domain/turn-outcome-words";
@@ -98,8 +99,8 @@ export interface CodeConversationMessage {
   /** The threads this message mentioned, as the turn's start event recorded them. */
   readonly threadMentionIds?: CodeConversationTurn["threadMentionIds"];
   readonly trackerMentions?: CodeConversationTurn["trackerMentions"];
-  readonly providerInstanceId?: CodeThread["providerInstanceId"];
-  readonly modelId?: CodeThread["modelId"];
+  readonly providerInstanceId?: ProviderInstanceId;
+  readonly modelId?: ProviderModelId;
   readonly status?: "waiting" | "completed" | "interrupted" | "failed" | "incomplete";
   /** On a reply: the person ended its turn with Stop, whatever it had said by then. */
   readonly stoppedByPerson?: true;

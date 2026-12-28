@@ -124,14 +124,14 @@ describe("wireThreadNotifications live-status precedence", () => {
         readChatNavigation: () => [
           { id: privateId, title: "Private", executing: true, updatedAt: nowIso },
         ],
-        readChatThread: (id: string) =>
+        readThreadWithoutFolder: (id: string) =>
           id === privateId
             ? { id, title: "Private", lifecycle: "active", toolsOff: true }
             : undefined,
-        readCodeThreads: () => [
+        readThreadsWithCheckout: () => [
           { id: codeThreadId, projectId, title: "Code fix", updatedAt: nowIso },
         ],
-        readCodeThread: (id: unknown) =>
+        readThreadWithCheckout: (id: unknown) =>
           String(id) === codeThreadId
             ? { id: codeThreadId, projectId, title: "Code fix", updatedAt: nowIso }
             : undefined,
@@ -468,8 +468,8 @@ function wireRequestPhone(
       persistence: {
         readShellSettings: () => undefined,
         readProjects: () => [],
-        readChatThread: () => undefined,
-        readCodeThread: () => (thread.mode === "code" ? task : undefined),
+        readThreadWithoutFolder: () => undefined,
+        readThreadWithCheckout: () => (thread.mode === "code" ? task : undefined),
         journal: {
           subscribeCommitted: () => () => {},
           append: () => ({ globalSequences: [1], aggregateVersion: 1 }),
@@ -821,8 +821,8 @@ it("releases only unanswered requests outside the open native conversation", asy
               persistence: {
                 readShellSettings: () => undefined,
                 readProjects: () => [],
-                readChatThread: (id: string) => (id === chat ? thread(id) : undefined),
-                readCodeThread: (id: string) => (id === code ? thread(id) : undefined),
+                readThreadWithoutFolder: (id: string) => (id === chat ? thread(id) : undefined),
+                readThreadWithCheckout: (id: string) => (id === code ? thread(id) : undefined),
                 journal: {
                   subscribeCommitted: () => () => {},
                   append: () => ({ globalSequences: [1], aggregateVersion: 1 }),

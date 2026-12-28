@@ -2,7 +2,7 @@ import {
   AGENT_MESSAGE_EVENT_NAMES,
   decodeAgentMessageSent,
   decodeCodeCommand,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCoordinatorStartInput,
   decodeCoordinatorWorkerEscalationInput,
   decodeUtcTimestamp,
@@ -11,7 +11,7 @@ import {
   type CodeCommandResult,
   type CodePlannerWorkProposal,
   type CodeSettings,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type CoordinatorBounds,
   type CoordinatorDoneWhen,
@@ -133,22 +133,22 @@ interface CoordinatorStartCall {
 export interface CoordinatorServicePorts {
   readonly linkedWorkers?: () => LinkedWorkerPort | undefined;
   readonly readAssignmentProposal?: (id: string) => CodePlannerWorkProposal | undefined;
-  readonly isProjectConversation?: (thread: CodeThread) => boolean;
-  readonly readThread: (threadId: string) => CodeThread | undefined;
+  readonly isProjectConversation?: (thread: ThreadWithCheckout) => boolean;
+  readonly readThread: (threadId: string) => ThreadWithCheckout | undefined;
   /** Includes coordinators, designated planners and all workers, even archived workers. */
-  readonly readThreads: () => ReadonlyArray<CodeThread>;
+  readonly readThreads: () => ReadonlyArray<ThreadWithCheckout>;
   /**
    * All non-archived Code threads of one Project, used by the lasting Project
    * conversation to report Project-wide work without widening authority over
    * other coordinators' workers. Falls back to `readThreads()` when absent.
    */
-  readonly readProjectThreads?: (projectId: ProjectId) => ReadonlyArray<CodeThread>;
+  readonly readProjectThreads?: (projectId: ProjectId) => ReadonlyArray<ThreadWithCheckout>;
   /**
    * Closed-set host facts (cached PR/check status and changed-file counts) for
    * roster and notice lines. Never carries titles or agent-written text.
    */
   readonly threadEvidence?: (
-    threads: ReadonlyArray<CodeThread>,
+    threads: ReadonlyArray<ThreadWithCheckout>,
   ) => ReadonlyMap<string, CoordinatorEvidenceFacts>;
   /**
    * Live branch-relative commit count ahead of the worker's starting commit or
@@ -156,7 +156,7 @@ export interface CoordinatorServicePorts {
    * whose cached evidence shows a clean working tree and no open pull request.
    */
   readonly workerCommittedAhead?: (
-    worker: CodeThread,
+    worker: ThreadWithCheckout,
   ) => Promise<number | undefined> | number | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readSettings: () => CodeSettings | undefined;
@@ -228,7 +228,7 @@ export interface CoordinatorServicePorts {
    * the choice that explains it, through the ordinary provider change.
    */
   readonly moveWorkerToModel?: (
-    worker: CodeThread,
+    worker: ThreadWithCheckout,
     model: WorkerModelRef,
     choice: CoordinatorWorkerChoice,
   ) => Promise<"moved" | "refused">;
@@ -328,7 +328,7 @@ export interface CoordinatorServicePorts {
   readonly observePullRequest?: (
     target: {
       /** The coordinator's Project: its repository's host names the forge. */
-      readonly projectId: CodeThread["projectId"];
+      readonly projectId: ThreadWithCheckout["projectId"];
       readonly repositoryOwner: string;
       readonly repositoryName: string;
       readonly number: number;
@@ -363,7 +363,10 @@ type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
 
 type PendingNotice = NonNullable<OpenCoordinatorWake["notice"]>;
 
-function isLocalWorker(thread: CodeThread | undefined, coordinator: CodeThread): boolean {
+function isLocalWorker(
+  thread: ThreadWithCheckout | undefined,
+  coordinator: ThreadWithCheckout,
+): boolean {
   return (
     thread?.coordinatorThreadId === coordinator.id && thread.projectId === coordinator.projectId
   );
@@ -833,7 +836,7 @@ export class CoordinatorService {
    * sweep closes it.
    */
   escalationsForPerson(): ReadonlyArray<{
-    readonly worker: CodeThread;
+    readonly worker: ThreadWithCheckout;
     readonly escalation: OpenCoordinatorEscalation;
   }> {
     return (this.#ports.escalations?.open() ?? []).flatMap((escalation) => {
@@ -1087,9 +1090,7 @@ export class CoordinatorService {
    */
   workersOf(
     threadId: string,
-  ):
-    | { readonly workers: ReadonlyArray<CodeThread["id"]>; readonly truncated: boolean }
-    | undefined {
+  ): { readonly workers: ReadonlyArray<ThreadId>; readonly truncated: boolean } | undefined {
     const coordinator = this.#ports.readThread(threadId);
     if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) return undefined;
     const workers = this.#rosterOf(coordinator);
@@ -1611,7 +1612,7 @@ export class CoordinatorService {
   }
 
   #chooseFromRoles(
-    caller: CodeThread,
+    caller: ThreadWithCheckout,
     project: Project,
     roles: WorkerRoles,
     call: CoordinatorStartInput,
@@ -1988,7 +1989,7 @@ export class CoordinatorService {
   }
 
   /** A worker this coordinator started, by the roster's reference or its thread id. */
-  #ownWorker(coordinator: CodeThread, reference: string): CodeThread | undefined {
+  #ownWorker(coordinator: ThreadWithCheckout, reference: string): ThreadWithCheckout | undefined {
     const threadId = reference.split("@")[0] ?? reference;
     const worker = this.#ports.readThread(threadId);
     return worker !== undefined && String(worker.coordinatorThreadId) === String(coordinator.id)
@@ -2002,7 +2003,11 @@ export class CoordinatorService {
    * images), and a track record from this coordinator's own workers. No
    * text an agent wrote, so it never marks the coordinator.
    */
-  #roleCard(coordinator: CodeThread, project: Project, roles: WorkerRoles): ReadonlyArray<string> {
+  #roleCard(
+    coordinator: ThreadWithCheckout,
+    project: Project,
+    roles: WorkerRoles,
+  ): ReadonlyArray<string> {
     const handles = workerModelHandles(roles);
     const facts = this.#choiceFacts(project, roles).candidate;
     const handleOf = (model: WorkerModelRef) =>
@@ -2086,7 +2091,7 @@ export class CoordinatorService {
     const workers = this.#rosterOf(coordinator);
     const listedWorkers = workers.slice(0, MAX_COORDINATOR_ROSTER_ROWS);
     const otherProjectThreads = isProjectConv ? this.#otherProjectWork(coordinator) : [];
-    const evidenceTargets: CodeThread[] = [...listedWorkers, ...otherProjectThreads];
+    const evidenceTargets: ThreadWithCheckout[] = [...listedWorkers, ...otherProjectThreads];
     const evidenceById =
       evidenceTargets.length === 0 ? undefined : this.#ports.threadEvidence?.(evidenceTargets);
     const rows = listedWorkers.map((worker) => {
@@ -2181,7 +2186,7 @@ export class CoordinatorService {
    * number, kind, state and helper run. Never a title, instruction or result,
    * which agents wrote.
    */
-  #playbookLinesFor(coordinator: CodeThread): ReadonlyArray<string> {
+  #playbookLinesFor(coordinator: ThreadWithCheckout): ReadonlyArray<string> {
     const port = this.#ports.playbooks;
     if (port === undefined) return [];
     const runs = port.liveRunsOf(String(coordinator.id));
@@ -2208,7 +2213,7 @@ export class CoordinatorService {
     ];
   }
 
-  #roleCardFor(coordinator: CodeThread): ReadonlyArray<string> {
+  #roleCardFor(coordinator: ThreadWithCheckout): ReadonlyArray<string> {
     const roles = this.#rolesFor(coordinator);
     const project = this.#ports.readProject(coordinator.projectId);
     if (roles === undefined || project === undefined || !workerRolesConfigured(roles)) return [];
@@ -2261,9 +2266,9 @@ export class CoordinatorService {
 
   #onThreadUpdated(payload: unknown): void {
     if (typeof payload !== "object" || payload === null || !("thread" in payload)) return;
-    let thread: CodeThread;
+    let thread: ThreadWithCheckout;
     try {
-      thread = decodeCodeThread(payload.thread);
+      thread = decodeThreadWithCheckout(payload.thread);
     } catch {
       return;
     }
@@ -2438,7 +2443,7 @@ export class CoordinatorService {
   }
 
   async #evaluateDoneWhen(
-    coordinator: CodeThread,
+    coordinator: ThreadWithCheckout,
     condition: CoordinatorDoneWhen,
   ): Promise<CoordinatorDoneWhenEvaluation> {
     const prRequests = new Map<
@@ -2513,7 +2518,7 @@ export class CoordinatorService {
    * under its existing wake bounds, stops checking once every item holds (or
    * when stopped/archived/cleared), and never starts workers itself.
    */
-  async #checkDoneWhenConditions(threads: ReadonlyArray<CodeThread>): Promise<void> {
+  async #checkDoneWhenConditions(threads: ReadonlyArray<ThreadWithCheckout>): Promise<void> {
     const activeIds = new Set<string>();
     for (const thread of threads) {
       if (
@@ -2621,7 +2626,7 @@ export class CoordinatorService {
 
   async #createWorker(
     windowId: WindowId,
-    caller: CodeThread,
+    caller: ThreadWithCheckout,
     call: CoordinatorStartInput,
     level: Exclude<ProviderExecutionPolicy, "plan">,
     resolved: ResolvedWorkerModel,
@@ -2824,7 +2829,7 @@ export class CoordinatorService {
     }
   }
 
-  async #restartOnNextModel(worker: CodeThread, watch: WatchedFirstTurn): Promise<void> {
+  async #restartOnNextModel(worker: ThreadWithCheckout, watch: WatchedFirstTurn): Promise<void> {
     const failedProvider = String(worker.providerInstanceId);
     this.#ports.markProviderDown?.(failedProvider);
     const coordinator =
@@ -3290,7 +3295,7 @@ export class CoordinatorService {
    * is that coordinator's worker. Any other thread has none and takes the
    * defaults, as does a worker whose coordinator stopped coordinating.
    */
-  #boundsFor(thread: CodeThread): CoordinatorBounds | undefined {
+  #boundsFor(thread: ThreadWithCheckout): CoordinatorBounds | undefined {
     if (thread.coordinator === true) return thread.coordinatorBounds;
     if (thread.coordinatorThreadId === undefined) return undefined;
     const coordinator = this.#ports.readThread(String(thread.coordinatorThreadId));
@@ -3348,7 +3353,10 @@ export class CoordinatorService {
     }
   }
 
-  async #maybeStartAutoReview(coordinator: CodeThread, worker: CodeThread): Promise<void> {
+  async #maybeStartAutoReview(
+    coordinator: ThreadWithCheckout,
+    worker: ThreadWithCheckout,
+  ): Promise<void> {
     if (this.#ports.autoReviewWindowId === undefined) return;
     const workerId = String(worker.id);
     if (this.#autoReviewedWorkers.has(workerId)) {
@@ -3513,7 +3521,7 @@ export class CoordinatorService {
     }
   }
 
-  #evaluateAfter(caller: CodeThread, call: CoordinatorStartInput) {
+  #evaluateAfter(caller: ThreadWithCheckout, call: CoordinatorStartInput) {
     const ownWorkers = new Map<
       string,
       {
@@ -3547,7 +3555,7 @@ export class CoordinatorService {
    * Strict, marks, and model availability always hold; blocks and notifies the
    * coordinator if a dependency is missing or archived without settling.
    */
-  #isCoordinatorDone(coordinator: CodeThread): boolean {
+  #isCoordinatorDone(coordinator: ThreadWithCheckout): boolean {
     return coordinator.completedAt !== undefined || coordinator.markedDoneAt !== undefined;
   }
 
@@ -3685,7 +3693,7 @@ export class CoordinatorService {
   }
 
   /** A coordinator's workers that are not archived, most recently changed first. */
-  #rosterOf(coordinator: CodeThread): ReadonlyArray<CodeThread> {
+  #rosterOf(coordinator: ThreadWithCheckout): ReadonlyArray<ThreadWithCheckout> {
     return this.#ports
       .readThreads()
       .filter((thread) => isLocalWorker(thread, coordinator) && thread.lifecycle !== "archived")
@@ -3697,7 +3705,7 @@ export class CoordinatorService {
    * coordinator or are standalone threads, sorted newest first. Used only for
    * the lasting Project conversation's read-only Project-wide summary.
    */
-  #otherProjectWork(coordinator: CodeThread): ReadonlyArray<CodeThread> {
+  #otherProjectWork(coordinator: ThreadWithCheckout): ReadonlyArray<ThreadWithCheckout> {
     const source =
       this.#ports.readProjectThreads?.(coordinator.projectId) ?? this.#ports.readThreads();
     return source
@@ -3716,11 +3724,11 @@ export class CoordinatorService {
    * standalone threads in the Project. Never carries titles or agent text.
    */
   #formatOtherProjectWork(
-    coordinator: CodeThread,
-    candidates: ReadonlyArray<CodeThread>,
+    coordinator: ThreadWithCheckout,
+    candidates: ReadonlyArray<ThreadWithCheckout>,
     evidenceById: ReadonlyMap<string, CoordinatorEvidenceFacts> | undefined,
   ): ReadonlyArray<string> {
-    const visible: Array<{ readonly thread: CodeThread; readonly line: string }> = [];
+    const visible: Array<{ readonly thread: ThreadWithCheckout; readonly line: string }> = [];
     for (const thread of candidates) {
       const { state, outcome } = this.#workerActivity(thread);
       const evidence = evidenceById?.get(String(thread.id));
@@ -3750,11 +3758,11 @@ export class CoordinatorService {
     ];
   }
 
-  #isPlanner(thread: CodeThread): boolean {
+  #isPlanner(thread: ThreadWithCheckout): boolean {
     return this.#ports.isDesignatedPlanner(String(thread.id));
   }
 
-  #choicesInForce(thread: CodeThread): CoordinatorChoices | undefined {
+  #choicesInForce(thread: ThreadWithCheckout): CoordinatorChoices | undefined {
     return coordinatorChoicesInForce({
       thread,
       readThread: (threadId) => this.#ports.readThread(threadId),
@@ -3768,14 +3776,14 @@ export class CoordinatorService {
    * worker it started: Settings', the Project's own choice, and the
    * coordinator's own in force for the thread, which is read first.
    */
-  #rolesFor(thread: CodeThread): WorkerRoles | undefined {
+  #rolesFor(thread: ThreadWithCheckout): WorkerRoles | undefined {
     const roles = this.#ports.readRoles?.(thread.projectId);
     if (roles === undefined) return undefined;
     const coordinator = this.#choicesInForce(thread)?.modelRoles;
     return coordinator === undefined ? roles : { ...roles, coordinator };
   }
 
-  #readsAsCoordinator(thread: CodeThread): boolean {
+  #readsAsCoordinator(thread: ThreadWithCheckout): boolean {
     return readsAsCoordinator({
       lifecycle: thread.lifecycle,
       coordinator: thread.coordinator === true,
@@ -3784,13 +3792,13 @@ export class CoordinatorService {
     });
   }
 
-  #idle(thread: CodeThread): boolean {
+  #idle(thread: ThreadWithCheckout): boolean {
     if (thread.lifecycle === "archived" || thread.completedAt !== undefined) return false;
     if (thread.executionPolicy === "plan") return false;
     return this.#ports.threadActivity(thread.id).state === "idle";
   }
 
-  #workerActivity(worker: CodeThread) {
+  #workerActivity(worker: ThreadWithCheckout) {
     const { state, latestTurn, latestVisibleTurn } = this.#ports.threadActivity(worker.id);
     const settled = worker.completedAt !== undefined;
     return {
@@ -3803,7 +3811,7 @@ export class CoordinatorService {
     };
   }
 
-  #openWorkers(coordinator: CodeThread): ReadonlyArray<CodeThread> {
+  #openWorkers(coordinator: ThreadWithCheckout): ReadonlyArray<ThreadWithCheckout> {
     return this.#ports
       .readThreads()
       .filter(
@@ -3820,7 +3828,7 @@ export class CoordinatorService {
    * starts made before the counts were stored still count. Only the record
    * sees a start that proposed or that the host failed to create.
    */
-  #startsInLastHour(coordinator: CodeThread, now: number): number {
+  #startsInLastHour(coordinator: ThreadWithCheckout, now: number): number {
     const created = this.#ports
       .readThreads()
       .filter(

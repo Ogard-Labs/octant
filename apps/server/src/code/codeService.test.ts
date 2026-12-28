@@ -35,7 +35,7 @@ import {
   decodeCodeRuntimeWork,
   decodeProviderInstance,
   decodeUsageResumeRecord,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeThreadActivity,
   decodeThreadId,
   type ThreadId,
@@ -68,11 +68,11 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import {
-  readCodeThread,
+  readThreadWithCheckout,
   readCodeFileReference,
   readCodeThreadActivity,
-  readCodeThreads,
-  readListedCodeThreads,
+  readThreadsWithCheckout,
+  readListedThreadsWithCheckout,
   readCodePlannerDesignation,
   readCodePlannerProposals,
 } from "../persistence/codeProjection";
@@ -490,9 +490,9 @@ describe("codeNavigationCheckoutChip", () => {
 });
 
 function thread(
-  overrides: Partial<ReturnType<typeof decodeCodeThread>> = {},
-): ReturnType<typeof decodeCodeThread> {
-  return decodeCodeThread({
+  overrides: Partial<ReturnType<typeof decodeThreadWithCheckout>> = {},
+): ReturnType<typeof decodeThreadWithCheckout> {
+  return decodeThreadWithCheckout({
     id: ids.thread,
     projectId: ids.project,
     bindingRevisionId: ids.binding,
@@ -933,7 +933,7 @@ describe("CodeService reads", () => {
     expect(fixture.persistence.readCodeCheckoutsById).toHaveBeenCalledTimes(2);
     // With no managed worktrees to recover there is no reason to scan
     // archived and inaccessible threads for ownership.
-    expect(fixture.persistence.readCodeThreads).not.toHaveBeenCalled();
+    expect(fixture.persistence.readThreadsWithCheckout).not.toHaveBeenCalled();
     expect(fixture.persistence.readCodeCheckouts).toHaveBeenCalledTimes(1);
   });
 
@@ -1601,7 +1601,7 @@ describe("CodeService reads", () => {
       runtime: [],
     });
     tracker.end();
-    expect(fixture.persistence.readListedCodeThreads).toHaveBeenCalledWith("navigation");
+    expect(fixture.persistence.readListedThreadsWithCheckout).toHaveBeenCalledWith("navigation");
   });
 
   it("searches message text only in threads the window may browse and lists a waiting thread as live", async () => {
@@ -1846,7 +1846,7 @@ describe("CodeService reads", () => {
     await expect(fixture.service.read(ids.window, ids.thread)).rejects.toMatchObject({
       failure: { category: "unauthorized" },
     });
-    fixture.persistence.readCodeThread.mockReturnValue(undefined);
+    fixture.persistence.readThreadWithCheckout.mockReturnValue(undefined);
     await expect(fixture.service.read(ids.window, ids.thread)).rejects.toMatchObject({
       failure: { category: "invalid" },
     });
@@ -1930,7 +1930,7 @@ describe("CodeService reads", () => {
     ).rejects.toMatchObject({
       failure: { category: "unauthorized" },
     });
-    expect(fixture.persistence.readCodeThreads).not.toHaveBeenCalled();
+    expect(fixture.persistence.readThreadsWithCheckout).not.toHaveBeenCalled();
 
     candidates = [
       { projectId: otherProject, reference: forbiddenRef },
@@ -1942,7 +1942,7 @@ describe("CodeService reads", () => {
       byteLength: reference.byteLength,
     });
     expect(readCodeFileReferencesByContentId).toHaveBeenCalledTimes(2);
-    expect(fixture.persistence.readCodeThreads).not.toHaveBeenCalled();
+    expect(fixture.persistence.readThreadsWithCheckout).not.toHaveBeenCalled();
     expect(fixture.persistence.readCodeFileReferences).not.toHaveBeenCalled();
   });
 });
@@ -2019,7 +2019,9 @@ describe("private thread folders and repository selections", () => {
       );
     expect(await (await post(prepare))?.json()).toMatchObject({ kind: "checkout-prepared" });
     expect(await (await post(create))?.json()).toMatchObject({ kind: "thread-created" });
-    fixture.persistence.readCodeThreads.mockReturnValue([thread({ lifecycle: "archived" })]);
+    fixture.persistence.readThreadsWithCheckout.mockReturnValue([
+      thread({ lifecycle: "archived" }),
+    ]);
     await expect(
       fixture.service.execute(ids.window, create, undefined, owner),
     ).rejects.toMatchObject({
@@ -2480,9 +2482,9 @@ describe("private thread folders and repository selections", () => {
       await host.grantAgent(one, 4, "read");
       await expect(agent(5).execute(openFile, signal)).rejects.toMatchObject(denied);
       const plan = thread({ executionPolicy: "plan" });
-      host.fixture.persistence.readCodeThread.mockReturnValue(plan);
+      host.fixture.persistence.readThreadWithCheckout.mockReturnValue(plan);
       await expect(host.grantAgent(two, 5, "edit")).rejects.toMatchObject(denied);
-      host.fixture.persistence.readCodeThread.mockReturnValue(thread());
+      host.fixture.persistence.readThreadWithCheckout.mockReturnValue(thread());
       await host.grantAgent(two, 5, "edit");
       host.restart();
       expect(selectedThreadRepositories(thread(), host.latest)).toMatchObject({
@@ -2694,7 +2696,9 @@ describe("private thread folders and repository selections", () => {
     try {
       const { one } = host;
       await host.grant(one, 2, "edit");
-      host.fixture.persistence.readCodeThread.mockReturnValue(thread({ executionPolicy: "plan" }));
+      host.fixture.persistence.readThreadWithCheckout.mockReturnValue(
+        thread({ executionPolicy: "plan" }),
+      );
       await expect(host.grantAgent(one, 3, "edit")).rejects.toMatchObject({
         failure: { category: "unauthorized" },
       });
@@ -2789,12 +2793,14 @@ describe("private thread folders and repository selections", () => {
       await expect(fromDevice(update)).rejects.toMatchObject({
         failure: { category: "unauthorized" },
       });
-      host.fixture.persistence.readCodeThread.mockReturnValue(thread({ executionPolicy: "plan" }));
+      host.fixture.persistence.readThreadWithCheckout.mockReturnValue(
+        thread({ executionPolicy: "plan" }),
+      );
       expect(await host.execute(diff)).not.toHaveProperty("indexReceipt");
       await expect(host.execute(update)).rejects.toMatchObject({
         failure: { category: "unauthorized" },
       });
-      host.fixture.persistence.readCodeThread.mockReturnValue(thread());
+      host.fixture.persistence.readThreadWithCheckout.mockReturnValue(thread());
       await expect(
         host.fixture.service.execute(decodeWindowId(randomUUID()), update, undefined, owner),
       ).rejects.toMatchObject({ failure: { category: "stale" } });
@@ -2909,7 +2915,9 @@ describe("private thread folders and repository selections", () => {
         await expect(host.openFile(one, 4, path)).rejects.toMatchObject({
           failure: { category: "unauthorized" },
         });
-      host.fixture.persistence.readCodeThread.mockReturnValue(thread({ executionPolicy: "plan" }));
+      host.fixture.persistence.readThreadWithCheckout.mockReturnValue(
+        thread({ executionPolicy: "plan" }),
+      );
       await expect(host.execute(host.save(one, 4))).rejects.toMatchObject({
         failure: { category: "unauthorized" },
       });
@@ -3321,7 +3329,7 @@ describe("private thread folders and repository selections", () => {
     await expect(execute({ ...command, expectedVersion: 0 })).rejects.toMatchObject({
       failure: { category: "stale" },
     });
-    fixture.persistence.readCodeThread
+    fixture.persistence.readThreadWithCheckout
       .mockReturnValueOnce(thread({ markedDoneAt: decodeUtcTimestamp(now) }))
       .mockReturnValueOnce(thread({ markedDoneAt: decodeUtcTimestamp(now) }));
     await expect(execute(command)).rejects.toMatchObject({ failure: { category: "unavailable" } });
@@ -3369,7 +3377,7 @@ describe("CodeService commands", () => {
     // Host-checked Done-when watches are permitted on the Project conversation
     // while lifecycle mutations stay refused.
     if (result.kind !== "project-conversation-opened") throw new Error("Expected opened thread.");
-    fixture.persistence.readCodeThread.mockReturnValue(result.thread);
+    fixture.persistence.readThreadWithCheckout.mockReturnValue(result.thread);
     const watched = await fixture.service.execute(ids.window, {
       kind: "set-code-thread-coordinator-done-when",
       threadId: result.thread.id,
@@ -3519,10 +3527,10 @@ describe("CodeService commands", () => {
       });
       Object.assign(fixture.persistence, {
         journal,
-        readCodeThread: (id: ThreadId) => readCodeThread(connection, id),
+        readThreadWithCheckout: (id: ThreadId) => readThreadWithCheckout(connection, id),
         readCodeThreadActivity: () => readCodeThreadActivity(connection),
-        readCodeThreads: () => readCodeThreads(connection),
-        readListedCodeThreads: () => readListedCodeThreads(connection),
+        readThreadsWithCheckout: () => readThreadsWithCheckout(connection),
+        readListedThreadsWithCheckout: () => readListedThreadsWithCheckout(connection),
         readProject: (id: ProjectId) => ({ ...project, id }),
       });
       return { ...fixture, connection, journal };
@@ -3612,7 +3620,7 @@ describe("CodeService commands", () => {
       if (first.kind !== "project-conversation-opened") throw new Error("missing conversation");
       expect(first.thread.id).not.toEqual(ids.thread);
       expect(first.thread.messageWake).toBeUndefined();
-      expect(readCodeThreads(host.connection)).toHaveLength(4);
+      expect(readThreadsWithCheckout(host.connection)).toHaveLength(4);
       expect(projectReportsReader(host.connection).projectReportPage(ids.project).reports).toEqual(
         [],
       );
@@ -3771,8 +3779,10 @@ describe("CodeService commands", () => {
       expect(readCodePlannerProposals(host.connection, ids.project)).toMatchObject([
         { proposal: { plannerThreadId: planner.id, status: "pending" } },
       ]);
-      expect(readCodeThread(host.connection, worker.id)?.coordinatorThreadId).toBe(ids.thread);
-      expect(readCodeThread(host.connection, ids.thread)?.coordinator).toBe(true);
+      expect(readThreadWithCheckout(host.connection, worker.id)?.coordinatorThreadId).toBe(
+        ids.thread,
+      );
+      expect(readThreadWithCheckout(host.connection, ids.thread)?.coordinator).toBe(true);
       for (const command of [
         { kind: "mark-code-thread-done" },
         { kind: "change-code-thread-lifecycle", lifecycle: "archived" },
@@ -6044,7 +6054,7 @@ describe("CodeService commands", () => {
 
     const appended = fixture.persistence.journal.append.mock.calls.at(-1)?.[0];
     const stored = appended.events[0].payload.thread;
-    fixture.persistence.readCodeThread.mockReturnValue(stored);
+    fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
 
     const unpinned = await fixture.service.execute(ids.window, {
       kind: "pin-code-thread",
@@ -6072,7 +6082,7 @@ describe("CodeService commands", () => {
     });
     const stored =
       fixture.persistence.journal.append.mock.calls.at(-1)?.[0].events[0].payload.thread;
-    fixture.persistence.readCodeThread.mockReturnValue(stored);
+    fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
     await fixture.service.execute(ids.window, {
       kind: "set-code-thread-coordinator",
       threadId: ids.thread,
@@ -6101,7 +6111,7 @@ describe("CodeService commands", () => {
     const stored =
       fixture.persistence.journal.append.mock.calls.at(-1)?.[0].events[0].payload.thread;
     expect(stored.coordinatorWorkerLevel).toBe("full-access");
-    fixture.persistence.readCodeThread.mockReturnValue(stored);
+    fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
     // The level is fixed at creation: a later command cannot change it.
     await expect(
       fixture.service.execute(ids.window, {
@@ -6142,7 +6152,7 @@ describe("CodeService commands", () => {
     const stored =
       fixture.persistence.journal.append.mock.calls.at(-1)?.[0].events[0].payload.thread;
     expect(stored.coordinatorBounds).toEqual({ wakesPerHour: 45, rounds: 4 });
-    fixture.persistence.readCodeThread.mockReturnValue(stored);
+    fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
     await fixture.service.execute(ids.window, {
       kind: "set-code-thread-message-wake",
       threadId: ids.thread,
@@ -6152,7 +6162,7 @@ describe("CodeService commands", () => {
     const after =
       fixture.persistence.journal.append.mock.calls.at(-1)?.[0].events[0].payload.thread;
     expect(after.coordinatorBounds).toEqual({ wakesPerHour: 45, rounds: 4 });
-    fixture.persistence.readCodeThread.mockReturnValue(after);
+    fixture.persistence.readThreadWithCheckout.mockReturnValue(after);
     // Bounds with nothing set return every bound to its default.
     await fixture.service.execute(ids.window, {
       kind: "set-code-thread-coordinator-bounds",
@@ -6219,7 +6229,7 @@ describe("CodeService commands", () => {
     const stored =
       fixture.persistence.journal.append.mock.calls.at(-1)?.[0].events[0].payload.thread;
     expect(stored.coordinatorDoneWhen).toEqual(doneWhen);
-    fixture.persistence.readCodeThread.mockImplementation((id) =>
+    fixture.persistence.readThreadWithCheckout.mockImplementation((id) =>
       String(id) === String(ids.thread) ? stored : worker,
     );
 
@@ -6233,7 +6243,7 @@ describe("CodeService commands", () => {
     const afterBounds =
       fixture.persistence.journal.append.mock.calls.at(-1)?.[0].events[0].payload.thread;
     expect(afterBounds.coordinatorDoneWhen).toEqual(doneWhen);
-    fixture.persistence.readCodeThread.mockImplementation((id) =>
+    fixture.persistence.readThreadWithCheckout.mockImplementation((id) =>
       String(id) === String(ids.thread) ? afterBounds : worker,
     );
 
@@ -6248,7 +6258,7 @@ describe("CodeService commands", () => {
     expect("coordinatorDoneWhen" in cleared).toBe(false);
 
     // Re-setting and then stopping coordinating drops the condition with the role.
-    fixture.persistence.readCodeThread.mockImplementation((id) =>
+    fixture.persistence.readThreadWithCheckout.mockImplementation((id) =>
       String(id) === String(ids.thread) ? { ...cleared, coordinatorDoneWhen: doneWhen } : worker,
     );
     await fixture.service.execute(ids.window, {
@@ -6270,7 +6280,7 @@ describe("CodeService commands", () => {
       projectId: "00000000-0000-4000-8000-000000000088" as never,
     });
     const fixture = serviceFixture({ threads: [coordinatorThread, otherProjectThread] });
-    fixture.persistence.readCodeThread.mockImplementation((id) =>
+    fixture.persistence.readThreadWithCheckout.mockImplementation((id) =>
       String(id) === String(ids.thread)
         ? coordinatorThread
         : String(id) === String(otherProjectThreadId)
@@ -6317,7 +6327,7 @@ describe("CodeService commands", () => {
       readCodePlannerThreadId: (projectId: unknown) =>
         String(projectId) === String(ids.project) ? plannerThreadId : undefined,
     });
-    plannerFixture.persistence.readCodeThread.mockImplementation((id) =>
+    plannerFixture.persistence.readThreadWithCheckout.mockImplementation((id) =>
       String(id) === String(ids.thread)
         ? coordinatorThread
         : String(id) === String(plannerThreadId)
@@ -6355,7 +6365,7 @@ describe("CodeService commands", () => {
 
   it("turns a thread's Continue after restart off and back on, keeping its other switches", async () => {
     const fixture = serviceFixture({ project: rememberedFullAccessProject });
-    fixture.persistence.readCodeThread.mockReturnValue({ ...thread(), messageWake: true });
+    fixture.persistence.readThreadWithCheckout.mockReturnValue({ ...thread(), messageWake: true });
     const off = await fixture.service.execute(ids.window, {
       kind: "set-code-thread-restart-continuation",
       threadId: ids.thread,
@@ -6372,7 +6382,7 @@ describe("CodeService commands", () => {
     });
     const stored =
       fixture.persistence.journal.append.mock.calls.at(-1)?.[0].events[0].payload.thread;
-    fixture.persistence.readCodeThread.mockReturnValue(stored);
+    fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
     await fixture.service.execute(ids.window, {
       kind: "set-code-thread-restart-continuation",
       threadId: ids.thread,
@@ -6543,7 +6553,7 @@ describe("CodeService commands", () => {
       const fixture = coordinatorFixture();
       await fixture.service.execute(ids.window, change(choices));
       const stored = journaled(fixture).events[0].payload.thread;
-      fixture.persistence.readCodeThread.mockReturnValue(stored);
+      fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
       await fixture.service.execute(ids.window, {
         kind: "set-code-thread-coordinator-bounds",
         threadId: ids.thread,
@@ -6552,7 +6562,7 @@ describe("CodeService commands", () => {
       });
       const bounded = journaled(fixture).events[0].payload.thread;
       expect(bounded.coordinatorChoices).toEqual(choices);
-      fixture.persistence.readCodeThread.mockReturnValue(bounded);
+      fixture.persistence.readThreadWithCheckout.mockReturnValue(bounded);
       await fixture.service.execute(ids.window, {
         kind: "set-code-thread-message-wake",
         threadId: ids.thread,
@@ -6562,13 +6572,13 @@ describe("CodeService commands", () => {
       const quiet = journaled(fixture).events[0].payload.thread;
       expect(quiet.coordinatorChoices).toEqual(choices);
       expect(quiet.coordinatorBounds).toEqual({ rounds: 4 });
-      fixture.persistence.readCodeThread.mockReturnValue(quiet);
+      fixture.persistence.readThreadWithCheckout.mockReturnValue(quiet);
       // A part left out returns to the Project's: only the default flow stays.
       await fixture.service.execute(ids.window, change({ defaultFlow: "Security" }, 4));
       const narrowed = journaled(fixture).events[0].payload.thread;
       expect(narrowed.coordinatorChoices).toEqual({ defaultFlow: "Security" });
       expect(narrowed.coordinatorBounds).toEqual({ rounds: 4 });
-      fixture.persistence.readCodeThread.mockReturnValue(narrowed);
+      fixture.persistence.readThreadWithCheckout.mockReturnValue(narrowed);
       // Returning every part leaves no field on the record.
       await fixture.service.execute(ids.window, change({ modelRoles: [] }, 5));
       const cleared = journaled(fixture).events[0].payload.thread;
@@ -6848,7 +6858,7 @@ describe("CodeService commands", () => {
       request: { kind: "mentions", mode: "code", modelsFor: ids.provider, threadId: ids.thread },
     });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
-    expect(fixture.persistence.readCodeThread(ids.thread)).toEqual(current);
+    expect(fixture.persistence.readThreadWithCheckout(ids.thread)).toEqual(current);
   });
 
   it("persists a host-validated checkout-relative working directory", async () => {
@@ -7075,7 +7085,7 @@ describe("CodeService replay and files", () => {
       "/private/authorized-root",
     );
 
-    fixture.persistence.readCodeThread.mockReturnValue(thread({ executionPolicy: "plan" }));
+    fixture.persistence.readThreadWithCheckout.mockReturnValue(thread({ executionPolicy: "plan" }));
     await expect(
       fixture.service.saveFile(ids.window, {
         threadId: ids.thread,
@@ -10638,13 +10648,17 @@ function serviceFixture(
         ? undefined
         : { profile: found, scope: options.profileScope ?? { scopeKind: "user", scopeRef: "me" } };
     }),
-    readCodeThread: vi.fn((threadId) => threads.find((candidate) => candidate.id === threadId)),
+    readThreadWithCheckout: vi.fn((threadId) =>
+      threads.find((candidate) => candidate.id === threadId),
+    ),
     readThreadIdModes: vi.fn((threadId: string) =>
       threads.some((candidate) => String(candidate.id) === threadId) ? ["code" as const] : [],
     ),
-    readCodeThreads: vi.fn(() => threads),
-    readListedCodeThreads: vi.fn(() => threads.filter((entry) => entry.lifecycle !== "archived")),
-    readArchivedCodeThreads: vi.fn(
+    readThreadsWithCheckout: vi.fn(() => threads),
+    readListedThreadsWithCheckout: vi.fn(() =>
+      threads.filter((entry) => entry.lifecycle !== "archived"),
+    ),
+    readArchivedThreadsWithCheckout: vi.fn(
       (page: { readonly before?: ArchivedThreadsPosition; readonly limit: number }) =>
         archivedThreadRows(
           threads.filter((entry) => entry.lifecycle === "archived"),
@@ -10723,7 +10737,8 @@ function serviceFixture(
     ...options.content,
   });
   const service = new CodeService({
-    hasThreadHistory: (id) => persistence.readCodeThreads().some((entry) => entry.projectId === id),
+    hasThreadHistory: (id) =>
+      persistence.readThreadsWithCheckout().some((entry) => entry.projectId === id),
     ...(options.threadRepositories === undefined
       ? {}
       : { threadRepositories: options.threadRepositories }),
@@ -11601,7 +11616,7 @@ describe("completing and snoozing a Code thread", () => {
     const written = () => {
       const appended = fixture.persistence.journal.append.mock.calls.at(-1)?.[0];
       const stored: ReturnType<typeof thread> = appended.events[0].payload.thread;
-      fixture.persistence.readCodeThread.mockReturnValue(stored);
+      fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
       return stored;
     };
 
@@ -11661,7 +11676,7 @@ describe("completing and snoozing a Code thread", () => {
       const written = () => {
         const appended = fixture.persistence.journal.append.mock.calls.at(-1)?.[0];
         const stored: ReturnType<typeof thread> = appended.events[0].payload.thread;
-        fixture.persistence.readCodeThread.mockReturnValue(stored);
+        fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
         latest = stored;
         return stored;
       };
@@ -11727,7 +11742,7 @@ describe("completing and snoozing a Code thread", () => {
 
   it("re-reads once when the thread changed under the reset, and gives up after that", () => {
     const raced = serviceFixture({ threads: [thread({ completedAt: nowAt })] });
-    raced.persistence.readCodeThread
+    raced.persistence.readThreadWithCheckout
       .mockReturnValueOnce(thread({ completedAt: nowAt }))
       .mockReturnValueOnce(thread({ completedAt: nowAt, version: 2 as never }));
     raced.persistence.journal.append.mockImplementationOnce(() => {
@@ -12647,8 +12662,8 @@ describe("moving a Code thread to another account", () => {
 
     // The outcome lands on the stop the handoff acted on and nowhere else.
     const continuation = { kind: "continued", at: decodeUtcTimestamp(now) } as const;
-    fixture.persistence.readCodeThread.mockReturnValue(
-      decodeCodeThread({ ...opted, ...handedOff, version: 5 }),
+    fixture.persistence.readThreadWithCheckout.mockReturnValue(
+      decodeThreadWithCheckout({ ...opted, ...handedOff, version: 5 }),
     );
     const before = appendedThreads(fixture).length;
     fixture.service.recordUsageLimitContinuation(ids.thread, "another-stop", continuation);
@@ -12747,12 +12762,12 @@ describe("a Code snooze until checks finish", () => {
       threads: [],
     });
     const { service } = fixture;
-    const read = (id: ThreadId) => readCodeThread(connection, id);
+    const read = (id: ThreadId) => readThreadWithCheckout(connection, id);
     Object.assign(fixture.persistence, {
       journal,
-      readCodeThread: read,
-      readCodeThreads: () => readCodeThreads(connection),
-      readListedCodeThreads: () => readListedCodeThreads(connection),
+      readThreadWithCheckout: read,
+      readThreadsWithCheckout: () => readThreadsWithCheckout(connection),
+      readListedThreadsWithCheckout: () => readListedThreadsWithCheckout(connection),
     });
     const observe = vi.fn<PullRequestSwitchForge["observe"]>(async () => pending);
     const owner = vi.fn(() => true);
@@ -13027,7 +13042,7 @@ describe("the model a Code thread's agents run on", () => {
         events: [{ eventName: "code.thread-updated@1" }],
       });
       expect(journaled?.events[0]?.payload.thread).toMatchObject({ helperModel: choice });
-      fixture.persistence.readCodeThread.mockReturnValue(
+      fixture.persistence.readThreadWithCheckout.mockReturnValue(
         journaled?.events[0]?.payload.thread as never,
       );
       version += 1;

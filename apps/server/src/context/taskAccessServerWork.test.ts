@@ -7,8 +7,8 @@ import { createContextClient } from "@octant/client-runtime/context-client";
 import {
   decodeContextSubjectRef,
   decodeWindowId,
-  decodeWorkThread,
-  type WorkThread,
+  decodeThreadWithFolderGrant,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { ShieldServer } from "@octant/contracts/shield-servers";
@@ -85,7 +85,7 @@ async function fixture() {
     throw new Error("Server Work Project fixture did not bind");
   const project = bound.project;
   const projection = new WorkThreadProjection();
-  const thread = decodeWorkThread({
+  const thread = decodeThreadWithFolderGrant({
     id: "82000000-0000-4000-8000-000000000002",
     projectId: project.id,
     bindingRevisionId: serverWorkBindingRevisionId(project),
@@ -115,7 +115,7 @@ async function fixture() {
     runningWork: () => undefined,
     workStanding: () => standing.value,
     tainted: () => false,
-    holdsServerWorkThread: (candidate: WorkThread) =>
+    holdsServerWorkThread: (candidate: ThreadWithFolderGrant) =>
       serverWorkProjectOf(store, candidate) !== undefined,
   });
   const instance = vi.fn(() => undefined);
@@ -233,7 +233,7 @@ describe("server Work standing through authenticated task access", () => {
         else
           f.projection.apply({
             kind: "thread-updated",
-            thread: decodeWorkThread({
+            thread: decodeThreadWithFolderGrant({
               ...f.thread,
               bindingRevisionId: serverWorkBindingRevisionId({
                 ...f.project,
@@ -263,7 +263,7 @@ describe("server Work standing through authenticated task access", () => {
       throw new Error("Code server fixture did not bind");
     f.projection.apply({
       kind: "thread-updated",
-      thread: decodeWorkThread({
+      thread: decodeThreadWithFolderGrant({
         ...f.thread,
         projectId: bound.project.id,
         bindingRevisionId: serverWorkBindingRevisionId(bound.project),
@@ -290,7 +290,7 @@ describe("server Work standing through authenticated task access", () => {
     f.standing.value = undefined;
     f.projection.apply({
       kind: "thread-updated",
-      thread: decodeWorkThread({ ...f.thread, completionConfirmed: true, version: 2 }),
+      thread: decodeThreadWithFolderGrant({ ...f.thread, completionConfirmed: true, version: 2 }),
     });
     const done = await f.client.taskAccess?.(f.subject);
     expect(done?.standing).toBe("completed");

@@ -1,4 +1,4 @@
-import type { CodeThread } from "@octant/contracts";
+import type { ThreadWithCheckout } from "@octant/contracts";
 import { OCTANT_CREDENTIAL_TOOL } from "@octant/contracts/credential-request";
 import { isToolAllowedByAllowlist } from "@octant/domain";
 import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
@@ -20,8 +20,8 @@ export interface RegisteredCredentialOperationEntry {
 export function registeredCredentialOperations(options: {
   readonly service: CredentialRequests;
   readonly windowId: string;
-  readonly thread: CodeThread;
-  readonly readThread: () => CodeThread | undefined;
+  readonly thread: ThreadWithCheckout;
+  readonly readThread: () => ThreadWithCheckout | undefined;
   readonly operations: () => ReadonlyArray<CredentialOperation>;
   readonly windowCurrent: () => boolean;
 }): CredentialToolSource<RegisteredCredentialOperationEntry> {

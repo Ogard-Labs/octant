@@ -7,7 +7,7 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProviderFailure,
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
@@ -3471,7 +3471,7 @@ describe("CodeTurnRunner", () => {
   });
 });
 
-function thread(overrides: Partial<CodeThread> = {}): CodeThread {
+function thread(overrides: Partial<ThreadWithCheckout> = {}): ThreadWithCheckout {
   return {
     id: decodeThreadId("87000000-0000-4000-8000-000000000010"),
     projectId: "87000000-0000-4000-8000-000000000011" as never,
@@ -3496,7 +3496,7 @@ function thread(overrides: Partial<CodeThread> = {}): CodeThread {
     createdAt: now,
     updatedAt: now,
     ...overrides,
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
 }
 
 function input(overrides: Partial<CodeTurnRunnerInput> = {}): CodeTurnRunnerInput {

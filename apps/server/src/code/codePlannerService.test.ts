@@ -4,11 +4,11 @@ import { join } from "node:path";
 import {
   decodeThreadId,
   type ThreadId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodePlannerProposalOutcome,
   decodeProjectId,
   type CodePlannerThreadCreation,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
   type ProjectId,
   type WindowId,
@@ -55,7 +55,7 @@ function openConnection(): SqliteConnection {
 interface FixtureOptions {
   readonly projectType?: "chat" | "work" | "code";
   readonly projectLifecycle?: "active" | "archived";
-  readonly threadLifecycle?: CodeThread["lifecycle"];
+  readonly threadLifecycle?: ThreadWithCheckout["lifecycle"];
   readonly threadProjectId?: string;
   readonly createThread?: CodePlannerServiceOptions["createThread"];
   readonly canAccessProject?: (windowId: WindowId, projectId: ProjectId) => boolean;
@@ -68,7 +68,7 @@ function fixture(options?: FixtureOptions): {
   created: Array<CodePlannerThreadCreation>;
   contexts: Array<unknown>;
   persistence: PersistenceService;
-  createdThreads: Map<string, CodeThread>;
+  createdThreads: Map<string, ThreadWithCheckout>;
 } {
   const connection = openConnection();
   const runtime = createPhase1RuntimeRegistries();
@@ -89,15 +89,15 @@ function fixture(options?: FixtureOptions): {
     lifecycle: options?.threadLifecycle ?? "active",
     providerInstanceId: ids.provider,
     title: "Planner thread",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
   const createdThreads = new Map([[String(thread.id), thread]]);
   const persistence = {
     connection,
     journal,
     readProject: (projectId: ProjectId) =>
       String(projectId) === ids.project ? project : undefined,
-    readCodeThread: (threadId: ThreadId) => createdThreads.get(String(threadId)),
-    readCodeThreads: () => [...createdThreads.values()],
+    readThreadWithCheckout: (threadId: ThreadId) => createdThreads.get(String(threadId)),
+    readThreadsWithCheckout: () => [...createdThreads.values()],
   } as unknown as PersistenceService;
   const created: Array<CodePlannerThreadCreation> = [];
   const contexts: Array<unknown> = [];
@@ -118,7 +118,7 @@ function fixture(options?: FixtureOptions): {
                 id: creation.threadId,
                 projectId: creation.projectId,
                 title: creation.title,
-              } as CodeThread);
+              } as ThreadWithCheckout);
         createdThreads.set(String(createdThread.id), createdThread);
         return { kind: "thread-created", thread: createdThread };
       }),
@@ -221,7 +221,7 @@ describe("planner designation", () => {
         projectId,
         lifecycle: "active",
         coordinator: true,
-      } as unknown as CodeThread);
+      } as unknown as ThreadWithCheckout);
     }
     expect(await designate(service)).toMatchObject({
       status: "refused",
@@ -585,7 +585,7 @@ describe("planner work proposals", () => {
           thread:
             creation.kind === "create-code-thread"
               ? creation.thread
-              : ({ id: creation.threadId, projectId: creation.projectId } as CodeThread),
+              : ({ id: creation.threadId, projectId: creation.projectId } as ThreadWithCheckout),
         };
       },
     );
@@ -673,7 +673,7 @@ describe("planner work proposals", () => {
   it("never submits a replacement after timeout and task404 while the real authenticated creation remains pending", async () => {
     vi.useFakeTimers();
     const gate = Promise.withResolvers<void>();
-    const task = decodeCodeThread({
+    const task = decodeThreadWithCheckout({
       id: ids.otherThread,
       projectId: ids.project,
       bindingRevisionId: ids.binding,
@@ -744,7 +744,7 @@ describe("planner work proposals", () => {
       },
       thread: async (id: ThreadId) => {
         readIds.push(String(id));
-        const found = world.persistence.readCodeThread(id);
+        const found = world.persistence.readThreadWithCheckout(id);
         if (found === undefined) throw new Error("HTTP404: submitted task is not present yet");
         return { thread: found };
       },
@@ -771,7 +771,7 @@ describe("planner work proposals", () => {
       expect(await first).toMatchObject({ status: "unconfirmed" });
       const replacement = {
         ...creation,
-        thread: decodeCodeThread({ ...task, id: "20000000-0000-4000-8000-000000000003" }),
+        thread: decodeThreadWithCheckout({ ...task, id: "20000000-0000-4000-8000-000000000003" }),
       };
       // A new invocation/storage adapter models review remount/reload; pending/404 is not completion.
       expect(
@@ -812,7 +812,7 @@ describe("planner work proposals", () => {
           thread:
             creation.kind === "create-code-thread"
               ? creation.thread
-              : ({ id: creation.threadId, projectId: creation.projectId } as CodeThread),
+              : ({ id: creation.threadId, projectId: creation.projectId } as ThreadWithCheckout),
         };
       },
     });
@@ -1110,7 +1110,7 @@ describe("planner work proposals", () => {
         confirmedAt: now,
       },
       title: "Prereq worker",
-    } as unknown as CodeThread;
+    } as unknown as ThreadWithCheckout;
     createdThreads.set(depId, prereq);
 
     const proposed = service.proposeForCoordinator(threadId, draft, {
@@ -1139,7 +1139,7 @@ describe("planner work proposals", () => {
     createdThreads.set(depId, {
       ...prereq,
       completedAt: now,
-    } as unknown as CodeThread);
+    } as unknown as ThreadWithCheckout);
     const confirmed = await service.resolveProposal(windowId, {
       kind: "confirm-planner-work-proposal",
       proposalId: String(proposed.proposal.id),

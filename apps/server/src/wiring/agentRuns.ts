@@ -1,7 +1,10 @@
 import { readAgentThread } from "../threadReadAuthority";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
-import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
+import {
+  readToolEnabledThreadWithoutFolder,
+  readToolEnabledChatView,
+} from "../chat/chatToolAuthority";
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import {
   enabledModes,
@@ -437,7 +440,9 @@ function resolveAgentRunCenterContext(input: {
   const threadId = String(input.parentThreadId);
   const title = resolveAgentRunParentThreadTitle(input);
   const thread =
-    input.mode === "code" ? input.persistence.readCodeThread(decodeThreadId(threadId)) : undefined;
+    input.mode === "code"
+      ? input.persistence.readThreadWithCheckout(decodeThreadId(threadId))
+      : undefined;
   const childThreadId =
     thread !== undefined &&
     input.workspaceReceipt.kind === "code-worktree" &&
@@ -469,10 +474,10 @@ export function resolveHarnessThreadFacts(input: {
   try {
     const thread =
       input.mode === "chat"
-        ? readToolEnabledChatThread(input.persistence, decodeThreadId(input.threadId))
+        ? readToolEnabledThreadWithoutFolder(input.persistence, decodeThreadId(input.threadId))
         : input.mode === "work"
           ? input.workThreadProjection.read(decodeThreadId(input.threadId))
-          : input.persistence.readCodeThread(decodeThreadId(input.threadId));
+          : input.persistence.readThreadWithCheckout(decodeThreadId(input.threadId));
     if (thread === undefined) return undefined;
     return {
       title: thread.title,
@@ -493,7 +498,7 @@ export function resolveAgentRunParentThreadTitle(input: {
   const threadId = String(input.parentThreadId);
   if (input.mode === "chat") {
     try {
-      return readToolEnabledChatThread(input.persistence, decodeThreadId(threadId))?.title;
+      return readToolEnabledThreadWithoutFolder(input.persistence, decodeThreadId(threadId))?.title;
     } catch {
       return undefined;
     }
@@ -506,7 +511,7 @@ export function resolveAgentRunParentThreadTitle(input: {
     }
   }
   try {
-    return input.persistence.readCodeThread(decodeThreadId(threadId))?.title;
+    return input.persistence.readThreadWithCheckout(decodeThreadId(threadId))?.title;
   } catch {
     return undefined;
   }
@@ -636,7 +641,7 @@ function outsideContentGatesHelpers(
  * starts and follows their choice in Settings.
  */
 export function helpersFollowModelRoles(input: {
-  readonly persistence: Pick<PersistenceService, "readCodeThread">;
+  readonly persistence: Pick<PersistenceService, "readThreadWithCheckout">;
   readonly workThreadProjection: Pick<WorkThreadProjection, "read"> & {
     readonly projectConversationId?: WorkThreadProjection["projectConversationId"];
   };
@@ -670,7 +675,7 @@ export function helpersFollowModelRoles(input: {
         }
         case "code":
           return (
-            input.persistence.readCodeThread(decodeThreadId(input.threadId))
+            input.persistence.readThreadWithCheckout(decodeThreadId(input.threadId))
               ?.coordinatorThreadId !== undefined ||
             input.isCodeCoordinator?.(input.threadId) === true
           );
@@ -695,7 +700,10 @@ export function helpersFollowModelRoles(input: {
  */
 export function unnamedHelperModelOf(
   input: Parameters<typeof helpersFollowModelRoles>[0] & {
-    readonly persistence: Pick<PersistenceService, "readChatThread" | "readCodeThread">;
+    readonly persistence: Pick<
+      PersistenceService,
+      "readThreadWithoutFolder" | "readThreadWithCheckout"
+    >;
     readonly helperModelsPerThread: boolean | undefined;
   },
 ): UnnamedHelperModel {
@@ -709,11 +717,13 @@ export function unnamedHelperModelOf(
     try {
       switch (input.mode) {
         case "chat":
-          return input.persistence.readChatThread(decodeThreadId(input.threadId))?.helperModel;
+          return input.persistence.readThreadWithoutFolder(decodeThreadId(input.threadId))
+            ?.helperModel;
         case "work":
           return input.workThreadProjection.read(decodeThreadId(input.threadId))?.helperModel;
         case "code":
-          return input.persistence.readCodeThread(decodeThreadId(input.threadId))?.helperModel;
+          return input.persistence.readThreadWithCheckout(decodeThreadId(input.threadId))
+            ?.helperModel;
       }
     } catch {
       return undefined;
@@ -736,7 +746,7 @@ async function resolveAgentRunParentCheckout(
   parentThreadId: string,
 ): Promise<{ readonly checkoutRoot: string } | Record<string, never>> {
   try {
-    const thread = persistence.readCodeThread(decodeThreadId(parentThreadId));
+    const thread = persistence.readThreadWithCheckout(decodeThreadId(parentThreadId));
     const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
     if (thread === undefined || project?.type !== "code") return {};
     const checkout = persistence.readCodeCheckout(thread.checkoutId);
@@ -775,7 +785,7 @@ async function resolveAgentRunPrepareCode(
 > {
   if (parent.mode !== "code") return {};
   try {
-    const thread = persistence.readCodeThread(decodeThreadId(parent.threadId));
+    const thread = persistence.readThreadWithCheckout(decodeThreadId(parent.threadId));
     const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
     if (thread === undefined || project?.type !== "code") return {};
     const checkout = persistence.readCodeCheckout(thread.checkoutId);
@@ -1211,7 +1221,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         ) === true;
       switch (mode) {
         case "chat": {
-          const thread = readToolEnabledChatThread(persistence, decodeThreadId(id));
+          const thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(id));
           return thread?.lifecycle === "active"
             ? { toolConstraints: [], inPlan: false, carriesTools: carries(thread) }
             : undefined;
@@ -1246,7 +1256,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           };
         }
         case "code": {
-          const thread = persistence.readCodeThread(decodeThreadId(id));
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(id));
           if (thread?.lifecycle !== "active") return undefined;
           const strict = resolveThreadStrict(id);
           if (forComposer && strict && process.platform === "win32") return undefined;
@@ -1323,7 +1333,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   });
   const childResources = new AgentRunChildResources();
   const childCodeThreads = new AgentRunChildCodeThreads({
-    readThread: (id) => persistence.readCodeThread(id),
+    readThread: (id) => persistence.readThreadWithCheckout(id),
     readCheckout: (id) => persistence.readCodeCheckout(id),
     fileId: stableCodeFileId,
     verifiedHead: async (host, parent) => {
@@ -1350,7 +1360,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   const boundCodeProject = (run: AgentRun) => {
     const workspace = run.workspaceReceipt;
     if (workspace.kind !== "code-worktree") return undefined;
-    const thread = persistence.readCodeThread(decodeThreadId(String(run.parentThreadId)));
+    const thread = persistence.readThreadWithCheckout(decodeThreadId(String(run.parentThreadId)));
     const project = thread && persistence.readProject(thread.projectId);
     if (
       thread?.lifecycle !== "active" ||
@@ -1405,7 +1415,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       reviewCapture: createAgentRunReviewCapture(),
       outsideContentMarks: runtimeOutsideContentMarks,
       canCaptureReview: (run) => {
-        const thread = persistence.readCodeThread(decodeThreadId(String(run.parentThreadId)));
+        const thread = persistence.readThreadWithCheckout(
+          decodeThreadId(String(run.parentThreadId)),
+        );
         return thread?.lifecycle === "active" && thread.executionPolicy !== "plan";
       },
       capacityScheduler,
@@ -1837,7 +1849,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
                 persistence.connection,
                 String(parentThreadId),
               ).externalContentIngested,
-              readThread: (id) => readToolEnabledChatThread(persistence, id),
+              readThread: (id) => readToolEnabledThreadWithoutFolder(persistence, id),
               readView: (id) => readChatThreadView(persistence, id),
             });
             return selected.status === "available" ? selected : { unavailable: selected.reason };

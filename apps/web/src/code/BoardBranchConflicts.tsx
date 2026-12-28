@@ -1,4 +1,4 @@
-import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
 import type { CodeThreadNavigationItem } from "./useCodeController";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeBranchConflicts } from "@octant/contracts/code-branch-preview";
@@ -25,7 +25,7 @@ export interface ConflictScope {
     >;
     readonly threads: ReadonlyArray<
       Pick<
-        CodeThread,
+        ThreadWithCheckout,
         | "id"
         | "projectId"
         | "checkoutId"

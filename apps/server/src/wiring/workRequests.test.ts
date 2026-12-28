@@ -9,7 +9,7 @@ import {
   decodeProjectId,
   decodeStableHostId,
   decodeWindowId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   DeviceId,
   RemoteSessionId,
   ServiceOffer,
@@ -18,7 +18,7 @@ import {
 import { PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE } from "@octant/contracts/pending-requests";
 import { defaultWindowWorkspace } from "@octant/domain";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
-import { assertReadableChatThread } from "../chat/chatService";
+import { assertReadableThreadWithoutFolder } from "../chat/chatService";
 import {
   createRemoteDevicePrincipal,
   principalActsAsHostPerson,
@@ -194,9 +194,12 @@ describe("wireWorkRequests service offers", () => {
               ) {
                 return false;
               }
-              return assertReadableChatThread(persistence, decodeThreadId(threadId)) !== undefined;
+              return (
+                assertReadableThreadWithoutFolder(persistence, decodeThreadId(threadId)) !==
+                undefined
+              );
             }
-            const thread = persistence.readChatThread(decodeThreadId(threadId));
+            const thread = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
             const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
             return chatImageScopeAllowedForWindow({
               chatAdmits:
@@ -432,7 +435,7 @@ describe("wireWorkRequests active work", () => {
           const directedProjectId = decodeProjectId(randomUUID());
           const bindingRevisionId = randomUUID();
           const thread = (title: string, extra: Record<string, unknown> = {}) =>
-            decodeWorkThread({
+            decodeThreadWithFolderGrant({
               id: randomUUID(),
               projectId,
               bindingRevisionId,

@@ -18,7 +18,7 @@ import {
   decodeTerminalBrowserGrantRevoked,
   type BrowserThreadId,
   type CodeTerminalId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type EventActor as EventActorValue,
   type TerminalBrowserGrantId,
@@ -67,11 +67,11 @@ const UNAVAILABLE: ManagedToolAnswer = {
 export type TerminalBrowserGrantCaller = "local-window" | "remote-device";
 
 export interface TerminalBrowserGrantServiceOptions {
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /** The rule Code already uses for a window to open a thread's Project. */
   readonly canAccessProject: (
     windowId: WindowId,
-    projectId: CodeThread["projectId"],
+    projectId: ThreadWithCheckout["projectId"],
   ) => boolean | Promise<boolean>;
   /** Whether the shell is still the running session the grant was minted for. */
   readonly terminalIsRunning: (terminalId: CodeTerminalId) => boolean;
@@ -93,7 +93,7 @@ export interface TerminalBrowserGrantServiceOptions {
   readonly delegatedBrowserTools?: (input: {
     readonly grantId: TerminalBrowserGrantId;
     readonly threadId: BrowserThreadId;
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
   }) => AppManagedToolSet | undefined;
   readonly journal: Pick<Journal, "append">;
   /** Speaks for the person who asked, and who switches a grant off. */
@@ -468,7 +468,7 @@ export class TerminalBrowserGrantService {
     );
   }
 
-  async #windowCanOpen(windowId: WindowId, thread: CodeThread): Promise<boolean> {
+  async #windowCanOpen(windowId: WindowId, thread: ThreadWithCheckout): Promise<boolean> {
     try {
       return await this.#options.canAccessProject(windowId, thread.projectId);
     } catch {
@@ -570,7 +570,7 @@ export class TerminalBrowserGrantService {
    */
   #browserTools(
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     browserThreadId: BrowserThreadId,
     modelBindings: Map<string, BrowserModelBinding>,
   ) {
@@ -727,7 +727,7 @@ export class TerminalBrowserGrantService {
   }
 }
 
-function isActive(thread: CodeThread): boolean {
+function isActive(thread: ThreadWithCheckout): boolean {
   return thread.lifecycle === "active" && thread.completedAt === undefined;
 }
 

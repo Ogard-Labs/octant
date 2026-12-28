@@ -1,4 +1,4 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { randomUUID } from "node:crypto";
 import { decodeThreadId } from "@octant/contracts";
 import { approvalPostureOf, workApprovalPostureOf } from "@octant/domain";
@@ -81,7 +81,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     // Read once, while the store replays at start-up: restart reconciliation
     // has already marked the thread's remote turn interrupted.
     runsInRemoteFolder: (threadId) => {
-      const thread = persistence.readCodeThread(decodeThreadId(threadId));
+      const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
       return (
         thread !== undefined &&
         persistence.readCodeCheckout(thread.checkoutId)?.kind === "remote-root"
@@ -109,7 +109,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     posture: (threadId, mode) => {
       try {
         if (mode === "code") {
-          const thread = persistence.readCodeThread(decodeThreadId(threadId));
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           return thread === undefined ? undefined : approvalPostureOf(thread);
         }
         if (mode === "work") {
@@ -117,7 +117,8 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
           return thread === undefined ? undefined : workApprovalPostureOf(thread);
         }
         // A Chat thread holds no posture a person can change.
-        return readToolEnabledChatThread(persistence, decodeThreadId(threadId)) === undefined
+        return readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId)) ===
+          undefined
           ? undefined
           : "chat";
       } catch {
@@ -148,10 +149,10 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
       const id = String(run.parentThreadId);
       const parent =
         run.routingReceipt.mode === "chat"
-          ? readToolEnabledChatThread(persistence, decodeThreadId(id))
+          ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(id))
           : run.routingReceipt.mode === "work"
             ? workThreadProjection.read(decodeThreadId(id))
-            : persistence.readCodeThread(decodeThreadId(id));
+            : persistence.readThreadWithCheckout(decodeThreadId(id));
       const expectedProject =
         run.workspaceReceipt.kind === "chat-virtual"
           ? run.routingReceipt.projectId
@@ -234,7 +235,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     serverProjectForThread: (mode, threadId) => {
       try {
         if (mode === "code") {
-          const thread = persistence.readCodeThread(decodeThreadId(threadId));
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           return thread === undefined ? undefined : serverProjectOf(serverProjectStore, thread);
         }
         if (mode === "work") {
@@ -248,7 +249,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     },
     listThreadsForProject: (projectId) => [
       ...persistence
-        .readCodeThreads()
+        .readThreadsWithCheckout()
         .filter((thread) => String(thread.projectId) === projectId)
         .map((thread) => String(thread.id)),
       ...workThreadProjection

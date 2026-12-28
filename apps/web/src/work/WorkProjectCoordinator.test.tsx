@@ -7,10 +7,11 @@ import {
   decodeProviderModelId,
   decodeUtcTimestamp,
   decodeWorkCoordinatorProposalId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   type WorkCoordinatorView,
-  type WorkThread,
+  type ThreadWithFolderGrant,
+  type ThreadId,
 } from "@octant/contracts";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -35,11 +36,11 @@ const bindingId = decodeBindingRevisionId("55000000-0000-4000-8000-000000000001"
 const hostId = decodeHostId("local");
 
 function makeThread(
-  id: WorkThread["id"],
+  id: ThreadId,
   title: string,
-  extra: Partial<Parameters<typeof decodeWorkThread>[0]> = {},
-): WorkThread {
-  return decodeWorkThread({
+  extra: Partial<Parameters<typeof decodeThreadWithFolderGrant>[0]> = {},
+): ThreadWithFolderGrant {
+  return decodeThreadWithFolderGrant({
     id,
     projectId,
     title,

@@ -45,7 +45,7 @@ import {
   hydrateWorkTurnProjectionFromJournal,
 } from "../work/workTurnProjection";
 import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
-import { ChatProjection, readChatThreads, readChatThreadView } from "./chatProjection";
+import { ChatProjection, readThreadsWithoutFolder, readChatThreadView } from "./chatProjection";
 import { CodeProjection } from "./codeProjection";
 import { listPendingUsageResumes, UsageResumeProjection } from "./usageResumeProjection";
 import type { EventRegistry } from "./eventRegistry";
@@ -238,7 +238,7 @@ function settleChatAttempts(
 ): number {
   const now = Date.parse(clock());
   let settled = 0;
-  for (const thread of readChatThreads(connection)) {
+  for (const thread of readThreadsWithoutFolder(connection)) {
     const view = readChatThreadView(connection, thread.id);
     for (const attempt of view?.turns.flatMap((turn) => turn.attempts) ?? []) {
       const disposition = reapsStaleProviderSession({

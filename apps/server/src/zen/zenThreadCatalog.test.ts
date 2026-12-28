@@ -1,9 +1,9 @@
 import {
   LOCAL_HOST_ID,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type CodeCheckoutIdentity,
-  type CodeThread,
-  type WorkThread,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
   type ProductSurfaceSettings,
   type ProjectBootstrap,
   type WindowId,
@@ -61,7 +61,10 @@ function project(id: string, type: "chat" | "work" | "code", name: string) {
   };
 }
 
-function chatThread(id: string = ids.chatThread, projectId: string = ids.chatProject): ChatThread {
+function chatThread(
+  id: string = ids.chatThread,
+  projectId: string = ids.chatProject,
+): ThreadWithoutFolder {
   return {
     id,
     projectId,
@@ -75,10 +78,10 @@ function chatThread(id: string = ids.chatThread, projectId: string = ids.chatPro
     version: 1,
     createdAt: timestamp,
     updatedAt: timestamp,
-  } as unknown as ChatThread;
+  } as unknown as ThreadWithoutFolder;
 }
 
-function workThread(): WorkThread {
+function workThread(): ThreadWithFolderGrant {
   return {
     id: ids.workThread,
     access: "ask-first",
@@ -90,10 +93,10 @@ function workThread(): WorkThread {
     version: 1,
     createdAt: timestamp,
     updatedAt: "2026-07-28T12:01:00.000Z",
-  } as unknown as WorkThread;
+  } as unknown as ThreadWithFolderGrant;
 }
 
-function codeThread(): CodeThread {
+function codeThread(): ThreadWithCheckout {
   return {
     id: ids.codeThread,
     projectId: ids.codeProject,
@@ -117,7 +120,7 @@ function codeThread(): CodeThread {
     version: 1,
     createdAt: timestamp,
     updatedAt: "2026-07-28T12:02:00.000Z",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
 }
 
 function checkout(): CodeCheckoutIdentity {

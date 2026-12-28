@@ -7,7 +7,7 @@ import {
   decodeToolActionRequest,
   nativeHarnessToolCapabilityId,
   type CodeDigest,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeThreadRepositoryResult,
   type ProviderToolDefinition,
   type ToolActionAuthority,
@@ -52,8 +52,8 @@ interface Grant {
 }
 
 interface Options {
-  readonly thread: CodeThread;
-  readonly readThread: () => CodeThread | undefined;
+  readonly thread: ThreadWithCheckout;
+  readonly readThread: () => ThreadWithCheckout | undefined;
   readonly authority: () => ToolActionAuthority | undefined;
   readonly externalContentIngested: () => boolean;
   readonly recordExternalContentIngestion: (
@@ -186,7 +186,7 @@ function replacement(file: Opened, call: Extract<Call, { operation: "edit" }>) {
   return updated;
 }
 
-function canEdit(thread: CodeThread) {
+function canEdit(thread: ThreadWithCheckout) {
   return (
     thread.executionPolicy !== "plan" &&
     isToolAllowedByAllowlist(thread.toolConstraints ?? [], "edit")

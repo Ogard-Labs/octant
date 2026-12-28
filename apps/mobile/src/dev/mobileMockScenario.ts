@@ -20,22 +20,22 @@ import {
 import {
   FOLLOW_UP_BLOCK_LANGUAGE,
   decodeChatBootstrap,
-  decodeChatThread,
-  decodeCodeThread,
+  decodeThreadWithoutFolder,
+  decodeThreadWithCheckout,
   decodeChatThreadView,
   decodeCodeBootstrap,
   decodeCodeBoardView,
   decodeCodeCheckoutIdentity,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeWorkThreadBootstrap,
   decodeProjectBootstrap,
   decodeProviderInstance,
   decodeProviderModelId,
   decodeProviderRegistrySnapshot,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
-  type CodeThread,
-  type WorkThread,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
   type Thread,
   type ProviderInstanceId,
 } from "@octant/contracts";
@@ -282,8 +282,8 @@ function createChatThread(input: {
   readonly title: string;
   readonly updatedAt: string;
   readonly earlier: string;
-}): ChatThread {
-  return decodeChatThread({
+}): ThreadWithoutFolder {
+  return decodeThreadWithoutFolder({
     id: input.id,
     title: input.title,
     lifecycle: "active",
@@ -298,7 +298,11 @@ function createChatThread(input: {
   });
 }
 
-function createChatView(thread: ChatThread, rich: boolean, clock: SampleClock): ChatThreadView {
+function createChatView(
+  thread: ThreadWithoutFolder,
+  rich: boolean,
+  clock: SampleClock,
+): ChatThreadView {
   if (!rich) {
     return decodeChatThreadView({
       thread,
@@ -455,9 +459,9 @@ function createWorkThread(
     readonly modelId?: string | undefined;
     readonly updatedAt?: string | undefined;
   } = {},
-): WorkThread {
+): ThreadWithFolderGrant {
   const updatedAt = input.updatedAt ?? clock.now;
-  return decodeWorkThread({
+  return decodeThreadWithFolderGrant({
     id: input.id ?? WORK_THREAD_ID,
     projectId: input.projectId ?? PROJECT_ID,
     title: input.title ?? "Travel launch checklist",
@@ -478,9 +482,9 @@ function createCodeThread(
     readonly id?: string;
     readonly title?: string;
     readonly updatedAt?: string;
-    readonly executionPolicy?: CodeThread["executionPolicy"];
+    readonly executionPolicy?: ThreadWithCheckout["executionPolicy"];
   } = {},
-): CodeThread {
+): ThreadWithCheckout {
   const updatedAt = input.updatedAt ?? clock.now;
   const id = input.id ?? CODE_THREAD_ID;
   return {
@@ -506,7 +510,7 @@ function createCodeThread(
     version: 4,
     createdAt: updatedAt < clock.earlier ? updatedAt : clock.earlier,
     updatedAt,
-  } as CodeThread;
+  } as ThreadWithCheckout;
 }
 
 /** The screens the review thread's earlier turns tidied, one turn each for spacing and large text. */
@@ -613,7 +617,7 @@ function appendMockChatTurn(
   });
 }
 
-function createCodeBoardView(threads: ReadonlyArray<CodeThread>, at: string) {
+function createCodeBoardView(threads: ReadonlyArray<ThreadWithCheckout>, at: string) {
   return decodeCodeBoardView({
     version: 1,
     query: { version: 1, statuses: ["ready", "in-progress", "waiting", "done"] },
@@ -928,7 +932,7 @@ function samplePendingRequest(
       readonly questionnaire?: unknown;
     };
   },
-  threads: ReadonlyArray<WorkThread>,
+  threads: ReadonlyArray<ThreadWithFolderGrant>,
 ) {
   const shared = {
     mode: "work",
@@ -1022,10 +1026,10 @@ function waitForAbort(signal: AbortSignal | undefined): Promise<Response> {
 
 function createMockTransport(input: {
   readonly hostId: string;
-  readonly chatThreads: ReadonlyArray<ChatThread>;
+  readonly chatThreads: ReadonlyArray<ThreadWithoutFolder>;
   readonly chatViews: ReadonlyArray<ChatThreadView>;
-  readonly workThreads: ReadonlyArray<WorkThread>;
-  readonly codeThreads: ReadonlyArray<CodeThread>;
+  readonly workThreads: ReadonlyArray<ThreadWithFolderGrant>;
+  readonly codeThreads: ReadonlyArray<ThreadWithCheckout>;
   /** When the usage limit the waiting Code thread stopped at resets. */
   readonly usageResetsAt?: string;
   readonly clock: SampleClock;
@@ -2128,7 +2132,7 @@ function createMockTransport(input: {
           readonly title?: string;
           readonly providerInstanceId?: string;
           readonly modelId?: string;
-          readonly deliveryTarget?: CodeThread["deliveryTarget"];
+          readonly deliveryTarget?: ThreadWithCheckout["deliveryTarget"];
           readonly prompt?: {
             readonly contentId?: string;
             readonly digest?: string;
@@ -2139,10 +2143,15 @@ function createMockTransport(input: {
             readonly title?: string;
             readonly providerInstanceId?: string;
             readonly modelId?: string;
-            readonly deliveryTarget?: CodeThread["deliveryTarget"];
+            readonly deliveryTarget?: ThreadWithCheckout["deliveryTarget"];
           };
         };
-        const restedCode = applyMockRest(codeThreads, command, decodeCodeThread, clock.stamp());
+        const restedCode = applyMockRest(
+          codeThreads,
+          command,
+          decodeThreadWithCheckout,
+          clock.stamp(),
+        );
         if (restedCode !== undefined) {
           return mockJsonResponse({ kind: "thread-updated", thread: restedCode });
         }
@@ -2159,7 +2168,7 @@ function createMockTransport(input: {
             | undefined;
           if (current === undefined) return new Response("missing", { status: 404 });
           const { usageResume: _withdrawn, ...withoutResume } = current;
-          const next = decodeCodeThread(
+          const next = decodeThreadWithCheckout(
             command.kind === "cancel-code-usage-resume"
               ? { ...withoutResume, version: current.version + 1 }
               : {
@@ -2233,7 +2242,7 @@ function createMockTransport(input: {
             version: 1,
             createdAt: clock.stamp(),
             updatedAt: clock.stamp(),
-          } as CodeThread;
+          } as ThreadWithCheckout;
           codeThreads.unshift(thread);
           return mockJsonResponse(
             command.kind === "create-code-thread"
@@ -2447,7 +2456,12 @@ function createMockTransport(input: {
           readonly modelId?: string;
           readonly modelOptionValues?: unknown;
         };
-        const restedChat = applyMockRest(chatThreads, command, decodeChatThread, clock.stamp());
+        const restedChat = applyMockRest(
+          chatThreads,
+          command,
+          decodeThreadWithoutFolder,
+          clock.stamp(),
+        );
         if (restedChat !== undefined) {
           return mockJsonResponse({ kind: "thread-updated", thread: restedChat });
         }
@@ -2468,7 +2482,7 @@ function createMockTransport(input: {
           // The chosen model stays chosen, as a computer keeps it: the sample
           // offers several, and a change that only bumped the version put the
           // next message back on the first.
-          const updated = decodeChatThread({
+          const updated = decodeThreadWithoutFolder({
             ...thread,
             ...(command.providerInstanceId === undefined
               ? {}
@@ -2519,7 +2533,12 @@ function createMockTransport(input: {
           readonly providerInstanceId?: string;
           readonly modelId?: string;
         };
-        const restedWork = applyMockRest(workThreads, command, decodeWorkThread, clock.stamp());
+        const restedWork = applyMockRest(
+          workThreads,
+          command,
+          decodeThreadWithFolderGrant,
+          clock.stamp(),
+        );
         if (restedWork !== undefined) {
           return mockJsonResponse({ kind: "thread-updated", thread: restedWork });
         }

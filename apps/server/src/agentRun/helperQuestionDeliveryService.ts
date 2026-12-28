@@ -21,18 +21,18 @@ import {
   MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE,
   type AgentRun,
   type AgentRunId,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type CodeEvidenceReference,
   type CodeOperationCommand,
   type CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CommittedAppend,
   type HelperQuestionDeliveryMark,
   type HelperQuestionRequest,
   type Questionnaire,
   type ThreadDeliveryMark,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnLookupResult,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -650,7 +650,9 @@ const toldIn = (
 
 /** A Chat parent wakes with the host's delivery command. */
 export function createChatHelperQuestionDeliveryPort(input: {
-  readonly readThread: (threadId: ReturnType<typeof decodeThreadId>) => ChatThread | undefined;
+  readonly readThread: (
+    threadId: ReturnType<typeof decodeThreadId>,
+  ) => ThreadWithoutFolder | undefined;
   readonly chat: Pick<ChatService, "read" | "execute">;
 }): HelperQuestionDeliveryModePort {
   const told = (parentThreadId: string, requestIds: ReadonlyArray<string>) =>
@@ -704,7 +706,7 @@ export function createChatHelperQuestionDeliveryPort(input: {
 export function createWorkHelperQuestionDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
-  readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
   /** The delivery marks the thread's Work turns journaled. */
   readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark>;
@@ -759,7 +761,7 @@ export function createWorkHelperQuestionDeliveryPort(input: {
 export function createCodeHelperQuestionDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly busy: (threadId: ThreadId) => boolean;
   /**
    * The delivery marks journaled on the thread's conversation turns, or

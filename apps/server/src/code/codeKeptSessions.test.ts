@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Effect, Exit, Scope, Stream } from "effect";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProviderModelId,
   decodeProviderSessionId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
 } from "@octant/contracts";
 import type { ProviderConnection } from "@octant/provider-sdk/driver";
@@ -17,7 +17,7 @@ const now = "2026-11-15T12:00:00.000Z";
 const projectId = "98000000-0000-4000-8000-000000000003";
 const bindingRevisionId = "98000000-0000-4000-8000-000000000005";
 const actor = { kind: "local-user", actorId: "98000000-0000-4000-8000-000000000006" };
-const idle: CodeThread = decodeCodeThread({
+const idle: ThreadWithCheckout = decodeThreadWithCheckout({
   id: "98000000-0000-4000-8000-000000000002",
   projectId,
   bindingRevisionId,
@@ -118,7 +118,7 @@ async function keptSession() {
 const reads = (
   keeper: OutlivingSessions,
   project: Project = codeProject(),
-  thread: CodeThread = idle,
+  thread: ThreadWithCheckout = idle,
 ) => ({ keeper, readThread: () => thread, readProject: () => project });
 
 const projectChanged = (eventName: string, aggregateId = projectId) => ({
@@ -205,7 +205,9 @@ describe("a kept Code session when its Project's folders change", () => {
     let currentProject = codeProject({
       extraFolders: [{ canonicalRoot: "/private/tmp/lib", addedBy: actor, addedAt: now }],
     });
-    const resolveExtraFolders = async (_thread: CodeThread): Promise<ReadonlyArray<string>> =>
+    const resolveExtraFolders = async (
+      _thread: ThreadWithCheckout,
+    ): Promise<ReadonlyArray<string>> =>
       currentProject.type === "code" &&
       (currentProject.extraFolders ?? []).some((f) => f.canonicalRoot === "/private/tmp/lib")
         ? [linkedWorktree]

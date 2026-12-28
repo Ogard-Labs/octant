@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { decodePreviewTarget, decodePreviewSourceVersion } from "@octant/contracts/previews";
-import { decodeWorkThread, type WorkAccess } from "@octant/contracts";
+import { decodeThreadWithFolderGrant, type WorkAccess } from "@octant/contracts";
 import { decodeWorkArtifactId } from "@octant/contracts/work-artifacts";
 import { type WorkArtifactEntry } from "../work/workArtifactProjection";
 import {
@@ -23,7 +23,7 @@ it("requires the same active local Work thread and refuses Done, Plan, a running
     opaqueRef: randomUUID(),
     displayName: "draft.docx",
   });
-  const thread = decodeWorkThread({ ...work, access: "ask-first" });
+  const thread = decodeThreadWithFolderGrant({ ...work, access: "ask-first" });
   const readThread = vi.fn(() => thread);
   const runningAccess = vi.fn((): WorkAccess | undefined => undefined);
   const workspace = workspaceFor(context);
@@ -34,7 +34,7 @@ it("requires the same active local Work thread and refuses Done, Plan, a running
       readProject: (id) => (id === owner.id ? owner : alias),
       readWindowWorkspace: () => ({ workspace, aggregateVersion: workspace.version }),
       readShellSettings: () => undefined,
-      readCodeThread: () => undefined,
+      readThreadWithCheckout: () => undefined,
     },
     artifacts: { snapshot: () => artifacts },
     readThread,
@@ -50,7 +50,7 @@ it("requires the same active local Work thread and refuses Done, Plan, a running
     { bindingRevisionId: work.id },
     { projectId: randomUUID() },
   ]) {
-    readThread.mockReturnValueOnce(decodeWorkThread({ ...thread, ...change }));
+    readThread.mockReturnValueOnce(decodeThreadWithFolderGrant({ ...thread, ...change }));
     expect(read()).toBeUndefined();
   }
   const artifactId = decodeWorkArtifactId(randomUUID());

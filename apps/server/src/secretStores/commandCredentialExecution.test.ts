@@ -8,7 +8,7 @@ import { decodeCommandCredentialBinding } from "@octant/contracts/command-creden
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeToolActionAuthority,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
@@ -93,7 +93,7 @@ function threadFor(
   executionPolicy: ProviderExecutionPolicy,
 ) {
   const now = "2026-11-04T00:00:00.000Z";
-  return decodeCodeThread({
+  return decodeThreadWithCheckout({
     id: f.context.threadId,
     projectId: f.context.projectId,
     bindingRevisionId: randomUUID(),

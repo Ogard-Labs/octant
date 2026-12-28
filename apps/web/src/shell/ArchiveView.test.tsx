@@ -1,4 +1,4 @@
-import { decodeChatThread } from "@octant/contracts/chat";
+import { decodeThreadWithoutFolder } from "@octant/contracts/chat";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -10,7 +10,7 @@ import { ArchiveView } from "./ArchiveView";
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
 
 function archivedChatThread() {
-  return decodeChatThread({
+  return decodeThreadWithoutFolder({
     id: "20000000-0000-4000-8000-000000000001",
     projectId,
     title: "Archived conversation",

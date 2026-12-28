@@ -1,4 +1,4 @@
-import type { CodeThread, ThreadId } from "@octant/contracts";
+import type { ThreadWithCheckout, ThreadId } from "@octant/contracts";
 import {
   recordCoversPullRequest,
   type MergedPullRequest,
@@ -30,15 +30,15 @@ export type { MergedPullRequest };
  * repository rename: a recorded name is the one the host saw at the time.
  */
 export type SameMergedPullRequest = (
-  projectId: CodeThread["projectId"],
+  projectId: ThreadWithCheckout["projectId"],
   left: MergedPullRequest,
   right: MergedPullRequest,
 ) => boolean;
 
 export interface MergedThreadPutAwayOptions {
-  readonly threads: () => ReadonlyArray<CodeThread>;
-  readonly readThread: (threadId: string) => CodeThread | undefined;
-  readonly projectExists: (projectId: CodeThread["projectId"]) => boolean;
+  readonly threads: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly readThread: (threadId: string) => ThreadWithCheckout | undefined;
+  readonly projectExists: (projectId: ThreadWithCheckout["projectId"]) => boolean;
   /** The board's cached-only projection: it never calls GitHub or Git. */
   readonly metadata: Pick<CodeThreadMetadataService, "project">;
   /**
@@ -46,16 +46,16 @@ export interface MergedThreadPutAwayOptions {
    * thread's own delivery (`threadDeliversPullRequest`). A merge made outside
    * Octant reaches this cache, not the thread's history.
    */
-  readonly cachedMerges: (thread: CodeThread) => ReadonlyArray<MergedPullRequest>;
+  readonly cachedMerges: (thread: ThreadWithCheckout) => ReadonlyArray<MergedPullRequest>;
   /**
    * The pull requests the cache shows closed without merging as this thread's
    * own delivery. Read only while the closed rule is on.
    */
-  readonly cachedClosed: (thread: CodeThread) => ReadonlyArray<MergedPullRequest>;
+  readonly cachedClosed: (thread: ThreadWithCheckout) => ReadonlyArray<MergedPullRequest>;
   /** Whether the cache shows an open pull request this thread delivers. */
-  readonly deliversOpenPullRequest: (thread: CodeThread) => boolean;
+  readonly deliversOpenPullRequest: (thread: ThreadWithCheckout) => boolean;
   /** A finished turn's decision still waiting on the person keeps the thread in view. */
-  readonly decisionPending: (thread: CodeThread) => boolean;
+  readonly decisionPending: (thread: ThreadWithCheckout) => boolean;
   readonly samePullRequest: SameMergedPullRequest;
   readonly putAway: (
     threadId: ThreadId,
@@ -81,7 +81,7 @@ export interface MergedThreadPutAwayOptions {
  * shares a number or a branch name with the thread's own.
  */
 export function threadDeliversPullRequest(input: {
-  readonly thread: Pick<CodeThread, "deliveryTarget" | "projectId">;
+  readonly thread: Pick<ThreadWithCheckout, "deliveryTarget" | "projectId">;
   readonly own: ReadonlyArray<CodeThreadOwnPullRequest>;
   readonly pullRequest: {
     readonly repositoryOwner: string;
@@ -90,7 +90,7 @@ export function threadDeliversPullRequest(input: {
     readonly headBranch: string;
   };
   readonly sameRepository: (
-    projectId: CodeThread["projectId"],
+    projectId: ThreadWithCheckout["projectId"],
     left: { readonly owner: string; readonly name: string },
     right: { readonly owner: string; readonly name: string },
   ) => boolean;
@@ -179,7 +179,7 @@ export class MergedThreadPutAway {
   }
 
   /** Whether the thread's merged or closed pull request put it away just now. */
-  async #consider(thread: CodeThread): Promise<boolean> {
+  async #consider(thread: ThreadWithCheckout): Promise<boolean> {
     try {
       const merges = await this.#merges(thread);
       const same = (left: MergedPullRequest, right: MergedPullRequest) =>
@@ -211,7 +211,7 @@ export class MergedThreadPutAway {
    * another still shows (a GitHub sign-out clears the refresh cache) never
    * reads as new.
    */
-  async #merges(thread: CodeThread): Promise<ReadonlyArray<MergedPullRequest>> {
+  async #merges(thread: ThreadWithCheckout): Promise<ReadonlyArray<MergedPullRequest>> {
     const rules = this.#options.rules();
     const view = await this.#options.metadata.project([
       { thread, projectProjectionPresent: this.#options.projectExists(thread.projectId) },
@@ -293,6 +293,6 @@ export class MergedThreadPutAway {
 }
 
 /** A coordinator ends by its own done-when condition, never by a merge it did not make. */
-function isCoordinator(thread: CodeThread): boolean {
+function isCoordinator(thread: ThreadWithCheckout): boolean {
   return thread.coordinator === true;
 }

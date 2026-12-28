@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   decodeUtcTimestamp,
   decodeWorkCoordinatorProposalId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeWorkThreadCommandResult,
   decodeThreadId,
   decodeProjectId,
@@ -12,7 +12,7 @@ import {
 import {
   WorkThreadClientFailure,
   createWorkThreadClient,
-  findWorkThread,
+  findThreadWithFolderGrant,
 } from "./workThreadClient";
 
 const projectId = decodeProjectId("21000000-0000-4000-8000-000000000001");
@@ -133,7 +133,7 @@ describe("createWorkThreadClient", () => {
     const answers = (status: number, body: unknown) =>
       new Response(JSON.stringify(body), { status });
     const current = vi.fn().mockResolvedValue(answers(200, { thread: thread() }));
-    const found = await findWorkThread(
+    const found = await findThreadWithFolderGrant(
       createWorkThreadClient({ baseUrl, fetch: current, windowCapability: capability }),
       String(threadId),
     );
@@ -146,7 +146,7 @@ describe("createWorkThreadClient", () => {
       .mockResolvedValueOnce(answers(404, {}))
       .mockResolvedValueOnce(answers(200, { threads: [thread()] }));
     expect(
-      await findWorkThread(
+      await findThreadWithFolderGrant(
         createWorkThreadClient({ baseUrl, fetch: older, windowCapability: capability }),
         String(threadId),
       ),
@@ -156,7 +156,7 @@ describe("createWorkThreadClient", () => {
       .fn()
       .mockResolvedValue(answers(400, { category: "invalid", message: "Thread was not found." }));
     expect(
-      await findWorkThread(
+      await findThreadWithFolderGrant(
         createWorkThreadClient({ baseUrl, fetch: missing, windowCapability: capability }),
         String(threadId),
       ),
@@ -164,7 +164,7 @@ describe("createWorkThreadClient", () => {
 
     const offline = vi.fn().mockRejectedValue(new Error("offline"));
     await expect(
-      findWorkThread(
+      findThreadWithFolderGrant(
         createWorkThreadClient({ baseUrl, fetch: offline, windowCapability: capability }),
         String(threadId),
       ),
@@ -450,7 +450,7 @@ function validCommand(): WorkThreadCommand {
 }
 
 function thread() {
-  return decodeWorkThread({
+  return decodeThreadWithFolderGrant({
     id: threadId,
     projectId,
     title: "Draft brief",

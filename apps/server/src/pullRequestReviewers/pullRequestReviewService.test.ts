@@ -13,7 +13,7 @@ import {
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
   decodeCodeReviewFinding,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
@@ -22,7 +22,7 @@ import {
   decodeUtcTimestamp,
   decodeWindowId,
   type CodeReviewFinding,
-  type CodeThread,
+  type ThreadWithCheckout,
   type EventActor,
   type ProviderRuntimeEvent,
   type PullRequestReviewRoute,
@@ -102,8 +102,10 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function makeThread(executionPolicy: CodeThread["executionPolicy"] = "full-access"): CodeThread {
-  return decodeCodeThread({
+function makeThread(
+  executionPolicy: ThreadWithCheckout["executionPolicy"] = "full-access",
+): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: THREAD_ID,
     projectId: PROJECT_ID,
     bindingRevisionId: "51000000-0000-4000-8000-000000000001",

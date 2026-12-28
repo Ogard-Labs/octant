@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProject,
   decodeWindowId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   LOCAL_HOST_ID,
 } from "@octant/contracts";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
@@ -124,8 +124,8 @@ it("composes the real persisted Code and hydrated Work feedback owner through se
             };
             const thread =
               mode === "work"
-                ? decodeWorkThread(common)
-                : decodeCodeThread({
+                ? decodeThreadWithFolderGrant(common)
+                : decodeThreadWithCheckout({
                     ...common,
                     repositoryId: `repo_${"a".repeat(64)}`,
                     checkoutId: randomUUID(),

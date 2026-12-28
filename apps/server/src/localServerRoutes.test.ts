@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeProjectId, decodeWindowId } from "@octant/contracts";
-import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts";
 import type { ObservedLocalListener } from "./localServers/localListenerPort";
 import { createCodeThreadLocalServerScopeResolver } from "./localServers/localServerScopeResolver";
 import { LocalServerService } from "./localServers/localServerService";
@@ -247,7 +247,7 @@ function createBoundRoute() {
             projectId,
             checkoutId,
             executionPolicy: "full-access",
-          }) as unknown as CodeThread,
+          }) as unknown as ThreadWithCheckout,
         readCheckout: () => ({ id: checkoutId }) as unknown as CodeCheckoutIdentity,
         resolveCheckoutRoot: async () => checkoutRoot,
         ownedPids: () => new Set<number>(),

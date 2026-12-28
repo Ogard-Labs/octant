@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decodeThreadId } from "./threadId";
 import {
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeWorkThreadBootstrap,
   decodeWorkThreadNavigation,
   decodeWorkThreadCommand,
@@ -46,32 +46,39 @@ describe("work thread contracts", () => {
     ).toMatchObject({ defaultAccess: "plan" });
   });
 
-  it("decodes WorkThread with required projectId and rejects excess fields", () => {
+  it("decodes ThreadWithFolderGrant with required projectId and rejects excess fields", () => {
     // A thread journaled before access existed reads as ask-first.
-    expect(decodeWorkThread(threadFixture)).toEqual({ ...threadFixture, access: "ask-first" });
-    expect(decodeWorkThread({ ...threadFixture, access: "auto-accept-edits" }).access).toBe(
-      "auto-accept-edits",
-    );
+    expect(decodeThreadWithFolderGrant(threadFixture)).toEqual({
+      ...threadFixture,
+      access: "ask-first",
+    });
+    expect(
+      decodeThreadWithFolderGrant({ ...threadFixture, access: "auto-accept-edits" }).access,
+    ).toBe("auto-accept-edits");
     // Work shares Code's levels, Full access, Auto and Plan included.
-    expect(decodeWorkThread({ ...threadFixture, access: "full-access" }).access).toBe(
+    expect(decodeThreadWithFolderGrant({ ...threadFixture, access: "full-access" }).access).toBe(
       "full-access",
     );
-    expect(decodeWorkThread({ ...threadFixture, access: "auto" }).access).toBe("auto");
+    expect(decodeThreadWithFolderGrant({ ...threadFixture, access: "auto" }).access).toBe("auto");
     expect(
-      decodeWorkThread({ ...threadFixture, access: "plan", planReturnAccess: "auto" }),
+      decodeThreadWithFolderGrant({ ...threadFixture, access: "plan", planReturnAccess: "auto" }),
     ).toMatchObject({ access: "plan", planReturnAccess: "auto" });
     // An approved plan never returns a thread to Full access.
     expect(() =>
-      decodeWorkThread({ ...threadFixture, access: "plan", planReturnAccess: "full-access" }),
+      decodeThreadWithFolderGrant({
+        ...threadFixture,
+        access: "plan",
+        planReturnAccess: "full-access",
+      }),
     ).toThrow();
     expect(
-      decodeWorkThread({
+      decodeThreadWithFolderGrant({
         ...threadFixture,
         workingDirectory: "research/brief",
       }),
     ).toMatchObject({ workingDirectory: "research/brief" });
-    expect(() => decodeWorkThread({ ...threadFixture, projectId: undefined })).toThrow();
-    expect(() => decodeWorkThread({ ...threadFixture, secret: "x" })).toThrow();
+    expect(() => decodeThreadWithFolderGrant({ ...threadFixture, projectId: undefined })).toThrow();
+    expect(() => decodeThreadWithFolderGrant({ ...threadFixture, secret: "x" })).toThrow();
   });
 
   it("keeps sidebar navigation projection-only and requires explicit runtime state", () => {
@@ -398,7 +405,7 @@ describe("Work thread rest commands", () => {
       }),
     ).toThrow();
     expect(
-      decodeWorkThread({
+      decodeThreadWithFolderGrant({
         ...threadFixture,
         completedAt: "2026-01-01T09:00:00.000Z",
         snooze: { until: "2026-01-02T09:00:00.000Z", at: "2026-01-01T09:00:00.000Z" },
@@ -430,7 +437,7 @@ describe("Work thread rest commands", () => {
   });
 
   it("carries a pin on the thread, and reads a thread journaled before pins as not pinned", () => {
-    expect(decodeWorkThread({ ...threadFixture, pinned: true }).pinned).toBe(true);
-    expect(decodeWorkThread(threadFixture).pinned).toBeUndefined();
+    expect(decodeThreadWithFolderGrant({ ...threadFixture, pinned: true }).pinned).toBe(true);
+    expect(decodeThreadWithFolderGrant(threadFixture).pinned).toBeUndefined();
   });
 });

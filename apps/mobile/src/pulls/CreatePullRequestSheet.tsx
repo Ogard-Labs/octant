@@ -8,7 +8,7 @@ import {
 import {
   decodeBrowserThreadId,
   type CodeOperationCommand,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import { browserProofPullRequestSection } from "@octant/domain";
 import { radii, useTheme } from "../../design-system";
@@ -22,7 +22,7 @@ export interface CreatePullRequestSheetProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly confirmOperation?:
     | ((command: CodeOperationCommand) => Promise<string | undefined>)
     | undefined;

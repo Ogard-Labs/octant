@@ -16,7 +16,7 @@ import {
   type AggregateVersion,
   type WindowId,
   type ZenFocusZone,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
   type ZenResult,
 } from "@octant/contracts";
@@ -478,7 +478,7 @@ describe("ZenService durable Notes and Checklist widgets", () => {
   });
 });
 
-function assistantThread(): ChatThread {
+function assistantThread(): ThreadWithoutFolder {
   return {
     id: ids.thread,
     title: "Navigator",
@@ -491,7 +491,7 @@ function assistantThread(): ChatThread {
     version: 1,
     createdAt: "2026-07-28T12:00:00.000Z",
     updatedAt: "2026-07-28T12:00:00.000Z",
-  } as unknown as ChatThread;
+  } as unknown as ThreadWithoutFolder;
 }
 
 function providerState(toolCapability: "supported" | "unsupported") {
@@ -1125,8 +1125,8 @@ describe("ZenService Navigator", () => {
   it("coalesces parallel first-open requests into one ordinary Chat thread", async () => {
     let current = space();
     const thread = assistantThread();
-    let finishCreate!: (value: ChatThread) => void;
-    const pendingCreate = new Promise<ChatThread>((resolve) => {
+    let finishCreate!: (value: ThreadWithoutFolder) => void;
+    const pendingCreate = new Promise<ThreadWithoutFolder>((resolve) => {
       finishCreate = resolve;
     });
     const create = vi.fn(async () => await pendingCreate);

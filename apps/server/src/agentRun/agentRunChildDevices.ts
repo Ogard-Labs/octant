@@ -4,7 +4,7 @@ import type {
   AndroidEmulatorRequest,
   AppleActionRequest,
   AppleSimulatorRequest,
-  CodeThread,
+  ThreadWithCheckout,
   ToolActionApproval,
   ToolActionAuthority,
   WindowId,
@@ -129,7 +129,7 @@ function isBootedDevice(value: unknown): value is ChildBootedDevice {
 export interface ChildDeviceToolInput extends ChildCodeToolInput {
   readonly ledger: ChildBootedDeviceLedger;
   /** What the person is asked about one effect, in the words a thread's own device ask uses. */
-  readonly describe: (effect: CodeDeviceApprovalEffect, thread: CodeThread) => string;
+  readonly describe: (effect: CodeDeviceApprovalEffect, thread: ThreadWithCheckout) => string;
   /** The commit the child's worktree stands on, proven for this call; undefined refuses it. */
   readonly head: (threadId: string) => Promise<string | undefined>;
   /**
@@ -149,7 +149,7 @@ export interface ChildDeviceToolInput extends ChildCodeToolInput {
 /** Whether a helper's device effect of this kind runs with no card: a lifecycle effect outside Strict. */
 function lifecycleOutsideStrict(
   input: Pick<ChildDeviceToolInput, "strict">,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   kind: string | undefined,
 ): boolean {
   if (kind === undefined || !isDeviceLifecycleKind(kind)) return false;
@@ -172,7 +172,7 @@ function strictNow(input: Pick<ChildDeviceToolInput, "strict">): boolean {
  */
 function settledForHelper(
   input: Pick<ChildDeviceToolInput, "host" | "settledForParent" | "strict">,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   kind: string | undefined,
 ): boolean {
   const windowId = input.host.window();
@@ -199,7 +199,7 @@ function deviceTool(
       kind?: string,
     ) => Promise<
       | {
-          readonly thread: CodeThread;
+          readonly thread: ThreadWithCheckout;
           readonly folder: string;
           readonly head: string;
           readonly approvalValid: boolean;
@@ -229,7 +229,7 @@ function deviceTool(
   const platform = toolName === APPLE ? "apple" : "android";
   const only = [toolName];
   let stopping = false;
-  const threadNow = (): CodeThread | undefined => {
+  const threadNow = (): ThreadWithCheckout | undefined => {
     const live = !stopping && host.current() && host.attended() ? threads.read(host) : undefined;
     const current = live?.parent.checkoutId === child.parent.checkoutId ? live.thread : undefined;
     return current === undefined ? undefined : { ...current, toolConstraints: only };
@@ -441,7 +441,7 @@ export function childAppleTools(
     const contextFor = async (
       scope: {
         readonly authority: ToolActionAuthority;
-        readonly checkoutId: CodeThread["checkoutId"];
+        readonly checkoutId: ThreadWithCheckout["checkoutId"];
       },
       approval?: ToolActionApproval,
       kind?: string,
@@ -663,7 +663,7 @@ export function childAndroidTools(
     const contextFor = async (
       scope: {
         readonly authority: ToolActionAuthority;
-        readonly checkoutId: CodeThread["checkoutId"];
+        readonly checkoutId: ThreadWithCheckout["checkoutId"];
       },
       approval?: ToolActionApproval,
       kind?: string,

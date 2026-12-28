@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ChatThread, WindowId } from "@octant/contracts";
+import type { ThreadWithoutFolder, WindowId } from "@octant/contracts";
 import { LINKED_THREAD_REVIEW_ISOLATED_AUTHORITY } from "@octant/domain";
 import { createLinkedThreadRuntime } from "./linkedThreadRuntime";
 
@@ -17,7 +17,7 @@ const sourceThread = {
   version: 2,
   createdAt: now,
   updatedAt: now,
-} as ChatThread;
+} as ThreadWithoutFolder;
 
 describe("createLinkedThreadRuntime", () => {
   it("creates real Chat peers with the source route and starts each review turn", async () => {

@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   OwnerThreadWake,
   OwnerThreadWakeChangeRequest,
   Project,
+  ThreadId,
 } from "@octant/contracts";
 import type { CodeService } from "../code/codeService";
 
@@ -21,7 +22,7 @@ export interface OwnerThreadWakeAuthority {
   readonly fresh: boolean;
 }
 export interface OwnerThreadWakeHost {
-  readonly read: (threadId: CodeThread["id"]) => Promise<OwnerThreadWakeRead>;
+  readonly read: (threadId: ThreadId) => Promise<OwnerThreadWakeRead>;
   readonly change: (
     request: OwnerThreadWakeChangeRequest,
     authority: OwnerThreadWakeAuthority,
@@ -34,12 +35,12 @@ export interface OwnerThreadWakeHost {
  * or stopping a coordinator stays a person's choice at a window on this host.
  */
 export function createOwnerThreadWakeHost(options: {
-  readonly readCodeThread: (threadId: CodeThread["id"]) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (projectId: Project["id"]) => Project | undefined;
   readonly code: Pick<CodeService, "changeOwnerWake"> | undefined;
 }): OwnerThreadWakeHost {
-  const snapshot = (threadId: CodeThread["id"]): OwnerThreadWakeRead => {
-    const thread = options.readCodeThread(threadId);
+  const snapshot = (threadId: ThreadId): OwnerThreadWakeRead => {
+    const thread = options.readThreadWithCheckout(threadId);
     const project = thread === undefined ? undefined : options.readProject(thread.projectId);
     if (
       thread?.lifecycle !== "active" ||
@@ -75,7 +76,7 @@ export function createOwnerThreadWakeHost(options: {
         return { status: "refused", kind: "wake-stale" };
       if (request.switch === "coordinator-wake" && before.wake.coordinatorWake === undefined)
         return { status: "refused", kind: "not-a-worker" };
-      const current = options.readCodeThread(request.threadId);
+      const current = options.readThreadWithCheckout(request.threadId);
       if (current === undefined) return { status: "refused", kind: "not-found" };
       try {
         // No await between the snapshot and the synchronous service

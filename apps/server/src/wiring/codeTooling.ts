@@ -23,7 +23,7 @@ import {
   decodeCodeFileId,
   decodeCodeTerminalId,
   type CodeCheckoutId,
-  type CodeThread,
+  type ThreadWithCheckout,
   decodeProjectId,
   decodeWindowId,
   type UtcTimestamp,
@@ -301,10 +301,10 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
   // A Code child run is read by its own id, in its own worktree, at its own
   // level; it has no extra folders, and its parent's Strict value holds for it.
   const codeOrChildThread = (id: ThreadId) =>
-    persistence.readCodeThread(id) ?? childCodeThreads.readThread(id);
+    persistence.readThreadWithCheckout(id) ?? childCodeThreads.readThread(id);
   const codeOrChildCheckout = (id: CodeCheckoutId) =>
     persistence.readCodeCheckout(id) ?? childCodeThreads.readCheckout(id);
-  const isChildThread = (thread: CodeThread) =>
+  const isChildThread = (thread: ThreadWithCheckout) =>
     childCodeThreads.parentOf(String(thread.id)) !== undefined;
   const strictThreadOf = (threadId: string) => childCodeThreads.parentOf(threadId) ?? threadId;
   const resolveCodeOrChildRoot: typeof resolveRootWithExtraFolders = (
@@ -411,7 +411,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           executionPolicy: view.thread.executionPolicy,
           authorityRevision,
           current: () => {
-            const fresh = persistence.readCodeThread(view.thread.id);
+            const fresh = persistence.readThreadWithCheckout(view.thread.id);
             const checkout = persistence.readCodeCheckout(view.checkout.id);
             const placed =
               fresh === undefined ? undefined : serverThreadOf(serverProjectStore, fresh);
@@ -578,7 +578,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               );
               if (rooted === undefined) return undefined;
               const active = () => {
-                const fresh = persistence.readCodeThread(thread.id);
+                const fresh = persistence.readThreadWithCheckout(thread.id);
                 const present = persistence.readCodeCheckout(checkout.id);
                 return (
                   fresh !== undefined &&
@@ -865,7 +865,10 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     const languageService = new CodeLanguageService({
       authority: {
         readThread: codeOrChildThread,
-        readThreads: () => [...persistence.readCodeThreads(), ...childCodeThreads.readThreads()],
+        readThreads: () => [
+          ...persistence.readThreadsWithCheckout(),
+          ...childCodeThreads.readThreads(),
+        ],
         readCheckout: codeOrChildCheckout,
         // Read for every proxy decision, so it cannot wait on a receipt file:
         // routes through the shared checkout-root resolver synchronously so a
@@ -1175,7 +1178,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         )
           return false;
         if (mode === "code") {
-          const thread = persistence.readCodeThread(decodeThreadId(threadId));
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           if (thread === undefined) return false;
           return (
             String(thread.projectId) === projectId &&
@@ -1194,7 +1197,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               }))
           );
         }
-        const thread = persistence.readChatThread(decodeThreadId(threadId));
+        const thread = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
         if (
           thread === undefined ||
           thread.lifecycle === "deleting" ||
@@ -1246,7 +1249,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           };
         }),
       canAccessProject: async (windowId, projectId) => canAccessCodeProject(windowId, projectId),
-      listThreads: () => persistence.readCodeThreads(),
+      listThreads: () => persistence.readThreadsWithCheckout(),
       isProjectConversation: (projectId, threadId) =>
         String(projectConversationId(persistence.journal, projectId)) === String(threadId),
       readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
@@ -1262,7 +1265,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       checkoutId: CodeCheckoutId,
       signal: AbortSignal,
     ) => {
-      const thread = persistence.readCodeThread(threadId);
+      const thread = persistence.readThreadWithCheckout(threadId);
       if (thread === undefined || !(await canAccessCodeProject(windowId, thread.projectId))) {
         throw new Error("Checkout is unauthorized.");
       }
@@ -1374,7 +1377,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       scopes: createCodeThreadLocalServerScopeResolver({
         projects: projectService,
         source: {
-          readThread: (threadId) => persistence.readCodeThread(threadId),
+          readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
           readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
           resolveCheckoutRoot: async (windowId, thread, checkout) =>
             (await roots.resolve(windowId, thread, checkout, codeWorkingDirectoryProbePath))
@@ -1385,7 +1388,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       hostScopes: createRunningServiceScopeResolver({
         projects: projectService,
         source: {
-          readThreads: persistence.readCodeThreads,
+          readThreads: persistence.readThreadsWithCheckout,
           readCheckout: persistence.readCodeCheckout,
           // Only the ownership receipt or external linked-worktree binding the
           // host wrote for this thread vouches for the folder; the same fields
@@ -1449,7 +1452,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         }),
       canOpenThread: async (scopeId, threadId) =>
         (await routeCodeService.read(scopeId, threadId)) !== undefined,
-      readThread: persistence.readCodeThread,
+      readThread: persistence.readThreadWithCheckout,
       readOpenGrants: persistence.readOpenRemoteServerGrants,
       confirmEndpoint: createLiveLocalListenerHoldingProbe({
         ownedProcessRoots: ownedTerminalProcessRoots,
@@ -1469,7 +1472,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     const desktopPreviews = createDesktopPreviewService({
       lease: deps.desktopLeases.previewTarget,
       revision: (caller) => {
-        const thread = persistence.readCodeThread(decodeThreadId(caller.owner.threadId));
+        const thread = persistence.readThreadWithCheckout(decodeThreadId(caller.owner.threadId));
         return thread === undefined
           ? undefined
           : JSON.stringify([
@@ -1482,7 +1485,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       },
       observe: async (caller, port) => {
         const threadId = decodeThreadId(caller.owner.threadId);
-        const thread = persistence.readCodeThread(threadId);
+        const thread = persistence.readThreadWithCheckout(threadId);
         if (thread === undefined || caller.scopeId === undefined) return { status: "not-listed" };
         const windowId = decodeWindowId(caller.scopeId);
         const listed = await localServerService.execute(
@@ -1614,7 +1617,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               fileId,
             });
           } else {
-            const thread = persistence.readCodeThread(threadId);
+            const thread = persistence.readThreadWithCheckout(threadId);
             const checkout = persistence.readCodeCheckout(checkoutId);
             const reference = persistence.readCodeFileReference(fileId);
             if (
@@ -1655,7 +1658,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       },
     });
     // A Code thread's checkout root, for a window that may use the thread.
-    const codeThreadCheckoutRoot = async (windowId: WindowId, thread: CodeThread) => {
+    const codeThreadCheckoutRoot = async (windowId: WindowId, thread: ThreadWithCheckout) => {
       const checkout = persistence.readCodeCheckout(thread.checkoutId);
       if (checkout === undefined || !isCodeCheckoutOpenTargetCurrent({ thread, checkout })) {
         return undefined;
@@ -1676,7 +1679,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       desktopBridgeSecret: options.desktopBridgeSecret,
       windowAuthorityStore,
       resolve: async (input) => {
-        const thread = persistence.readCodeThread(decodeThreadId(input.threadId));
+        const thread = persistence.readThreadWithCheckout(decodeThreadId(input.threadId));
         if (thread === undefined) return undefined;
         const checkoutRoot = await codeThreadCheckoutRoot(decodeWindowId(input.windowId), thread);
         return checkoutRoot === undefined ? undefined : { checkoutRoot };
@@ -1716,7 +1719,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             boundFolders: [project.binding.canonicalRoot, ...projectExtraFolderRoots(project)],
           });
         }
-        const thread = persistence.readCodeThread(decodeThreadId(input.threadId));
+        const thread = persistence.readThreadWithCheckout(decodeThreadId(input.threadId));
         if (
           thread === undefined ||
           serverProjectStore.project(String(thread.projectId)) !== undefined

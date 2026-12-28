@@ -20,7 +20,7 @@ import {
 import type { OctantHostBridge } from "../shell/hostBridge";
 import type { useShellController } from "../shell/useShellController";
 import type { useSidebarBackgroundFetcher } from "../shell/useShellPresentation";
-import type { CodeThread } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/code";
 import type { ThemeSettings } from "@octant/contracts/theme";
 import type { ZenSourceContext } from "@octant/contracts/zen";
 import type { resolveAppBackground } from "@octant/domain/theme-policy";
@@ -45,7 +45,7 @@ export interface ZenContainerProps {
   readonly appBackgroundFetcher: ReturnType<typeof useSidebarBackgroundFetcher>;
   readonly children: ReactNode;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
-  readonly codeThreads: ReadonlyArray<CodeThread> | undefined;
+  readonly codeThreads: ReadonlyArray<ThreadWithCheckout> | undefined;
   readonly createCodeOperationId: () => CodeOperationId;
   readonly hostBridge?: OctantHostBridge;
   /** Opens a thread in the shell; the Project browser's agent pages use it. */

@@ -22,7 +22,7 @@ import {
   decodeRemoteServerGrantId,
   decodeRemoteServerGrantOpenedPayload,
   decodeRemoteServerGrantResult,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type EventActor,
   type RemoteServerGrantCloseReason,
@@ -217,7 +217,7 @@ export interface RemoteServerGrantServiceOptions {
   readonly canOpenThread: (scopeId: WindowId, threadId: ThreadId) => Promise<boolean>;
   readonly readThread: (
     threadId: ThreadId,
-  ) => Pick<CodeThread, "lifecycle" | "executionPolicy"> | undefined;
+  ) => Pick<ThreadWithCheckout, "lifecycle" | "executionPolicy"> | undefined;
   /** Grants a past run of this host journaled as open. */
   readonly readOpenGrants: () => ReadonlyArray<OpenRemoteServerGrantRecord>;
   /**

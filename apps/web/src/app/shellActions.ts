@@ -17,8 +17,9 @@ import type {
   LocalServerOpenTarget,
   RunningService,
   ThreadBoardPullRequestIdentity,
-  WorkThread,
+  ThreadWithFolderGrant,
   WorkThreadCommand,
+  AggregateVersion,
 } from "@octant/contracts";
 import type { SavedComposerDraft } from "../composer/composerStashStore";
 import type { KeepNewThreadDraftResult } from "../composer/newThreadDrafts";
@@ -342,7 +343,7 @@ export type ShellActions = {
   readonly runWorkRestCommand: (
     threadId: string,
     act: string,
-    command: (expectedVersion: WorkThread["version"]) => WorkThreadCommand,
+    command: (expectedVersion: AggregateVersion) => WorkThreadCommand,
   ) => Promise<void>;
   readonly searchEveryThread: (query: string) => void;
   /** The host's search in the sidebar's modes, narrowed to its Project scope. */
@@ -509,7 +510,10 @@ export type ShellActions = {
   readonly threadInFront: () => string | undefined;
   readonly tryWorkRestCommand: (
     threadId: string,
-    command: (expectedVersion: WorkThread["version"], thread: WorkThread) => WorkThreadCommand,
+    command: (
+      expectedVersion: AggregateVersion,
+      thread: ThreadWithFolderGrant,
+    ) => WorkThreadCommand,
   ) => Promise<ThreadRestOutcome>;
   readonly updateSettings: ShellController["updateSettings"];
   readonly viewAllChatProjectThreads: NonNullable<

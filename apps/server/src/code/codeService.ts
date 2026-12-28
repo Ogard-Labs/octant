@@ -141,7 +141,7 @@ import {
   decodeCodeCitedFileResultEnvelope,
   decodeCodeFileOpenResultEnvelope,
   decodeCodeFileSaveResultEnvelope,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeRepositoryTestListing,
   decodeCodeThreadCreated,
   decodeCodeThreadUpdated,
@@ -187,9 +187,9 @@ import {
   type CodeRepositoryTestListing,
   type CodeSettings,
   type CodeWorktreeSettings,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeThreadActivity,
-  type CodeThreadForkOrigin,
+  type CheckoutForkOrigin,
   type ThreadId,
   decodeThreadId,
   type CoordinatorWorkerChoice,
@@ -627,15 +627,17 @@ export interface CodePersistencePort {
   readonly journal: Pick<Journal, "append" | "replay" | "replayAggregate"> &
     Partial<Pick<Journal, "transaction">>;
   readonly readCodeSettings: () => { readonly settings: CodeSettings } | undefined;
-  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /** The modes whose journaled thread answers to this id. */
   readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
-  readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
-  readonly readListedCodeThreads: (scope?: "navigation" | "listed") => ReadonlyArray<CodeThread>;
-  readonly readArchivedCodeThreads: (page: {
+  readonly readThreadsWithCheckout: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly readListedThreadsWithCheckout: (
+    scope?: "navigation" | "listed",
+  ) => ReadonlyArray<ThreadWithCheckout>;
+  readonly readArchivedThreadsWithCheckout: (page: {
     readonly before?: ArchivedThreadsPosition;
     readonly limit: number;
-  }) => ReadonlyArray<CodeThread>;
+  }) => ReadonlyArray<ThreadWithCheckout>;
   /** Message search over listed threads; absent where the host keeps no search projection. */
   readonly searchCodeTranscript?: (
     query: string,
@@ -664,9 +666,7 @@ export interface CodePersistencePort {
   readonly readCodeThreadView: (threadId: ThreadId) => CodeThreadView | undefined;
   readonly readProject?: (projectId: ProjectId) => Project | undefined;
   /** The account a thread runs on or would move to; absent refuses every account move. */
-  readonly readProviderInstance?: (
-    instanceId: CodeThread["providerInstanceId"],
-  ) => ProviderInstance | undefined;
+  readonly readProviderInstance?: (instanceId: ProviderInstanceId) => ProviderInstance | undefined;
   readonly readAgentProfileBinding?: (
     profileId: AgentProfileId,
   ) => { readonly profile: AgentProfile; readonly scope: AgentProfileScope } | undefined;
@@ -792,11 +792,14 @@ export type CodeForkPoint =
 export interface CodeForkPointPort {
   readonly resolve: (
     windowId: WindowId,
-    source: CodeThread,
+    source: ThreadWithCheckout,
     throughOperationId: string,
   ) => Promise<CodeForkPoint>;
   /** The thread's checkout as it stands now, for a move into a worktree. */
-  readonly capture: (windowId: WindowId, source: CodeThread) => Promise<CodeCheckoutCapture>;
+  readonly capture: (
+    windowId: WindowId,
+    source: ThreadWithCheckout,
+  ) => Promise<CodeCheckoutCapture>;
 }
 
 /**
@@ -920,7 +923,7 @@ export interface CodeFileRootResolution {
 export interface CodeFileRootAuthorityPort {
   readonly resolve: (
     authenticatedWindowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     relativePath: CodeRelativePath,
     /** Stops the probe: its Git is killed and it resolves nothing once aborted. */
@@ -1146,7 +1149,7 @@ export interface CodeServiceOptions {
    * left the registry.
    */
   readonly serverGitHistory?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => { readonly root: string; readonly reader: Pick<GitHistoryPort, "read"> } | undefined;
   readonly lineAttribution?: {
     readonly history: (
@@ -1176,7 +1179,7 @@ export interface CodeServiceOptions {
   readonly threadStrict?: (threadId: ThreadId) => boolean;
   /** Per-thread extra bound roots; falls back to the Project's extra folders when absent. */
   readonly resolveThreadExtraFolders?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => ReadonlyArray<string> | Promise<ReadonlyArray<string>>;
   /**
    * `list` is optional so a host that never wired a listing capability keeps
@@ -1197,7 +1200,7 @@ export interface CodeServiceOptions {
    * No local root ever resolves such a thread, so nothing here reads this
    * host's disk for it.
    */
-  readonly serverCheckout?: (thread: CodeThread) => CodeServerCheckoutPort | undefined;
+  readonly serverCheckout?: (thread: ThreadWithCheckout) => CodeServerCheckoutPort | undefined;
   /**
    * Live observation of the bound checkout. Optional for the same reason as
    * `files.list`: a host that wired no watcher ends the stream immediately, so
@@ -1307,25 +1310,25 @@ export interface CodeServiceOptions {
     ) => Promise<CodeForkMergeBackOutcome>;
   };
   readonly probeProvider?: (
-    providerInstanceId: CodeThread["providerInstanceId"],
+    providerInstanceId: ProviderInstanceId,
     selection?: ProjectModelSelection,
   ) => Promise<ProviderProbeResult>;
   /** Server-authoritative Project provider/model policy gate. */
   readonly isProviderModelAllowed?: (input: {
     readonly projectId: ProjectId;
-    readonly providerInstanceId: CodeThread["providerInstanceId"];
+    readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
   }) => boolean;
   readonly workingDirectories: {
     readonly validateChoice?: (
       windowId: WindowId,
       projectId: ProjectId,
-      folderId: CodeThread["workingFolderId"],
+      folderId: ThreadWithCheckout["workingFolderId"],
       directory: ThreadWorkingDirectory | undefined,
     ) => Promise<boolean>;
     readonly resolve: (
       authenticatedWindowId: WindowId,
-      thread: CodeThread,
+      thread: ThreadWithCheckout,
       checkout: CodeCheckoutIdentity,
       workingDirectory: ThreadWorkingDirectory,
     ) => Promise<string | undefined>;
@@ -1418,20 +1421,20 @@ export interface CodeLinkedIssuesPort {
 }
 
 export interface CodeNavigationTouchedIssueSource {
-  issuesFor(threadId: ThreadId, thread?: CodeThread): ReadonlyArray<ThreadTouchedIssue>;
+  issuesFor(threadId: ThreadId, thread?: ThreadWithCheckout): ReadonlyArray<ThreadTouchedIssue>;
   /**
    * `issuesFor` for a whole list, keyed by thread id, so a list read does not
    * ask per thread. A thread left out is asked alone.
    */
   issuesForThreads?(
-    threads: ReadonlyArray<CodeThread>,
+    threads: ReadonlyArray<ThreadWithCheckout>,
   ): ReadonlyMap<string, ReadonlyArray<ThreadTouchedIssue>>;
   linearConnected(): boolean;
   /**
    * The host the Project's remotes last resolved, or undefined before they
    * have: an issue is then left out rather than linked on github.com.
    */
-  repositoryHost?(projectId: CodeThread["projectId"]): string | undefined;
+  repositoryHost?(projectId: ThreadWithCheckout["projectId"]): string | undefined;
 }
 
 export interface CodeNavigationPullRequestSource {
@@ -1503,8 +1506,8 @@ function listingDirectory(
 /** Drop the flag rather than storing `false`, so a pre-flag journal and an opt-out replay the same. */
 /** A thread without the two choices a mode change states afresh. */
 function withoutAccessChoices(
-  thread: CodeThread,
-): Omit<CodeThread, "autoApprove" | "fullAccessSandbox" | "planReturnPolicy" | "strict"> {
+  thread: ThreadWithCheckout,
+): Omit<ThreadWithCheckout, "autoApprove" | "fullAccessSandbox" | "planReturnPolicy" | "strict"> {
   // Strict is dropped too, so the change's own choice (or null, returning
   // the thread to its Project's and Settings' default) is all that stays.
   const {
@@ -1548,7 +1551,7 @@ function readWaitingSince(
 }
 
 /** A check snooze cannot follow a thread into a new Project, binding or lifecycle. */
-function withoutCheckSnooze(thread: CodeThread): CodeThread {
+function withoutCheckSnooze(thread: ThreadWithCheckout): ThreadWithCheckout {
   if (!thread.snooze?.checkWaitGeneration) return thread;
   const { snooze: _snooze, ...rest } = thread;
   return rest;
@@ -1559,11 +1562,11 @@ function withoutCheckSnooze(thread: CodeThread): CodeThread {
  * renewed: one entry per pull request, the newest kept within the bound.
  */
 function withUnlinkedPullRequest(
-  current: CodeThread["unlinkedPullRequests"],
+  current: ThreadWithCheckout["unlinkedPullRequests"],
   command: { readonly owner: string; readonly repository: string; readonly number: number },
-  unlinkedAt: CodeThread["updatedAt"],
-): NonNullable<CodeThread["unlinkedPullRequests"]> {
-  const same = (entry: NonNullable<CodeThread["unlinkedPullRequests"]>[number]) =>
+  unlinkedAt: UtcTimestamp,
+): NonNullable<ThreadWithCheckout["unlinkedPullRequests"]> {
+  const same = (entry: NonNullable<ThreadWithCheckout["unlinkedPullRequests"]>[number]) =>
     entry.number === command.number &&
     entry.owner.toLowerCase() === command.owner.toLowerCase() &&
     entry.repository.toLowerCase() === command.repository.toLowerCase();
@@ -1986,7 +1989,7 @@ export class CodeService {
     windowId: WindowId,
     projectId: ProjectId,
     signal: AbortSignal,
-  ): Promise<ReadonlyArray<CodeThread>> {
+  ): Promise<ReadonlyArray<ThreadWithCheckout>> {
     if (
       signal.aborted ||
       !this.#access.canBrowseProject(projectId) ||
@@ -1995,14 +1998,14 @@ export class CodeService {
     )
       return [];
     const threads = this.#persistence
-      .readListedCodeThreads("navigation")
+      .readListedThreadsWithCheckout("navigation")
       .filter((thread) => thread.projectId === projectId);
     const works = this.#persistence.readCodeRuntimeWorksForThreads(
       threads.map((thread) => thread.id),
     );
     const subagents = this.#runningSubagentCounts?.();
     const terminals = this.#runningTerminalCounts?.();
-    const busy = new Set<CodeThread["checkoutId"]>();
+    const busy = new Set<ThreadWithCheckout["checkoutId"]>();
     // A coordinator or another non-card thread can still use a card's checkout.
     for (const thread of threads) {
       const id = String(thread.id);
@@ -2108,7 +2111,7 @@ export class CodeService {
    */
   async #observeOwnCheckout(
     scopeId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ): Promise<Awaited<ReturnType<CodeCheckoutObservationPort["observe"]>> | undefined> {
     let prepared;
     try {
@@ -2134,7 +2137,10 @@ export class CodeService {
   }
 
   #isExternalLinkedWorktree(
-    thread: Pick<CodeThread, "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId">,
+    thread: Pick<
+      ThreadWithCheckout,
+      "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId"
+    >,
     checkout: CodeCheckoutIdentity | undefined,
     readProject: (projectId: ProjectId) => Project | undefined = (projectId) =>
       this.#persistence.readProject?.(projectId),
@@ -2155,7 +2161,7 @@ export class CodeService {
    * person's.
    */
   async recheckUnavailableCheckout(scopeId: WindowId, threadId: ThreadId): Promise<void> {
-    const thread = this.#persistence.readCodeThread(threadId);
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) return;
     const persisted = this.#persistence.readCodeCheckout(thread.checkoutId);
     if (persisted?.kind !== "existing-worktree" || persisted.availability !== "unavailable") return;
@@ -2226,7 +2232,7 @@ export class CodeService {
    */
   async checkoutsForListedThreads(
     authenticatedWindowId: WindowId,
-    threads: ReadonlyArray<CodeThread>,
+    threads: ReadonlyArray<ThreadWithCheckout>,
   ): Promise<ReadonlyArray<CodeCheckoutIdentity>> {
     const recoveredCheckouts = new Map<string, CodeCheckoutIdentity>();
     const observedExistingCheckouts = new Map<string, CodeCheckoutIdentity | undefined>();
@@ -2394,7 +2400,7 @@ export class CodeService {
         }
       }
     }
-    const checkoutIdsFor = (listed: ReadonlyArray<CodeThread>) =>
+    const checkoutIdsFor = (listed: ReadonlyArray<ThreadWithCheckout>) =>
       new Set(
         listed.flatMap((thread) => [
           String(thread.checkoutId),
@@ -2422,7 +2428,7 @@ export class CodeService {
       if (checkout.availability !== "available") continue;
       if (checkout.kind !== "managed-worktree") continue;
       if (this.#bindingCheckoutIds.has(String(checkout.id))) continue;
-      allThreadCheckoutIds ??= checkoutIdsFor(this.#persistence.readCodeThreads());
+      allThreadCheckoutIds ??= checkoutIdsFor(this.#persistence.readThreadsWithCheckout());
       if (allThreadCheckoutIds.has(String(checkout.id))) continue;
       // This is a managed-worktree checkout that is available in the projection
       // but has no corresponding thread across ALL persisted threads — it is an
@@ -2453,7 +2459,9 @@ export class CodeService {
    * The threads search may look in for this window: the threads bootstrap
    * lists, by the same browse rule, and the archived ones it no longer lists.
    */
-  async listSearchableThreads(authenticatedWindowId: WindowId): Promise<ReadonlyArray<CodeThread>> {
+  async listSearchableThreads(
+    authenticatedWindowId: WindowId,
+  ): Promise<ReadonlyArray<ThreadWithCheckout>> {
     return this.#visibleThreads(authenticatedWindowId, "all");
   }
 
@@ -2475,7 +2483,7 @@ export class CodeService {
       throw this.#failure("invalid", "Archive cursor is invalid.");
     }
     const page = pageOfArchivedThreads(
-      this.#persistence.readArchivedCodeThreads({
+      this.#persistence.readArchivedThreadsWithCheckout({
         ...(before === undefined ? {} : { before }),
         limit: request.limit + 1,
       }),
@@ -2496,15 +2504,15 @@ export class CodeService {
   async #visibleThreads(
     authenticatedWindowId: WindowId,
     scope: "navigation" | "listed" | "all",
-  ): Promise<CodeThread[]> {
-    const threads: CodeThread[] = [];
+  ): Promise<ThreadWithCheckout[]> {
+    const threads: ThreadWithCheckout[] = [];
     const canBrowseProject = oncePerProject((projectId) =>
       this.#access.canBrowseProject(projectId),
     );
     const stored =
       scope === "all"
-        ? this.#persistence.readCodeThreads()
-        : this.#persistence.readListedCodeThreads(scope);
+        ? this.#persistence.readThreadsWithCheckout()
+        : this.#persistence.readListedThreadsWithCheckout(scope);
     for (const thread of stored) {
       if (canBrowseProject(thread.projectId)) {
         threads.push(this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread));
@@ -2513,7 +2521,7 @@ export class CodeService {
     return threads;
   }
 
-  #visibleActivity(threads: ReadonlyArray<CodeThread>): ReadonlyArray<CodeThreadActivity> {
+  #visibleActivity(threads: ReadonlyArray<ThreadWithCheckout>): ReadonlyArray<CodeThreadActivity> {
     // Filtered by the same authorization the thread list went through: a
     // window that cannot see a thread must not learn that it is running from
     // its activity sequence either.
@@ -2561,7 +2569,7 @@ export class CodeService {
    * renderer shows as coordinators. Drawn from the authority-filtered list, so
    * a window learns nothing about a Project it cannot browse.
    */
-  #visiblePlanners(threads: ReadonlyArray<CodeThread>): {
+  #visiblePlanners(threads: ReadonlyArray<ThreadWithCheckout>): {
     readonly plannerThreadIds?: ReadonlyArray<ThreadId>;
   } {
     const read = this.#persistence.readCodePlannerThreadId;
@@ -2583,16 +2591,16 @@ export class CodeService {
     return { plannerThreadIds };
   }
 
-  #boundConversation(projectId: ProjectId): CodeThread | undefined {
+  #boundConversation(projectId: ProjectId): ThreadWithCheckout | undefined {
     const id = projectConversationId(this.#persistence.journal, projectId);
     if (id === undefined) return undefined;
-    const thread = this.#persistence.readCodeThread(id);
+    const thread = this.#persistence.readThreadWithCheckout(id);
     if (thread?.projectId !== projectId)
       throw this.#failure("unavailable", "The Project conversation could not be recovered.");
     return thread;
   }
 
-  #visibleConversations(threads: ReadonlyArray<CodeThread>) {
+  #visibleConversations(threads: ReadonlyArray<ThreadWithCheckout>) {
     const conversationByProject = new Map<string, ThreadId | undefined>();
     const ids = threads
       .filter((thread) => {
@@ -2612,7 +2620,7 @@ export class CodeService {
   }
 
   /** Whether a thread is its Project's designated planner, which reads as a coordinator. */
-  #isDesignatedPlanner(thread: CodeThread): boolean {
+  #isDesignatedPlanner(thread: ThreadWithCheckout): boolean {
     const planner = this.#persistence.readCodePlannerThreadId?.(thread.projectId);
     return planner !== undefined && String(planner) === String(thread.id);
   }
@@ -2631,7 +2639,7 @@ export class CodeService {
     const journal = this.#persistence.journal;
     if (!journal.transaction) return;
     journal.transaction(() => {
-      const current = this.#persistence.readCodeThread(wait.threadId);
+      const current = this.#persistence.readThreadWithCheckout(wait.threadId);
       if (
         !current ||
         current.projectId !== wait.target.projectId ||
@@ -2645,7 +2653,7 @@ export class CodeService {
       )
         return;
       const updatedAt = decodeTimestamp(this.#clock());
-      const thread = decodeCodeThread({
+      const thread = decodeThreadWithCheckout({
         ...current,
         snooze: { ...current.snooze, until: updatedAt },
         ...nextThreadRevision(current, updatedAt, "preserve"),
@@ -2671,7 +2679,7 @@ export class CodeService {
 
   /** Authoritative sidebar status facts for one Code thread, used by folder rules. */
   threadStatusFacts(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     nowIso: string,
     waits?: ReadonlyMap<string, string>,
   ): Partial<SidebarThreadStatusInput> {
@@ -2762,7 +2770,7 @@ export class CodeService {
   }
 
   #visibleRuntime(
-    threads: ReadonlyArray<CodeThread>,
+    threads: ReadonlyArray<ThreadWithCheckout>,
     pullRequests: ThreadBoardPullRequestSnapshot | undefined,
     activity: ReadonlyArray<CodeThreadActivity>,
   ): ReadonlyArray<CodeNavigationRuntime> {
@@ -2869,7 +2877,7 @@ export class CodeService {
    * frames.
    */
   #limitedFact(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     works: ReadonlyArray<ProjectedCodeRuntimeWork>,
   ): { readonly limited?: ThreadUsageLimited; readonly stoppedTurnId?: CodeRuntimeWorkId } {
     const latest = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
@@ -2895,7 +2903,7 @@ export class CodeService {
   }
 
   #linkedIssuesForThreads(
-    threads: ReadonlyArray<CodeThread>,
+    threads: ReadonlyArray<ThreadWithCheckout>,
   ): ReadonlyMap<string, ReadonlyArray<ThreadLinkedIssue>> | undefined {
     try {
       return this.#linkedIssues?.listForThreads?.(threads.map((thread) => String(thread.id)));
@@ -2905,7 +2913,7 @@ export class CodeService {
   }
 
   #linkedIssuesFor(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     listed?: ReadonlyMap<string, ReadonlyArray<ThreadLinkedIssue>>,
   ): ReadonlyArray<ThreadLinkedIssue> | undefined {
     try {
@@ -2922,7 +2930,7 @@ export class CodeService {
    * id through the Linear plugin, which also proves the issue exists.
    */
   async #changeIssueLinks(
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: Extract<
       CodeCommand,
       { readonly kind: "link-code-thread-issue" | "unlink-code-thread-issue" }
@@ -2995,12 +3003,12 @@ export class CodeService {
    */
   #prepareTouchedIssueContext(
     pullRequests: ThreadBoardPullRequestSnapshot | undefined,
-    threads: ReadonlyArray<CodeThread>,
+    threads: ReadonlyArray<ThreadWithCheckout>,
   ):
     | {
         readonly source: CodeNavigationTouchedIssueSource;
         readonly issuesByThread: ReadonlyMap<string, ReadonlyArray<ThreadTouchedIssue>> | undefined;
-        readonly hostOf: (projectId: CodeThread["projectId"]) => string | undefined;
+        readonly hostOf: (projectId: ThreadWithCheckout["projectId"]) => string | undefined;
         readonly pullRequestRepositories: ReadonlyArray<{
           readonly host: string;
           readonly owner: string;
@@ -3014,7 +3022,7 @@ export class CodeService {
     if (source === undefined) return undefined;
     try {
       const hostByProject = new Map<string, string | undefined>();
-      const hostOf = (projectId: CodeThread["projectId"]): string | undefined => {
+      const hostOf = (projectId: ThreadWithCheckout["projectId"]): string | undefined => {
         if (source.repositoryHost === undefined) return "github.com";
         const key = String(projectId);
         if (hostByProject.has(key)) return hostByProject.get(key);
@@ -3048,14 +3056,14 @@ export class CodeService {
   }
 
   #touchedIssuesFor(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     context:
       | {
           readonly source: CodeNavigationTouchedIssueSource;
           readonly issuesByThread:
             | ReadonlyMap<string, ReadonlyArray<ThreadTouchedIssue>>
             | undefined;
-          readonly hostOf: (projectId: CodeThread["projectId"]) => string | undefined;
+          readonly hostOf: (projectId: ThreadWithCheckout["projectId"]) => string | undefined;
           readonly pullRequestRepositories: ReadonlyArray<{
             readonly host: string;
             readonly owner: string;
@@ -3112,7 +3120,7 @@ export class CodeService {
     threadId: ThreadId,
     reads: Readonly<{ worktreeCleanup?: boolean }> = {},
   ): Promise<CodeThreadView> {
-    const thread = this.#persistence.readCodeThread(threadId);
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
     const view = this.#persistence.readCodeThreadView(threadId);
@@ -3133,8 +3141,8 @@ export class CodeService {
    * active-Project checks. Used only by local-owner host export; ordinary
    * window routes still call `read`.
    */
-  readForHostExport(threadId: ThreadId): CodeThread | undefined {
-    return this.#persistence.readCodeThread(threadId);
+  readForHostExport(threadId: ThreadId): ThreadWithCheckout | undefined {
+    return this.#persistence.readThreadWithCheckout(threadId);
   }
 
   /** Called only by the host's owner route after verifying its action-bound unlock. */
@@ -3145,8 +3153,8 @@ export class CodeService {
     readonly permissionPersistence: PermissionPersistence;
     readonly ownerMemberId: string;
     readonly freshFull: boolean;
-  }): CodeThread {
-    const current = this.#persistence.readCodeThread(input.threadId);
+  }): ThreadWithCheckout {
+    const current = this.#persistence.readThreadWithCheckout(input.threadId);
     if (current === undefined) throw this.#failure("invalid", "Thread was not found.");
     if (current.version !== input.expectedVersion) {
       throw this.#failure("stale", "State changed. Reload and unlock again.");
@@ -3167,7 +3175,7 @@ export class CodeService {
     }
     this.#requireWithinProjectLimit(current.projectId, input);
     const next = this.#withGuardrailStamp(
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         ...current,
         executionPolicy: input.executionPolicy,
         permissionPersistence: input.permissionPersistence,
@@ -3218,8 +3226,8 @@ export class CodeService {
     readonly switch: "message-wake" | "coordinator-wake";
     readonly wake: boolean;
     readonly ownerMemberId: string;
-  }): CodeThread {
-    const current = this.#persistence.readCodeThread(input.threadId);
+  }): ThreadWithCheckout {
+    const current = this.#persistence.readThreadWithCheckout(input.threadId);
     if (current === undefined) throw this.#failure("invalid", "Thread was not found.");
     if (current.version !== input.expectedVersion) {
       throw this.#failure("stale", "State changed. Reload and unlock again.");
@@ -3278,7 +3286,7 @@ export class CodeService {
       readonly settings: CodeSettings;
       readonly permissionMode?: PermissionMode;
     },
-  ): Promise<{ readonly kind: "create-code-thread"; readonly thread: CodeThread }> {
+  ): Promise<{ readonly kind: "create-code-thread"; readonly thread: ThreadWithCheckout }> {
     const { project, settings } = input;
     const prepared = await this.execute(authenticatedWindowId, {
       kind: "prepare-code-project-checkout",
@@ -3294,7 +3302,7 @@ export class CodeService {
     );
     return {
       kind: "create-code-thread",
-      thread: decodeCodeThread(
+      thread: decodeThreadWithCheckout(
         createThread({
           id: decodeThreadId(this.#uuid()),
           projectId: project.id,
@@ -3362,7 +3370,7 @@ export class CodeService {
        */
       readonly launchDecidedByHost?: true;
     },
-  ): Promise<CodeThread> {
+  ): Promise<ThreadWithCheckout> {
     if (
       (isRoutineHostScope(authenticatedWindowId) && input.launchDecidedByHost !== true) ||
       !(await this.#access.canAccessProject(authenticatedWindowId, input.projectId))
@@ -3422,7 +3430,7 @@ export class CodeService {
       readonly linkedWorktreePath: string;
     },
     actor?: EventActor,
-  ): Promise<CodeThread> {
+  ): Promise<ThreadWithCheckout> {
     if (
       isRoutineHostScope(authenticatedWindowId) ||
       !(await this.#access.canAccessProject(authenticatedWindowId, input.projectId))
@@ -3505,7 +3513,7 @@ export class CodeService {
     const posture = threadAccessOf(defaultPermissionModeFor({ project, settings }));
     const head = matched.head;
     const base = head.kind === "branch" ? head.name : head.kind === "detached" ? head.oid : "HEAD";
-    const threadId = decodeCodeThread(
+    const threadId = decodeThreadWithCheckout(
       createThread({
         id: decodeThreadId(this.#uuid()),
         projectId: project.id,
@@ -3560,7 +3568,7 @@ export class CodeService {
    * every command.
    */
   #managedProjectThreadCommand(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     worktree: {
       readonly branch?: string;
       readonly baseRef?: string;
@@ -3582,7 +3590,7 @@ export class CodeService {
             shortId: String(thread.id).replace(/-/g, "").slice(0, 12),
             prefix: projectWorktrees.branchPrefix,
             existingBranches: this.#persistence
-              .readCodeThreads()
+              .readThreadsWithCheckout()
               .filter((candidate) => String(candidate.projectId) === String(thread.projectId))
               .map((candidate) => candidate.deliveryTarget.branchIntent),
           });
@@ -3609,13 +3617,13 @@ export class CodeService {
   /** Only the runtime can supply an attended turn. No window command accepts this scope. */
   repositoryAgentScope(
     windowId: WindowId,
-    turn: CodeThread,
+    turn: ThreadWithCheckout,
     revision: number,
     admitted: () => boolean,
   ) {
     const liveSelection = () => {
       const ports = this.#threadRepositories;
-      const live = this.#persistence.readCodeThread(turn.id);
+      const live = this.#persistence.readThreadWithCheckout(turn.id);
       if (
         !ports ||
         !live ||
@@ -3690,12 +3698,12 @@ export class CodeService {
 
   async #repositoryCommand(
     authenticatedWindowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: CodeThreadRepositoryCommand,
     signal: AbortSignal | undefined,
     actor: EventActor | undefined,
     admitted: () => boolean,
-    agent?: { readonly revision: number; readonly posture: CodeThread["executionPolicy"] },
+    agent?: { readonly revision: number; readonly posture: ThreadWithCheckout["executionPolicy"] },
   ) {
     const ports = this.#threadRepositories;
     if (ports === undefined)
@@ -3733,7 +3741,7 @@ export class CodeService {
           !ports.canAccess(authenticatedWindowId, current.projectId)
         )
           throw this.#failure("unauthorized", "Only the owner can select thread repositories.");
-        const live = this.#persistence.readCodeThread(current.id);
+        const live = this.#persistence.readThreadWithCheckout(current.id);
         const project = this.#persistence.readProject?.(current.projectId);
         const checkout = this.#persistence.readCodeCheckout(current.checkoutId);
         if (
@@ -3880,7 +3888,7 @@ export class CodeService {
         if (isRoutineHostScope(authenticatedWindowId) || actor?.kind === "system") {
           throw this.#failure("unauthorized", "Only a person can link or unlink an issue.");
         }
-        const linkedThread = this.#persistence.readCodeThread(command.threadId);
+        const linkedThread = this.#persistence.readThreadWithCheckout(command.threadId);
         if (linkedThread === undefined) {
           throw this.#failure("invalid", "Thread was not found.");
         }
@@ -3916,7 +3924,7 @@ export class CodeService {
           "Only a person can change a coordinator's model routing.",
         );
       }
-      const current = this.#persistence.readCodeThread(command.threadId);
+      const current = this.#persistence.readThreadWithCheckout(command.threadId);
       if (current === undefined) throw this.#failure("invalid", "Thread was not found.");
       await this.#authorizeThread(authenticatedWindowId, current);
       if (isThreadRepositoryCommand(command)) {
@@ -4031,7 +4039,7 @@ export class CodeService {
   // checks must stay synchronous with the transaction that records both events.
   async #editThread(
     authenticatedWindowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: ThreadEdit,
     signal: AbortSignal | undefined,
     executionContext: CodeServiceExecutionContext | undefined,
@@ -4090,7 +4098,7 @@ export class CodeService {
         !checkWait ||
         !executionContext.ownerAdmissionCurrent() ||
         this.#moveHeld?.(current.id) ||
-        this.#persistence.readCodeThread(current.id)?.version !== current.version
+        this.#persistence.readThreadWithCheckout(current.id)?.version !== current.version
       )
         throw this.#failure(
           "stale",
@@ -4193,7 +4201,7 @@ export class CodeService {
       throw this.#failure("invalid", "An archived thread cannot change how it delivers documents.");
     }
 
-    const requestedNext = decodeCodeThread(
+    const requestedNext = decodeThreadWithCheckout(
       this.#applyThreadEdit(current, command, {
         updatedAt,
         executionContext,
@@ -4278,7 +4286,7 @@ export class CodeService {
   }
 
   #applyThreadEdit(
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: ThreadEdit,
     {
       updatedAt,
@@ -4532,7 +4540,7 @@ export class CodeService {
     authenticatedWindowId: WindowId,
     command: CommandOf<"merge-code-fork-context">,
   ): Promise<CodeCommandResult> {
-    const fork = this.#persistence.readCodeThread(command.threadId);
+    const fork = this.#persistence.readThreadWithCheckout(command.threadId);
     if (fork === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, fork);
     const outcome =
@@ -5020,7 +5028,7 @@ export class CodeService {
     this.#assertScratchStart(command.projectId, authenticatedWindowId);
     if (!heldRatherThanRefused(authenticatedWindowId, executionContext))
       this.#requireWithinProjectLimit(command.projectId, command);
-    if (this.#persistence.readCodeThread(command.threadId) !== undefined) {
+    if (this.#persistence.readThreadWithCheckout(command.threadId) !== undefined) {
       throw this.#failure("conflict", "Code thread already exists.");
     }
     this.#assertThreadIdFree(command.threadId);
@@ -5117,7 +5125,7 @@ export class CodeService {
     // the owner of this creation may release its hold against recovery.
     if (
       this.#creatingThreadIds.has(creatingThreadId) ||
-      this.#persistence.readCodeThread(command.threadId) !== undefined
+      this.#persistence.readThreadWithCheckout(command.threadId) !== undefined
     ) {
       throw this.#failure("conflict", "Code thread already exists.");
     }
@@ -5161,7 +5169,7 @@ export class CodeService {
       const thread = this.#withOfferedAtCreation(
         this.#withGuardrailStamp(
           this.#withDefaultFullAccessSandbox(
-            decodeCodeThread(
+            decodeThreadWithCheckout(
               createThread({
                 id: command.threadId,
                 projectId: command.projectId,
@@ -5430,7 +5438,7 @@ export class CodeService {
         "New threads start with Octant artifacts. You can choose Claude artifacts afterwards.",
       );
     }
-    if (this.#persistence.readCodeThread(command.thread.id) !== undefined) {
+    if (this.#persistence.readThreadWithCheckout(command.thread.id) !== undefined) {
       throw this.#failure("conflict", "Code thread already exists.");
     }
     this.#requireHelperModel({
@@ -5616,7 +5624,7 @@ export class CodeService {
       const conversation = journal.transaction(() => {
         const winner = this.#boundConversation(projectId);
         if (winner !== undefined) return winner;
-        const owned = decodeCodeThread({ ...thread, coordinator: true });
+        const owned = decodeThreadWithCheckout({ ...thread, coordinator: true });
         this.#append(
           "code-project-conversation",
           projectId,
@@ -5669,7 +5677,7 @@ export class CodeService {
 
   async #moveThreadAccount(
     authenticatedWindowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: CommandOf<"move-code-thread-account">,
     signal: AbortSignal | undefined,
     executionContext: CodeServiceExecutionContext | undefined,
@@ -5707,7 +5715,7 @@ export class CodeService {
 
   #setUsageLimitHandoff(
     authenticatedWindowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: CommandOf<"set-code-thread-usage-limit-handoff">,
     actor: EventActor | undefined,
   ): CodeCommandResult {
@@ -5734,7 +5742,7 @@ export class CodeService {
         decision.message,
       );
     }
-    const next = decodeCodeThread({
+    const next = decodeThreadWithCheckout({
       ...withUsageLimitHandoff(current, target, command.continuesTurn),
       version: command.expectedVersion + 1,
       updatedAt: decodeTimestamp(this.#clock()),
@@ -5755,7 +5763,7 @@ export class CodeService {
 
   #setRestartContinuation(
     authenticatedWindowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: CommandOf<"set-code-thread-restart-continuation">,
   ): CodeCommandResult {
     const updatedAt = decodeTimestamp(this.#clock());
@@ -5767,7 +5775,7 @@ export class CodeService {
       };
     }
     const { restartContinuationOff: _off, ...rest } = current;
-    const next = decodeCodeThread({
+    const next = decodeThreadWithCheckout({
       ...rest,
       ...(off ? { restartContinuationOff: true } : {}),
       version: command.expectedVersion + 1,
@@ -5788,7 +5796,7 @@ export class CodeService {
   /** The model this thread's agents run on: the person's choice, kept on the thread. */
   #setHelperModel(
     authenticatedWindowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: CommandOf<"set-code-thread-helper-model">,
     executionContext: CodeServiceExecutionContext | undefined,
   ): CodeCommandResult {
@@ -5806,7 +5814,7 @@ export class CodeService {
       };
     }
     const { helperModel: _helperModel, ...rest } = current;
-    const next = decodeCodeThread({
+    const next = decodeThreadWithCheckout({
       ...rest,
       ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
       version: command.expectedVersion + 1,
@@ -5829,7 +5837,7 @@ export class CodeService {
   }
 
   #scheduleUsageResume(
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: CommandOf<"schedule-code-usage-resume">,
     executionContext: CodeServiceExecutionContext | undefined,
   ): CodeCommandResult {
@@ -5889,7 +5897,7 @@ export class CodeService {
         ? {}
         : { origin: executionContext.usageResumeOrigin }),
     };
-    const next = decodeCodeThread({
+    const next = decodeThreadWithCheckout({
       ...current,
       usageResume: { record, status: "scheduled" },
       version: command.expectedVersion + 2,
@@ -5909,7 +5917,7 @@ export class CodeService {
   }
 
   #cancelUsageResume(
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: CommandOf<"cancel-code-usage-resume">,
     actor: EventActor | undefined,
   ): CodeCommandResult {
@@ -5921,7 +5929,7 @@ export class CodeService {
     // The cancel event already deleted the resume row; the emitted thread
     // must not keep reporting the opt-in it just withdrew.
     const { usageResume: _withdrawn, ...withdrawnThread } = current;
-    const next = decodeCodeThread({
+    const next = decodeThreadWithCheckout({
       ...withdrawnThread,
       version: command.expectedVersion + 2,
       updatedAt,
@@ -5941,7 +5949,7 @@ export class CodeService {
 
   async #rebindCheckout(
     authenticatedWindowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: CommandOf<"rebind-code-thread-checkout">,
     actor: EventActor | undefined,
   ): Promise<CodeCommandResult> {
@@ -5974,7 +5982,7 @@ export class CodeService {
       };
     }
     this.#recordCheckoutIfChanged(prepared.checkout);
-    const rebound = decodeCodeThread({
+    const rebound = decodeThreadWithCheckout({
       ...withoutCheckSnooze(current),
       bindingRevisionId: prepared.bindingRevisionId,
       repositoryId: prepared.checkout.repositoryId,
@@ -6014,7 +6022,7 @@ export class CodeService {
 
   #updateCoordinator(
     authenticatedWindowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: CoordinatorEdit,
     actor: EventActor | undefined,
   ): CodeCommandResult {
@@ -6089,20 +6097,20 @@ export class CodeService {
   #changeRest(
     threadId: ThreadId,
     rested: (
-      thread: CodeThread,
-    ) => Omit<CodeThread, "completedAt" | "snooze"> &
-      Pick<Partial<CodeThread>, "completedAt" | "snooze">,
+      thread: ThreadWithCheckout,
+    ) => Omit<ThreadWithCheckout, "completedAt" | "snooze"> &
+      Pick<Partial<ThreadWithCheckout>, "completedAt" | "snooze">,
     actorKind?: "system",
   ): void {
     // The person's own Complete or Snooze may land a moment before their
     // message does, so one version race is expected and re-read once; any
     // other failure propagates and refuses the turn.
     for (let attempt = 0; ; attempt += 1) {
-      const current = this.#persistence.readCodeThread(threadId);
+      const current = this.#persistence.readThreadWithCheckout(threadId);
       if (current === undefined) return;
       const rest = rested(current);
       if (rest.completedAt === current.completedAt && rest.snooze === current.snooze) return;
-      const next = decodeCodeThread({
+      const next = decodeThreadWithCheckout({
         ...rest,
         version: current.version + 1,
         updatedAt: decodeTimestamp(this.#clock()),
@@ -6159,7 +6167,7 @@ export class CodeService {
     threadId: ThreadId,
     input: CompletedThreadArchiveInput,
   ): CompletedThreadArchiveOutcome {
-    const current = this.#persistence.readCodeThread(threadId);
+    const current = this.#persistence.readThreadWithCheckout(threadId);
     if (current === undefined) return { status: "skipped", reason: "not-found" };
     if (
       !completedThreadArchiveDue({
@@ -6172,7 +6180,7 @@ export class CodeService {
       return { status: "skipped", reason: "not-due" };
     }
     const updatedAt = decodeTimestamp(this.#clock());
-    const next = decodeCodeThread(editThread(current, { kind: "archive" }, updatedAt));
+    const next = decodeThreadWithCheckout(editThread(current, { kind: "archive" }, updatedAt));
     this.#append(
       "code-thread",
       current.id,
@@ -6203,7 +6211,7 @@ export class CodeService {
     merges: ReadonlyArray<MergedPullRequest>,
     samePullRequest: (left: MergedPullRequest, right: MergedPullRequest) => boolean,
   ): MergedThreadPutAwayOutcome {
-    const current = this.#persistence.readCodeThread(threadId);
+    const current = this.#persistence.readThreadWithCheckout(threadId);
     if (current === undefined) return { status: "skipped", reason: "not-found" };
     if (current.lifecycle !== "active") return { status: "skipped", reason: "not-active" };
     const recorded = current.putAwayForPullRequests ?? [];
@@ -6220,7 +6228,7 @@ export class CodeService {
     const held = alreadyPutAway ? undefined : this.#holdsHostSettle(current);
     if (held !== undefined) return { status: "skipped", reason: held };
     const updatedAt = decodeTimestamp(this.#clock());
-    const next = decodeCodeThread({
+    const next = decodeThreadWithCheckout({
       ...(alreadyPutAway
         ? { ...current, ...nextThreadRevision(current, updatedAt) }
         : editThread(
@@ -6271,7 +6279,7 @@ export class CodeService {
    * quiet.
    */
   settleInactiveThread(threadId: ThreadId, input: InactiveSettleInput): InactiveSettleOutcome {
-    const current = this.#persistence.readCodeThread(threadId);
+    const current = this.#persistence.readThreadWithCheckout(threadId);
     if (current === undefined) return { status: "skipped", reason: "not-found" };
     if (current.coordinator === true) return { status: "skipped", reason: "coordinator" };
     if (
@@ -6298,7 +6306,7 @@ export class CodeService {
 
   /** Called synchronously after the scheduler rechecks the latest operation and its asks. */
   settleQuietRoutineThread(threadId: ThreadId, claimedAt: string): boolean {
-    const current = this.#persistence.readCodeThread(threadId);
+    const current = this.#persistence.readThreadWithCheckout(threadId);
     if (
       current === undefined ||
       current.coordinator === true ||
@@ -6310,9 +6318,9 @@ export class CodeService {
     return true;
   }
 
-  #settleAsHost(current: CodeThread, settledBy: "inactivity" | "quiet-automation"): void {
+  #settleAsHost(current: ThreadWithCheckout, settledBy: "inactivity" | "quiet-automation"): void {
     const updatedAt = decodeTimestamp(this.#clock());
-    const next = decodeCodeThread(
+    const next = decodeThreadWithCheckout(
       editThread(current, { kind: "settle", by: settledBy }, updatedAt),
     );
     this.#append(
@@ -6330,7 +6338,9 @@ export class CodeService {
    * it in view for anyone, a worker's unanswered request, or an open follow-up
    * suggestion.
    */
-  #holdsHostSettle(thread: CodeThread): "busy" | "child-work" | "follow-ups-open" | undefined {
+  #holdsHostSettle(
+    thread: ThreadWithCheckout,
+  ): "busy" | "child-work" | "follow-ups-open" | undefined {
     if (this.#moveHeld?.(thread.id)) return "busy";
     if (this.#workerRequestWait?.(String(thread.id)) !== undefined) return "busy";
     return (
@@ -6347,7 +6357,7 @@ export class CodeService {
    * the person or is still working, and so does a side task or child run the
    * thread started that is not done.
    */
-  #holdsSettle(thread: CodeThread): "busy" | "child-work" | undefined {
+  #holdsSettle(thread: ThreadWithCheckout): "busy" | "child-work" | undefined {
     const signals = boardRuntimeActivityFromWorks(
       this.#persistence.readCodeRuntimeWorks(thread.id),
     );
@@ -6472,7 +6482,7 @@ export class CodeService {
     threadId: ThreadId,
     text: string,
   ): Promise<CodeEvidenceReference> {
-    const thread = this.#persistence.readCodeThread(threadId);
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
     const bytes = Buffer.from(text, "utf8");
@@ -6563,7 +6573,7 @@ export class CodeService {
     authenticatedWindowId: WindowId,
     threadId: ThreadId,
   ): Promise<CodeAttachmentStore> {
-    const thread = this.#persistence.readCodeThread(threadId);
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
     const attachments = this.#attachments;
@@ -6585,7 +6595,7 @@ export class CodeService {
   ): Promise<CodeContentReference | undefined> {
     const record = this.#openedFiles.get(contentId);
     if (record === undefined) return undefined;
-    const thread = this.#persistence.readCodeThread(record.threadId);
+    const thread = this.#persistence.readThreadWithCheckout(record.threadId);
     if (thread === undefined) return undefined;
     const allowed = await this.#access.canAccessProject(authenticatedWindowId, thread.projectId);
     return allowed ? record.content : undefined;
@@ -6653,7 +6663,7 @@ export class CodeService {
   async #readServerGitHistory(
     windowId: WindowId,
     query: GitHistoryQuery,
-    authorized: { readonly effectiveThread: CodeThread },
+    authorized: { readonly effectiveThread: ThreadWithCheckout },
     signal: AbortSignal | undefined,
   ): Promise<GitHistoryResult> {
     const server = this.#serverGitHistory?.(authorized.effectiveThread);
@@ -6750,7 +6760,7 @@ export class CodeService {
     });
   }
 
-  #isThreadStrict(thread: CodeThread): boolean {
+  #isThreadStrict(thread: ThreadWithCheckout): boolean {
     if (this.#threadStrict !== undefined) return this.#threadStrict(thread.id);
     const project = this.#persistence.readProject?.(thread.projectId);
     return resolveStrict({
@@ -6761,7 +6771,7 @@ export class CodeService {
   }
 
   /** The thread's extra folders, for a read that spans them. */
-  async #extraFolderRequest(thread: CodeThread): Promise<{
+  async #extraFolderRequest(thread: ThreadWithCheckout): Promise<{
     readonly extraFolders?: ReadonlyArray<string>;
   }> {
     if (this.#resolveThreadExtraFolders !== undefined) {
@@ -6889,7 +6899,7 @@ export class CodeService {
     );
     if (root === undefined || root.folderRoot === true) return undefined;
     const current = () => {
-      const thread = this.#persistence.readCodeThread(input.threadId);
+      const thread = this.#persistence.readThreadWithCheckout(input.threadId);
       return (
         thread?.lifecycle === "active" &&
         thread.projectId === input.projectId &&
@@ -6978,7 +6988,7 @@ export class CodeService {
       this.#roots.resolve(windowId, scope.effectiveThread, scope.checkout, path, options.signal);
     const root = await resolveRoot(authorized);
     const current = () => {
-      const thread = this.#persistence.readCodeThread(threadId);
+      const thread = this.#persistence.readThreadWithCheckout(threadId);
       return (
         options.admissionCurrent() &&
         !options.signal.aborted &&
@@ -7385,8 +7395,8 @@ export class CodeService {
     },
   ): Promise<{ readonly rootPath: string; readonly relativePath: CodeRelativePath } | undefined> {
     let authorized: {
-      readonly thread: CodeThread;
-      readonly effectiveThread: CodeThread;
+      readonly thread: ThreadWithCheckout;
+      readonly effectiveThread: ThreadWithCheckout;
       readonly checkout: CodeCheckoutIdentity;
     };
     try {
@@ -7573,11 +7583,11 @@ export class CodeService {
     checkoutId: CodeCheckoutId,
     unauthorizedMessage: string,
   ): Promise<{
-    readonly thread: CodeThread;
-    readonly effectiveThread: CodeThread;
+    readonly thread: ThreadWithCheckout;
+    readonly effectiveThread: ThreadWithCheckout;
     readonly checkout: CodeCheckoutIdentity;
   }> {
-    const thread = this.#persistence.readCodeThread(threadId);
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
     const effectiveThread = this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread);
@@ -7609,7 +7619,7 @@ export class CodeService {
     /** Who saved, as the route resolved them; absent means the person at this host. */
     actor?: EventActor,
   ): Promise<CodeFileSaveResultEnvelope> {
-    const thread = this.#persistence.readCodeThread(input.threadId);
+    const thread = this.#persistence.readThreadWithCheckout(input.threadId);
     if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
     const effectiveThread = this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread);
@@ -7661,7 +7671,7 @@ export class CodeService {
   }
 
   async #saveResolvedFile(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     input: CodeSaveFileInput,
     root: CodeFileRootResolution | { readonly fileId: CodeFileId },
     server: CodeServerCheckoutPort | undefined,
@@ -7796,7 +7806,7 @@ export class CodeService {
    */
   async #moveThread(
     authenticatedWindowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: Extract<CodeCommand, { readonly kind: "move-code-thread" }>,
     actor: EventActor | undefined,
   ): Promise<CodeCommandResult> {
@@ -7899,7 +7909,7 @@ export class CodeService {
     // The destination's highest level holds the thread from its first turn
     // there, so a level above it is lowered with the move and recorded.
     const moved = this.#heldToProjectLimit(
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         ...withoutCheckSnooze(current),
         projectId: destination.id,
         bindingRevisionId: prepared.bindingRevisionId,
@@ -7955,10 +7965,10 @@ export class CodeService {
    * workers' level, which belong to the role.
    */
   #coordinatorSwitches(
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: CoordinatorEdit,
     updatedAt: UtcTimestamp,
-  ): CodeThread {
+  ): ThreadWithCheckout {
     const {
       coordinator: _coordinator,
       coordinatorBounds: _bounds,
@@ -8004,7 +8014,7 @@ export class CodeService {
       const choices = storedCoordinatorChoices(command.choices);
       if (isDeepStrictEqual(current.coordinatorChoices, choices)) return current;
       const { coordinatorChoices: _previous, ...kept } = current;
-      return decodeCodeThread({
+      return decodeThreadWithCheckout({
         ...kept,
         ...(choices === undefined ? {} : { coordinatorChoices: choices }),
         ...stamp,
@@ -8019,7 +8029,7 @@ export class CodeService {
         current.coordinatorBounds?.rounds === command.bounds.rounds &&
         current.coordinatorBounds?.startsPerHour === command.bounds.startsPerHour;
       if (unchanged) return current;
-      return decodeCodeThread({
+      return decodeThreadWithCheckout({
         ...withoutRole,
         coordinator: true,
         ...(Object.keys(command.bounds).length === 0 ? {} : { coordinatorBounds: command.bounds }),
@@ -8047,7 +8057,7 @@ export class CodeService {
           if (String(item.threadId) === String(current.id)) {
             throw this.#failure("invalid", "A coordinator cannot wait for itself to be Done.");
           }
-          const target = this.#persistence.readCodeThread(item.threadId);
+          const target = this.#persistence.readThreadWithCheckout(item.threadId);
           if (target === undefined) {
             throw this.#failure("invalid", "A thread named in done-when was not found.");
           }
@@ -8070,7 +8080,7 @@ export class CodeService {
         }
       }
       if (coordinatorDoneWhenEqual(current.coordinatorDoneWhen, command.doneWhen)) return current;
-      return decodeCodeThread({
+      return decodeThreadWithCheckout({
         ...withoutRole,
         coordinator: true,
         ...(current.coordinatorBounds === undefined
@@ -8086,7 +8096,7 @@ export class CodeService {
       });
     }
     if (command.kind === "set-code-thread-message-wake") {
-      return decodeCodeThread({
+      return decodeThreadWithCheckout({
         ...rest,
         ...(current.coordinator === true ? { coordinator: true } : {}),
         ...(current.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
@@ -8098,7 +8108,7 @@ export class CodeService {
       if (current.coordinatorThreadId === undefined) {
         throw this.#failure("invalid", "Only a worker thread has a coordinator to wake for.");
       }
-      return decodeCodeThread({
+      return decodeThreadWithCheckout({
         ...rest,
         ...(current.messageWake === true ? { messageWake: true } : {}),
         ...(command.wake ? {} : { coordinatorWakeOff: true }),
@@ -8118,7 +8128,7 @@ export class CodeService {
     // The designated planner reads as a coordinator, so it counts toward the
     // Project's limit. The thread itself is left out: the count matters only
     // when it is not yet a coordinator, and a planner made one adds nothing.
-    const coordinatorsInProject = this.#persistence.readCodeThreads().filter(
+    const coordinatorsInProject = this.#persistence.readThreadsWithCheckout().filter(
       (thread) =>
         String(thread.projectId) === String(current.projectId) &&
         String(thread.id) !== String(current.id) &&
@@ -8152,7 +8162,7 @@ export class CodeService {
     // A coordinator's own choices belong to the role: Stop coordinating drops
     // them, and a thread made a coordinator starts with none.
     const { coordinatorChoices: _choices, ...withoutChoices } = withoutRole;
-    return decodeCodeThread({
+    return decodeThreadWithCheckout({
       ...withoutChoices,
       ...(current.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
       ...(command.coordinator
@@ -8177,7 +8187,7 @@ export class CodeService {
   async admitsMoveProject(
     projectId: ProjectId,
     providerInstanceId: ProviderInstanceId,
-    modelId: CodeThread["modelId"],
+    modelId: ProviderModelId,
   ) {
     return (
       this.#managedThreadCreation !== undefined &&
@@ -8186,7 +8196,7 @@ export class CodeService {
     );
   }
 
-  async moveRoot(windowId: WindowId, thread: CodeThread) {
+  async moveRoot(windowId: WindowId, thread: ThreadWithCheckout) {
     await this.#authorizeThread(windowId, thread);
     const checkout = this.#persistence.readCodeCheckout(thread.checkoutId);
     if (
@@ -8202,7 +8212,10 @@ export class CodeService {
       ?.rootPath;
   }
 
-  async #authorizeThread(authenticatedWindowId: WindowId, thread: CodeThread): Promise<void> {
+  async #authorizeThread(
+    authenticatedWindowId: WindowId,
+    thread: ThreadWithCheckout,
+  ): Promise<void> {
     if (!(await this.#access.canAccessProject(authenticatedWindowId, thread.projectId))) {
       throw this.#failure("unauthorized", "Thread is unauthorized.");
     }
@@ -8218,8 +8231,8 @@ export class CodeService {
     readonly authenticatedWindowId: WindowId;
     readonly executionContext: CodeServiceExecutionContext | undefined;
     /** The thread being changed; absent while it is being created. */
-    readonly thread?: CodeThread;
-    readonly choice: CodeThread["helperModel"];
+    readonly thread?: ThreadWithCheckout;
+    readonly choice: ThreadWithCheckout["helperModel"];
     /** A change command, which is checked even when it clears the choice. */
     readonly changes?: true;
   }): void {
@@ -8297,7 +8310,7 @@ export class CodeService {
 
   async #moveToWorktree(
     windowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: Extract<CodeCommand, { readonly kind: "move-code-thread-to-worktree" }>,
     actor: EventActor | undefined,
   ): Promise<CodeCommandResult> {
@@ -8319,7 +8332,7 @@ export class CodeService {
 
   async #moveToWorktreeOnce(
     windowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     command: Extract<CodeCommand, { readonly kind: "move-code-thread-to-worktree" }>,
     actor: EventActor | undefined,
   ): Promise<CodeCommandResult> {
@@ -8387,7 +8400,7 @@ export class CodeService {
     const busy = (): "turn-running" | "checkout-in-use" | undefined => {
       if (executing(current.id)) return "turn-running";
       return this.#persistence
-        .readCodeThreads()
+        .readThreadsWithCheckout()
         .some(
           (thread) =>
             String(thread.id) !== String(current.id) &&
@@ -8461,7 +8474,7 @@ export class CodeService {
       ownershipReceiptId: committed.receiptId,
       observedAt,
     });
-    const next = decodeCodeThread({
+    const next = decodeThreadWithCheckout({
       ...current,
       repositoryId: preparation.repositoryId,
       checkoutId: moved.id,
@@ -8546,7 +8559,7 @@ export class CodeService {
     windowId: WindowId,
     threadId: ThreadId,
   ): Promise<ImportedThreadContinuation> {
-    const current = this.#persistence.readCodeThread(threadId);
+    const current = this.#persistence.readThreadWithCheckout(threadId);
     if (
       this.#importedWorktrees === undefined ||
       current === undefined ||
@@ -8585,7 +8598,7 @@ export class CodeService {
 
   async #continueImportedThreadOnce(
     windowId: WindowId,
-    current: CodeThread,
+    current: ThreadWithCheckout,
     importedWorktrees: ImportedCodeWorktreePort,
   ): Promise<ImportedThreadContinuation> {
     const refused = (reason: ImportedThreadContinuationRefusal): ImportedThreadContinuation => ({
@@ -8685,8 +8698,8 @@ export class CodeService {
       ownershipReceiptId: committed.receiptId,
       observedAt,
     });
-    const latest = this.#persistence.readCodeThread(current.id) ?? current;
-    const next = decodeCodeThread({
+    const latest = this.#persistence.readThreadWithCheckout(current.id) ?? current;
+    const next = decodeThreadWithCheckout({
       ...latest,
       repositoryId: preparation.repositoryId,
       checkoutId: continued.id,
@@ -8699,7 +8712,7 @@ export class CodeService {
       this.#inUnit(() => {
         busyAtCommit =
           executing() ||
-          String(this.#persistence.readCodeThread(current.id)?.checkoutId) !==
+          String(this.#persistence.readThreadWithCheckout(current.id)?.checkoutId) !==
             String(current.checkoutId);
         if (busyAtCommit) return;
         this.#append(
@@ -8840,7 +8853,7 @@ export class CodeService {
    * nothing could) is recorded on the thread naming both accounts.
    */
   async handOffAfterUsageLimit(threadId: ThreadId): Promise<UsageLimitHandedOff | undefined> {
-    const current = this.#persistence.readCodeThread(threadId);
+    const current = this.#persistence.readThreadWithCheckout(threadId);
     const handoff = current?.usageLimitHandoff;
     if (current === undefined || handoff === undefined || current.lifecycle === "archived")
       return undefined;
@@ -8888,9 +8901,9 @@ export class CodeService {
         detail ??= "The account to hand off to could not take the thread.";
       }
     }
-    const latest = this.#persistence.readCodeThread(threadId);
+    const latest = this.#persistence.readThreadWithCheckout(threadId);
     if (latest === undefined) return undefined;
-    const next = decodeCodeThread({
+    const next = decodeThreadWithCheckout({
       ...withUsageLimitHandoffOutcome(latest, {
         kind: detail === undefined ? "handed-off" : "stopped",
         stopId: limitStopId,
@@ -8927,11 +8940,11 @@ export class CodeService {
     stopId: string,
     continuation: ThreadUsageLimitContinuation,
   ): void {
-    const current = this.#persistence.readCodeThread(threadId);
+    const current = this.#persistence.readThreadWithCheckout(threadId);
     if (current === undefined) return;
     const recorded = withUsageLimitContinuation(current, stopId, continuation);
     if (recorded === current) return;
-    const next = decodeCodeThread({
+    const next = decodeThreadWithCheckout({
       ...recorded,
       version: current.version + 1,
       updatedAt: decodeTimestamp(this.#clock()),
@@ -9051,7 +9064,7 @@ export class CodeService {
     projectId: ProjectId,
     windowId: WindowId,
     context?: CodeServiceExecutionContext,
-    thread?: CodeThread,
+    thread?: ThreadWithCheckout,
   ): (() => void) | undefined {
     const project = this.#persistence.readProject?.(projectId);
     if (project?.type !== "code" || project.origin !== "scratch") return undefined;
@@ -9108,7 +9121,7 @@ export class CodeService {
   }
 
   async #requireProviderModel(
-    providerInstanceId: CodeThread["providerInstanceId"],
+    providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
     modelOptionValues?: ProviderModelOptionValues,
     selection?: ProjectModelSelection,
@@ -9185,7 +9198,7 @@ export class CodeService {
    * sandbox takes its Project's choice, else Settings'. An explicit choice in
    * the request, on or off, always wins.
    */
-  #withDefaultFullAccessSandbox(thread: CodeThread): CodeThread {
+  #withDefaultFullAccessSandbox(thread: ThreadWithCheckout): ThreadWithCheckout {
     if (
       thread.executionPolicy !== "full-access" ||
       thread.strict !== undefined ||
@@ -9198,7 +9211,7 @@ export class CodeService {
       project: project?.type === "code" ? project : undefined,
       settings: this.#persistence.readCodeSettings()?.settings,
     });
-    return sandboxed ? decodeCodeThread({ ...thread, fullAccessSandbox: true }) : thread;
+    return sandboxed ? decodeThreadWithCheckout({ ...thread, fullAccessSandbox: true }) : thread;
   }
 
   #projectAccessLimit(projectId: ProjectId): ProjectAccessLimit | undefined {
@@ -9216,7 +9229,7 @@ export class CodeService {
   }
 
   /** The thread as its Project's highest level leaves it: its level, and the one Plan returns to. */
-  #heldToProjectLimit(thread: CodeThread): CodeThread {
+  #heldToProjectLimit(thread: ThreadWithCheckout): ThreadWithCheckout {
     const limit = this.#projectAccessLimit(thread.projectId);
     const { planReturnPolicy } = thread;
     const returnsAbove =
@@ -9236,12 +9249,12 @@ export class CodeService {
    * threads keep their place in every list: none of them moved.
    */
   lowerThreadsToProjectLimit(projectId: ProjectId, actor: EventActor | undefined): void {
-    for (const current of this.#persistence.readCodeThreads()) {
+    for (const current of this.#persistence.readThreadsWithCheckout()) {
       if (String(current.projectId) !== String(projectId)) continue;
       const held = this.#heldToProjectLimit(current);
       if (held === current) continue;
       const updatedAt = decodeTimestamp(this.#clock());
-      const next = decodeCodeThread({
+      const next = decodeThreadWithCheckout({
         ...held,
         ...nextThreadRevision(current, updatedAt, "preserve"),
       });
@@ -9274,15 +9287,15 @@ export class CodeService {
   }
 
   /** The thread with the marks it copies at creation, replacing any it carried. */
-  #withOfferedAtCreation(thread: CodeThread): CodeThread {
+  #withOfferedAtCreation(thread: ThreadWithCheckout): ThreadWithCheckout {
     const { offeredExtensionIds: _carried, ...rest } = thread;
     const offered = this.#newThreadOfferIds?.() ?? [];
-    return decodeCodeThread(
+    return decodeThreadWithCheckout(
       offered.length === 0 ? rest : { ...rest, offeredExtensionIds: offered },
     );
   }
 
-  #withGuardrailStamp(stampedThread: CodeThread): CodeThread {
+  #withGuardrailStamp(stampedThread: ThreadWithCheckout): ThreadWithCheckout {
     // Read as the thread is written: a limit set while a worktree was being
     // made holds the new thread too, though the request came before it.
     const thread = accessWithinProjectLimit(
@@ -9293,9 +9306,12 @@ export class CodeService {
     if (rest.executionPolicy !== "full-access") {
       // The sandbox flag and the run flag only mean something at Full
       // access; at any other level they are dropped rather than journaled.
-      return decodeCodeThread({ ...rest, ...(autoApprove === true ? { autoApprove } : {}) });
+      return decodeThreadWithCheckout({
+        ...rest,
+        ...(autoApprove === true ? { autoApprove } : {}),
+      });
     }
-    return decodeCodeThread({
+    return decodeThreadWithCheckout({
       ...rest,
       permissionPersistence: "project-default",
       // Keep the Full-access-only compatibility bit for older journal readers.
@@ -9374,14 +9390,17 @@ export class CodeService {
    * a starting thread. Client-supplied snapshot fields are stripped: only the
    * profile the server loaded may write them.
    */
-  #threadWithProfiledAuthority(thread: CodeThread, profiled: ProfiledThreadAuthority): CodeThread {
+  #threadWithProfiledAuthority(
+    thread: ThreadWithCheckout,
+    profiled: ProfiledThreadAuthority,
+  ): ThreadWithCheckout {
     const {
       toolConstraints: _clientTools,
       profileDisplayName: _clientName,
       profileContext: _clientContext,
       ...rest
     } = thread;
-    return decodeCodeThread({
+    return decodeThreadWithCheckout({
       ...rest,
       executionPolicy: profiled.executionPolicy,
       permissionPersistence: profiled.permissionPersistence,
@@ -9545,7 +9564,7 @@ export class CodeService {
     if (this.#forkPoints === undefined) {
       throw this.#failure("unavailable", "This thread cannot be forked.");
     }
-    const source = this.#persistence.readCodeThread(command.sourceThreadId);
+    const source = this.#persistence.readThreadWithCheckout(command.sourceThreadId);
     if (source === undefined) throw this.#failure("invalid", "The thread to fork was not found.");
     await this.#authorizeThread(authenticatedWindowId, source);
     const sourceCheckout = this.#persistence.readCodeCheckout(source.checkoutId);
@@ -9637,13 +9656,13 @@ export class CodeService {
   #requireForkOrigin(
     projectId: string,
     threadId: string,
-    forkedFrom: CodeThreadForkOrigin | undefined,
+    forkedFrom: CheckoutForkOrigin | undefined,
   ): InheritedExternalContentMark | undefined {
     if (forkedFrom === undefined) return undefined;
     if (String(forkedFrom.threadId) === String(threadId)) {
       throw this.#failure("invalid", "A thread cannot be forked from itself.");
     }
-    const parent = this.#persistence.readCodeThread(forkedFrom.threadId);
+    const parent = this.#persistence.readThreadWithCheckout(forkedFrom.threadId);
     if (parent === undefined || String(parent.projectId) !== String(projectId)) {
       throw this.#failure("invalid", "A fork must come from a thread in the same Project.");
     }
@@ -9677,7 +9696,7 @@ export class CodeService {
     threadId: ThreadId,
     inheritedMark: InheritedExternalContentMark | undefined,
     journalThread: () => void,
-    forkedFrom?: CodeThreadForkOrigin,
+    forkedFrom?: CheckoutForkOrigin,
   ): void {
     const journaled = journalWithInheritedMark({
       journal: this.#persistence.journal,
@@ -9712,7 +9731,7 @@ export class CodeService {
    * done-when check reads GitLab. Refuse both before recording a GitHub target.
    */
   async #gitlabPullRequestRefusal(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     command: CodeCommand,
   ): Promise<string | undefined> {
     const reason =
@@ -9740,7 +9759,7 @@ export type { CodeFileSaveResult };
  * undefined`, and every model switch in an existing thread then failed with a
  * generic service error. The options are left out instead.
  */
-function withoutModelOptionValues(thread: CodeThread): CodeThread {
+function withoutModelOptionValues(thread: ThreadWithCheckout): ThreadWithCheckout {
   const { modelOptionValues: _dropped, ...rest } = thread;
   return rest;
 }

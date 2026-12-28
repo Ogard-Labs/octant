@@ -42,9 +42,11 @@ import {
   type WorkCoordinatorView,
   type WorkCoordinatorWorkerLevel,
   type WorkSettings,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkThreadCommandResult,
   type WorkThreadFailure,
+  type ProviderInstanceId,
+  type ProviderModelId,
 } from "@octant/contracts";
 import {
   coordinatorNoticeFor,
@@ -100,7 +102,7 @@ interface PendingWorkNotice extends WorkerOutcome {
   readonly at: string;
 }
 
-function workDoneReason(worker: WorkThread): WorkerOutcome["doneReason"] {
+function workDoneReason(worker: ThreadWithFolderGrant): WorkerOutcome["doneReason"] {
   if (worker.completedAt !== undefined && worker.settledBy !== undefined) return worker.settledBy;
   if (worker.completionConfirmed === true) return "marked-done";
   return worker.lifecycle === "active" ? undefined : worker.lifecycle;
@@ -110,7 +112,7 @@ type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
 
 export interface WorkCoordinatorServiceOptions {
   readonly linkedWorkers?: () => LinkedWorkerPort | undefined;
-  readonly isProjectConversation?: (thread: WorkThread) => boolean;
+  readonly isProjectConversation?: (thread: ThreadWithFolderGrant) => boolean;
   readonly hasProjectConversations?: () => boolean;
   readonly journal: {
     readonly append: (request: {
@@ -132,8 +134,8 @@ export interface WorkCoordinatorServiceOptions {
   };
   readonly projection: WorkCoordinatorProjection;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
-  readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
-  readonly readThreads: () => ReadonlyArray<WorkThread>;
+  readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
+  readonly readThreads: () => ReadonlyArray<ThreadWithFolderGrant>;
   readonly readSettings: () => WorkSettings | undefined;
   readonly canAccessProject: (windowId: WindowId, projectId: ProjectId) => boolean;
   readonly providerKnown: (providerInstanceId: string) => boolean;
@@ -1006,7 +1008,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   }
 
   #recordProposal(
-    caller: WorkThread,
+    caller: ThreadWithFolderGrant,
     call: WorkCoordinatorStartInput,
     workerOptions: NonNullable<WorkCoordinatorProposal["workerOptions"]>,
     assignmentId: string | undefined,
@@ -1048,16 +1050,16 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
 
   async #createWorkerDirectly(input: {
     readonly windowId: WindowId;
-    readonly caller: WorkThread;
+    readonly caller: ThreadWithFolderGrant;
     readonly project: Project;
     readonly bindingRevisionId: CreateWorkThreadCommand["bindingRevisionId"];
     readonly call: WorkCoordinatorStartInput;
     readonly access: WorkCoordinatorWorkerLevel;
-    readonly providerInstanceId: WorkThread["providerInstanceId"];
-    readonly modelId: WorkThread["modelId"];
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly modelId: ProviderModelId;
     readonly modelOptionValues?: ProviderModelOptionValues;
     readonly workingDirectory: ThreadWorkingDirectory;
-    readonly workingFolderId?: WorkThread["workingFolderId"];
+    readonly workingFolderId?: ThreadWithFolderGrant["workingFolderId"];
     readonly assignmentId?: string;
   }): Promise<ToolAnswer> {
     const workerId = decodeThreadId(input.assignmentId ?? this.#options.uuid());
@@ -1114,7 +1116,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     };
   }
 
-  #replayAssignment(caller: WorkThread, assignmentId: string): ToolAnswer | undefined {
+  #replayAssignment(caller: ThreadWithFolderGrant, assignmentId: string): ToolAnswer | undefined {
     const existing = this.#readThreadByString(assignmentId);
     if (
       existing !== undefined &&
@@ -1162,11 +1164,11 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     return { result: { status: "proposed", proposalId: proposal.id }, isError: false };
   }
 
-  #isProjectConversation(thread: WorkThread): boolean {
+  #isProjectConversation(thread: ThreadWithFolderGrant): boolean {
     return this.#options.isProjectConversation?.(thread) === true;
   }
 
-  #readsAsCoordinator(thread: WorkThread): boolean {
+  #readsAsCoordinator(thread: ThreadWithFolderGrant): boolean {
     if (
       this.#isProjectConversation(thread) &&
       thread.lifecycle === "active" &&
@@ -1186,7 +1188,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     });
   }
 
-  #rosterOf(coordinator: WorkThread): ReadonlyArray<WorkThread> {
+  #rosterOf(coordinator: ThreadWithFolderGrant): ReadonlyArray<ThreadWithFolderGrant> {
     return this.#options
       .readThreads()
       .filter(
@@ -1202,7 +1204,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       );
   }
 
-  #openWorkers(coordinator: WorkThread): ReadonlyArray<WorkThread> {
+  #openWorkers(coordinator: ThreadWithFolderGrant): ReadonlyArray<ThreadWithFolderGrant> {
     return this.#rosterOf(coordinator).filter(
       (worker) =>
         worker.lifecycle === "active" &&
@@ -1211,7 +1213,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     );
   }
 
-  #startsInLastHour(coordinator: WorkThread, now: number): number {
+  #startsInLastHour(coordinator: ThreadWithFolderGrant, now: number): number {
     const since = now - HOUR_MS;
     const stored = this.#options.counts.startsSince(String(coordinator.id), since);
     const created = this.#rosterOf(coordinator).filter(
@@ -1220,7 +1222,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     return Math.max(stored, created);
   }
 
-  #workerState(worker: WorkThread): CoordinatorWorkerState | undefined {
+  #workerState(worker: ThreadWithFolderGrant): CoordinatorWorkerState | undefined {
     if (worker.completionConfirmed === true) return "done";
     if (worker.lifecycle !== "active" || worker.completedAt !== undefined) return "done";
     return this.#options.threadState(worker.id);
@@ -1368,7 +1370,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     };
   }
 
-  #readThreadByString(threadId: string): WorkThread | undefined {
+  #readThreadByString(threadId: string): ThreadWithFolderGrant | undefined {
     try {
       return this.#options.readThread(decodeThreadId(threadId));
     } catch {

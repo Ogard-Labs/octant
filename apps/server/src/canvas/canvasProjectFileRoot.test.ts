@@ -83,7 +83,7 @@ function sources(input: {
 }): Parameters<typeof canvasProjectFileRoot>[1] {
   return {
     readProject: (id) => (String(id) === String(input.project.id) ? input.project : undefined),
-    readWorkThread: (id) => (id === threadId ? input.thread : undefined),
+    readThreadWithFolderGrant: (id) => (id === threadId ? input.thread : undefined),
     codeCheckoutRoot: input.codeCheckoutRoot ?? (async () => undefined),
   };
 }

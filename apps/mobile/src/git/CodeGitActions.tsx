@@ -7,7 +7,7 @@ import {
   type MobileCommitChanges,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { useTheme } from "../../design-system";
 import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
@@ -28,7 +28,7 @@ export interface CodeGitStanding {
 }
 
 export function codeGitOffers(
-  thread: Pick<CodeThread, "executionPolicy">,
+  thread: Pick<ThreadWithCheckout, "executionPolicy">,
   standing: CodeGitStanding,
 ): { readonly commits: boolean; readonly movesBranch: boolean; readonly suggests: boolean } {
   const commits =
@@ -53,7 +53,7 @@ export function codeGitOffers(
 export function CodeGitActions(props: {
   readonly place: "environment" | "review";
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly standing: CodeGitStanding;
   /** Commits the remote does not have, where the host counted them. */
   readonly commitsAhead?: number | undefined;

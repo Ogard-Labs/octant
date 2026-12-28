@@ -8,16 +8,16 @@ import {
   CorrelationId,
   EventId,
   EventName,
-  WorkThreadForkOrigin,
+  FolderForkOrigin,
   decodeAggregateVersion,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeOperationId,
   decodeThreadId,
   decodeEventActor,
   decodeProviderInstanceId,
   decodeUtcTimestamp,
   decodeWindowId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   type WindowId,
 } from "@octant/contracts";
 import {
@@ -810,8 +810,11 @@ describe("selected Google tool references", () => {
     };
     const thread =
       mode === "work"
-        ? decodeWorkThread({ ...base, access: access === "approval-gated" ? "ask-first" : access })
-        : decodeCodeThread({
+        ? decodeThreadWithFolderGrant({
+            ...base,
+            access: access === "approval-gated" ? "ask-first" : access,
+          })
+        : decodeThreadWithCheckout({
             ...base,
             executionPolicy: access,
             toolConstraints,
@@ -1446,7 +1449,7 @@ describe("a connector with a saved access choice", () => {
               const parent = parents.get(String(id));
               return parent === undefined
                 ? undefined
-                : { forkedFrom: Schema.decodeUnknownSync(WorkThreadForkOrigin)(parent) };
+                : { forkedFrom: Schema.decodeUnknownSync(FolderForkOrigin)(parent) };
             },
           },
           threadId,

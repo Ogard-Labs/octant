@@ -2,9 +2,10 @@ import type {
   ThreadLiveStep,
   ThreadUsageLimited,
   WorkStatusDatedItem,
-  WorkThread,
+  ThreadWithFolderGrant,
   WorkThreadBootstrap,
   WorkThreadNavigation,
+  ThreadId,
 } from "@octant/contracts";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
@@ -37,9 +38,9 @@ export function workLastTurnTimes(
 }
 
 export function buildWorkThreadNavigation(
-  threads: ReadonlyArray<WorkThread>,
+  threads: ReadonlyArray<ThreadWithFolderGrant>,
   runtime: ReadonlyArray<{
-    readonly threadId: WorkThread["id"];
+    readonly threadId: ThreadId;
     readonly executing: boolean;
     readonly awaitingInput?: boolean | undefined;
     readonly awaitingKind?: "approval" | "user-input" | undefined;
@@ -55,14 +56,14 @@ export function buildWorkThreadNavigation(
     readonly lastSequence?: number | undefined;
     readonly lastTurnAt?: string | undefined;
   }> = [],
-  coordinatorThreadIds: ReadonlyArray<WorkThread["id"]> = [],
+  coordinatorThreadIds: ReadonlyArray<ThreadId> = [],
   /**
    * Whether this device has read the thread through that position. A row the
    * host gave no position (an older host) is never asked, so it never reads
    * unread.
    */
   unreadAt?: (threadId: string, lastSequence: number) => boolean,
-  projectConversationIds: ReadonlyArray<WorkThread["id"]> = [],
+  projectConversationIds: ReadonlyArray<ThreadId> = [],
 ): ReadonlyArray<ThreadNavigationItem> {
   const runtimeByThread = new Map(runtime.map((entry) => [String(entry.threadId), entry] as const));
   const coordinatorSet = new Set(coordinatorThreadIds.map(String));
@@ -404,10 +405,10 @@ export function useWorkThreadNavigation(
   // pin) is sent before the answer to the one before it has rendered, so it
   // reads the thread here: the rendered list alone would hand it the version
   // from before that answer, and the host would refuse it as stale.
-  const listedThreads = useRef<ReadonlyArray<WorkThread>>([]);
+  const listedThreads = useRef<ReadonlyArray<ThreadWithFolderGrant>>([]);
   listedThreads.current = bootstrap?.threads ?? [];
-  const answeredThreads = useRef(new Map<string, WorkThread>());
-  const threadNow = useCallback((threadId: string): WorkThread | undefined => {
+  const answeredThreads = useRef(new Map<string, ThreadWithFolderGrant>());
+  const threadNow = useCallback((threadId: string): ThreadWithFolderGrant | undefined => {
     const listed = listedThreads.current.find((candidate) => String(candidate.id) === threadId);
     const answered = answeredThreads.current.get(threadId);
     if (answered === undefined) return listed;
@@ -420,7 +421,7 @@ export function useWorkThreadNavigation(
 
   // A restored thread is not in the list, which holds no archived thread, so
   // its answer lists it again; any other answer only replaces a listed row.
-  const applyThread = useCallback((thread: WorkThread) => {
+  const applyThread = useCallback((thread: ThreadWithFolderGrant) => {
     answeredThreads.current.set(String(thread.id), thread);
     setBootstrap((current) => {
       if (current === undefined) return current;

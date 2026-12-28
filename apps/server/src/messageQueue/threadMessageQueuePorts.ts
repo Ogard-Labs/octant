@@ -1,4 +1,7 @@
-import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
+import {
+  readToolEnabledThreadWithoutFolder,
+  readToolEnabledChatView,
+} from "../chat/chatToolAuthority";
 import { createHash } from "node:crypto";
 import {
   decodeThreadId,
@@ -6,7 +9,7 @@ import {
   decodeCodeOperationCommand,
   type CodeOperationEventFrame,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
   type MessageSender,
   type OctantMode,
   type ProjectId,
@@ -14,7 +17,7 @@ import {
   type ThreadMessageQueueScope,
   type ThreadQueueMessageId,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnLookupResult,
   type WorkTurnState,
 } from "@octant/contracts";
@@ -44,9 +47,9 @@ import type {
 export interface ThreadMessageQueuePortDependencies {
   readonly persistence: Pick<
     PersistenceService,
-    | "readChatThread"
+    | "readThreadWithoutFolder"
     | "readChatThreadView"
-    | "readCodeThread"
+    | "readThreadWithCheckout"
     | "readCodeRuntimeWorks"
     | "readCodeCheckout"
     | "readProject"
@@ -58,7 +61,7 @@ export interface ThreadMessageQueuePortDependencies {
     readonly execute: (command: unknown, context?: ChatServiceExecutionContext) => Promise<unknown>;
   };
   readonly work: {
-    readonly readThread: (id: ThreadId) => WorkThread | undefined;
+    readonly readThread: (id: ThreadId) => ThreadWithFolderGrant | undefined;
     readonly listTurns: (id: ThreadId) => ReadonlyArray<WorkTurnState>;
     readonly startFirstTurn: (
       windowId: WindowId,
@@ -78,7 +81,10 @@ export interface ThreadMessageQueuePortDependencies {
     projectId: ProjectId | undefined,
     intent: ThreadMessageQueueInspectionInput["intent"],
   ) => boolean;
-  readonly effectiveCodeThread?: (windowId: WindowId, thread: CodeThread) => CodeThread;
+  readonly effectiveCodeThread?: (
+    windowId: WindowId,
+    thread: ThreadWithCheckout,
+  ) => ThreadWithCheckout;
   /**
    * Where a Code thread's managed worktree stands when the host removed its
    * folder. A message for such a thread is refused with the host's sentence
@@ -262,7 +268,7 @@ function readFacts(
 ) {
   if (scope.mode === "chat") {
     const id = decodeThreadId(scope.threadId);
-    const thread = readToolEnabledChatThread(deps.persistence, id);
+    const thread = readToolEnabledThreadWithoutFolder(deps.persistence, id);
     if (thread === undefined) return undefined;
     const turn = activeChatTurns(deps.persistence.readChatThreadView(id)?.turns ?? []).at(-1);
     const attempt = turn?.attempts.at(-1);
@@ -314,7 +320,7 @@ function readFacts(
     };
   }
   const id = decodeThreadId(scope.threadId);
-  const stored = deps.persistence.readCodeThread(id);
+  const stored = deps.persistence.readThreadWithCheckout(id);
   if (stored === undefined) return undefined;
   const thread = deps.effectiveCodeThread?.(windowId, stored) ?? stored;
   const latest = deps.persistence
@@ -455,7 +461,7 @@ export function createThreadMessageQueuePort(
     }
     const id = decodeThreadId(scope.threadId);
     const operationId = codeOperationId ?? messageId;
-    const codeThread = deps.persistence.readCodeThread(id);
+    const codeThread = deps.persistence.readThreadWithCheckout(id);
     if (codeThread === undefined) return { status: "unknown" };
     const frames = codeOperationFrames(deps, String(operationId));
     if (frames.some((frame) => String(frame.threadId) !== String(scope.threadId)))
@@ -562,7 +568,7 @@ export function createThreadMessageQueuePort(
       ) {
         return inspected;
       }
-      const thread = deps.persistence.readCodeThread(decodeThreadId(input.scope.threadId));
+      const thread = deps.persistence.readThreadWithCheckout(decodeThreadId(input.scope.threadId));
       const checkout =
         thread === undefined ? undefined : deps.persistence.readCodeCheckout(thread.checkoutId);
       const standing = checkout === undefined ? undefined : await deps.cleanedUpWorktree(checkout);
@@ -579,8 +585,10 @@ export function createThreadMessageQueuePort(
     retain: (input) => {
       if (
         input.scope.mode === "chat" &&
-        readToolEnabledChatThread(deps.persistence, decodeThreadId(input.scope.threadId)) ===
-          undefined
+        readToolEnabledThreadWithoutFolder(
+          deps.persistence,
+          decodeThreadId(input.scope.threadId),
+        ) === undefined
       )
         return { status: "refused", reason: "not-found" };
       return deps.attachments.retain(input);
@@ -713,7 +721,9 @@ export function createThreadMessageQueuePort(
             ? { status: "accepted" }
             : { status: "refused", reason: "admission-refused" };
         }
-        const thread = deps.persistence.readCodeThread(decodeThreadId(input.scope.threadId));
+        const thread = deps.persistence.readThreadWithCheckout(
+          decodeThreadId(input.scope.threadId),
+        );
         if (
           thread === undefined ||
           deps.code.stageEvidence === undefined ||

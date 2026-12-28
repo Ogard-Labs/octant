@@ -9,14 +9,14 @@ import {
   REMOTE_SERVER_GRANT_CLOSED,
   REMOTE_SERVER_GRANT_OPENED,
   THREAD_RETENTION_EVENT_NAMES,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   type ThreadId,
   decodeEventActor,
   decodeRemoteServerGrantRequest,
   decodeThreadRetentionThreadId,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type RemoteServerGrantResult,
   type RemoteServerGrantSource,
 } from "@octant/contracts";
@@ -109,7 +109,7 @@ interface Harness {
   readonly journal: Journal;
   readonly grants: RemoteServerGrantService;
   readonly targets: Map<string, RemoteServerGrantTarget>;
-  readonly threads: Map<string, Pick<CodeThread, "lifecycle" | "executionPolicy">>;
+  readonly threads: Map<string, Pick<ThreadWithCheckout, "lifecycle" | "executionPolicy">>;
   readonly readable: Set<string>;
   readonly observed: RemoteServerGrantSource[];
   /** While set, observation and the thread read wait for it; `throwOnRead` makes the read fail. */
@@ -143,7 +143,7 @@ function setup(
     clock: () => now,
   });
   const targets = new Map<string, RemoteServerGrantTarget>();
-  const threads = new Map<string, Pick<CodeThread, "lifecycle" | "executionPolicy">>([
+  const threads = new Map<string, Pick<ThreadWithCheckout, "lifecycle" | "executionPolicy">>([
     [String(threadId), { lifecycle: "active", executionPolicy: "approval-gated" }],
     [String(otherThreadId), { lifecycle: "active", executionPolicy: "plan" }],
   ]);
@@ -222,7 +222,7 @@ function archivedThreadEvent() {
     eventName: "code.thread-updated@1",
     payload: {
       kind: "thread-updated",
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         id: threadId,
         projectId,
         bindingRevisionId: "99999999-9999-4999-8999-999999999991",

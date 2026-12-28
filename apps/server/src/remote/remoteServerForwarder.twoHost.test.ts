@@ -33,7 +33,7 @@ import {
   decodeThreadId,
   decodeLocalServerPort,
   decodeRemoteServerGrantId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type RemoteServerGrantSource,
 } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
@@ -241,7 +241,7 @@ async function startHost(
     ],
   ]);
   const holding: { value: LocalListenerHolding } = { value: "held" };
-  const threads = new Map<string, Pick<CodeThread, "lifecycle" | "executionPolicy">>([
+  const threads = new Map<string, Pick<ThreadWithCheckout, "lifecycle" | "executionPolicy">>([
     [String(threadId), { lifecycle: "active", executionPolicy: "approval-gated" }],
   ]);
   const grants = new RemoteServerGrantService({

@@ -9,7 +9,7 @@ import {
   type MobileCodeConversation,
 } from "@octant/client-runtime";
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   CodeThreadView,
   ComputerUseDestinationSelection,
 } from "@octant/contracts";
@@ -106,7 +106,7 @@ export function useCodeThread(
   const enabled = target?.mode === "code";
   const [record, setRecord] = useState<{
     readonly identity: string;
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly checkoutKind: CodeThreadView["checkout"]["kind"];
   }>();
   const currentRecord = record?.identity === identity ? record : undefined;
@@ -142,7 +142,7 @@ export function useCodeThread(
   const attachments = useThreadAttachments("code", input);
   // What the last reads of this thread showed, so a live tick reads the
   // conversation alone and the record only when it can have changed.
-  const codeThreadRef = useRef<CodeThread | undefined>(undefined);
+  const codeThreadRef = useRef<ThreadWithCheckout | undefined>(undefined);
   codeThreadRef.current = codeThread;
   // What the screen shows now, for the reads and the follow loop that join onto it.
   const shown = useRef(conversation);

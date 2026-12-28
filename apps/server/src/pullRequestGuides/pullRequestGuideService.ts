@@ -10,7 +10,7 @@ import {
   decodeAgentRunId,
   decodeThreadId,
   type ThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type EventActor,
   type ProjectId,
   type PullRequestReviewRoute,
@@ -256,7 +256,7 @@ export interface PullRequestGuideServiceOptions {
     >;
     threadPullRequest(windowId: WindowId, threadId: ThreadId): Promise<ThreadPullRequestResolution>;
   };
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /**
    * Whether a Project's pull requests live on GitLab, read without waiting on
    * glab; the Guide refuses there before anything is read or journaled.
@@ -549,7 +549,7 @@ export class PullRequestGuideService {
 
   async #start(
     identity: ResolvedPullRequestReviewIdentity,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     requestedBy: PullRequestGuideRequester,
     signal?: AbortSignal,
   ): Promise<PullRequestGuideStartResult> {
@@ -643,7 +643,7 @@ export class PullRequestGuideService {
     readonly target: PullRequestReviewTarget;
     readonly bucketKey: string;
     readonly writeKey: string;
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly route: PullRequestReviewRoute;
     readonly writerId: string;
     readonly headSha: string;

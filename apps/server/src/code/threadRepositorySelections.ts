@@ -5,7 +5,7 @@ import {
   type CodeCommand,
   type CodeFailure,
   type CodeSelectedRepository,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeThreadRepositoriesSelected,
   type CodeThreadRepositoryCommand,
   type CodeThreadRepositoryResult,
@@ -60,12 +60,12 @@ export interface ThreadRepositoryPorts {
     signal: AbortSignal,
     current: () => boolean,
   ) => Promise<GitScopedDiffResult>;
-  readonly canAccess: (windowId: WindowId, projectId: CodeThread["projectId"]) => boolean;
+  readonly canAccess: (windowId: WindowId, projectId: ThreadWithCheckout["projectId"]) => boolean;
   readonly receipts: Pick<BindingReceiptStorePort, "consume">;
   readonly homeDirectory: string;
   readonly latest: Journal["latestAggregateEvent"];
   readonly observe: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     canonicalRoot: string,
     signal: AbortSignal,
     expected?: CodeSelectedRepository,
@@ -75,7 +75,7 @@ export interface ThreadRepositoryPorts {
 
 /** Pure journal read. A binding change cannot carry a selection to another checkout. */
 export function selectedThreadRepositories(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   latest: ThreadRepositoryPorts["latest"],
 ) {
   const event = latest({ aggregateType: REPOSITORY_SELECTION_STREAM, aggregateId: thread.id });
@@ -121,7 +121,7 @@ function grantAllowed(
 
 /** Agent actions are host-created and pinned to the grant at turn start. */
 export async function executeThreadRepositoryCommand(input: {
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly windowId: WindowId;
   readonly command: CodeThreadRepositoryCommand;
   readonly ports: ThreadRepositoryPorts;
@@ -134,7 +134,7 @@ export async function executeThreadRepositoryCommand(input: {
   readonly current: () => {
     readonly project: CodeProject;
     readonly strict: boolean;
-    readonly posture: CodeThread["executionPolicy"];
+    readonly posture: ThreadWithCheckout["executionPolicy"];
   };
   readonly commit: (version: number, snapshot: CodeThreadRepositoriesSelected) => void;
   readonly failure: (category: CodeFailure["category"], message: string) => Error;

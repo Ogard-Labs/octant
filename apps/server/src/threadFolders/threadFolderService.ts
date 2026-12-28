@@ -9,7 +9,7 @@ import {
   type OctantMode,
   type ShellSettings,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import {
   decodeThreadFolderId,
@@ -119,8 +119,8 @@ export interface ThreadFolderServicePersistence extends Pick<
   | "readShellSettings"
   | "readThreadFolderState"
   | "readProjects"
-  | "readChatThreads"
-  | "readCodeThreads"
+  | "readThreadsWithoutFolder"
+  | "readThreadsWithCheckout"
   | "readCodeCheckouts"
 > {}
 
@@ -132,7 +132,7 @@ export type ThreadFolderStatusReader = (
 
 export interface ThreadFolderServiceOptions {
   readonly persistence: ThreadFolderServicePersistence;
-  readonly readWorkThreads: () => ReadonlyArray<WorkThread>;
+  readonly readThreadsWithFolderGrant: () => ReadonlyArray<ThreadWithFolderGrant>;
   readonly readThreadStatus?: ThreadFolderStatusReader;
   readonly uuid: () => string;
   readonly clock: () => string;
@@ -197,7 +197,7 @@ function checkoutBranchName(checkout: CodeCheckoutIdentity | undefined): string 
 
 export class ThreadFolderService implements ThreadFolderServiceApi {
   readonly #persistence: ThreadFolderServicePersistence;
-  readonly #readWorkThreads: () => ReadonlyArray<WorkThread>;
+  readonly #readThreadsWithFolderGrant: () => ReadonlyArray<ThreadWithFolderGrant>;
   readonly #readThreadStatus?: ThreadFolderStatusReader;
   readonly #uuid: () => string;
   readonly #clock: () => string;
@@ -207,7 +207,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
 
   constructor(options: ThreadFolderServiceOptions) {
     this.#persistence = options.persistence;
-    this.#readWorkThreads = options.readWorkThreads;
+    this.#readThreadsWithFolderGrant = options.readThreadsWithFolderGrant;
     if (options.readThreadStatus !== undefined) {
       this.#readThreadStatus = options.readThreadStatus;
     }
@@ -700,7 +700,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
 
     if (mode === "code") {
       const openThreads = this.#persistence
-        .readCodeThreads()
+        .readThreadsWithCheckout()
         .filter((thread) => thread.lifecycle !== "archived" && thread.completedAt === undefined);
       const runtimeStatuses = this.#readThreadStatus?.(
         "code",
@@ -753,14 +753,14 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
 
     const openWorkThreads =
       mode === "work"
-        ? this.#readWorkThreads().filter(
+        ? this.#readThreadsWithFolderGrant().filter(
             (thread) => thread.lifecycle === "active" && thread.completedAt === undefined,
           )
         : [];
     const openChatThreads =
       mode === "chat" || mode === "work"
         ? this.#persistence
-            .readChatThreads()
+            .readThreadsWithoutFolder()
             .filter(
               (thread) =>
                 thread.toolsOff !== true &&

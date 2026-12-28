@@ -3,7 +3,7 @@ import {
   type ThreadId,
   decodeMentionableThreadId,
   decodeSiblingThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type SiblingThreadState,
   type WindowId,
 } from "@octant/contracts";
@@ -24,13 +24,13 @@ export interface CodeSiblingThreadEvidence {
    * Every persisted Code thread. A deleted thread's row is erased with it, and
    * a child run never has one, so neither can be listed or resolved.
    */
-  readonly threads: () => ReadonlyArray<CodeThread>;
-  readonly thread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly threads: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly thread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   /** Whether the thread's running turn holds an approval or a question the person has not answered. */
   readonly turnAwaitsPerson: (threadId: ThreadId) => boolean;
   /** Whether the thread's latest finished turn closed by asking the person to decide. */
-  readonly decisionPending: (thread: CodeThread) => boolean;
+  readonly decisionPending: (thread: ThreadWithCheckout) => boolean;
   /** The Code `#thread` mention read, which re-authorizes the window on every page. */
   readonly mentions: Pick<ThreadMentionDirectory, "readTranscript">;
 }
@@ -44,7 +44,7 @@ export function codeSiblingThreadSource(
   evidence: CodeSiblingThreadEvidence,
   windowId: WindowId,
 ): SiblingThreadSource {
-  const snapshot = (thread: CodeThread): SiblingThreadSnapshot => ({
+  const snapshot = (thread: ThreadWithCheckout): SiblingThreadSnapshot => ({
     threadId: decodeSiblingThreadId(String(thread.id)),
     projectId: thread.projectId,
     mode: "code",
@@ -86,7 +86,7 @@ export function codeSiblingThreadSource(
  * turn last moved, not when the question was asked.
  */
 export function codeSiblingThreadState(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   evidence: Pick<
     CodeSiblingThreadEvidence,
     "runtimeWorks" | "turnAwaitsPerson" | "decisionPending"

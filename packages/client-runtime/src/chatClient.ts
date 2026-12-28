@@ -20,7 +20,7 @@ import {
   ChatThreadWindow,
   type ChatThreadWindowRequest,
   ChatTranscriptSearch,
-  ChatThread,
+  ThreadWithoutFolder,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
@@ -455,7 +455,7 @@ async function rejectFailure(response: Response): Promise<never> {
 
 function decodeThreadArray(value: unknown): ReadonlyArray<ChatBootstrap["threads"][number]> {
   if (!Array.isArray(value)) throw new Error("invalid");
-  return value.map((item) => decodeHostAnswer(ChatThread)(item));
+  return value.map((item) => decodeHostAnswer(ThreadWithoutFolder)(item));
 }
 
 function unavailable(): ChatClientFailure {

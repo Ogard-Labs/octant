@@ -1,4 +1,4 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { createHash } from "node:crypto";
 import {
@@ -28,7 +28,7 @@ export interface BrowserAuthorityResolverOptions {
   readonly workspaceHostId: HostId;
   readonly persistence: Pick<
     PersistenceService,
-    "readProject" | "readCodeThread" | "readChatThread" | "readProviderInstance"
+    "readProject" | "readThreadWithCheckout" | "readThreadWithoutFolder" | "readProviderInstance"
   >;
   /** What a window shows; without it no window reaches a thread's browser. */
   readonly readWindowReach?: WindowReachReader;
@@ -53,7 +53,10 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
     mode: ToolActionAuthority["mode"],
   ): ToolActionAuthority | undefined {
     if (mode === "chat") {
-      const thread = readToolEnabledChatThread(this.#options.persistence, decodeThreadId(threadId));
+      const thread = readToolEnabledThreadWithoutFolder(
+        this.#options.persistence,
+        decodeThreadId(threadId),
+      );
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);
       if (provider?.enabled !== true) return undefined;
@@ -93,7 +96,7 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
       };
     }
 
-    const thread = this.#options.persistence.readCodeThread(decodeThreadId(threadId));
+    const thread = this.#options.persistence.readThreadWithCheckout(decodeThreadId(threadId));
     if (thread === undefined || thread.lifecycle !== "active") return undefined;
     const project = this.#options.persistence.readProject(thread.projectId);
     const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);

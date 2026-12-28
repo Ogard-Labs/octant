@@ -1,4 +1,4 @@
-import type { WorkThread } from "@octant/contracts";
+import type { ThreadWithFolderGrant } from "@octant/contracts";
 
 /**
  * Whether a shell started for a Work thread may keep running: the thread is
@@ -11,8 +11,8 @@ import type { WorkThread } from "@octant/contracts";
  * shell may reach.
  */
 export function workThreadStillHoldsShell(
-  started: WorkThread,
-  now: WorkThread | undefined,
+  started: ThreadWithFolderGrant,
+  now: ThreadWithFolderGrant | undefined,
 ): boolean {
   return (
     now !== undefined &&
@@ -21,7 +21,7 @@ export function workThreadStillHoldsShell(
   );
 }
 
-function shellHold(thread: WorkThread) {
+function shellHold(thread: ThreadWithFolderGrant) {
   return {
     id: thread.id,
     projectId: thread.projectId,

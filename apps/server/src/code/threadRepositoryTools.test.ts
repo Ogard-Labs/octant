@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeCodeCheckoutId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeThreadRepositoryResult,
   decodeToolActionAuthority,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeThreadRepositoryResult,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ import { holdSecretValue } from "../process/secretRedaction";
 import { createThreadRepositoryTools, type RepositoryAgentAction } from "./threadRepositoryTools";
 
 const now = "2026-10-27T12:00:00.000Z";
-const thread = decodeCodeThread({
+const thread = decodeThreadWithCheckout({
   id: randomUUID(),
   projectId: randomUUID(),
   bindingRevisionId: randomUUID(),
@@ -59,7 +59,7 @@ const name = "octant_thread_repositories";
 type Options = Parameters<typeof createThreadRepositoryTools>[0];
 
 function fixture(
-  overrides: Partial<CodeThread> = {},
+  overrides: Partial<ThreadWithCheckout> = {},
   grants: ReturnType<Options["list"]> = [grant],
 ) {
   const state = {

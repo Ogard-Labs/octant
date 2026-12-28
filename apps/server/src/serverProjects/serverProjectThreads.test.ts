@@ -2,7 +2,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { CodeThread, ProviderExecutionPolicy, ToolActionAuthority } from "@octant/contracts";
+import type {
+  ThreadWithCheckout,
+  ProviderExecutionPolicy,
+  ToolActionAuthority,
+} from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import { decodeWindowId } from "@octant/contracts";
 import { createNativeHarnessComposition } from "../harness/nativeHarnessComposition";
@@ -34,7 +38,7 @@ function projectAt(folder: string): ServerProject {
   };
 }
 
-function threadIn(project: ServerProject): CodeThread {
+function threadIn(project: ServerProject): ThreadWithCheckout {
   const derived = serverCodeCheckout(project);
   return {
     id: "22222222-2222-4222-8222-222222222222",
@@ -45,7 +49,7 @@ function threadIn(project: ServerProject): CodeThread {
     providerInstanceId: "00000000-0000-4000-8000-0000000000ee",
     modelId: "harness-model",
     executionPolicy: "approval-gated",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
 }
 
 describe("a server Project's checkout", () => {

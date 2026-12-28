@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import { decodeCodeThread } from "@octant/contracts";
+import { decodeThreadWithCheckout } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import { PullRequestReviewPanel } from "./PullRequestReviewPanel";
 
@@ -56,7 +56,7 @@ const SAMPLE_DIFF = [
   " }",
 ].join("\n");
 
-const codeThread = decodeCodeThread({
+const codeThread = decodeThreadWithCheckout({
   id: THREAD_ID,
   projectId: PROJECT_ID,
   bindingRevisionId: "70000000-0000-4000-8000-000000000001",

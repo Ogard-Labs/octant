@@ -4,7 +4,7 @@ import {
   ToolEgressLaunchId,
   decodeThreadId,
   type ThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProviderDriverKind,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -20,8 +20,8 @@ import { acquireSandboxCommand, registerSandboxCleanup } from "../process/sandbo
 
 /** Ordinary Code policy and egress are additional to one-use credential consent. */
 export function createCommandCredentialPreparation(options: {
-  readonly readThread: (id: ThreadId) => CodeThread | undefined;
-  readonly providerKind: (thread: CodeThread) => ProviderDriverKind | undefined;
+  readonly readThread: (id: ThreadId) => ThreadWithCheckout | undefined;
+  readonly providerKind: (thread: ThreadWithCheckout) => ProviderDriverKind | undefined;
   readonly ordinary: Pick<NativeHarnessComposition, "prepareCodeCommand">;
   readonly egress: Pick<ToolEgressRules, "startLaunch">;
   readonly endpoint: ToolEgressProxyEndpointRequest | undefined;

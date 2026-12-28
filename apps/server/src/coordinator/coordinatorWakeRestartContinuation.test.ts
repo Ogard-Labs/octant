@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { decodeCodeThread, type CodeThread, type Project } from "@octant/contracts";
+import { decodeThreadWithCheckout, type ThreadWithCheckout, type Project } from "@octant/contracts";
 import { createCodeRestartContinuationAttempts } from "../code/codeRestartContinuation";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
@@ -34,8 +34,8 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function codeThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: PROJECT,
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",

@@ -11,7 +11,7 @@ import {
   type WorkBoardQuery,
   type WorkBoardStatus,
   type WorkBoardView,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type ThreadId,
   type WorkTurnState,
 } from "@octant/contracts";
@@ -33,7 +33,7 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
  * runtime status. Client unread is not a server card field.
  */
 export interface WorkBoardThread {
-  readonly thread: WorkThread;
+  readonly thread: ThreadWithFolderGrant;
   readonly project: { readonly id: ProjectId; readonly name: string };
   readonly projectProjectionPresent: boolean;
   readonly bindingRevisionCurrent: boolean;

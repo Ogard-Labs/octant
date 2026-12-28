@@ -6,14 +6,18 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasId,
   decodeCanvasVersion,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeThreadId,
   decodeProject,
   decodeProjectId,
 } from "@octant/contracts";
 import { decodeThreadRetentionThreadId } from "@octant/contracts/thread-retention";
 import { afterEach, describe, expect, it } from "vitest";
-import { writeChatContent, readChatThread, readChatThreads } from "./persistence/chatProjection";
+import {
+  writeChatContent,
+  readThreadWithoutFolder,
+  readThreadsWithoutFolder,
+} from "./persistence/chatProjection";
 import { Journal } from "./persistence/journal";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
 import { rebuildProjection } from "./persistence/projection";
@@ -153,7 +157,7 @@ function pending(eventName: string, payload: unknown) {
 }
 
 function chatThread(threadId: string, title: string) {
-  return decodeChatThread({
+  return decodeThreadWithoutFolder({
     id: threadId,
     title,
     lifecycle: "active",
@@ -243,7 +247,9 @@ describe("ThreadRetentionService", () => {
     expect(forgottenPresentation).toEqual([`chat:${ids.other}`]);
     const reopened = new JournalNavigatorAssistantBindingStore({ journal });
     expect(reopened.read()).toBe(ids.thread);
-    expect(readChatThread(connection, decodeThreadId(ids.thread))?.title).toBe("Navigator");
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.thread))?.title).toBe(
+      "Navigator",
+    );
   });
 
   it("refuses a remote principal and a purge without confirmation", async () => {
@@ -289,8 +295,10 @@ describe("ThreadRetentionService", () => {
       operation: "purge-threads",
       purged: [{ mode: "chat", threadId: ids.thread }],
     });
-    expect(readChatThread(connection, decodeThreadId(ids.thread))).toBeUndefined();
-    expect(readChatThreads(connection).map((thread) => String(thread.id))).toEqual([ids.other]);
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.thread))).toBeUndefined();
+    expect(readThreadsWithoutFolder(connection).map((thread) => String(thread.id))).toEqual([
+      ids.other,
+    ]);
     expect(
       (
         connection
@@ -310,8 +318,10 @@ describe("ThreadRetentionService", () => {
     const chat = runtime.projections.get("chat");
     if (chat === undefined) throw new Error("chat projection must be registered");
     rebuildProjection({ connection, journal, projection: chat, clock: () => now });
-    expect(readChatThread(connection, decodeThreadId(ids.thread))).toBeUndefined();
-    expect(readChatThread(connection, decodeThreadId(ids.other))?.title).toBe("Keep this one");
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.thread))).toBeUndefined();
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.other))?.title).toBe(
+      "Keep this one",
+    );
   });
 
   it("erases a Project's memory and Canvases completely on a Project-scoped purge", async () => {

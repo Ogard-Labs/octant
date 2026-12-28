@@ -1,4 +1,4 @@
-import type { CodeThread, ImageJob, WindowId } from "@octant/contracts";
+import type { ThreadWithCheckout, ImageJob, WindowId } from "@octant/contracts";
 import { decodeImageGenerationScopeId } from "@octant/contracts";
 import { OCTANT_REQUEST_SECRET_TOOL } from "@octant/contracts/credential-request";
 import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
@@ -129,7 +129,7 @@ export function childCredentialTools(input: {
   readonly host: AgentRunChildToolHost;
   readonly service: CredentialRequests;
   readonly operations: () => ReadonlyArray<CredentialOperation>;
-  readonly readParent: () => CodeThread | undefined;
+  readonly readParent: () => ThreadWithCheckout | undefined;
   readonly windowCurrent: (windowId: WindowId) => boolean;
   readonly secrets?: ThreadSecretOperations | undefined;
   readonly resources?: AgentRunChildResources | undefined;

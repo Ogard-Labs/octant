@@ -1424,8 +1424,8 @@ export function wireProviders(deps: ProvidersDependencies) {
       readAncestor: (threadId) =>
         connectorHistoryAncestor(
           {
-            chat: (id) => persistence.readChatThread(id),
-            code: (id) => persistence.readCodeThread(id),
+            chat: (id) => persistence.readThreadWithoutFolder(id),
+            code: (id) => persistence.readThreadWithCheckout(id),
             work: (id) => workThreadProjection.read(id),
           },
           threadId,
@@ -1489,7 +1489,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         // merge, and a Work or Chat thread has no such switch.
         agentsMayMerge: (threadId) => {
           try {
-            const thread = persistence.readCodeThread(decodeThreadId(threadId));
+            const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
             return (
               thread === undefined ||
               codeProjectAgentsMayMerge(persistence.readProject(thread.projectId))
@@ -1528,9 +1528,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       });
     const persistedExtensionActivationPolicy = createPersistedExtensionActivationPolicy({
       readProject: (projectId) => persistence.readProject(projectId),
-      readChatThread: (threadId) => persistence.readChatThread(threadId),
-      readWorkThread: (threadId) => workThreadProjection.read(threadId),
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadWithoutFolder: (threadId) => persistence.readThreadWithoutFolder(threadId),
+      readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
     });
     const extensionActivationService = new ExtensionActivationService({
       policy: options.extensionActivationPolicy ?? persistedExtensionActivationPolicy,
@@ -1895,9 +1895,10 @@ export function wireProviders(deps: ProvidersDependencies) {
           await deps.connectorAppReads.current?.findApp(scopeId, request),
         thread: (mode, threadId) =>
           connectorAppCallThread(mode, threadId, {
-            readChatThread: (id) => persistence.readChatThread(decodeThreadId(id)),
-            readWorkThread: (id) => workThreadProjection.read(decodeThreadId(id)),
-            readCodeThread: (id) => persistence.readCodeThread(decodeThreadId(id)),
+            readThreadWithoutFolder: (id) =>
+              persistence.readThreadWithoutFolder(decodeThreadId(id)),
+            readThreadWithFolderGrant: (id) => workThreadProjection.read(decodeThreadId(id)),
+            readThreadWithCheckout: (id) => persistence.readThreadWithCheckout(decodeThreadId(id)),
           }),
         sessions: agentPluginMcpSessionManager,
         ledger: deps.toolEffectLedger,
@@ -1910,9 +1911,10 @@ export function wireProviders(deps: ProvidersDependencies) {
           await deps.connectorAppReads.current?.findApp(scopeId, request),
         thread: (mode, threadId) =>
           connectorAppCallThread(mode, threadId, {
-            readChatThread: (id) => persistence.readChatThread(decodeThreadId(id)),
-            readWorkThread: (id) => workThreadProjection.read(decodeThreadId(id)),
-            readCodeThread: (id) => persistence.readCodeThread(decodeThreadId(id)),
+            readThreadWithoutFolder: (id) =>
+              persistence.readThreadWithoutFolder(decodeThreadId(id)),
+            readThreadWithFolderGrant: (id) => workThreadProjection.read(decodeThreadId(id)),
+            readThreadWithCheckout: (id) => persistence.readThreadWithCheckout(decodeThreadId(id)),
           }),
         sessions: agentPluginMcpSessionManager,
         approvals: extensionToolApprovalService,
@@ -1928,8 +1930,8 @@ export function wireProviders(deps: ProvidersDependencies) {
       toolGrants: extensionToolGrantStore,
       hubActScope: hubActScopeSlot.current,
       codeOrWorkThreadProjectId: codeOrWorkThreadProjectId({
-        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
-        readWorkThread: (threadId) => workThreadProjection.read(threadId),
+        readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
+        readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
       }),
       answeredElsewhere,
     });
@@ -2003,7 +2005,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         readonly threadId: string;
         readonly checkoutId: string;
       }) => {
-        const thread = persistence.readCodeThread(decodeThreadId(threadId));
+        const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         const decodedCheckoutId = decodeCodeCheckoutId(checkoutId);
         const checkout = persistence.readCodeCheckout(decodedCheckoutId);
         const reach =
@@ -2090,7 +2092,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     );
     agentRunChildWorktree.current = createAgentRunChildWorktreePort({
       sourceSnapshot: async (request) => {
-        const parent = persistence.readCodeThread(decodeThreadId(request.parentThreadId));
+        const parent = persistence.readThreadWithCheckout(decodeThreadId(request.parentThreadId));
         if (parent === undefined)
           return { status: "refused", message: "The parent task is unavailable." };
         return childWorktreeSources.selected({
@@ -2101,7 +2103,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           head: request.startPoint,
           executionPolicy: parent.executionPolicy,
           current: () => {
-            const fresh = persistence.readCodeThread(parent.id);
+            const fresh = persistence.readThreadWithCheckout(parent.id);
             return (
               fresh?.lifecycle === "active" &&
               String(fresh.bindingRevisionId) === request.bindingRevisionId &&
@@ -2113,7 +2115,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       applySourceSnapshot: (receipt) => childWorktreeSources.apply(receipt),
       sourceSnapshotApplied: (receipt) => childWorktreeSources.applied(receipt),
       prepareForExecution: async (receipt, request) => {
-        const parent = persistence.readCodeThread(decodeThreadId(request.parentThreadId));
+        const parent = persistence.readThreadWithCheckout(decodeThreadId(request.parentThreadId));
         if (parent === undefined) return "The parent task is unavailable.";
         const context = await worktreePreparation.context({
           receiptId: receipt.receiptId,
@@ -2126,8 +2128,8 @@ export function wireProviders(deps: ProvidersDependencies) {
           networkAllowed: request.networkAllowed,
           current: () =>
             !request.signal.aborted &&
-            persistence.readCodeThread(parent.id)?.lifecycle === "active" &&
-            String(persistence.readCodeThread(parent.id)?.bindingRevisionId) ===
+            persistence.readThreadWithCheckout(parent.id)?.lifecycle === "active" &&
+            String(persistence.readThreadWithCheckout(parent.id)?.bindingRevisionId) ===
               String(parent.bindingRevisionId),
         });
         return context === undefined
@@ -2848,9 +2850,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       readThreadProviderMentions(
         {
           canAccessProject: canAccessMentionProject,
-          readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+          readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
           readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
-          readWorkThread: (threadId) => workThreadProjection.read(threadId),
+          readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
           readProject: (projectId) => persistence.readProject(projectId),
           readProviderInstance: (id) => persistence.readProviderInstance(id),
           readThreadNativeSetup: (threadId) => persistence.readThreadNativeSetup(threadId),
@@ -2906,8 +2908,8 @@ export function wireProviders(deps: ProvidersDependencies) {
         projectCode: (request) =>
           readThreadProjectCode(
             {
-              readWorkThread: (threadId) => workThreadProjection.read(threadId),
-              readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+              readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
+              readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
               readProject: (projectId) => persistence.readProject(projectId),
               readProviderInstance: (id) => persistence.readProviderInstance(id),
               readStrict: (threadId) => deps.resolveThreadStrict(threadId),
@@ -3152,11 +3154,13 @@ export function wireProviders(deps: ProvidersDependencies) {
       spendCeiling: spendCeilingService,
       resolveThreadProjectId: ({ threadType, threadId }) => {
         if (threadType === "chat-thread") {
-          const projectId = persistence.readChatThread(decodeThreadId(threadId))?.projectId;
+          const projectId = persistence.readThreadWithoutFolder(
+            decodeThreadId(threadId),
+          )?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
         if (threadType === "code-thread") {
-          const projectId = persistence.readCodeThread(decodeThreadId(threadId))?.projectId;
+          const projectId = persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
         const projectId = workThreadProjection.read(decodeThreadId(threadId))?.projectId;
@@ -3184,11 +3188,13 @@ export function wireProviders(deps: ProvidersDependencies) {
       spendCeiling: spendCeilingService,
       resolveThreadProjectId: ({ threadType, threadId }) => {
         if (threadType === "chat-thread") {
-          const projectId = persistence.readChatThread(decodeThreadId(threadId))?.projectId;
+          const projectId = persistence.readThreadWithoutFolder(
+            decodeThreadId(threadId),
+          )?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
         if (threadType === "code-thread") {
-          const projectId = persistence.readCodeThread(decodeThreadId(threadId))?.projectId;
+          const projectId = persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
         const projectId = workThreadProjection.read(decodeThreadId(threadId))?.projectId;

@@ -34,7 +34,7 @@ function workspaceFor(store: PersistenceService, mode: OctantMode, threadId: str
       rootId: project.bindingHistory[0]?.revisionId,
     });
   }
-  const thread = store.readCodeThread(decodeThreadId(threadId));
+  const thread = store.readThreadWithCheckout(decodeThreadId(threadId));
   if (!thread) throw new Error("Missing Code thread");
   return decodeCanvasWorkspaceScope({
     kind: "code-worktree",
@@ -95,7 +95,8 @@ export async function reopenSavedVisual(
       {
         authorize: (entry) => entry.currentVersion.definition.provenance.threadId === threadId,
         threadMayOwnCanvas: (id) =>
-          id === threadId && store.readChatThread(decodeThreadId(id))?.lifecycle === "active",
+          id === threadId &&
+          store.readThreadWithoutFolder(decodeThreadId(id))?.lifecycle === "active",
       },
     );
     let saved: CanvasId | undefined;

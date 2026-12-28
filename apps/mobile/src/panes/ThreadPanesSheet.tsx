@@ -27,7 +27,7 @@ import {
   type MobileRemoteTransport,
   type MobileSubagent,
 } from "@octant/client-runtime";
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
 import { CodeGitActions, type CodeGitStanding } from "../git/CodeGitActions";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
@@ -94,7 +94,7 @@ export interface ThreadPanesContentProps {
   /** The Project id for Work threads, used to list the bound folder in Files. */
   readonly workProjectId?: string | undefined;
   /** The Code thread once loaded; Environment, Review, and Files need its Project and checkout. */
-  readonly codeThread: CodeThread | undefined;
+  readonly codeThread: ThreadWithCheckout | undefined;
   readonly hasGitCheckout: boolean;
   /** Full-screen views besides the conversation the host would fill (Browser today). */
   readonly views: ReadonlyArray<MobileThreadSurfaceOption>;
@@ -454,7 +454,7 @@ function EnvironmentPane(props: {
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
   readonly sites: ThreadSites;
-  readonly codeThread: CodeThread | undefined;
+  readonly codeThread: ThreadWithCheckout | undefined;
   readonly onServer: boolean;
   readonly watchingOnly: boolean;
   readonly git: CodeGitStanding;
@@ -860,7 +860,7 @@ function ReviewPane(props: {
   readonly onContinueOnDesktop?: ThreadPanesContentProps["onContinueOnDesktop"];
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
-  readonly codeThread: CodeThread | undefined;
+  readonly codeThread: ThreadWithCheckout | undefined;
   readonly git: CodeGitStanding;
 }) {
   const { colors } = useTheme();

@@ -16,7 +16,7 @@ import {
 } from "@octant/domain/guardrail-policy";
 import { useFullAccessWarning } from "../code/FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
-import type { CodeThread } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/code";
 import { DEFAULT_CODE_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
@@ -28,7 +28,7 @@ import {
   type TerminalSessionSummary,
 } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { type WorkThread } from "@octant/contracts/work-threads";
+import { type ThreadWithFolderGrant } from "@octant/contracts/work-threads";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { promptForNameSuggestion } from "@octant/domain/code-worktree-naming";
 import {
@@ -208,7 +208,7 @@ interface PairedWorkspaceStart {
     readonly threadClient: Pick<WorkThreadClient, "bootstrap" | "execute">;
     readonly turnClient: Pick<WorkTurnClient, "startFirstTurn">;
     readonly providerGroups: ReadonlyArray<PickerGroup>;
-    readonly onCreated: (thread: WorkThread) => void;
+    readonly onCreated: (thread: ThreadWithFolderGrant) => void;
   };
 }
 
@@ -372,7 +372,7 @@ export interface RemoteCodeThreadStartProps {
   readonly providerGroups: ReadonlyArray<PickerGroup>;
   /** False while the session is stale: the host would not hear the command. */
   readonly connected: boolean;
-  readonly onCreated: (thread: CodeThread) => void;
+  readonly onCreated: (thread: ThreadWithCheckout) => void;
   /**
    * That computer's folders, for a new Code Project there. Present only where
    * the host takes it, from a device its own person paired.

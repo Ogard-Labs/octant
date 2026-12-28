@@ -19,7 +19,7 @@ import {
   decodeAndroidEmulatorId,
   decodeAndroidEmulatorRequest,
   LOCAL_TOOL_HOST_ID,
-  type CodeThread,
+  type ThreadWithCheckout,
   type DeviceAccessLevel,
 } from "@octant/contracts";
 import type {
@@ -50,7 +50,7 @@ import { t, tShared } from "../language/translate";
 export interface AndroidEmulatorSurfacePanelProps {
   readonly transport: MobileRemoteTransport;
   readonly thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "checkoutId" | "projectId" | "providerInstanceId" | "executionPolicy"
   >;
   readonly actsAsHostPerson: boolean;

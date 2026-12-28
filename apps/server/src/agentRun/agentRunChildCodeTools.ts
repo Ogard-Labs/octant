@@ -1,4 +1,8 @@
-import type { CodeThread, ProviderExecutionPolicy, ToolActionAuthority } from "@octant/contracts";
+import type {
+  ThreadWithCheckout,
+  ProviderExecutionPolicy,
+  ToolActionAuthority,
+} from "@octant/contracts";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
@@ -61,7 +65,7 @@ function childCodeCall(input: ChildCodeToolInput) {
   const windowId = host.window();
   const child = host.mode === "code" ? threads.read(host) : undefined;
   if (windowId === undefined || child === undefined) return undefined;
-  const readThread = (): CodeThread | undefined =>
+  const readThread = (): ThreadWithCheckout | undefined =>
     host.current() && host.window() !== undefined ? threads.read(host)?.thread : undefined;
   return { windowId, child, readThread };
 }
@@ -154,7 +158,7 @@ export function childTerminalTools(
     >;
     /** The shell and confinement a Code thread's own terminal gets at this level. */
     readonly launchFor: (child: {
-      readonly thread: CodeThread;
+      readonly thread: ThreadWithCheckout;
       readonly folder: string;
       readonly executionPolicy: ProviderExecutionPolicy;
     }) => AgentTerminalLaunch;

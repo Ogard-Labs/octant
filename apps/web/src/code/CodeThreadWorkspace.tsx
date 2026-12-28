@@ -61,6 +61,7 @@ import type {
   MessageSender,
   ProviderModelOptionValues,
   ThreadDocumentDelivery,
+  AggregateVersion,
 } from "@octant/contracts";
 import { decodeMentionableThreadId } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
@@ -68,7 +69,7 @@ import {
   MAX_CODE_THREAD_TITLE_LENGTH,
   type CodeApprovalId,
   type CodeCheckoutId,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts/code";
 import type {
   CodeCheckpoint,
@@ -482,10 +483,10 @@ export interface CodeThreadWorkspaceProps {
   readonly onOpenCodeThread?: (
     threadId: ThreadId,
     title: string,
-    projectId: CodeThread["projectId"],
+    projectId: ThreadWithCheckout["projectId"],
   ) => void;
   /** Starts a new Code thread in the same Project, such as when this one's provider session cannot be resumed. */
-  readonly onNewThreadInProject?: (projectId: CodeThread["projectId"]) => void;
+  readonly onNewThreadInProject?: (projectId: ThreadWithCheckout["projectId"]) => void;
   /**
    * A coordinator's proposed workers, shown above the composer with the other
    * prompts that wait for the person's decision. Absent on any other thread.
@@ -824,7 +825,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     saving: false,
     queued: undefined,
   });
-  const threadVersionRef = useRef<CodeThread["version"] | undefined>(undefined);
+  const threadVersionRef = useRef<AggregateVersion | undefined>(undefined);
   const [accessChanging, setAccessChanging] = useState(false);
   const textareaRef = useRef<ComposerInputElement>(null);
   const stashSubmission = useRef<ComposerStashSubmission>(undefined);
@@ -2547,7 +2548,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   }
 
   /** Save the thread's choice of its agents' model under the newest version seen. */
-  async function changeHelperModel(helperModel: CodeThread["helperModel"]) {
+  async function changeHelperModel(helperModel: ThreadWithCheckout["helperModel"]) {
     await props.controller.execute({
       kind: "set-code-thread-helper-model",
       threadId: thread.id,
@@ -4994,7 +4995,7 @@ function turnHeaderOutcome(
 function useObservedChangedFiles(options: {
   readonly client: CodeClient | undefined;
   readonly enabled: boolean;
-  readonly projectId: CodeThread["projectId"] | undefined;
+  readonly projectId: ThreadWithCheckout["projectId"] | undefined;
   readonly threadId: ThreadId;
 }): ThreadTaskChangedFiles | undefined {
   const [changedFiles, setChangedFiles] = useState<ThreadTaskChangedFiles>();
@@ -5087,7 +5088,7 @@ function continuedOnFallbackPlacement(
     readonly at?: string;
     readonly operationId?: unknown;
   }>,
-  handoff: CodeThread["providerHandoff"],
+  handoff: ThreadWithCheckout["providerHandoff"],
 ): { readonly afterId: string; readonly reason: string } | undefined {
   const reason = handoff?.continuedOnFallback;
   if (handoff === undefined || reason === undefined) return undefined;

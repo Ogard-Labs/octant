@@ -20,7 +20,7 @@ import type {
   CodeFileId,
   CodeFileMetadata,
   CodeRelativePath,
-  CodeThread,
+  ThreadWithCheckout,
 } from "@octant/contracts/code";
 import type {
   CodeEvidenceReference,
@@ -93,7 +93,7 @@ import { useCodeDebugWindowStore } from "../debug/CodeDebugWindowProvider";
 
 interface CodeEditorFileFields {
   readonly checkoutId: CodeCheckoutId;
-  readonly executionPolicy: CodeThread["executionPolicy"];
+  readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
   readonly fileId: CodeFileId;
   readonly language: string;
   readonly path: CodeRelativePath;

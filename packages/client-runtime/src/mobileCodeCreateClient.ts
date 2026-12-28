@@ -3,13 +3,13 @@ import { stagedCodeAttachmentIds } from "./stagedCodeAttachmentIds";
 import type { decodeOperationEvidenceLine } from "./operationEvidenceLine";
 import {
   decodeCodeDeliveryTarget,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   MAX_CODE_OPERATION_TEXT_BYTES,
   type CodeDeliveryTarget,
   type CodeCheckoutIdentity,
   type CodeNewThreadWorkspace,
   CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
   type GithubIssueContextRequest,
   type LinearIssueContextRequest,
   type ProjectAction,
@@ -104,7 +104,7 @@ function titleFromPrompt(prompt: string): string {
   return `${line.slice(0, 71).trimEnd()}…`;
 }
 
-function codeRow(hostId: string, thread: CodeThread): MobileInboxRow {
+function codeRow(hostId: string, thread: ThreadWithCheckout): MobileInboxRow {
   return {
     hostId,
     mode: "code",
@@ -280,7 +280,9 @@ async function resolveRemoteName(input: {
 async function findCodeThreadForRetry(
   transport: MobileRemoteTransport,
   threadId: string,
-): Promise<{ readonly thread: CodeThread; readonly checkout: CodeCheckoutIdentity } | undefined> {
+): Promise<
+  { readonly thread: ThreadWithCheckout; readonly checkout: CodeCheckoutIdentity } | undefined
+> {
   try {
     return await requireJson(
       await transport.authenticatedFetch({
@@ -409,7 +411,7 @@ async function openCodeThread(
     /** An earlier attempt may have made it, so the host is asked before anything is. */
     readonly mayExist?: boolean;
   },
-): Promise<{ readonly thread: CodeThread; readonly checkout: CodeCheckoutIdentity }> {
+): Promise<{ readonly thread: ThreadWithCheckout; readonly checkout: CodeCheckoutIdentity }> {
   const prompt = input.prompt.trim();
   const { operationId, sessionId, threadId } = input.ids;
   const settingsRead = await fetchMobileCodeSettings(input.transport);
@@ -418,7 +420,7 @@ async function openCodeThread(
     settingsRead.decode,
     "Could not load settings from the host.",
   );
-  let thread: CodeThread | undefined;
+  let thread: ThreadWithCheckout | undefined;
   let checkout: CodeCheckoutIdentity | undefined;
   const existing =
     input.retry === undefined && input.mayExist !== true
@@ -555,7 +557,7 @@ async function openCodeThread(
             })
           : await executeCodeCommand(input.transport, {
               kind: "create-code-thread",
-              thread: decodeCodeThread({
+              thread: decodeThreadWithCheckout({
                 id: threadId,
                 projectId: input.project.projectId,
                 bindingRevisionId: prepared.bindingRevisionId,

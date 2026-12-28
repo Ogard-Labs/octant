@@ -47,7 +47,7 @@ export function chatThreadStandsInProject(
 export function windowReachesPromptThread(
   prompt: { readonly threadId: string; readonly projectId: string | undefined },
   facts: {
-    readonly readChatThread: (threadId: string) =>
+    readonly readThreadWithoutFolder: (threadId: string) =>
       | {
           readonly lifecycle: string;
           readonly toolsOff?: true | undefined;
@@ -67,14 +67,14 @@ export function windowReachesPromptThread(
 ): boolean {
   const { threadId, projectId } = prompt;
   if (projectId === undefined) {
-    return chatThreadStandsInProject(facts.readChatThread(threadId), undefined);
+    return chatThreadStandsInProject(facts.readThreadWithoutFolder(threadId), undefined);
   }
   const project = facts.readProject(projectId);
   if (project === undefined) return false;
   if (project.type === "chat") {
     return (
       project.lifecycle === "active" &&
-      chatThreadStandsInProject(facts.readChatThread(threadId), projectId)
+      chatThreadStandsInProject(facts.readThreadWithoutFolder(threadId), projectId)
     );
   }
   if (project.type !== "work" && project.type !== "code") return false;

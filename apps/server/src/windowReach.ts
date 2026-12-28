@@ -28,7 +28,7 @@ export interface ZenDeskSlot {
 export interface WindowReachSources {
   readonly persistence: Pick<
     PersistenceService,
-    "readWindowWorkspace" | "readChatThread" | "readCodeThread"
+    "readWindowWorkspace" | "readThreadWithoutFolder" | "readThreadWithCheckout"
   >;
   readonly workThreads: Pick<WorkThreadProjection, "read">;
   readonly zenDesk: ZenDeskSlot;
@@ -84,10 +84,10 @@ export function createWindowReachReader(sources: WindowReachSources): WindowReac
 function readThread(sources: WindowReachSources, mode: DeskThread["mode"], threadId: ThreadId) {
   switch (mode) {
     case "chat":
-      return sources.persistence.readChatThread(threadId);
+      return sources.persistence.readThreadWithoutFolder(threadId);
     case "work":
       return sources.workThreads.read(threadId);
     case "code":
-      return sources.persistence.readCodeThread(threadId);
+      return sources.persistence.readThreadWithCheckout(threadId);
   }
 }

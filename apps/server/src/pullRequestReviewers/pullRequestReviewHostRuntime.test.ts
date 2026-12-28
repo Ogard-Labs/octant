@@ -13,7 +13,7 @@ import {
   decodeCodeProjectPullRequestRow,
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodeProjectId,
   decodeProviderInstance,
@@ -24,7 +24,7 @@ import {
   decodeWindowId,
   type CodeOperationEventFrame,
   type CodeReviewFinding,
-  type CodeThread,
+  type ThreadWithCheckout,
   type EventActor,
   type ProviderModel,
   type ProviderModelOptionValues,
@@ -106,8 +106,8 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function makeThread(baseBranch = "main"): CodeThread {
-  return decodeCodeThread({
+function makeThread(baseBranch = "main"): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: THREAD_ID,
     projectId: PROJECT_ID,
     bindingRevisionId: "66000000-0000-4000-8000-000000000001",
@@ -470,7 +470,7 @@ function makeProductionHarness(options: {
           return journal.append(input);
         },
       },
-      readCodeThread: (id) => (String(id) === String(THREAD_ID) ? thread : undefined),
+      readThreadWithCheckout: (id) => (String(id) === String(THREAD_ID) ? thread : undefined),
       readReviewFinding: (id) => savedFindings.get(String(id)),
       readReviewFindings: (id) =>
         [...savedFindings.values()].filter((finding) => String(finding.threadId) === String(id)),

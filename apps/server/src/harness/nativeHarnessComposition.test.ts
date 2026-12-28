@@ -15,11 +15,11 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
-  type ChatThread,
-  type CodeThread,
+  type ThreadWithoutFolder,
+  type ThreadWithCheckout,
   type ProviderExecutionPolicy,
   type ToolActionAuthority,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { withheldFromSideChat } from "../chat/sideChatToolScope";
 import { combineAppManagedToolSets, type AppManagedToolSet } from "../providers/appManagedToolSet";
@@ -50,7 +50,7 @@ const thread = {
   projectId: authority.projectId,
   providerInstanceId: authority.providerInstanceId,
   modelId: "harness-model",
-} as unknown as CodeThread;
+} as unknown as ThreadWithCheckout;
 
 describe("native harness composition", () => {
   it.each([
@@ -176,12 +176,12 @@ describe("native harness composition", () => {
       uuid: () => "00000000-0000-4000-8000-000000000099",
       clock: () => "2026-11-15T00:00:00.000Z",
     });
-    const workThread = { ...thread, access: "full-access" } as unknown as WorkThread;
+    const workThread = { ...thread, access: "full-access" } as unknown as ThreadWithFolderGrant;
     const chatThread = {
       ...thread,
       researchEnabled: true,
       researchRouting: "automatic",
-    } as unknown as ChatThread;
+    } as unknown as ThreadWithoutFolder;
     const serverPorts = {
       filesystem: (() => ({ root: "/srv/app" })) as never,
       shell: { run: async () => ({ status: "unavailable" }) } as never,
@@ -395,7 +395,7 @@ describe("native harness composition", () => {
         modelId: "harness-model",
         researchEnabled: true,
         ...(projectId === undefined ? {} : { projectId }),
-      }) as unknown as ChatThread;
+      }) as unknown as ThreadWithoutFolder;
     const workThread = {
       id: "00000000-0000-4000-8000-000000000012",
       lifecycle: "active",
@@ -403,7 +403,7 @@ describe("native harness composition", () => {
       providerInstanceId,
       modelId: "harness-model",
       bindingRevisionId: revisionId,
-    } as unknown as WorkThread;
+    } as unknown as ThreadWithFolderGrant;
 
     const harness = (options: { readonly threadLifecycle?: "active" | "archived" } = {}) => {
       const lifecycle = options.threadLifecycle ?? "active";
@@ -419,7 +419,7 @@ describe("native harness composition", () => {
         authority: createNativeHarnessAuthority({
           hostId: "00000000-0000-4000-8000-0000000000aa" as never,
           persistence: {
-            readChatThread: (id) =>
+            readThreadWithoutFolder: (id) =>
               [chatThread(), chatThread(chatProjectId)]
                 .map((thread) => ({ ...thread, lifecycle }))
                 .find((thread) => String(thread.id) === String(id)) as never,
@@ -431,7 +431,7 @@ describe("native harness composition", () => {
                     bindingHistory: [{ revisionId }],
                   } as never)
                 : undefined,
-            readCodeThread: () => undefined,
+            readThreadWithCheckout: () => undefined,
             readProviderInstance: () => ({ enabled: true }) as never,
           },
           workThreads: {
@@ -585,19 +585,19 @@ describe("native harness composition", () => {
       providerInstanceId,
       modelId: "harness-model",
       researchEnabled: false,
-    } as unknown as ChatThread;
+    } as unknown as ThreadWithoutFolder;
     const workThread = {
       id: "00000000-0000-4000-8000-000000000022",
       projectId,
       providerInstanceId,
       modelId: "harness-model",
-    } as unknown as WorkThread;
+    } as unknown as ThreadWithFolderGrant;
     const codeThread = {
       id: "00000000-0000-4000-8000-000000000023",
       projectId,
       providerInstanceId,
       modelId: "harness-model",
-    } as unknown as CodeThread;
+    } as unknown as ThreadWithCheckout;
 
     const harness = (tainted = false, extraPorts: Record<string, unknown> = {}) => {
       const asked: Array<{ readonly threadId: string; readonly mode: string }> = [];
@@ -833,7 +833,7 @@ describe("native harness composition", () => {
         const { composition } = harness(false, productionPorts);
         const code = names(
           composition.forCode({
-            thread: { ...codeThread, executionPolicy } as CodeThread,
+            thread: { ...codeThread, executionPolicy } as ThreadWithCheckout,
             checkoutRoot: "/nonexistent",
             windowId: "window-1",
           })!,
@@ -867,7 +867,7 @@ describe("native harness composition", () => {
       });
       const code = names(
         composition.forCode({
-          thread: { ...codeThread, executionPolicy: "approval-gated" } as CodeThread,
+          thread: { ...codeThread, executionPolicy: "approval-gated" } as ThreadWithCheckout,
           checkoutRoot: "/nonexistent",
           windowId: "window-1",
         })!,
@@ -889,7 +889,7 @@ describe("native harness composition", () => {
         }),
       });
       const tools = composition.forCode({
-        thread: { ...codeThread, executionPolicy: "plan" } as CodeThread,
+        thread: { ...codeThread, executionPolicy: "plan" } as ThreadWithCheckout,
         checkoutRoot: "/nonexistent",
         windowId: "window-1",
       })!;
@@ -908,7 +908,7 @@ describe("native harness composition", () => {
       // mid-turn; the tool set was composed while the thread could still write.
       const { composition } = harness(false, productionPorts);
       const tools = composition.forCode({
-        thread: { ...codeThread, executionPolicy: "approval-gated" } as CodeThread,
+        thread: { ...codeThread, executionPolicy: "approval-gated" } as ThreadWithCheckout,
         checkoutRoot: "/nonexistent",
         windowId: "window-1",
       })!;
@@ -925,7 +925,7 @@ describe("native harness composition", () => {
     it("offers a Side Chat only the advice tools and the web, never a task list, goal, question, delegation or journal read", () => {
       const { composition } = harness(false, { ...productionPorts, journal: noJournal });
       const sideChat = composition.forChat({
-        thread: { ...chatThread, researchEnabled: true } as ChatThread,
+        thread: { ...chatThread, researchEnabled: true } as ThreadWithoutFolder,
         windowId: "window-1",
         sideChat: true,
       });
@@ -1284,7 +1284,7 @@ describe("native harness composition", () => {
         bindingRevisionId: revisionId,
         checkoutId: "00000000-0000-4000-8000-0000000000d4",
         executionPolicy,
-      }) as unknown as CodeThread;
+      }) as unknown as ThreadWithCheckout;
     // The real authority reads the stored thread, as the host does; `turn` is the posture the
     // running turn holds, which the host reads separately and may have moved since the tools
     // were composed.
@@ -1298,14 +1298,14 @@ describe("native harness composition", () => {
         authority: createNativeHarnessAuthority({
           hostId: "00000000-0000-4000-8000-0000000000aa" as never,
           persistence: {
-            readChatThread: () => undefined,
+            readThreadWithoutFolder: () => undefined,
             readProject: () =>
               ({
                 type: "code",
                 lifecycle: "active",
                 bindingHistory: [{ revisionId }],
               }) as never,
-            readCodeThread: () => storedThread(stored) as never,
+            readThreadWithCheckout: () => storedThread(stored) as never,
             readProviderInstance: () => ({ enabled: true }) as never,
           },
           workThreads: { read: () => undefined },
@@ -1402,7 +1402,7 @@ describe("native harness composition", () => {
       checkoutId: "00000000-0000-4000-8000-0000000000d5",
       executionPolicy: "approval-gated",
       autoApprove: true,
-    } as unknown as CodeThread;
+    } as unknown as ThreadWithCheckout;
     const decision = (verdict: "allow" | "ask" | "deny") => ({
       reviewer: "octant-shield" as const,
       verdict,
@@ -1452,10 +1452,10 @@ describe("native harness composition", () => {
         authority: createNativeHarnessAuthority({
           hostId: "00000000-0000-4000-8000-0000000000aa" as never,
           persistence: {
-            readChatThread: () => undefined,
+            readThreadWithoutFolder: () => undefined,
             readProject: () =>
               ({ type: "code", lifecycle: "active", bindingHistory: [{ revisionId }] }) as never,
-            readCodeThread: () => autoThread as never,
+            readThreadWithCheckout: () => autoThread as never,
             readProviderInstance: () => ({ enabled: true }) as never,
           },
           workThreads: { read: () => undefined },
@@ -1971,16 +1971,16 @@ describe("native harness composition", () => {
         modelId: "harness-model",
         bindingRevisionId: revisionId,
         access: "auto",
-      } as unknown as WorkThread;
+      } as unknown as ThreadWithFolderGrant;
       const composition = createNativeHarnessComposition({
         isChildAuthorityCurrent: () => true,
         authority: createNativeHarnessAuthority({
           hostId: "00000000-0000-4000-8000-0000000000aa" as never,
           persistence: {
-            readChatThread: () => undefined,
+            readThreadWithoutFolder: () => undefined,
             readProject: () =>
               ({ type: "work", lifecycle: "active", bindingHistory: [{ revisionId }] }) as never,
-            readCodeThread: () => undefined,
+            readThreadWithCheckout: () => undefined,
             readProviderInstance: () => ({ enabled: true }) as never,
           },
           workThreads: { read: () => workAutoThread as never },
@@ -2031,7 +2031,7 @@ describe("native harness composition", () => {
         modelId: "another-provider-model",
         bindingRevisionId: revisionId,
         access: "auto",
-      } as unknown as WorkThread;
+      } as unknown as ThreadWithFolderGrant;
       const prepare = async (over: {
         readonly verdict?: "allow" | "deny" | "ask";
         readonly posture?: ProviderExecutionPolicy | undefined;
@@ -2046,10 +2046,10 @@ describe("native harness composition", () => {
           authority: createNativeHarnessAuthority({
             hostId: "00000000-0000-4000-8000-0000000000aa" as never,
             persistence: {
-              readChatThread: () => undefined,
+              readThreadWithoutFolder: () => undefined,
               readProject: () =>
                 ({ type: "work", lifecycle: "active", bindingHistory: [{ revisionId }] }) as never,
-              readCodeThread: () => undefined,
+              readThreadWithCheckout: () => undefined,
               readProviderInstance: () => ({ enabled: true }) as never,
             },
             workThreads: { read: () => workThread as never },

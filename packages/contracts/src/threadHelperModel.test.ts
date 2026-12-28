@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { decodeChatCommand, decodeChatThread } from "./chat";
-import { decodeCodeCommand, decodeCodeThread } from "./code";
+import { decodeChatCommand, decodeThreadWithoutFolder } from "./chat";
+import { decodeCodeCommand, decodeThreadWithCheckout } from "./code";
 import {
   decodeNativeHarnessRoutingSettings,
   decodeUpdateNativeHarnessRoutingSettings,
   DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS,
 } from "./nativeHarnessRouting";
 import { decodeThreadHelperModel } from "./threadHelperModel";
-import { decodeWorkThread, decodeWorkThreadCommand } from "./workThreads";
+import { decodeThreadWithFolderGrant, decodeWorkThreadCommand } from "./workThreads";
 
 const now = "2026-07-26T21:00:00.000Z";
 const ids = {
@@ -89,20 +89,26 @@ describe("a thread's choice of the model its agents run on", () => {
   });
 
   it("is absent by default on a Chat, Work and Code thread, so a stored record decodes unchanged", () => {
-    expect(decodeChatThread(chatThread)).not.toHaveProperty("helperModel");
-    expect(decodeWorkThread(workThread)).not.toHaveProperty("helperModel");
-    const code = decodeCodeThread(codeThread);
+    expect(decodeThreadWithoutFolder(chatThread)).not.toHaveProperty("helperModel");
+    expect(decodeThreadWithFolderGrant(workThread)).not.toHaveProperty("helperModel");
+    const code = decodeThreadWithCheckout(codeThread);
     expect(code).toEqual(codeThread);
     expect(code).not.toHaveProperty("helperModel");
   });
 
   it("is kept on a Chat, Work and Code thread's own record", () => {
     for (const helperModel of choices) {
-      expect(decodeChatThread({ ...chatThread, helperModel }).helperModel).toEqual(helperModel);
-      expect(decodeWorkThread({ ...workThread, helperModel }).helperModel).toEqual(helperModel);
-      expect(decodeCodeThread({ ...codeThread, helperModel }).helperModel).toEqual(helperModel);
+      expect(decodeThreadWithoutFolder({ ...chatThread, helperModel }).helperModel).toEqual(
+        helperModel,
+      );
+      expect(decodeThreadWithFolderGrant({ ...workThread, helperModel }).helperModel).toEqual(
+        helperModel,
+      );
+      expect(decodeThreadWithCheckout({ ...codeThread, helperModel }).helperModel).toEqual(
+        helperModel,
+      );
     }
-    expect(() => decodeCodeThread({ ...codeThread, helperModel: "model-roles" })).toThrow();
+    expect(() => decodeThreadWithCheckout({ ...codeThread, helperModel: "model-roles" })).toThrow();
   });
 
   it("is set and cleared by a versioned command in each mode", () => {

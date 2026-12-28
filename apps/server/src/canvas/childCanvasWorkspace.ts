@@ -53,7 +53,7 @@ export interface ChildCanvasProjectFacts {
 export interface ChildCanvasWorkspaceHost {
   readonly readRun: (runId: string) => AgentRun | undefined;
   readonly readProject: (projectId: string) => ChildCanvasProjectFacts | undefined;
-  readonly readCodeThread: (threadId: string) =>
+  readonly readThreadWithCheckout: (threadId: string) =>
     | {
         readonly lifecycle: string;
         readonly projectId: string;
@@ -154,7 +154,7 @@ async function resolveCode(
   ) {
     return refused("unresolved");
   }
-  const thread = host.readCodeThread(String(run.parentThreadId));
+  const thread = host.readThreadWithCheckout(String(run.parentThreadId));
   if (
     thread === undefined ||
     thread.lifecycle !== "active" ||

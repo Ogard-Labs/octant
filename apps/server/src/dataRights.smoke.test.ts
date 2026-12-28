@@ -12,11 +12,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeThreadId,
   decodeProjectId,
   decodeWindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnState,
 } from "@octant/contracts";
 import type { HostExportPage } from "@octant/contracts/host-export";
@@ -118,7 +118,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
     seedUsage(connection);
     seedProjectMemory(journal);
 
-    const workThreads: WorkThread[] = [
+    const workThreads: ThreadWithFolderGrant[] = [
       {
         id: decodeThreadId(threads.work.id),
         projectId,
@@ -129,7 +129,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
         version: 1,
         createdAt: decodeUtcTimestamp(now),
         updatedAt: decodeUtcTimestamp(now),
-      } as unknown as WorkThread,
+      } as unknown as ThreadWithFolderGrant,
     ];
     connection
       .prepare(`
@@ -416,7 +416,7 @@ function seedChatThread(connection: SqliteConnection, journal: Journal): void {
         occurredAt: now,
         payload: {
           kind: "thread-created",
-          thread: decodeChatThread({
+          thread: decodeThreadWithoutFolder({
             id: threads.chat.id,
             title: threads.chat.marker,
             lifecycle: "active",

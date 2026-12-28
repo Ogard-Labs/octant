@@ -1,6 +1,6 @@
 import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
 import {
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   decodeProjectId,
   decodeWindowId,
@@ -1205,7 +1205,7 @@ function routeFixture(
 }
 
 function thread() {
-  return decodeWorkThread({
+  return decodeThreadWithFolderGrant({
     id: threadId,
     projectId,
     title: "Draft brief",

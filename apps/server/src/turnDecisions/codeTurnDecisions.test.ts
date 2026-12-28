@@ -1,11 +1,11 @@
 import {
   decodeCodeEvidenceReference,
   decodeCodeRuntimeWork,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWindowId,
   type CodeEvidenceReference,
   type CodeOperationEventFrame,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { describe, expect, it, vi } from "vitest";
@@ -225,8 +225,8 @@ describe("Code turn decisions", () => {
   });
 });
 
-function thread(overrides: Partial<Record<string, unknown>> = {}): CodeThread {
-  return decodeCodeThread({
+function thread(overrides: Partial<Record<string, unknown>> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: threadId,
     projectId: "00000000-0000-4000-8000-000000000a05",
     bindingRevisionId: "00000000-0000-4000-8000-000000000a06",

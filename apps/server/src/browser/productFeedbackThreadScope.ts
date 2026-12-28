@@ -1,15 +1,16 @@
 import {
   decodeThreadId,
-  type CodeThread,
-  type WorkThread,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
   type Project,
   type ProjectId,
   type WindowId,
+  type ThreadId,
 } from "@octant/contracts";
 
 interface Dependencies {
-  readonly readCodeThread: (id: CodeThread["id"]) => CodeThread | undefined;
-  readonly readWorkThread: (id: WorkThread["id"]) => WorkThread | undefined;
+  readonly readThreadWithCheckout: (id: ThreadId) => ThreadWithCheckout | undefined;
+  readonly readThreadWithFolderGrant: (id: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly readProject: (id: ProjectId) => Project | undefined;
   readonly canUseWindow: (windowId: WindowId) => boolean;
   readonly windowHoldsProject: (
@@ -25,8 +26,8 @@ export function createProductFeedbackThreadScope(deps: Dependencies) {
     const read = () => {
       try {
         if (!deps.canUseWindow(windowId)) return undefined;
-        const code = deps.readCodeThread(decodeThreadId(threadId));
-        const work = deps.readWorkThread(decodeThreadId(threadId));
+        const code = deps.readThreadWithCheckout(decodeThreadId(threadId));
+        const work = deps.readThreadWithFolderGrant(decodeThreadId(threadId));
         if ((code === undefined) === (work === undefined)) return undefined;
         const found =
           code === undefined

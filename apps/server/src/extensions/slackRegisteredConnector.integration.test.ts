@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { request } from "node:http";
 import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
-import { decodeChatThread } from "@octant/contracts";
+import { decodeThreadWithoutFolder } from "@octant/contracts";
 import { decodeExtensionEffectiveSnapshot } from "@octant/contracts/extension-rpc";
 import { decodeExtensionPackageManifest, ExtensionSelection } from "@octant/contracts/extensions";
 import {
@@ -420,7 +420,7 @@ describe.each([
         ),
         toolExecution: activeManager.createToolExecutionPort(),
       });
-      const thread = decodeChatThread({
+      const thread = decodeThreadWithoutFolder({
         id: threadId,
         title: "Retained task",
         lifecycle: "active",

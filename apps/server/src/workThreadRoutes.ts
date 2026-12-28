@@ -30,7 +30,7 @@ import {
   type WorkThreadBootstrap,
   type WorkArchivedThreads,
   type WorkSettings,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkThreadNavigation,
   type WorkThreadCommand,
   type WorkThreadCommandResult,
@@ -85,7 +85,7 @@ export interface WorkThreadRouteService {
   readonly thread?: (
     authenticatedWindowId: WindowId,
     threadId: string,
-  ) => Promise<WorkThread> | WorkThread;
+  ) => Promise<ThreadWithFolderGrant> | ThreadWithFolderGrant;
   readonly listActiveThreads?: (
     authenticatedWindowId: WindowId,
   ) => ReadonlyArray<WorkThreadNavigation["threads"][number]>;

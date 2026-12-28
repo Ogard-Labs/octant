@@ -60,7 +60,9 @@ export interface ScriptedWorkflowAuthorityFactSources {
   /** A Work thread, as the fence compares a step's thread with the run. */
   readonly readThread: (threadId: string) => ScriptedWorkflowStepThreadFacts | undefined;
   /** A Code thread, read when no Work thread has the id. Absent on a host with no Code. */
-  readonly readCodeThread?: (threadId: string) => ScriptedWorkflowStepThreadFacts | undefined;
+  readonly readThreadWithCheckout?: (
+    threadId: string,
+  ) => ScriptedWorkflowStepThreadFacts | undefined;
 }
 
 /** What the fence compares of a step's thread: its access level and its model. */
@@ -287,7 +289,7 @@ export function createScriptedWorkflowLiveFacts(
       const thread =
         threadId === undefined
           ? undefined
-          : (sources.readThread(threadId) ?? sources.readCodeThread?.(threadId));
+          : (sources.readThread(threadId) ?? sources.readThreadWithCheckout?.(threadId));
       // A step's own new thread does not exist before its creation, so the
       // claim's own check (no phase) and the creation fence skip it. From
       // admission on the step has a thread, and one that is gone has changed.

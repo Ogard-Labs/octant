@@ -180,8 +180,8 @@ describe("plan routes", () => {
       authorizeThread: (input) =>
         authorizeThreadPlanAccess(
           {
-            readWorkThread: () => undefined,
-            readCodeThread: (threadId) => {
+            readThreadWithFolderGrant: () => undefined,
+            readThreadWithCheckout: (threadId) => {
               if (threadId === activeCodeThread) {
                 return { projectId: activeProject, lifecycle: "active" };
               }
@@ -259,7 +259,7 @@ describe("plan routes", () => {
       authorizeThread: (input) =>
         authorizeThreadPlanAccess(
           {
-            readWorkThread: (threadId) => {
+            readThreadWithFolderGrant: (threadId) => {
               if (threadId === activeWorkThread) {
                 return { projectId: activeWorkProject, lifecycle: "active" };
               }
@@ -268,7 +268,7 @@ describe("plan routes", () => {
               }
               return undefined;
             },
-            readCodeThread: () => undefined,
+            readThreadWithCheckout: () => undefined,
             projectIsActive: (projectId) => projectId === activeWorkProject,
             windowHoldsWorkProject: (windowId, projectId) =>
               String(windowId) === "w-work" && projectId === activeWorkProject,

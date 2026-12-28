@@ -44,7 +44,7 @@ const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>
  * forked through. Same brand as the turn request id, declared here because
  * the turn contracts build on this file.
  */
-export const WorkThreadForkOrigin = Schema.Struct({
+export const FolderForkOrigin = Schema.Struct({
   threadId: ThreadId,
   throughRequestId: Schema.String.pipe(
     Schema.check(Schema.isGUID()),
@@ -53,7 +53,7 @@ export const WorkThreadForkOrigin = Schema.Struct({
   /** Source turns the fork carried, oldest first, through the fork point. */
   carriedTurnCount: PositiveInt,
 });
-export type WorkThreadForkOrigin = typeof WorkThreadForkOrigin.Type;
+export type FolderForkOrigin = typeof FolderForkOrigin.Type;
 
 /**
  * A note a person recorded with their Done mark on a named Work delivery
@@ -142,7 +142,7 @@ export const ThreadDocumentFields = {
   /**
    * The level the thread returns to when the person approves its plan,
    * recorded while the thread is in Plan and dropped when it leaves; never
-   * Full access. Same meaning as `CodeThread.planReturnPolicy`.
+   * Full access. Same meaning as `ThreadWithCheckout.planReturnPolicy`.
    */
   planReturnAccess: Schema.optional(WorkPlanReturnAccess),
   /**
@@ -154,17 +154,17 @@ export const ThreadDocumentFields = {
 } as const;
 
 /** Compatibility codec for the existing Work API and journal. */
-export const WorkThread = Schema.Struct({
+export const ThreadWithFolderGrant = Schema.Struct({
   ...ThreadFields,
   ...ThreadWorkspaceFields,
   projectId: ProjectId,
   lifecycle: ThreadLifecycleWithoutCheckout,
   bindingRevisionId: Schema.optional(BindingRevisionId),
   /** Present on a fork: the thread and turn its carried conversation came from. */
-  forkedFrom: Schema.optional(WorkThreadForkOrigin),
+  forkedFrom: Schema.optional(FolderForkOrigin),
   ...ThreadDocumentFields,
 });
-export type WorkThread = typeof WorkThread.Type;
+export type ThreadWithFolderGrant = typeof ThreadWithFolderGrant.Type;
 
 const WorkThreadCommandFields = {
   threadId: ThreadId,
@@ -650,19 +650,19 @@ export type WorkThreadFailure = typeof WorkThreadFailure.Type;
 
 export const WorkThreadCreated = Schema.Struct({
   kind: Schema.Literal("thread-created"),
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
 });
 export type WorkThreadCreated = typeof WorkThreadCreated.Type;
 
 export const WorkThreadUpdated = Schema.Struct({
   kind: Schema.Literal("thread-updated"),
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
 });
 export type WorkThreadUpdated = typeof WorkThreadUpdated.Type;
 
 export const WorkThreadCompletionConfirmed = Schema.Struct({
   kind: Schema.Literal("thread-completion-confirmed"),
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
 });
 export type WorkThreadCompletionConfirmed = typeof WorkThreadCompletionConfirmed.Type;
 
@@ -674,7 +674,7 @@ export type WorkSettingsUpdated = typeof WorkSettingsUpdated.Type;
 
 export const WorkProjectConversationOpened = Schema.Struct({
   kind: Schema.Literal("work-project-conversation-opened"),
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
 });
 export type WorkProjectConversationOpened = typeof WorkProjectConversationOpened.Type;
 
@@ -689,7 +689,7 @@ export const WorkThreadCommandResult = Schema.Union([
 export type WorkThreadCommandResult = typeof WorkThreadCommandResult.Type;
 
 /**
- * Live run state for one Work sidebar row. Kept off durable {@link WorkThread}:
+ * Live run state for one Work sidebar row. Kept off durable {@link ThreadWithFolderGrant}:
  * executing is runtime-derived the same way board reasons are.
  */
 export const WorkThreadNavigationRuntime = Schema.Struct({
@@ -779,7 +779,7 @@ export const WorkThreadActivity = Schema.Struct({
 export type WorkThreadActivity = typeof WorkThreadActivity.Type;
 
 export const WorkThreadBootstrap = Schema.Struct({
-  threads: Schema.Array(WorkThread),
+  threads: Schema.Array(ThreadWithFolderGrant),
   /**
    * Optional so a remote client talking to an older host still bootstraps; an
    * empty list means no thread is reported executing.
@@ -810,7 +810,7 @@ export type WorkThreadBootstrap = typeof WorkThreadBootstrap.Type;
  * validates Project roots or observes repositories.
  */
 export const WorkThreadNavigation = Schema.Struct({
-  threads: Schema.Array(WorkThread),
+  threads: Schema.Array(ThreadWithFolderGrant),
   runtime: Schema.Array(WorkThreadNavigationRuntime),
   /** Active designated Work coordinator thread ids visible in this navigation. */
   coordinatorThreadIds: Schema.optional(Schema.Array(ThreadId)),
@@ -821,13 +821,13 @@ export type WorkThreadNavigation = typeof WorkThreadNavigation.Type;
 
 /** One page of archived Work threads, newest first; see `CodeArchivedThreads`. */
 export const WorkArchivedThreads = Schema.Struct({
-  threads: Schema.Array(WorkThread).check(Schema.isMaxLength(100)),
+  threads: Schema.Array(ThreadWithFolderGrant).check(Schema.isMaxLength(100)),
   nextCursor: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
 });
 export type WorkArchivedThreads = typeof WorkArchivedThreads.Type;
 
 /** One Work thread by id, archived or not; a list read leaves archived threads out. */
-export const WorkThreadView = Schema.Struct({ thread: WorkThread });
+export const WorkThreadView = Schema.Struct({ thread: ThreadWithFolderGrant });
 export type WorkThreadView = typeof WorkThreadView.Type;
 
 export const decodeWorkSettingsUpdated = Schema.decodeUnknownSync(
@@ -840,7 +840,10 @@ export const decodeWorkArchivedThreads = Schema.decodeUnknownSync(
   WorkArchivedThreads,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkThread = Schema.decodeUnknownSync(WorkThread, STRICT_DECODE_OPTIONS);
+export const decodeThreadWithFolderGrant = Schema.decodeUnknownSync(
+  ThreadWithFolderGrant,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeWorkThreadCommand = Schema.decodeUnknownSync(
   WorkThreadCommand,
   STRICT_DECODE_OPTIONS,

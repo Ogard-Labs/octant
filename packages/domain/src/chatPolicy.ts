@@ -1,7 +1,7 @@
 import type { ThreadId } from "@octant/contracts/thread-id";
 import {
   decodeChatAttempt,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeChatTurn,
   type ChatAttempt,
   type ChatAttemptAnsweredQuestion,
@@ -10,8 +10,8 @@ import {
   type ChatAttachmentId,
   type ChatContentReference,
   type ChatResearchRouting,
-  type ChatThread,
-  type ChatThreadBranchOrigin,
+  type ThreadWithoutFolder,
+  type ConversationBranchOrigin,
   type ChatTurn,
   type ChatTurnId,
 } from "@octant/contracts/chat";
@@ -61,19 +61,22 @@ function nextVersion(version: AggregateVersion): AggregateVersion {
   return (version + 1) as AggregateVersion;
 }
 
-function assertActive(thread: ChatThread): void {
+function assertActive(thread: ThreadWithoutFolder): void {
   if (thread.lifecycle !== "active") {
     reject("thread-not-active", `Thread is ${thread.lifecycle}`);
   }
 }
 
-function assertOrdinaryChat(thread: ChatThread): void {
+function assertOrdinaryChat(thread: ThreadWithoutFolder): void {
   if (thread.toolsOff === true) {
     reject("tools-off", "This action is unavailable with Tools off.");
   }
 }
 
-function assertExpectedVersion(thread: ChatThread, expectedVersion: AggregateVersion): void {
+function assertExpectedVersion(
+  thread: ThreadWithoutFolder,
+  expectedVersion: AggregateVersion,
+): void {
   if (thread.version !== expectedVersion) {
     reject("stale-version", `Expected thread version ${expectedVersion}, got ${thread.version}`);
   }
@@ -106,19 +109,19 @@ export interface CreateChatThreadInput {
   readonly personalityInstructions: string;
   /** Option values already validated against the selected model's options. */
   readonly modelOptionValues?: ProviderModelOptionValues;
-  readonly branchedFrom?: ChatThreadBranchOrigin;
+  readonly branchedFrom?: ConversationBranchOrigin;
   /** The connectors marked for every new thread when this one is created. */
-  readonly offeredExtensionIds?: ChatThread["offeredExtensionIds"];
+  readonly offeredExtensionIds?: ThreadWithoutFolder["offeredExtensionIds"];
   /** The person's choice for the thread's helpers, already checked by the host. */
-  readonly helperModel?: ChatThread["helperModel"];
+  readonly helperModel?: ThreadWithoutFolder["helperModel"];
   readonly createdAt: UtcTimestamp;
 }
 
-export function createChatThread(input: CreateChatThreadInput): ChatThread {
+export function createChatThread(input: CreateChatThreadInput): ThreadWithoutFolder {
   const title = normalizeTitle(input.title);
   const instructions = normalizeInstructions(input.personalityInstructions);
 
-  return decodeChatThread(
+  return decodeThreadWithoutFolder(
     createThread({
       id: input.id,
       ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
@@ -193,7 +196,7 @@ export function unsupportedModelOptionValues(
 }
 
 function resolveModelOptionValues(
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
   input: ChangeChatProviderInput,
 ): ProviderModelOptionValues | undefined {
   const declared = input.modelOptions ?? [];
@@ -211,7 +214,10 @@ function resolveModelOptionValues(
   return carried.length === 0 ? undefined : Object.fromEntries(carried);
 }
 
-export function changeChatProvider(thread: ChatThread, input: ChangeChatProviderInput): ChatThread {
+export function changeChatProvider(
+  thread: ThreadWithoutFolder,
+  input: ChangeChatProviderInput,
+): ThreadWithoutFolder {
   assertOrdinaryChat(thread);
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
@@ -222,7 +228,7 @@ export function changeChatProvider(thread: ChatThread, input: ChangeChatProvider
   const modelOptionValues = resolveModelOptionValues(thread, input);
   const { modelOptionValues: _previousValues, ...withoutValues } = thread;
 
-  return decodeChatThread({
+  return decodeThreadWithoutFolder({
     ...withoutValues,
     providerInstanceId: input.providerInstanceId,
     modelId: input.modelId,
@@ -239,12 +245,15 @@ export interface ChangeChatResearchInput {
   readonly updatedAt: UtcTimestamp;
 }
 
-export function changeChatResearch(thread: ChatThread, input: ChangeChatResearchInput): ChatThread {
+export function changeChatResearch(
+  thread: ThreadWithoutFolder,
+  input: ChangeChatResearchInput,
+): ThreadWithoutFolder {
   assertOrdinaryChat(thread);
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
 
-  return decodeChatThread({
+  return decodeThreadWithoutFolder({
     ...thread,
     researchEnabled: input.researchEnabled,
     researchRouting: input.researchRouting,
@@ -291,14 +300,14 @@ export interface BeginChatTurnInput {
   readonly createdAt: UtcTimestamp;
 }
 
-export function beginChatTurn(thread: ChatThread, input: BeginChatTurnInput): ChatTurn {
+export function beginChatTurn(thread: ThreadWithoutFolder, input: BeginChatTurnInput): ChatTurn {
   assertOrdinaryChat(thread);
   return buildChatTurn(thread, input);
 }
 
 /** Copy only text and fresh journal identities into a restricted turn. */
 export function beginToolsOffChatTurn(
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
   input: Pick<
     BeginChatTurnInput,
     | "turnId"
@@ -325,7 +334,7 @@ export function beginToolsOffChatTurn(
   });
 }
 
-function buildChatTurn(thread: ChatThread, input: BeginChatTurnInput): ChatTurn {
+function buildChatTurn(thread: ThreadWithoutFolder, input: BeginChatTurnInput): ChatTurn {
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
 
@@ -561,7 +570,7 @@ const retryEligibleOutcomes: ReadonlyArray<ChatAttemptOutcome> = [
 ];
 
 export function retryChatTurn(
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
   attempt: ChatAttempt,
   input: RetryChatTurnInput,
 ): ChatAttempt {
@@ -629,7 +638,7 @@ const resumeEligibleOutcomes: ReadonlyArray<ChatAttemptOutcome> = ["waiting", "i
  * so `ProviderConnection.resume` can continue the same session.
  */
 export function resumeChatTurn(
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
   attempt: ChatAttempt,
   input: ResumeChatTurnInput,
 ): ChatAttempt {
@@ -823,13 +832,16 @@ export interface ArchiveChatThreadInput {
   readonly updatedAt: UtcTimestamp;
 }
 
-export function archiveChatThread(thread: ChatThread, input: ArchiveChatThreadInput): ChatThread {
+export function archiveChatThread(
+  thread: ThreadWithoutFolder,
+  input: ArchiveChatThreadInput,
+): ThreadWithoutFolder {
   if (thread.lifecycle !== "active") {
     reject("thread-not-active", `Cannot archive thread that is ${thread.lifecycle}`);
   }
   assertExpectedVersion(thread, input.expectedVersion);
 
-  return decodeChatThread(editThread(thread, { kind: "archive" }, input.updatedAt));
+  return decodeThreadWithoutFolder(editThread(thread, { kind: "archive" }, input.updatedAt));
 }
 
 export interface RequestChatThreadDeletionInput {
@@ -838,15 +850,15 @@ export interface RequestChatThreadDeletionInput {
 }
 
 export function requestChatThreadDeletion(
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
   input: RequestChatThreadDeletionInput,
-): ChatThread {
+): ThreadWithoutFolder {
   if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") {
     reject("invalid-lifecycle", `Thread is already ${thread.lifecycle}`);
   }
   assertExpectedVersion(thread, input.expectedVersion);
 
-  return decodeChatThread({
+  return decodeThreadWithoutFolder({
     ...thread,
     lifecycle: "deleting",
     version: nextVersion(thread.version),

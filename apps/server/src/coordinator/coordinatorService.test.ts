@@ -1,10 +1,10 @@
 import {
   AGENT_MESSAGE_EVENT_NAMES,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWindowId,
   type CodeCommand,
   type CodeSettings,
-  type CodeThread,
+  type ThreadWithCheckout,
   type EventEnvelope,
   type MessageSender,
   type Project,
@@ -35,8 +35,8 @@ const OTHER = "20000000-0000-4000-8000-000000000003";
 const NEW_WORKER = "20000000-0000-4000-8000-0000000000aa";
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function codeThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: PROJECT,
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -97,7 +97,7 @@ interface Harness {
   readonly service: CoordinatorService;
   /** A new service over the same threads and host store, as after a restart. */
   readonly restart: () => CoordinatorService;
-  readonly threads: Map<string, CodeThread>;
+  readonly threads: Map<string, ThreadWithCheckout>;
   readonly states: Map<string, "working" | "waiting-for-person" | "idle">;
   readonly marked: Set<string>;
   /** Threads the host resolves as outside Strict; every other thread is Strict. */
@@ -135,7 +135,7 @@ function harness(
   extraPorts: Partial<CoordinatorServicePorts> = {},
 ): Harness {
   const storePath = countStoreFile();
-  const threads = new Map<string, CodeThread>([
+  const threads = new Map<string, ThreadWithCheckout>([
     [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true })],
   ]);
   const states = new Map<string, "working" | "waiting-for-person" | "idle">();
@@ -264,7 +264,7 @@ function harness(
   });
 }
 
-const coordinatorWithBounds = (coordinatorBounds: Record<string, number>): CodeThread =>
+const coordinatorWithBounds = (coordinatorBounds: Record<string, number>): ThreadWithCheckout =>
   codeThread(COORDINATOR, { coordinator: true, messageWake: true, coordinatorBounds });
 
 const startCall = (fields: Record<string, unknown>) => ({

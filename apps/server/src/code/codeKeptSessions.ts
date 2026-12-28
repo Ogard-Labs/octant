@@ -2,7 +2,7 @@ import {
   decodeThreadId,
   type ThreadId,
   THREAD_RETENTION_EVENT_NAMES,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
   type ProjectId,
 } from "@octant/contracts";
@@ -19,12 +19,12 @@ interface CommittedEvent {
 export interface CodeKeptSessionReads {
   readonly keeper: Pick<OutlivingSessions, "stopThreadIfChanged" | "keptKeys">;
   /** The Code thread as committed: the Code projection is applied inside the append. */
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /** The Project as committed: the Project projection is applied inside the append. */
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   /** Resolves effective per-thread extra bound roots (linked worktrees for worktree sets). */
   readonly resolveExtraFolders?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => ReadonlyArray<string> | Promise<ReadonlyArray<string>>;
 }
 

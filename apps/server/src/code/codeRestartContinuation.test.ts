@@ -1,9 +1,9 @@
 import {
   decodeCodeRuntimeWork,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   type ThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
@@ -17,8 +17,8 @@ const threadId = decodeThreadId("91000000-0000-4000-8000-000000000002");
 const owned = "91000000-0000-4000-8000-000000000011";
 const ordinary = "91000000-0000-4000-8000-000000000012";
 
-function thread(): CodeThread {
-  return decodeCodeThread({
+function thread(): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: threadId,
     projectId: "91000000-0000-4000-8000-000000000006",
     bindingRevisionId: "91000000-0000-4000-8000-000000000007",

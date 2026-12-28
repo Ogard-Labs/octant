@@ -5,13 +5,13 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AGENT_MESSAGE_EVENT_NAMES,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeEventActor,
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
   decodeWindowId,
   SIBLING_THREAD_EVENT_NAMES,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CoordinatorEscalationKind,
   type EventEnvelope,
   type MessageSender,
@@ -65,8 +65,8 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function codeThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: PROJECT,
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -106,7 +106,7 @@ function openStore(): SqliteConnection {
 function world() {
   return {
     connection: openStore(),
-    threads: new Map<string, CodeThread>([
+    threads: new Map<string, ThreadWithCheckout>([
       [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true })],
       [WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR })],
       [OTHER_WORKER, codeThread(OTHER_WORKER, { coordinatorThreadId: COORDINATOR })],
@@ -358,7 +358,7 @@ function observed(threadId: string, targetThreadId: string, action = "read") {
   };
 }
 
-function threadUpdated(thread: CodeThread) {
+function threadUpdated(thread: ThreadWithCheckout) {
   return {
     eventName: "code.thread-updated@1",
     payload: { kind: "thread-updated", thread },
@@ -433,7 +433,7 @@ describe("who a worker's request asks", () => {
     const { messageWake: _wake, ...coordinator } = place.threads.get(COORDINATOR)!;
     place.threads.set(
       COORDINATOR,
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         ...coordinator,
         ...("messageWake" in overrides ? {} : { messageWake: true, ...overrides }),
       }),
@@ -906,7 +906,7 @@ describe("what closes a worker's request", () => {
     const place = world();
     const host = startHost(place);
     await host.escalate();
-    const closed = decodeCodeThread({ ...place.threads.get(threadId), ...overrides });
+    const closed = decodeThreadWithCheckout({ ...place.threads.get(threadId), ...overrides });
     place.threads.set(threadId, closed);
     host.commit(threadUpdated(closed));
     expect(host.askedPerson()).toEqual([]);
@@ -918,7 +918,7 @@ describe("what closes a worker's request", () => {
     const host = startHost(place);
     await host.escalate("ambiguous");
     const { coordinator: _role, ...plain } = place.threads.get(COORDINATOR)!;
-    const stopped = decodeCodeThread(plain);
+    const stopped = decodeThreadWithCheckout(plain);
     place.threads.set(COORDINATOR, stopped);
     host.commit(threadUpdated(stopped));
     host.commit(threadUpdated(place.threads.get(WORKER)!));
@@ -932,7 +932,7 @@ describe("what closes a worker's request", () => {
     const place = world();
     place.threads.set(
       WORKER,
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         ...place.threads.get(WORKER),
         markedDoneAt: "2026-12-26T11:00:00.000Z",
       }),
@@ -1007,7 +1007,7 @@ describe("a worker's request across a restart", () => {
     before.commit(turnStarted(WORKER));
     place.threads.set(
       OTHER_WORKER,
-      decodeCodeThread({ ...place.threads.get(OTHER_WORKER), lifecycle: "archived" }),
+      decodeThreadWithCheckout({ ...place.threads.get(OTHER_WORKER), lifecycle: "archived" }),
     );
     const after = startHost(place);
     expect(after.askedPerson()).toEqual([]);

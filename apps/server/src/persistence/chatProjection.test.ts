@@ -4,11 +4,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeThreadId,
   decodeChatTurnId,
   type ChatSettings,
-  type ChatThread,
+  type ThreadWithoutFolder,
 } from "@octant/contracts";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -30,13 +30,13 @@ import {
   readChatBootstrapThreads,
   readChatContent,
   readChatSettings,
-  readChatThread,
-  readChatThreads,
+  readThreadWithoutFolder,
+  readThreadsWithoutFolder,
   readChatThreadView,
   readChatThreadWindow,
   CHAT_THREAD_WINDOW_BYTES,
   CHAT_TURN_ORDER_SQL,
-  readArchivedChatThreads,
+  readArchivedThreadsWithoutFolder,
   readChatNavigation,
   readPendingChatPurges,
   readThreadFollowUp,
@@ -107,8 +107,8 @@ function pending(eventName: string, payload: unknown, eventId = crypto.randomUUI
   };
 }
 
-function thread(overrides: Record<string, unknown> = {}): ChatThread {
-  return decodeChatThread({
+function thread(overrides: Record<string, unknown> = {}): ThreadWithoutFolder {
+  return decodeThreadWithoutFolder({
     id: ids.thread,
     title: "Provider-neutral Chat",
     lifecycle: "active",
@@ -176,7 +176,7 @@ describe("Chat authority on replay", () => {
           ],
         }),
       ).toThrow();
-      expect(readChatThread(connection, created.id)).toEqual(created);
+      expect(readThreadWithoutFolder(connection, created.id)).toEqual(created);
       connection.close();
     },
   );
@@ -323,8 +323,8 @@ describe("ChatProjection", () => {
           events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
         });
       }
-      expect(readChatThreads(connection)).toHaveLength(3);
-      expect(readChatThreads(connection, { settledOnly: true })).toEqual([settled]);
+      expect(readThreadsWithoutFolder(connection)).toHaveLength(3);
+      expect(readThreadsWithoutFolder(connection, { settledOnly: true })).toEqual([settled]);
     } finally {
       connection.close();
     }
@@ -373,13 +373,13 @@ describe("ChatProjection", () => {
         events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
       });
     }
-    const idsOf = (rows: ReadonlyArray<ChatThread>) => rows.map((row) => String(row.id));
+    const idsOf = (rows: ReadonlyArray<ThreadWithoutFolder>) => rows.map((row) => String(row.id));
 
-    const first = readArchivedChatThreads(connection, { limit: 2 });
+    const first = readArchivedThreadsWithoutFolder(connection, { limit: 2 });
     expect(idsOf(first)).toEqual(idsOf(archived.slice(0, 2)));
     const last = first.at(-1);
     if (last === undefined) throw new Error("the first page must hold rows");
-    const rest = readArchivedChatThreads(connection, {
+    const rest = readArchivedThreadsWithoutFolder(connection, {
       before: { order: "activity", timestamp: last.updatedAt, id: String(last.id) },
       excludeIds: [String(archived[3]?.id)],
       limit: 10,
@@ -402,11 +402,11 @@ describe("ChatProjection", () => {
     }
 
     expect(
-      readArchivedChatThreads(connection, { projectId: project, limit: 10 }).map((row) =>
+      readArchivedThreadsWithoutFolder(connection, { projectId: project, limit: 10 }).map((row) =>
         String(row.id),
       ),
     ).toEqual([ids.thread]);
-    expect(readArchivedChatThreads(connection, { limit: 10 })).toHaveLength(2);
+    expect(readArchivedThreadsWithoutFolder(connection, { limit: 10 })).toHaveLength(2);
   });
 
   it("reads active navigation without scanning archived activity", () => {
@@ -568,10 +568,10 @@ describe("ChatProjection", () => {
     );
 
     expect(readChatSettings(connection)?.settings.defaultModelId).toBe("model-a");
-    expect(readChatThread(connection, decodeThreadId(ids.thread))?.title).toBe(
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.thread))?.title).toBe(
       "Provider-neutral Chat",
     );
-    expect(readChatThreads(connection)).toHaveLength(1);
+    expect(readThreadsWithoutFolder(connection)).toHaveLength(1);
     expect(readChatNavigation(connection)).toEqual([
       {
         id: decodeThreadId(ids.thread),
@@ -608,7 +608,7 @@ describe("ChatProjection", () => {
         "UPDATE thread_projection SET schema_version = 2 WHERE aggregate_type = 'chat-thread' AND thread_id = ?",
       )
       .run(ids.thread);
-    expect(() => readChatThreads(connection)).toThrow(
+    expect(() => readThreadsWithoutFolder(connection)).toThrow(
       "unsupported thread projection schema version",
     );
     expect(() => searchChatThreads(connection, "provider-neutral")).toThrow(
@@ -679,7 +679,7 @@ describe("ChatProjection", () => {
     );
     // A turn advanced the command version without replacing the snapshot.
     expect(readThread(connection, created.id)?.version).toBe(2);
-    expect(readChatThread(connection, created.id)?.version).toBe(1);
+    expect(readThreadWithoutFolder(connection, created.id)?.version).toBe(1);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,
@@ -708,7 +708,9 @@ describe("ChatProjection", () => {
         lastSequence: 3,
       },
     ]);
-    expect(readChatThread(connection, decodeThreadId(ids.thread))?.lifecycle).toBe("deleting");
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.thread))?.lifecycle).toBe(
+      "deleting",
+    );
 
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
@@ -728,8 +730,10 @@ describe("ChatProjection", () => {
         .prepare("SELECT COUNT(*) AS count FROM chat_turn_route_projection WHERE thread_id = ?")
         .get(ids.thread),
     ).toEqual({ count: 0 });
-    expect(readChatThreads(connection)).toHaveLength(0);
-    expect(readChatThread(connection, decodeThreadId(ids.thread))?.lifecycle).toBe("deleted");
+    expect(readThreadsWithoutFolder(connection)).toHaveLength(0);
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.thread))?.lifecycle).toBe(
+      "deleted",
+    );
     expect(readPendingChatPurges(connection)).toEqual([]);
     expect(
       connection
@@ -745,7 +749,9 @@ describe("ChatProjection", () => {
 
     rebuildProjection({ connection, journal: store, projection, clock: () => now });
 
-    expect(readChatThread(connection, decodeThreadId(ids.thread))?.lifecycle).toBe("deleted");
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.thread))?.lifecycle).toBe(
+      "deleted",
+    );
     expect(readChatContent(connection, ids.content)).toBeUndefined();
     expect(
       connection
@@ -2410,7 +2416,7 @@ describe("ChatProjection", () => {
 
     rebuildProjection({ connection, journal: store, projection, clock: () => now });
 
-    expect(readChatThreads(connection).map((entry) => entry.title)).toEqual([
+    expect(readThreadsWithoutFolder(connection).map((entry) => entry.title)).toEqual([
       "Beta search",
       "Alpha",
     ]);
@@ -2426,7 +2432,7 @@ describe("ChatProjection", () => {
     const record = (
       expectedVersion: number,
       kind: "thread-created" | "thread-updated",
-      recorded: ChatThread,
+      recorded: ThreadWithoutFolder,
     ) =>
       store.append({
         aggregate: { aggregateType: "chat-thread", aggregateId: recorded.id },
@@ -2448,8 +2454,8 @@ describe("ChatProjection", () => {
         id: row.id,
         pinned: row.pinned,
       })),
-      kept: readChatThread(connection, decodeThreadId(ids.thread)),
-      put: readChatThread(connection, decodeThreadId(ids.threadB)),
+      kept: readThreadWithoutFolder(connection, decodeThreadId(ids.thread)),
+      put: readThreadWithoutFolder(connection, decodeThreadId(ids.threadB)),
     });
     const before = read();
     expect(before.navigation).toEqual([{ id: ids.thread, pinned: true }]);
@@ -2473,8 +2479,8 @@ describe("ChatProjection", () => {
       expectedVersion: 0,
       events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
     });
-    expect(readChatThread(connection, threadId)?.title).toBe("Provider-neutral Chat");
-    expect(readChatThreads(connection).map((entry) => entry.title)).toEqual([
+    expect(readThreadWithoutFolder(connection, threadId)?.title).toBe("Provider-neutral Chat");
+    expect(readThreadsWithoutFolder(connection).map((entry) => entry.title)).toEqual([
       "Provider-neutral Chat",
     ]);
 
@@ -2489,8 +2495,10 @@ describe("ChatProjection", () => {
       )
       .run(ids.thread);
 
-    expect(readChatThread(connection, threadId)?.title).toBe("Renamed in place");
-    expect(readChatThreads(connection).map((entry) => entry.title)).toEqual(["Renamed in place"]);
+    expect(readThreadWithoutFolder(connection, threadId)?.title).toBe("Renamed in place");
+    expect(readThreadsWithoutFolder(connection).map((entry) => entry.title)).toEqual([
+      "Renamed in place",
+    ]);
     connection.close();
   });
 

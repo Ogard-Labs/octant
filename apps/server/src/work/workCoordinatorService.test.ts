@@ -14,7 +14,7 @@ import {
   decodeUtcTimestamp,
   decodeWindowId,
   decodeWorkCoordinatorProposalId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   type ThreadId,
   type CreateWorkThreadCommand,
@@ -24,7 +24,7 @@ import {
   type WindowId,
   type WorkAccess,
   type WorkSettings,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -109,14 +109,14 @@ function makeThread(
   overrides: Partial<{
     readonly projectId: ProjectId;
     readonly title: string;
-    readonly lifecycle: WorkThread["lifecycle"];
+    readonly lifecycle: ThreadWithFolderGrant["lifecycle"];
     readonly access: WorkAccess;
     readonly coordinatorThreadId: ThreadId;
     readonly completedAt: string;
     readonly strict: boolean;
   }> = {},
-): WorkThread {
-  return decodeWorkThread({
+): ThreadWithFolderGrant {
+  return decodeThreadWithFolderGrant({
     id,
     projectId: overrides.projectId ?? ids.project,
     title: overrides.title ?? "Work thread",
@@ -166,7 +166,7 @@ function harness(
     [String(ids.otherProject), makeProject(ids.otherProject, "work")],
     [String(ids.codeProject), makeProject(ids.codeProject, "code")],
   ]);
-  const threads = new Map<string, WorkThread>([
+  const threads = new Map<string, ThreadWithFolderGrant>([
     [
       String(ids.coordinator),
       makeThread(ids.coordinator, {

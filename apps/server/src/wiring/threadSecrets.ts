@@ -3,9 +3,11 @@ import {
   decodeBrowserThreadId,
   decodeThreadId,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
+  type ProviderInstanceId,
+  type Thread,
 } from "@octant/contracts";
 import type { CredentialRequestReference } from "@octant/contracts/credential-request";
 import type { ThreadSecretPurpose } from "@octant/contracts/thread-secrets";
@@ -126,7 +128,7 @@ export function wireThreadSecrets(deps: ThreadSecretsDependencies) {
     ...(deps.readReference === undefined ? {} : { readReference: deps.readReference }),
     ...(deps.browse === undefined ? {} : { browse: deps.browse }),
     threadTitle: (threadId) =>
-      persistence.readCodeThread(decodeThreadId(threadId))?.title ??
+      persistence.readThreadWithCheckout(decodeThreadId(threadId))?.title ??
       deps.workThreadProjection.read(decodeThreadId(threadId))?.title,
     mayAnswer: reach.mayAnswer,
     onAsked: deps.onWaitingAsk,
@@ -238,7 +240,7 @@ export interface ThreadSecretTurnFacts {
   readonly composition: NativeHarnessComposition | undefined;
   readonly resolveStrict: (threadId: string) => boolean;
   readonly keepsSandbox: (threadId: string) => boolean;
-  readonly isHarnessProvider: (providerInstanceId: CodeThread["providerInstanceId"]) => boolean;
+  readonly isHarnessProvider: (providerInstanceId: ProviderInstanceId) => boolean;
   readonly windowCurrent: (windowId: WindowId) => boolean;
   readonly browserOrigin?:
     | ((windowId: WindowId, threadId: string) => string | undefined)
@@ -259,7 +261,7 @@ export interface ThreadSecretTurnFacts {
  */
 function commandsConfined(
   facts: ThreadSecretTurnFacts,
-  thread: Pick<CodeThread, "providerInstanceId"> & { readonly id: unknown },
+  thread: Pick<Thread, "providerInstanceId"> & { readonly id: unknown },
   posture: ProviderExecutionPolicy,
 ): boolean {
   const threadId = String(thread.id);
@@ -311,7 +313,7 @@ export function codeThreadUsesHandle(input: {
  */
 export function isCoordinatorHostTurn(
   windowId: WindowId,
-  thread: Pick<CodeThread, "coordinator" | "coordinatorThreadId">,
+  thread: Pick<ThreadWithCheckout, "coordinator" | "coordinatorThreadId">,
 ): boolean {
   return (
     isRoutineHostScope(windowId) &&
@@ -323,8 +325,8 @@ export function codeThreadSecrets(
   facts: ThreadSecretTurnFacts,
   input: {
     readonly windowId: WindowId;
-    readonly thread: CodeThread;
-    readonly readThread: () => CodeThread | undefined;
+    readonly thread: ThreadWithCheckout;
+    readonly readThread: () => ThreadWithCheckout | undefined;
     readonly folders: ReadonlyArray<string>;
     readonly operationId?: string | undefined;
     /** A routine's turn has nobody at a window to answer a card. */
@@ -344,7 +346,7 @@ export function codeThreadSecrets(
   const [cwd, ...extraRoots] = folders;
   const threadId = String(thread.id);
   const lifetime = new AbortController();
-  const current = (): CodeThread | undefined => {
+  const current = (): ThreadWithCheckout | undefined => {
     const now = input.readThread();
     return now !== undefined &&
       !lifetime.signal.aborted &&
@@ -436,8 +438,8 @@ export function workThreadSecrets(
   facts: ThreadSecretTurnFacts,
   input: {
     readonly windowId: WindowId;
-    readonly thread: WorkThread;
-    readonly readThread: () => WorkThread | undefined;
+    readonly thread: ThreadWithFolderGrant;
+    readonly readThread: () => ThreadWithFolderGrant | undefined;
     readonly projectRoot: string;
     readonly extraFolders?: ReadonlyArray<string> | undefined;
     readonly turnId: string;
@@ -452,7 +454,7 @@ export function workThreadSecrets(
   const { thread, windowId } = input;
   const threadId = String(thread.id);
   const lifetime = new AbortController();
-  const current = (): WorkThread | undefined => {
+  const current = (): ThreadWithFolderGrant | undefined => {
     const now = input.readThread();
     return now !== undefined &&
       !lifetime.signal.aborted &&

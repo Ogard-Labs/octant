@@ -14,7 +14,7 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ExtensionEffectiveSnapshot,
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
@@ -883,7 +883,7 @@ function codeTurn(send: ProviderConnection["send"]) {
       version: 1,
       createdAt: now,
       updatedAt: now,
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
     sessionId,
     checkoutRoot: "/private/worktrees/exact",
     prompt: "Carry on.",

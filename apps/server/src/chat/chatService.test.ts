@@ -130,7 +130,7 @@ import {
   type AgentRun,
   type MentionableThreadId,
   type WindowId,
-  type ChatThread,
+  type ThreadWithoutFolder,
 } from "@octant/contracts";
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { browserUseSelection } from "@octant/plugin-host/browser-use";
@@ -191,7 +191,7 @@ import {
   readPendingChatPurges,
   searchChatThreads,
   searchChatTranscript,
-  readArchivedChatThreads,
+  readArchivedThreadsWithoutFolder,
   readChatNavigation,
   CHAT_TURN_ORDER_SQL,
 } from "../persistence/chatProjection";
@@ -439,14 +439,14 @@ function openFixture(options?: {
   readonly usageLimitResetsAt?: string;
   readonly resolveAppManagedTools?: (input: {
     readonly windowId: WindowId;
-    readonly thread: ChatThread;
+    readonly thread: ThreadWithoutFolder;
   }) => import("../providers/appManagedToolSet").AppManagedToolSet | undefined;
   readonly resolveHostRunTools?: (input: {
-    readonly thread: ChatThread;
+    readonly thread: ThreadWithoutFolder;
   }) => import("../providers/appManagedToolSet").AppManagedToolSet | undefined;
   readonly resolveComputerUseTools?: (input: {
     readonly windowId: WindowId;
-    readonly thread: ChatThread;
+    readonly thread: ThreadWithoutFolder;
   }) =>
     | {
         readonly definitions: ReadonlyArray<{
@@ -463,7 +463,7 @@ function openFixture(options?: {
   readonly newThreadOfferIds?: () => ReadonlyArray<string>;
   readonly resolveExtensionSelectionContext?: (input: {
     readonly phase: "send" | "replay" | "resume" | "provider-handoff";
-    readonly thread: ChatThread;
+    readonly thread: ThreadWithoutFolder;
     readonly selections: ReadonlyArray<import("@octant/contracts/extensions").ExtensionSelection>;
   }) => Promise<{
     readonly selections: ReadonlyArray<import("@octant/contracts/extensions").ExtensionSelection>;
@@ -647,8 +647,9 @@ function openFixture(options?: {
         : { agentEligibleModels: options.agentEligibleDefaults }),
     }),
     readChatSettings: () => readChatSettings(connection),
-    readChatThread: (threadId: ThreadId) => readChatThreadView(connection, threadId)?.thread,
-    readChatThreads: () => {
+    readThreadWithoutFolder: (threadId: ThreadId) =>
+      readChatThreadView(connection, threadId)?.thread,
+    readThreadsWithoutFolder: () => {
       const rows = connection
         .prepare(
           "SELECT thread_json FROM chat_thread_projection WHERE lifecycle != 'deleted' ORDER BY updated_at DESC",
@@ -658,8 +659,9 @@ function openFixture(options?: {
     },
     readChatNavigation: (options?: Parameters<typeof readChatNavigation>[1]) =>
       readChatNavigation(connection, options),
-    readArchivedChatThreads: (options: Parameters<typeof readArchivedChatThreads>[1]) =>
-      readArchivedChatThreads(connection, options),
+    readArchivedThreadsWithoutFolder: (
+      options: Parameters<typeof readArchivedThreadsWithoutFolder>[1],
+    ) => readArchivedThreadsWithoutFolder(connection, options),
     readChatThreadView: (threadId: ThreadId) => readChatThreadView(connection, threadId),
     readChatThreadWindow: (
       threadId: ThreadId,
@@ -2314,7 +2316,7 @@ describe("ChatService", () => {
         message: "The selected GitHub issue could not be loaded. The thread was not created.",
       },
     });
-    expect(persistence.readChatThreads()).toEqual([]);
+    expect(persistence.readThreadsWithoutFolder()).toEqual([]);
   });
 
   it("refuses to create a thread when promised Linear issue context cannot be loaded", async () => {
@@ -2345,7 +2347,7 @@ describe("ChatService", () => {
         message: "The selected Linear issue could not be loaded. The thread was not created.",
       },
     });
-    expect(persistence.readChatThreads()).toEqual([]);
+    expect(persistence.readThreadsWithoutFolder()).toEqual([]);
   });
 
   it("still creates a thread when recording issue-context taint throws", async () => {
@@ -2372,7 +2374,7 @@ describe("ChatService", () => {
       issueContext: { owner: "octant", name: "octant", number: 7 },
     });
     expect(created.kind).toBe("thread-created");
-    expect(persistence.readChatThreads()).toHaveLength(1);
+    expect(persistence.readThreadsWithoutFolder()).toHaveLength(1);
   });
 
   it("hides Side Chat sidecar threads from bootstrap and search while keeping them readable", async () => {
@@ -3335,7 +3337,7 @@ describe("ChatService", () => {
     expect(countRows(persistence.connection, "SELECT COUNT(*) AS count FROM event_journal")).toBe(
       before,
     );
-    expect(persistence.readChatThread(created.thread.id)).toBeDefined();
+    expect(persistence.readThreadWithoutFolder(created.thread.id)).toBeDefined();
   });
 
   it("bootstraps settings and threads", async () => {
@@ -6270,9 +6272,9 @@ describe("ChatService", () => {
     const activation = new ExtensionActivationService({
       policy: createPersistedExtensionActivationPolicy({
         readProject: (projectId) => persisted().readProject(projectId),
-        readChatThread: (threadId) => persisted().readChatThread(threadId),
-        readWorkThread: () => undefined,
-        readCodeThread: () => undefined,
+        readThreadWithoutFolder: (threadId) => persisted().readThreadWithoutFolder(threadId),
+        readThreadWithFolderGrant: () => undefined,
+        readThreadWithCheckout: () => undefined,
       }),
       catalogStatus: () => "available",
     });
@@ -7570,7 +7572,7 @@ describe("ChatService", () => {
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
       providerInstanceOf: (_mode, threadId) =>
-        String(persistence.readChatThread(threadId as never)?.providerInstanceId),
+        String(persistence.readThreadWithoutFolder(threadId as never)?.providerInstanceId),
       refusesHostContinuations: () => false,
       leftToAccountHandoff: () => false,
       clock: () => new Date(),
@@ -8642,7 +8644,7 @@ describe("ChatService", () => {
   it("releases queued attachment ownership before deleting the thread without holding admission", async () => {
     let waitingAdmission: Promise<void> | undefined;
     const beforeAttachmentPurge = vi.fn(async (threadId: ThreadId) => {
-      expect(persistence.readChatThread(threadId)?.lifecycle).toBe("deleting");
+      expect(persistence.readThreadWithoutFolder(threadId)?.lifecycle).toBe("deleting");
       expect(attachmentStore.isQueued(threadId, decodeChatAttachmentId(ids.attachment))).toBe(true);
       if (waitingAdmission === undefined) throw new Error("Expected a send waiting on admission.");
       // Queue purge waits for its in-flight admit, which must acquire Chat's admission lock.
@@ -8709,7 +8711,7 @@ describe("ChatService", () => {
         }),
       ).resolves.toMatchObject({ kind: "deleted" });
       expect(beforeAttachmentPurge).toHaveBeenCalledExactlyOnceWith(created.thread.id);
-      expect(persistence.readChatThread(created.thread.id)?.lifecycle).toBe("deleted");
+      expect(persistence.readThreadWithoutFolder(created.thread.id)?.lifecycle).toBe("deleted");
       expect(() =>
         accessSync(join(dataDirectory, "threads", String(created.thread.id)), constants.F_OK),
       ).toThrow();
@@ -8745,7 +8747,7 @@ describe("ChatService", () => {
         expectedVersion: service.read(created.thread.id).thread.version,
       }),
     ).rejects.toMatchObject({ failure: { category: "unavailable" } });
-    expect(persistence.readChatThread(created.thread.id)?.lifecycle).toBe("deleting");
+    expect(persistence.readThreadWithoutFolder(created.thread.id)?.lifecycle).toBe("deleting");
     expect(persistence.readChatThreadView(created.thread.id)?.attachments).toContainEqual(upload);
     expect(
       readFileSync(
@@ -8761,7 +8763,7 @@ describe("ChatService", () => {
     ).toBe("retained until cleanup");
     await service.recoverPendingDeletions();
     expect(beforeAttachmentPurge).toHaveBeenCalledTimes(2);
-    expect(persistence.readChatThread(created.thread.id)?.lifecycle).toBe("deleted");
+    expect(persistence.readThreadWithoutFolder(created.thread.id)?.lifecycle).toBe("deleted");
   });
 
   it("blocks access after deletion is requested and purges managed content before deleted", async () => {
@@ -8827,7 +8829,7 @@ describe("ChatService", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
 
     const scratchPath = join(dataDirectory, "scratch", String(threadId));
-    expect(persistence.readChatThread(threadId)?.lifecycle).toBe("deleted");
+    expect(persistence.readThreadWithoutFolder(threadId)?.lifecycle).toBe("deleted");
     expect(
       countRows(
         persistence.connection,
@@ -11105,7 +11107,7 @@ describe("ChatService", () => {
     const windowId = "84000000-0000-4000-8000-000000000099" as WindowId;
     let assistantThreadId: string | undefined;
     const resolveAppManagedTools = vi.fn(
-      (input: { readonly windowId: WindowId; readonly thread: ChatThread }) =>
+      (input: { readonly windowId: WindowId; readonly thread: ThreadWithoutFolder }) =>
         input.windowId === windowId && String(input.thread.id) === assistantThreadId
           ? {
               definitions: [
@@ -11174,7 +11176,7 @@ describe("ChatService", () => {
     const resolveAppManagedTools = vi.fn(
       (input: {
         readonly windowId: WindowId;
-        readonly thread: ChatThread;
+        readonly thread: ThreadWithoutFolder;
         readonly threadMentionIds?: ReadonlyArray<unknown>;
         readonly coordinationDepth?: number;
       }) =>
@@ -12853,7 +12855,7 @@ describe("ChatService", () => {
 
 function seedLeftoverStreamingAttempt(
   persistence: PersistenceService,
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
   keys: {
     readonly turnId: string;
     readonly attemptId: string;
@@ -12922,7 +12924,7 @@ function seedLeftoverStreamingAttempt(
   });
 }
 
-function isAttemptUpdateFor(input: unknown, threadId: ChatThread["id"]): boolean {
+function isAttemptUpdateFor(input: unknown, threadId: ThreadId): boolean {
   return (
     typeof input === "object" &&
     input !== null &&
@@ -13304,7 +13306,7 @@ describe("ChatService provider session recovery", () => {
       contentId: "85000000-0000-4000-8000-000000000055",
       title: "Cut off",
     });
-    const readThreads = vi.spyOn(persistence, "readChatThreads");
+    const readThreads = vi.spyOn(persistence, "readThreadsWithoutFolder");
     const readView = vi.spyOn(persistence, "readChatThreadView");
 
     const { cutOff } = await service.reapStaleProviderSessions({ staleAfterMs: 0 });
@@ -13668,7 +13670,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     await expect(setPin(service, thread.id, true)).rejects.toThrow(
       "This Project is unavailable for this thread.",
     );
-    expect(persistence.readChatThread(thread.id)).toEqual(before);
+    expect(persistence.readThreadWithoutFolder(thread.id)).toEqual(before);
   });
 
   it("keeps a pin across a restart, and a thread restored from the Archive is pinned as it was", async () => {
@@ -13781,7 +13783,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     expect(countRows(persistence.connection, "SELECT COUNT(*) AS count FROM event_journal")).toBe(
       before,
     );
-    expect(persistence.readChatThread(thread.id)).not.toHaveProperty("pinned");
+    expect(persistence.readThreadWithoutFolder(thread.id)).not.toHaveProperty("pinned");
   });
 });
 
@@ -14939,7 +14941,7 @@ describe("agent result delivery", () => {
     const run = deliveryRunFor(created.thread.id);
     runs.set(String(run.id), run);
     const port = createChatAgentResultDeliveryPort({
-      readThread: (threadId) => fixture.persistence.readChatThread(threadId),
+      readThread: (threadId) => fixture.persistence.readThreadWithoutFolder(threadId),
       chat: fixture.service,
     });
 
@@ -15417,7 +15419,7 @@ describe("a Chat thread made from a thread marked with outside content", () => {
     const source = await sourceWithTurn(fixture);
     markThread(fixture, source.sourceId);
     const restore = createCheckpointChatPort({
-      readChatThread: (id) => fixture.service.read(id).thread,
+      readThreadWithoutFolder: (id) => fixture.service.read(id).thread,
       readChatThreadView: (id) => fixture.service.read(id),
       readProject: () => undefined,
       execute: (command) => fixture.service.execute(command),
@@ -15558,7 +15560,7 @@ describe("a Chat thread made from a thread marked with outside content", () => {
             },
           },
           code: undefined,
-          readCodeThread: () => undefined,
+          readThreadWithCheckout: () => undefined,
           readProject: () => undefined,
           isMarkedWithOutsideContent: (threadId) => marked(fixture, threadId),
           hostId: "local" as HostId,
@@ -16053,7 +16055,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       readAncestor: (id) =>
         connectorHistoryAncestor(
           {
-            chat: fixture.persistence.readChatThread,
+            chat: fixture.persistence.readThreadWithoutFolder,
             code: () => undefined,
             work: () => undefined,
           },
@@ -18482,7 +18484,7 @@ describe("moving a personal conversation", () => {
       const [done, unavailable] = await Promise.all([laptop.run(ready), laptop.run(waiting)]);
       if (done.status !== "complete") throw new Error(JSON.stringify(done));
       expect(unavailable.status).toBe("refused");
-      expect(studio.local.persistence.readChatThreads()).toHaveLength(0);
+      expect(studio.local.persistence.readThreadsWithoutFolder()).toHaveLength(0);
       expect(threadMoveHeld(laptop.local.persistence.journal, first)).toBe(true);
       expect(threadMoveHeld(laptop.local.persistence.journal, second)).toBe(false);
       expect(threadMoveHeld(laptop.local.persistence.journal, stay)).toBe(false);
@@ -18491,7 +18493,7 @@ describe("moving a personal conversation", () => {
       const retry = await laptop.run(await review(second, studio.peer.id));
       expect(retry.status).toBe("complete");
       expect(await laptop.run({ kind: "retry", threadId: first })).toEqual(done);
-      expect(studio.local.persistence.readChatThreads()).toHaveLength(1);
+      expect(studio.local.persistence.readThreadsWithoutFolder()).toHaveLength(1);
       expect(studio.local.fakeDriver.sentTurns).toHaveLength(0);
       expect(await laptop.run({ kind: "inspect", threadId: stay })).toMatchObject({
         status: "available",
@@ -18581,7 +18583,7 @@ describe("moving a personal conversation", () => {
       WHEN NEW.aggregate_type='personal-thread-move-in' AND json_extract(NEW.payload_json,'$.phase')='active'
       BEGIN SELECT RAISE(ABORT, 'receipt not durable'); END`);
     expect(await command(ask)).toMatchObject({ status: "pending", canCancel: false });
-    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
     expect(box.persistence.canvasProjection.snapshot().size).toBe(0);
     connection.exec("DROP TRIGGER fail_artifact_receipt");
     access.lost = "activate";
@@ -18702,7 +18704,7 @@ describe("moving a personal conversation", () => {
   it("keeps a private citation on the source computer", async () => {
     const { box, preview } = await pair(probeFixture(), "file:///home/person/private.md");
     expect(await preview()).toMatchObject({ status: "refused" });
-    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
   });
 
   it("reviews sent text attachments locally and keeps them on the right Chat turn through concurrent activation and a move back", async () => {
@@ -18731,7 +18733,7 @@ describe("moving a personal conversation", () => {
       attachmentReview: [2, 3].map((turn) => ({ name: "note.txt", turn, bytes: bytes.length })),
     });
     expect(JSON.stringify(reviewed)).not.toContain("Do not show");
-    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
     expect(await command({ ...(await confirm()), continueChat: true })).toMatchObject({
       status: "refused",
     });
@@ -18801,7 +18803,7 @@ describe("moving a personal conversation", () => {
       bytes: png.subarray(0, 20),
     });
     expect(await preview()).toMatchObject({ status: "refused" });
-    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
     const result = await command(await confirm());
     if (result.status !== "complete") throw Error(JSON.stringify(result));
     const id = decodeThreadId(result.destinationThreadId);
@@ -18846,7 +18848,7 @@ describe("moving a personal conversation", () => {
     expect(Buffer.from(await laptop.service.readAttachment(threadId, original.id))).toEqual(
       Buffer.from(actual.bytes),
     );
-    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
     expect(moveHead(laptop.persistence.journal, OUTGOING_MOVE, threadId)).toBeUndefined();
   });
 
@@ -18945,7 +18947,7 @@ describe("moving a personal conversation", () => {
       status: "cancelled",
     });
     expect(await target.receive(source, { ...last, move: replacement })).toEqual(refused);
-    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
     expect(threadMoveHeld(laptop.persistence.journal, threadId)).toBe(true);
   });
 
@@ -19012,7 +19014,7 @@ describe("moving a personal conversation", () => {
       expect(await command(review)).toMatchObject({ status: "refused" });
       expect(await command({ kind: "inspect", threadId })).toMatchObject({ status: "available" });
     }
-    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
     await send();
   });
 
@@ -19061,7 +19063,7 @@ describe("moving a personal conversation", () => {
       status: "pending",
       canCancel: false,
     });
-    expect(box.persistence.readChatThreads()).toHaveLength(1);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(1);
     await expect(send()).rejects.toThrow(/moved|moving/i);
     expect(await command({ kind: "cancel", threadId })).toMatchObject({
       status: "pending",
@@ -19072,7 +19074,7 @@ describe("moving a personal conversation", () => {
     if (result.status !== "complete") throw new Error(JSON.stringify(result));
     expect(result.nextChat).toBeUndefined();
     expect(await command({ kind: "retry", threadId })).toEqual(result);
-    expect(box.persistence.readChatThreads()).toHaveLength(1);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(1);
     const moved = box.service.read(decodeThreadId(result.destinationThreadId));
     const original = laptop.service.read(threadId);
     expect(
@@ -19123,14 +19125,14 @@ describe("moving a personal conversation", () => {
     access.lost = "prepare";
     expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: true });
     const held = restartBoth();
-    expect(held.box.persistence.readChatThreads()).toHaveLength(0);
+    expect(held.box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
     await expect(send()).rejects.toThrow(/moving/i);
     access.lost = "activate";
     expect(await command({ kind: "retry", threadId })).toMatchObject({
       status: "pending",
       canCancel: false,
     });
-    expect(held.box.persistence.readChatThreads()).toHaveLength(1);
+    expect(held.box.persistence.readThreadsWithoutFolder()).toHaveLength(1);
     expect(held.box.fakeDriver.sentTurns).toHaveLength(0);
     const { laptop, box } = restartBoth();
     access.lost = "";
@@ -19138,7 +19140,7 @@ describe("moving a personal conversation", () => {
     if (result.status !== "complete") throw Error(JSON.stringify(result));
     expect(await command({ kind: "retry", threadId })).toEqual(result);
     await expect(send()).rejects.toThrow(/moved|moving/i);
-    expect(box.persistence.readChatThreads()).toHaveLength(1);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(1);
     const id = decodeThreadId(result.destinationThreadId);
     const view = box.service.read(id);
     const [copy] = view.attachments;
@@ -19158,7 +19160,7 @@ describe("moving a personal conversation", () => {
       WHEN NEW.aggregate_type='personal-thread-move-in' AND json_extract(NEW.payload_json,'$.phase')='active'
       BEGIN SELECT RAISE(ABORT, 'receipt not durable'); END`);
     expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: false });
-    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
     expect(connection.pragma("synchronous", { simple: true })).toBe(prior);
     const reopened = openSqlite(join(laptop.dataDirectory, "events.sqlite3"));
     try {
@@ -19176,7 +19178,7 @@ describe("moving a personal conversation", () => {
     }
     connection.exec("DROP TRIGGER fail_receipt");
     expect(await command({ kind: "retry", threadId })).toMatchObject({ status: "complete" });
-    expect(box.persistence.readChatThreads()).toHaveLength(1);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(1);
   });
 
   it("holds the source until cancelled staging is acknowledged and refuses revoked or stale reviews", async () => {
@@ -19195,7 +19197,7 @@ describe("moving a personal conversation", () => {
     access.receive = false;
     expect(await command({ kind: "cancel", threadId })).toMatchObject({ status: "pending" });
     await expect(send()).rejects.toThrow(/moving/i);
-    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
     access.receive = true;
     expect(await command({ kind: "cancel", threadId })).toMatchObject({ status: "available" });
     await expect(send()).resolves.toMatchObject({ kind: "turn-created" });
@@ -19229,7 +19231,7 @@ describe("the model a Chat thread's agents run on", () => {
   const setChoice = (
     service: ChatService,
     threadId: ThreadId,
-    helperModel: ChatThread["helperModel"],
+    helperModel: ThreadWithoutFolder["helperModel"],
     options: {
       readonly from?: Parameters<ChatService["execute"]>[1];
       readonly expectedVersion?: number;
@@ -19266,7 +19268,7 @@ describe("the model a Chat thread's agents run on", () => {
         thread: { helperModel: choice, version: version + 1 },
       });
       version += 1;
-      expect(persistence.readChatThread(thread.id)?.helperModel).toEqual(choice);
+      expect(persistence.readThreadWithoutFolder(thread.id)?.helperModel).toEqual(choice);
     }
     // The same choice again changes nothing and journals nothing.
     await expect(setChoice(service, thread.id, pickedModel)).resolves.toMatchObject({

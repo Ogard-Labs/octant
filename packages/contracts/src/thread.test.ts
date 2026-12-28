@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { ChatThread, decodeChatThread } from "./chat";
-import { CodeThread, decodeCodeThread } from "./code";
+import { ThreadWithoutFolder, decodeThreadWithoutFolder } from "./chat";
+import { ThreadWithCheckout, decodeThreadWithCheckout } from "./code";
 import { decodeThread, decodeThreadId, ThreadId, type Thread } from "./thread";
-import { decodeWorkThread, WorkThread } from "./workThreads";
+import { decodeThreadWithFolderGrant, ThreadWithFolderGrant } from "./workThreads";
 
 const now = "2026-12-28T09:00:00.000Z";
 const base = {
@@ -43,17 +43,18 @@ const checkout = {
 };
 
 it("gives every route the same branded thread ID", () => {
-  for (const codec of [ChatThread, WorkThread, CodeThread]) expect(codec.fields.id).toBe(ThreadId);
+  for (const codec of [ThreadWithoutFolder, ThreadWithFolderGrant, ThreadWithCheckout])
+    expect(codec.fields.id).toBe(ThreadId);
   expect(decodeThreadId(base.id)).toBe(base.id);
   expect(() => decodeThreadId("invalid")).toThrow();
 });
 
 it("reads existing snapshots as one record and preserves the workspace and tools restriction", () => {
   const threads: ReadonlyArray<Thread> = [
-    decodeChatThread({ ...conversation, projectId }),
-    decodeChatThread({ ...conversation, toolsOff: true, restartContinuationOff: true }),
-    decodeWorkThread({ ...base, projectId }),
-    decodeCodeThread(checkout),
+    decodeThreadWithoutFolder({ ...conversation, projectId }),
+    decodeThreadWithoutFolder({ ...conversation, toolsOff: true, restartContinuationOff: true }),
+    decodeThreadWithFolderGrant({ ...base, projectId }),
+    decodeThreadWithCheckout(checkout),
   ];
   for (const thread of threads) {
     expect(decodeThread(JSON.parse(JSON.stringify(thread)))).toEqual(thread);

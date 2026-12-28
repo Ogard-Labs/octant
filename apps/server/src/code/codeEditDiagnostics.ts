@@ -4,7 +4,7 @@ import {
   CODE_LANGUAGE_TOOL_NAME,
   decodeCodeProjectFilePath,
   type CodeRelativePath,
-  type CodeThread,
+  type ThreadWithCheckout,
   type WindowId,
 } from "@octant/contracts";
 import {
@@ -38,7 +38,7 @@ import type { CodeLanguageAgentReadResult, CodeLanguageService } from "./codeLan
 
 export interface CodeEditDiagnosticsOptions {
   readonly windowId: WindowId;
-  readonly thread: Pick<CodeThread, "id" | "checkoutId">;
+  readonly thread: Pick<ThreadWithCheckout, "id" | "checkoutId">;
   /**
    * The harness filesystem root (`active.providerRoot`) relative edit paths
    * resolve against. Absent in tests where edited paths are already

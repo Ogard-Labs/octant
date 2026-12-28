@@ -2212,8 +2212,8 @@ describe("another computer's agents starting and steering threads here", () => {
     });
     const messages: string[] = [];
     const actions = createPeerThreadActionsHost({
-      readCodeThread: () => undefined,
-      readWorkThread: () => undefined,
+      readThreadWithCheckout: () => undefined,
+      readThreadWithFolderGrant: () => undefined,
       journal: { startedBy: () => undefined, recordReceived: () => undefined },
       code: () => undefined,
       work: () => ({
@@ -3046,8 +3046,8 @@ describe("the act route through the receiving computer's real thread-actions hos
         };
       };
     const actionsHost = createPeerThreadActionsHost({
-      readCodeThread: (id) => codeThreads.get(id) as never,
-      readWorkThread: () => undefined,
+      readThreadWithCheckout: (id) => codeThreads.get(id) as never,
+      readThreadWithFolderGrant: () => undefined,
       journal: {
         startedBy: (threadId) => spokeB.peerThreadActions.startedBy(threadId),
         recordReceived: (entry) => spokeB.peerThreadActions.recordReceived(entry),

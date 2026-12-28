@@ -269,7 +269,7 @@ describe("whether model roles route a thread's helper that names no model", () =
   ) =>
     helpersFollowModelRoles({
       persistence: {
-        readCodeThread: (id: unknown) =>
+        readThreadWithCheckout: (id: unknown) =>
           Object.values(code).some((known) => String(known) === String(id))
             ? { id, projectId: ids.project, coordinatorThreadId: codeLineage.get(String(id)) }
             : undefined,

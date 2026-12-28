@@ -399,12 +399,12 @@ describe("the thread's own mode, read through its message queue", () => {
   const codeWorks: Array<{ work: { kind: string; id: string; state: string } }> = [];
   const dependencies = {
     persistence: {
-      readChatThread: () =>
+      readThreadWithoutFolder: () =>
         live.thread
           ? { id: threadId, lifecycle: "active", providerInstanceId: actorId }
           : undefined,
       readChatThreadView: () => undefined,
-      readCodeThread: () => ({
+      readThreadWithCheckout: () => ({
         id: threadId,
         lifecycle: "active",
         providerInstanceId: actorId,
@@ -498,7 +498,7 @@ describe("a thread with a message still in its queue", () => {
     // An idle Chat thread as its own mode sees it: no attempt queued or running.
     const port = createThreadMessageQueuePort({
       persistence: {
-        readChatThread: () => ({
+        readThreadWithoutFolder: () => ({
           id: threadId,
           lifecycle: "active",
           providerInstanceId: actorId,

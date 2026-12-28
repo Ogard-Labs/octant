@@ -100,7 +100,7 @@ import {
   decodeWorkAttachmentId,
   decodeWorkThreadTranscript,
   decodeWorkTurnAccepted,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
@@ -4687,7 +4687,7 @@ describe("WorkTurnService", () => {
 
   it("tells a compaction when the thread's next turn would be refused for its Project or binding", async () => {
     const fixture = serviceFixture();
-    const thread = decodeWorkThread({
+    const thread = decodeThreadWithFolderGrant({
       id: ids.thread,
       projectId: ids.project,
       title: "Draft brief",
@@ -4940,7 +4940,7 @@ describe("WorkTurnService", () => {
       ["it is removed", (catalog: WorkExtensionCatalog) => catalog.uninstall()],
     ] as const;
     const draftThread = () =>
-      decodeWorkThread({
+      decodeThreadWithFolderGrant({
         id: ids.thread,
         projectId: ids.project,
         title: "Draft brief",
@@ -9016,7 +9016,7 @@ function serviceFixture(
   const threads = {
     bootstrap: vi.fn(async () => ({
       threads: [
-        decodeWorkThread({
+        decodeThreadWithFolderGrant({
           id: ids.thread,
           projectId: ids.project,
           title: "Draft brief",
@@ -9032,7 +9032,7 @@ function serviceFixture(
       ],
     })),
     read: vi.fn(async () =>
-      decodeWorkThread({
+      decodeThreadWithFolderGrant({
         id: ids.thread,
         projectId: ids.project,
         title: "Draft brief",
@@ -9474,7 +9474,7 @@ describe("continuing a Work turn a restart cut off", () => {
   }
 
   const thread = (options: { readonly optedOut?: boolean } = {}) =>
-    decodeWorkThread({
+    decodeThreadWithFolderGrant({
       id: ids.thread,
       projectId: ids.project,
       title: "Draft brief",

@@ -15,7 +15,7 @@ import {
   type SideChatDraftReturnReference,
   CodeOperationResult,
   type CodePullRequestReview,
-  CodeThread,
+  ThreadWithCheckout,
   CodeThreadView,
   CodeConversationPage,
   CodeConversationWindow,
@@ -107,7 +107,7 @@ export async function loadMobileCodeThreadView(
 export async function loadMobileCodeThread(
   transport: MobileRemoteTransport,
   threadId: string,
-): Promise<CodeThread> {
+): Promise<ThreadWithCheckout> {
   return (await loadMobileCodeThreadView(transport, threadId)).thread;
 }
 
@@ -122,7 +122,7 @@ export type MobileCoordinatorProposal = CoordinatorProposalEntry;
  */
 export async function loadMobileCoordinatorProposals(
   transport: MobileRemoteTransport,
-  thread: Pick<CodeThread, "id" | "projectId">,
+  thread: Pick<ThreadWithCheckout, "id" | "projectId">,
 ): Promise<ReadonlyArray<MobileCoordinatorProposal>> {
   const view = await decodeJson(
     await transport.authenticatedFetch({
@@ -1057,7 +1057,7 @@ export type MobilePushTargetRead =
 /** Where a push from this observation goes: the branch, to its own name on its remote. */
 export function mobilePushTarget(
   observed: Extract<CodeOperationResult, { readonly kind: "git-observed" }>,
-  thread: Pick<CodeThread, "deliveryTarget">,
+  thread: Pick<ThreadWithCheckout, "deliveryTarget">,
 ): MobilePushTargetRead {
   if (observed.head.kind !== "branch") return { status: "no-branch" };
   const names = observed.remotes.map((remote) => String(remote.name));
@@ -1079,7 +1079,7 @@ export function mobilePushTarget(
 
 async function readMobilePushTarget(
   transport: MobileRemoteTransport,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
 ): Promise<MobilePushTargetRead> {
   const observed = await executeMobileCodeOperation(
     transport,
@@ -1129,7 +1129,7 @@ export type MobilePushOutcome =
  */
 export async function pushMobileCodeBranch(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly shownBranch?: string;
   readonly confirmOperation?: (command: CodeOperationCommand) => Promise<string | undefined>;
 }): Promise<MobilePushOutcome> {
@@ -1243,7 +1243,7 @@ export type MobileCreatePullRequestOutcome =
  */
 export async function createMobilePullRequest(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly title: string;
   readonly body: string;
   readonly baseBranch?: string;
@@ -1363,7 +1363,7 @@ export type MobilePullBranchOutcome =
  */
 export async function pullMobileCodeBranch(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly confirmOperation?: (command: CodeOperationCommand) => Promise<string | undefined>;
 }): Promise<MobilePullBranchOutcome> {
   if (input.thread.executionPolicy === "plan") {
@@ -1452,7 +1452,7 @@ const TERMINAL_BROWSER_GRANT_REFUSALS: Readonly<Record<TerminalBrowserGrantRefus
 /** Revokes an active Terminal Browser grant on a Code thread terminal without stopping the shell. */
 export async function revokeMobileTerminalBrowserGrant(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: Pick<CodeThread, "id" | "checkoutId">;
+  readonly thread: Pick<ThreadWithCheckout, "id" | "checkoutId">;
   readonly terminalId: string;
 }): Promise<
   | { readonly status: "revoked"; readonly result: CodeOperationResult }

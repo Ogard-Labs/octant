@@ -8,7 +8,7 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
 import {
   type CodeBoardQuery,
   type CodeBoardView,
@@ -122,7 +122,7 @@ export interface HomeStartInput {
   readonly codeProjects?:
     | ReadonlyArray<Extract<ProjectSummary, { readonly type: "code" }>>
     | undefined;
-  readonly codeThreads: ReadonlyArray<CodeThread>;
+  readonly codeThreads: ReadonlyArray<ThreadWithCheckout>;
   /** The sum of every mode's navigation revision: when a turn starts or ends. */
   readonly feedRevision: number;
   /** GitHub catalogue client while GitHub is effective, for Your repositories. */

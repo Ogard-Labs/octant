@@ -23,7 +23,7 @@ import {
   decodeChatNavigation,
   ChatSettings,
   decodeChatSettings,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeChatThreadView,
   decodeChatThreadWindow,
   decodeChatThreadWindowRequest,
@@ -153,10 +153,10 @@ describe("chat contracts", () => {
   });
 
   it("decodes one immutable thread and rejects unknown fields", () => {
-    const thread = decodeChatThread(threadFixture);
+    const thread = decodeThreadWithoutFolder(threadFixture);
     expect(thread.researchRouting).toBe("automatic");
-    expect(() => decodeChatThread({ ...thread, extra: true })).toThrow();
-    expect(() => decodeChatThread({ ...thread, lifecycle: "unknown" })).toThrow();
+    expect(() => decodeThreadWithoutFolder({ ...thread, extra: true })).toThrow();
+    expect(() => decodeThreadWithoutFolder({ ...thread, lifecycle: "unknown" })).toThrow();
   });
 
   it("keeps Tools off creation and text inputs separate from ordinary Chat commands", () => {
@@ -227,16 +227,16 @@ describe("chat contracts", () => {
 
   it("refuses a restricted thread snapshot that carries broader authority", () => {
     const restricted = { ...threadFixture, toolsOff: true, restartContinuationOff: true };
-    expect(decodeChatThread(restricted)).toEqual(restricted);
+    expect(decodeThreadWithoutFolder(restricted)).toEqual(restricted);
     const toolsOffEndpointDigest = "a".repeat(64);
-    expect(decodeChatThread({ ...restricted, toolsOffEndpointDigest })).toMatchObject({
+    expect(decodeThreadWithoutFolder({ ...restricted, toolsOffEndpointDigest })).toMatchObject({
       toolsOffEndpointDigest,
     });
-    expect(() => decodeChatThread({ ...threadFixture, toolsOffEndpointDigest })).toThrow();
+    expect(() => decodeThreadWithoutFolder({ ...threadFixture, toolsOffEndpointDigest })).toThrow();
     expect(() =>
-      decodeChatThread({ ...restricted, toolsOffEndpointDigest: "https://example.org" }),
+      decodeThreadWithoutFolder({ ...restricted, toolsOffEndpointDigest: "https://example.org" }),
     ).toThrow();
-    expect(decodeChatThread(threadFixture)).not.toHaveProperty("toolsOff");
+    expect(decodeThreadWithoutFolder(threadFixture)).not.toHaveProperty("toolsOff");
     for (const extra of [
       { toolsOff: false },
       { restartContinuationOff: undefined },
@@ -246,12 +246,12 @@ describe("chat contracts", () => {
       { projectId: ids.project },
       { modelOptionValues: { effort: "low" } },
     ]) {
-      expect(() => decodeChatThread({ ...restricted, ...extra })).toThrow();
+      expect(() => decodeThreadWithoutFolder({ ...restricted, ...extra })).toThrow();
     }
   });
 
   it("decodes a normalized historical attachment handoff warning without provider payloads", () => {
-    const thread = decodeChatThread({
+    const thread = decodeThreadWithoutFolder({
       ...threadFixture,
       handoffWarning: {
         targetProviderInstanceId: ids.provider,
@@ -272,7 +272,7 @@ describe("chat contracts", () => {
       expect.objectContaining({ attachmentId: ids.attachment, displayName: "diagram.png" }),
     ]);
     expect(() =>
-      decodeChatThread({
+      decodeThreadWithoutFolder({
         ...thread,
         handoffWarning: { ...thread.handoffWarning, providerPayload: { legacy: true } },
       }),
@@ -1004,14 +1004,14 @@ describe("chat contracts", () => {
   });
 
   it("carries bounded model option values on the thread and the provider command", () => {
-    const thread = decodeChatThread({
+    const thread = decodeThreadWithoutFolder({
       ...threadFixture,
       modelOptionValues: { effort: "high", "service-tier": "fast" },
     });
     expect(thread.modelOptionValues).toEqual({ effort: "high", "service-tier": "fast" });
-    expect(decodeChatThread(threadFixture).modelOptionValues).toBeUndefined();
+    expect(decodeThreadWithoutFolder(threadFixture).modelOptionValues).toBeUndefined();
     expect(() =>
-      decodeChatThread({ ...threadFixture, modelOptionValues: { effort: " " } }),
+      decodeThreadWithoutFolder({ ...threadFixture, modelOptionValues: { effort: " " } }),
     ).toThrow();
 
     const command = decodeChatCommand({
@@ -1214,11 +1214,11 @@ describe("chat contracts", () => {
     } as const;
 
     it("decodes a thread carrying an optional multi-model pool and rejects an invalid one", () => {
-      const thread = decodeChatThread({ ...threadFixture, multiModelPool: poolFixture });
+      const thread = decodeThreadWithoutFolder({ ...threadFixture, multiModelPool: poolFixture });
       expect(thread.multiModelPool).toEqual(poolFixture);
-      expect(decodeChatThread(threadFixture).multiModelPool).toBeUndefined();
+      expect(decodeThreadWithoutFolder(threadFixture).multiModelPool).toBeUndefined();
       expect(() =>
-        decodeChatThread({
+        decodeThreadWithoutFolder({
           ...threadFixture,
           multiModelPool: { ...poolFixture, candidates: [poolFixture.candidates[0]] },
         }),
@@ -1322,11 +1322,12 @@ describe("chat contracts", () => {
         branchedAt: now,
       } as const;
       expect(
-        decodeChatThread({ ...threadFixture, id: branchThreadId, branchedFrom }).branchedFrom,
+        decodeThreadWithoutFolder({ ...threadFixture, id: branchThreadId, branchedFrom })
+          .branchedFrom,
       ).toEqual(branchedFrom);
-      expect(decodeChatThread(threadFixture).branchedFrom).toBeUndefined();
+      expect(decodeThreadWithoutFolder(threadFixture).branchedFrom).toBeUndefined();
       // A thread cannot claim to be branched from itself.
-      expect(() => decodeChatThread({ ...threadFixture, branchedFrom })).toThrow();
+      expect(() => decodeThreadWithoutFolder({ ...threadFixture, branchedFrom })).toThrow();
     });
 
     it("carries a rewind marker on a turn and refuses the retired edit command", () => {
@@ -1523,8 +1524,8 @@ describe("Chat thread rest commands", () => {
   });
 
   it("carries a pin on the thread, and reads a thread journaled before pins as not pinned", () => {
-    expect(decodeChatThread({ ...threadFixture, pinned: true }).pinned).toBe(true);
-    expect(decodeChatThread(threadFixture).pinned).toBeUndefined();
+    expect(decodeThreadWithoutFolder({ ...threadFixture, pinned: true }).pinned).toBe(true);
+    expect(decodeThreadWithoutFolder(threadFixture).pinned).toBeUndefined();
   });
 
   it("carries a pin on a navigation row only when the thread is pinned", () => {

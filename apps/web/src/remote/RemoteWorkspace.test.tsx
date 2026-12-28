@@ -10,20 +10,24 @@ import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-cl
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import { decodeChatBootstrap, decodeChatThreadView, type ChatThread } from "@octant/contracts/chat";
+import {
+  decodeChatBootstrap,
+  decodeChatThreadView,
+  type ThreadWithoutFolder,
+} from "@octant/contracts/chat";
 import {
   decodeThreadExternalContentClearOutcome,
   decodeThreadExternalContentState,
   type ThreadExternalContentState,
 } from "@octant/contracts/content-provenance";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProjectMemoryProposal,
   decodeProjectSummary,
   decodeProjectTerminalResult,
   decodeProviderInstance,
   decodeProviderObservedState,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeWorkThreadBootstrap,
   decodeWorkThreadTranscript,
   decodeWorkThreadTranscriptWindow,
@@ -44,7 +48,7 @@ import type { RemoteProductClients } from "./remoteProductClients";
 const now = "2026-08-03T00:00:00.000Z";
 
 function hostCreatedThread() {
-  return decodeWorkThread({
+  return decodeThreadWithFolderGrant({
     id: "20000000-0000-4000-8000-000000000001",
     projectId: "30000000-0000-4000-8000-000000000002",
     title: "Host brief",
@@ -141,7 +145,7 @@ function workClients(
 function coordinatorFixture() {
   const projectId = "30000000-0000-4000-8000-000000000009";
   const checkoutId = "31000000-0000-4000-8000-000000000009";
-  const coordinator = decodeCodeThread({
+  const coordinator = decodeThreadWithCheckout({
     id: "21000000-0000-4000-8000-000000000009",
     projectId,
     bindingRevisionId: "32000000-0000-4000-8000-000000000009",
@@ -269,7 +273,7 @@ function coordinatorFixture() {
 describe("RemoteWorkspace", () => {
   it("selects just the intended thread when two kinds share the same id", async () => {
     const { clients, coordinator, code } = coordinatorFixture();
-    const work = decodeWorkThread({ ...hostCreatedThread(), id: coordinator.id });
+    const work = decodeThreadWithFolderGrant({ ...hostCreatedThread(), id: coordinator.id });
     const workThread = {
       ...clients.workThread,
       bootstrap: async () => decodeWorkThreadBootstrap({ threads: [work] }),
@@ -1010,7 +1014,7 @@ describe("RemoteWorkspace", () => {
     const projectId = "30000000-0000-4000-8000-000000000011";
     const checkoutId = "31000000-0000-4000-8000-000000000011";
     const instanceId = "10000000-0000-4000-8000-000000000011";
-    const thread = decodeCodeThread({
+    const thread = decodeThreadWithCheckout({
       id: "21000000-0000-4000-8000-000000000011",
       projectId,
       bindingRevisionId: "32000000-0000-4000-8000-000000000011",
@@ -2482,7 +2486,7 @@ describe("RemoteWorkspace", () => {
 
     it("keeps the outside-content row reachable to review and clear in a Full access paired Code thread", async () => {
       const { clients, coordinator } = coordinatorFixture();
-      const fullAccessThread = decodeCodeThread({
+      const fullAccessThread = decodeThreadWithCheckout({
         ...coordinator,
         executionPolicy: "full-access",
       });
@@ -2562,7 +2566,7 @@ describe("RemoteWorkspace", () => {
     }
 
     function pairedChatClients(
-      threads: ReadonlyArray<ChatThread>,
+      threads: ReadonlyArray<ThreadWithoutFolder>,
       thread: ChatClient["thread"],
     ): RemoteProductClients {
       const baseClients = workClients({
@@ -3313,7 +3317,7 @@ describe("RemoteWorkspace", () => {
         },
       ],
     });
-    const thread = decodeWorkThread({
+    const thread = decodeThreadWithFolderGrant({
       id: "20000000-0000-4000-8000-000000000055",
       projectId: "30000000-0000-4000-8000-000000000055",
       title: "Artifact brief",

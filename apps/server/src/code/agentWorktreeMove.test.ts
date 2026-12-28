@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CodeCommandResult, CodeThread } from "@octant/contracts";
+import type { CodeCommandResult, ThreadWithCheckout, ThreadId } from "@octant/contracts";
 import { runAllowedWorktreeMove, type ContinuationStart } from "./agentWorktreeMove";
 
-const threadId = "20000000-0000-4000-8000-000000000001" as CodeThread["id"];
+const threadId = "20000000-0000-4000-8000-000000000001" as ThreadId;
 const windowId = "10000000-0000-4000-8000-000000000001" as never;
-const thread = { id: threadId, version: 7 } as CodeThread;
+const thread = { id: threadId, version: 7 } as ThreadWithCheckout;
 
 function deps(results: ReadonlyArray<CodeCommandResult | Error>) {
   const queue = [...results];

@@ -8,7 +8,7 @@ import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
   CodeDigest,
-  CodeThread,
+  ThreadWithCheckout,
   WorktreeReceiptId,
 } from "@octant/contracts/code";
 import type { CodeBranchPreview } from "@octant/contracts/code-branch-preview";
@@ -180,7 +180,10 @@ export function runMergeRefusalText(reason: RunMergeRefusal): string {
   }
 }
 
-type IntegrationScope = Pick<CodeThread, "projectId" | "bindingRevisionId" | "repositoryId">;
+type IntegrationScope = Pick<
+  ThreadWithCheckout,
+  "projectId" | "bindingRevisionId" | "repositoryId"
+>;
 
 interface BranchPin {
   /** Exact local branch name without the refs/heads/ prefix. */

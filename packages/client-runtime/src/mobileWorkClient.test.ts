@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   decodeSideChatDraftReturnReference,
   decodeWorkRequest,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   HELD_STREAM_MEDIA_TYPE,
 } from "@octant/contracts";
 import {
@@ -1271,7 +1271,7 @@ describe("mobile Work coordinator designation and proposals", () => {
   });
 
   it("loads, declines, and approves Work coordinator proposals", async () => {
-    const coordinatorThread = decodeWorkThread({
+    const coordinatorThread = decodeThreadWithFolderGrant({
       id: threadId,
       projectId,
       bindingRevisionId: "30000000-0000-4000-8000-000000000001",

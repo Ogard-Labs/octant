@@ -5,7 +5,7 @@ import {
   decodeProviderInstanceId,
   decodeProviderSessionId,
   type CodeConversationTurn,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProviderFailure,
   type ProviderModelId,
   type ProviderResumeCursor,
@@ -3547,7 +3547,7 @@ describe("compacting an Octant Harness session", () => {
             new Map(turns.map((turn) => [String(turn.operationId), String(sessionId)])),
         },
         {
-          fork: { providerInstanceId: instanceId, modelId } as never as CodeThread,
+          fork: { providerInstanceId: instanceId, modelId } as never as ThreadWithCheckout,
           origin: { threadId: "source-thread", throughOperationId: "op-3" } as never,
           sessionId: fork,
           checkoutRoot: "/tmp/octant-harness-fork",

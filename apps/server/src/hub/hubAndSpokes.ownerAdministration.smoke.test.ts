@@ -25,12 +25,12 @@ import { createOwnerPostureHost } from "./ownerPostureHost";
 import { createOwnerThreadWakeHost } from "./ownerThreadWakeHost";
 import {
   AppendEventsRequest,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProject,
   decodeCodeCheckoutIdentity,
   decodeOwnerPosture,
   decodeOwnerThreadWake,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   ReplayCursor,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -1003,7 +1003,7 @@ describe("owner posture routes with the production Code and Project services", (
               head: { kind: "branch", name: "main", oid: "a".repeat(40) },
               observedAt: timestamp,
             });
-            const thread = decodeCodeThread({
+            const thread = decodeThreadWithCheckout({
               id: THREAD,
               projectId: id,
               bindingRevisionId: revision,
@@ -1074,7 +1074,7 @@ describe("owner posture routes with the production Code and Project services", (
               binding: project.binding,
               bindingHistory: project.bindingHistory,
             });
-            const workThread = decodeWorkThread({
+            const workThread = decodeThreadWithFolderGrant({
               id: "50000000-0000-4000-8000-000000000005",
               projectId: workProject.id,
               bindingRevisionId: revision,
@@ -1128,8 +1128,8 @@ describe("owner posture routes with the production Code and Project services", (
               onWorkingDirectoryChanged: unavailable,
             });
             const host = createOwnerPostureHost({
-              readCodeThread: persistence.readCodeThread,
-              readCodeThreads: persistence.readCodeThreads,
+              readThreadWithCheckout: persistence.readThreadWithCheckout,
+              readThreadsWithCheckout: persistence.readThreadsWithCheckout,
               readProject: persistence.readProject,
               readProjects: persistence.readProjects,
               readCheckout: persistence.readCodeCheckout,
@@ -1176,7 +1176,9 @@ describe("owner posture routes with the production Code and Project services", (
               ).status,
             ).not.toBe(200);
             a.clock.offset = 0;
-            expect(persistence.readCodeThread(thread.id)?.executionPolicy).toBe("approval-gated");
+            expect(persistence.readThreadWithCheckout(thread.id)?.executionPolicy).toBe(
+              "approval-gated",
+            );
             expect(
               (
                 await asPhone(a, HUB_OWNER_ROUTES.postureChange, request, {
@@ -1192,7 +1194,9 @@ describe("owner posture routes with the production Code and Project services", (
             ).not.toBe(200);
             const changed = await asPhone(a, HUB_OWNER_ROUTES.postureChange, request, { unlock });
             expect(changed.status).toBe(200);
-            expect(persistence.readCodeThread(thread.id)?.executionPolicy).toBe("full-access");
+            expect(persistence.readThreadWithCheckout(thread.id)?.executionPolicy).toBe(
+              "full-access",
+            );
             if (changed.proofHeader === undefined) throw new Error("Missing proof header");
             const replay = await asPhone(a, HUB_OWNER_ROUTES.postureChange, request, {
               unlock: { ...unlock, reuse: changed.proofHeader },
@@ -1394,7 +1398,7 @@ describe("owner routes for a Code thread's wake switches", () => {
               ],
             });
             const thread = (id: string, title: string, extra: object) =>
-              decodeCodeThread({
+              decodeThreadWithCheckout({
                 id,
                 projectId,
                 bindingRevisionId: revision,
@@ -1469,7 +1473,7 @@ describe("owner routes for a Code thread's wake switches", () => {
               onWorkingDirectoryChanged: unavailable,
             });
             const host = createOwnerThreadWakeHost({
-              readCodeThread: persistence.readCodeThread,
+              readThreadWithCheckout: persistence.readThreadWithCheckout,
               readProject: persistence.readProject,
               code,
             });
@@ -1486,7 +1490,7 @@ describe("owner routes for a Code thread's wake switches", () => {
               return decodeOwnerThreadWake((answered.json as { wake: unknown }).wake);
             };
             const stored = (threadId: string) =>
-              persistence.readCodeThread(decodeThreadId(threadId));
+              persistence.readThreadWithCheckout(decodeThreadId(threadId));
             const worker = await read(workerId);
             expect(worker).toMatchObject({ messageWake: false, coordinatorWake: true });
             expect((await read(coordinatorId)).coordinatorWake).toBeUndefined();

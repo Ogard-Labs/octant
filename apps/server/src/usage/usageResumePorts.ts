@@ -11,14 +11,14 @@ import {
   decodeAggregateVersion,
   decodeAgentRunId,
   decodeChatAttemptId,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeThreadId,
   type ThreadId,
   decodeChatTurnId,
   decodeCodeOperationId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProviderSessionId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   UtcTimestamp,
@@ -27,7 +27,7 @@ import {
   type AgentRunAuthority,
   type AgentRunCommandResult,
   type AgentRunId,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
   type CodeEvidenceBatchResponse,
   type CodeEvidenceContentId,
@@ -35,13 +35,13 @@ import {
   type CodeOperationCommand,
   type CodeOperationEventFrame,
   type CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
   type MessageSender,
   type ProviderExecutionPolicy,
   type UsageResumeRecord,
   type UsageResumeSettled,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnLookupResult,
   type WorkTurnState,
 } from "@octant/contracts";
@@ -95,19 +95,19 @@ export interface UsageResumePortDependencies {
   readonly clock: () => Date;
   readonly uuid: () => string;
   readonly chat: {
-    readonly readThread: (threadId: ChatThread["id"]) => ChatThread | undefined;
-    readonly readThreadView: (threadId: ChatThread["id"]) => ChatThreadView | undefined;
+    readonly readThread: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
+    readonly readThreadView: (threadId: ThreadId) => ChatThreadView | undefined;
     readonly execute: (
       input: unknown,
       executionContext?: ChatServiceExecutionContext,
     ) => Promise<unknown>;
     /** Whether the thread's session is being compacted, which holds every new turn. */
-    readonly compacting?: (threadId: ChatThread["id"]) => boolean;
+    readonly compacting?: (threadId: ThreadId) => boolean;
   };
   readonly work: {
     /** Whether Work is enabled in the host's shell settings right now. */
     readonly isEnabled: () => boolean;
-    readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
+    readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
     readonly listTurns: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
     /** Whether the thread's session is being compacted, which holds every new turn. */
     readonly compacting?: (threadId: ThreadId) => boolean;
@@ -127,7 +127,9 @@ export interface UsageResumePortDependencies {
      */
     readonly applySettled?: (
       usageResumePayload: unknown,
-      threadUpdate: { readonly kind: "thread-updated"; readonly thread: WorkThread } | undefined,
+      threadUpdate:
+        | { readonly kind: "thread-updated"; readonly thread: ThreadWithFolderGrant }
+        | undefined,
     ) => void;
   };
   readonly agentRun: {
@@ -150,7 +152,7 @@ export interface UsageResumePortDependencies {
     readonly applySettled?: (settled: UsageResumeSettled) => void;
   };
   readonly code: {
-    readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+    readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
     /** Whether the thread's session is being compacted, which holds every new turn. */
     readonly compacting?: (threadId: ThreadId) => boolean;
     readonly readRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
@@ -300,7 +302,7 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
         eventName: "chat.thread-updated@1",
         payload: {
           kind: "thread-updated",
-          thread: decodeChatThread({
+          thread: decodeThreadWithoutFolder({
             ...next,
             usageResume: {
               record,
@@ -469,7 +471,7 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
         eventName: "work.thread-updated@1",
         payload: {
           kind: "thread-updated",
-          thread: decodeWorkThread({
+          thread: decodeThreadWithFolderGrant({
             ...next,
             usageResume: {
               record,
@@ -489,7 +491,7 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
           ? undefined
           : (emitted.payload as {
               readonly kind: "thread-updated";
-              readonly thread: WorkThread;
+              readonly thread: ThreadWithFolderGrant;
             }),
       );
     },
@@ -703,7 +705,7 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
         eventName: "code.thread-updated@1",
         payload: {
           kind: "thread-updated",
-          thread: decodeCodeThread({
+          thread: decodeThreadWithCheckout({
             ...next,
             usageResume: {
               record,

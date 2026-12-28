@@ -1,11 +1,15 @@
 import type { ThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeTerminalId, type CodeThread, type CodeTerminalId } from "@octant/contracts/code";
+import {
+  decodeCodeTerminalId,
+  type ThreadWithCheckout,
+  type CodeTerminalId,
+} from "@octant/contracts/code";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { WindowWorkspace } from "@octant/contracts";
 import type { ZenSourceContext } from "@octant/contracts/zen";
 
 export interface ZenTerminalPinTarget {
-  readonly checkoutId: CodeThread["checkoutId"];
+  readonly checkoutId: ThreadWithCheckout["checkoutId"];
   readonly terminalId: CodeTerminalId;
   readonly threadId: ThreadId;
   readonly title: string;
@@ -17,7 +21,7 @@ export interface ZenTerminalPinTarget {
  */
 export function resolveZenTerminalPinTarget(
   sourceContext: ZenSourceContext,
-  threads: ReadonlyArray<CodeThread>,
+  threads: ReadonlyArray<ThreadWithCheckout>,
 ): ZenTerminalPinTarget | undefined {
   if (sourceContext.threadKind !== "code") return undefined;
   const thread = threads.find(

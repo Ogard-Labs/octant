@@ -583,7 +583,7 @@ export type ChatTurn = typeof ChatTurn.Type;
  * carried turns stay with the source thread and are counted here instead of
  * being silently dropped.
  */
-export const ChatThreadBranchOrigin = Schema.Struct({
+export const ConversationBranchOrigin = Schema.Struct({
   threadId: ThreadId,
   turnId: ChatTurnId,
   sourceVersion: AggregateVersion,
@@ -591,7 +591,7 @@ export const ChatThreadBranchOrigin = Schema.Struct({
   omittedAttachmentCount: NonNegativeInt,
   branchedAt: UtcTimestamp,
 });
-export type ChatThreadBranchOrigin = typeof ChatThreadBranchOrigin.Type;
+export type ConversationBranchOrigin = typeof ConversationBranchOrigin.Type;
 
 export const ThreadConversationFields = {
   /** Creation-only. A missing field preserves ordinary Chat authority. */
@@ -609,7 +609,7 @@ export const ThreadConversationFields = {
    */
   multiModelPool: Schema.optional(MultiModelPool),
   /** Present only on threads created by branching another Chat thread. */
-  branchedFrom: Schema.optional(ChatThreadBranchOrigin),
+  branchedFrom: Schema.optional(ConversationBranchOrigin),
   /**
    * The attempt the latest provider change released: it had stopped on the
    * old account's usage limit, and moving off that account means it no longer
@@ -622,7 +622,7 @@ export const ThreadConversationFields = {
 } as const;
 
 /** Compatibility codec for the existing Chat API and journal. */
-export const ChatThread = Schema.Struct({
+export const ThreadWithoutFolder = Schema.Struct({
   ...ThreadFields,
   projectId: Schema.optional(ProjectId),
   lifecycle: ThreadLifecycleWithoutCheckout,
@@ -652,7 +652,7 @@ export const ChatThread = Schema.Struct({
           thread.restartContinuationOff === true),
     ),
   );
-export type ChatThread = typeof ChatThread.Type;
+export type ThreadWithoutFolder = typeof ThreadWithoutFolder.Type;
 
 /**
  * The route a turn may take when its own provider cannot serve it.
@@ -1358,7 +1358,7 @@ export const ChatTurnRouteDecision = Schema.Struct({
 export type ChatTurnRouteDecision = typeof ChatTurnRouteDecision.Type;
 
 export const ChatThreadView = Schema.Struct({
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
   turns: Schema.Array(ChatTurn),
   lastSequence: GlobalSequence,
   contents: Schema.Array(ChatContentBody),
@@ -1419,7 +1419,7 @@ export type ChatThreadWindowRequest = typeof ChatThreadWindowRequest.Type;
 
 export const ChatBootstrap = Schema.Struct({
   settings: ChatSettings,
-  threads: Schema.Array(ChatThread),
+  threads: Schema.Array(ThreadWithoutFolder),
   /**
    * Whether the host's data policy leaves one of its web search backends
    * eligible, so the `searxng` research route can be ready. Absent from a host
@@ -1568,7 +1568,7 @@ export type ChatNavigation = typeof ChatNavigation.Type;
  * answers nothing for an empty query, so the Archive page reads them here.
  */
 export const ChatArchivedThreads = Schema.Struct({
-  threads: Schema.Array(ChatThread).check(Schema.isMaxLength(MAX_ARCHIVED_THREADS_PAGE)),
+  threads: Schema.Array(ThreadWithoutFolder).check(Schema.isMaxLength(MAX_ARCHIVED_THREADS_PAGE)),
   nextCursor: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
 });
 export type ChatArchivedThreads = typeof ChatArchivedThreads.Type;
@@ -1581,13 +1581,13 @@ export type ChatSettingsUpdated = typeof ChatSettingsUpdated.Type;
 
 export const ChatThreadCreated = Schema.Struct({
   kind: Schema.Literal("thread-created"),
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
 });
 export type ChatThreadCreated = typeof ChatThreadCreated.Type;
 
 export const ChatThreadUpdated = Schema.Struct({
   kind: Schema.Literal("thread-updated"),
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
 });
 export type ChatThreadUpdated = typeof ChatThreadUpdated.Type;
 
@@ -1608,7 +1608,7 @@ export const MAX_CHAT_REWOUND_TURNS = 10_000;
  */
 export const ChatThreadRewound = Schema.Struct({
   kind: Schema.Literal("thread-rewound"),
-  thread: ChatThread,
+  thread: ThreadWithoutFolder,
   rewindId: ChatRewindId,
   fromTurnId: ChatTurnId,
   removedTurnIds: Schema.NonEmptyArray(ChatTurnId).check(
@@ -1891,9 +1891,12 @@ export const decodeChatAttemptQuestion = Schema.decodeUnknownSync(
 );
 export const decodeChatAttempt = Schema.decodeUnknownSync(ChatAttempt, STRICT_DECODE_OPTIONS);
 export const decodeChatTurn = Schema.decodeUnknownSync(ChatTurn, STRICT_DECODE_OPTIONS);
-export const decodeChatThread = Schema.decodeUnknownSync(ChatThread, STRICT_DECODE_OPTIONS);
-export const decodeChatThreadBranchOrigin = Schema.decodeUnknownSync(
-  ChatThreadBranchOrigin,
+export const decodeThreadWithoutFolder = Schema.decodeUnknownSync(
+  ThreadWithoutFolder,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConversationBranchOrigin = Schema.decodeUnknownSync(
+  ConversationBranchOrigin,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeChatThreadView = Schema.decodeUnknownSync(ChatThreadView, STRICT_DECODE_OPTIONS);

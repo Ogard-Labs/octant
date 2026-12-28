@@ -1,4 +1,4 @@
-import type { CodeCheckoutIdentity, CodeThread, WindowId } from "@octant/contracts";
+import type { CodeCheckoutIdentity, ThreadWithCheckout, WindowId } from "@octant/contracts";
 import type { ProjectService } from "../projectService";
 import type {
   LocalServerHostBinding,
@@ -21,8 +21,10 @@ type ExistingWorktreeCheckout = Extract<
 >;
 
 export interface RunningServiceSource {
-  readonly readThreads: () => ReadonlyArray<CodeThread>;
-  readonly readCheckout: (checkoutId: CodeThread["checkoutId"]) => CodeCheckoutIdentity | undefined;
+  readonly readThreads: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly readCheckout: (
+    checkoutId: ThreadWithCheckout["checkoutId"],
+  ) => CodeCheckoutIdentity | undefined;
   /**
    * Canonical folder of a thread's own managed worktree, proved by the
    * ownership receipt the host wrote when it made it. `undefined` when the
@@ -30,7 +32,7 @@ export interface RunningServiceSource {
    * can be attributed to.
    */
   readonly managedWorktreeRoot: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: ManagedWorktreeCheckout,
     repositoryRoot: string,
   ) => Promise<string | undefined>;
@@ -40,7 +42,7 @@ export interface RunningServiceSource {
    * main folder or any unproven path.
    */
   readonly externalWorktreeRoot?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: ExistingWorktreeCheckout,
     repositoryRoot: string,
   ) => Promise<string | undefined>;

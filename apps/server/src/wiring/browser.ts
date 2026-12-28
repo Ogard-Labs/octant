@@ -535,7 +535,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       strict: ({ threadId, projectId }) => {
         if (
           threadId !== undefined &&
-          (persistence.readCodeThread(threadId as ThreadId) !== undefined ||
+          (persistence.readThreadWithCheckout(threadId as ThreadId) !== undefined ||
             workThreadProjection.read(threadId as ThreadId) !== undefined)
         ) {
           return resolveThreadStrict(threadId);
@@ -631,7 +631,9 @@ export function wireBrowser(deps: BrowserDependencies) {
           codeExecution:
             definition?.mode === "code"
               ? (() => {
-                  const thread = persistence.readCodeThread(decodeThreadId(String(input.threadId)));
+                  const thread = persistence.readThreadWithCheckout(
+                    decodeThreadId(String(input.threadId)),
+                  );
                   return {
                     thread,
                     checkout:
@@ -804,7 +806,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       const thread =
         page.mode === "work"
           ? workThreadProjection.read(decodeThreadId(page.threadId))
-          : persistence.readCodeThread(decodeThreadId(page.threadId));
+          : persistence.readThreadWithCheckout(decodeThreadId(page.threadId));
       return thread === undefined || thread.lifecycle !== "active";
     });
     onThreadArchived((threadId) => {
@@ -832,7 +834,7 @@ export function wireBrowser(deps: BrowserDependencies) {
             ? workThreadAccessOf(work.access).executionPolicy
             : undefined;
         }
-        const thread = persistence.readCodeThread(decodeThreadId(String(threadId)));
+        const thread = persistence.readThreadWithCheckout(decodeThreadId(String(threadId)));
         return thread?.lifecycle === "active"
           ? codeSessionAuthority.effectiveThread(windowId, thread).executionPolicy
           : undefined;
@@ -844,7 +846,7 @@ export function wireBrowser(deps: BrowserDependencies) {
         () => new Date().toISOString(),
         (threadId) => readThreadExternalContentTaint(persistence.connection, threadId),
         (threadId) => {
-          const thread = persistence.readCodeThread(threadId as never);
+          const thread = persistence.readThreadWithCheckout(threadId as never);
           if (thread === undefined) return undefined;
           return {
             ...(thread.toolConstraints === undefined
@@ -863,7 +865,7 @@ export function wireBrowser(deps: BrowserDependencies) {
         const key = String(threadId);
         if (deps.hasUnattendedHostTurn?.(key) === true) return true;
         try {
-          const thread = persistence.readCodeThread(decodeThreadId(key));
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(key));
           return thread === undefined || !isCoordinatorHostTurn(windowId, thread);
         } catch {
           return true;
@@ -1045,8 +1047,8 @@ export function wireBrowser(deps: BrowserDependencies) {
     // same purgeable evidence store the rest of Code's bulk content uses, and
     // the journal keeps only the reference.
     const resolveFeedbackThread = createProductFeedbackThreadScope({
-      readCodeThread: persistence.readCodeThread,
-      readWorkThread: (threadId) => workThreadProjection.read(threadId),
+      readThreadWithCheckout: persistence.readThreadWithCheckout,
+      readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
       readProject: persistence.readProject,
       canUseWindow: (windowId) =>
         windowAuthorityStore.listWindowIds().includes(windowId) &&

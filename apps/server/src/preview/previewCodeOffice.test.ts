@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import {
   decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodePreviewCodeFileRequest,
   decodePreviewHostId,
@@ -225,7 +225,7 @@ async function fixture(
     currentIdentity: (path) => ({ canonicalPath: realpathSync(path), ...identity(path) }),
   });
   const persistence: Partial<CodePersistencePort> = {
-    readCodeThread: () => state.thread,
+    readThreadWithCheckout: () => state.thread,
     readCodeCheckout: () => checkout,
     readCodeFileReference: () => undefined,
   };
@@ -362,7 +362,7 @@ async function fixture(
           return { workspace, aggregateVersion: workspace.version };
         },
         readShellSettings: () => undefined,
-        readCodeThread: () => state.thread,
+        readThreadWithCheckout: () => state.thread,
       },
       readThread: (id) => (id === workThread.id ? workThread : undefined),
       runningAccess: () => undefined,
@@ -1057,7 +1057,7 @@ it("refuses changes in the Code pane, thread, checkout, turn and local window", 
     { id: decodeThreadId(randomUUID()) },
     { checkoutId: decodeCodeCheckoutId(randomUUID()) },
   ]) {
-    state.thread = decodeCodeThread({ ...code, ...patch });
+    state.thread = decodeThreadWithCheckout({ ...code, ...patch });
     expect(await send(change)).toEqual({ kind: "unauthorized" });
   }
   state.thread = code;

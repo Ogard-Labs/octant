@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeProject, decodeWorkThread, decodeCodeThread } from "@octant/contracts";
+import {
+  decodeProject,
+  decodeThreadWithFolderGrant,
+  decodeThreadWithCheckout,
+} from "@octant/contracts";
 import { createThreadPullRequestMergeObserver } from "./threadPullRequestMerge";
 import type { IntegrationPullRequestMergeSource } from "@octant/plugin-host/ports/integration";
 import {
@@ -8,7 +12,7 @@ import {
 } from "../integration/integrationHostPort";
 
 const now = "2026-12-05T12:00:00.000Z";
-const thread = decodeWorkThread({
+const thread = decodeThreadWithFolderGrant({
   id: "20000000-0000-4000-8000-000000000001",
   projectId: "20000000-0000-4000-8000-000000000002",
   bindingRevisionId: "20000000-0000-4000-8000-000000000003",
@@ -50,7 +54,7 @@ describe("reading a named pull request for a scheduled continuation", () => {
       type: "code",
       codeAccessPersistence: "current-session",
     });
-    let code = decodeCodeThread({
+    let code = decodeThreadWithCheckout({
       id: thread.id,
       projectId: thread.projectId,
       bindingRevisionId: thread.bindingRevisionId,
@@ -114,7 +118,10 @@ describe("reading a named pull request for a scheduled continuation", () => {
     expect(await observer.readPullRequest("code", thread.id, "octant/one", 12)).toMatchObject({
       status: "unavailable",
     });
-    code = decodeCodeThread({ ...code, checkoutId: "20000000-0000-4000-8000-000000000006" });
+    code = decodeThreadWithCheckout({
+      ...code,
+      checkoutId: "20000000-0000-4000-8000-000000000006",
+    });
     expect(observer.bindingCurrent("code", thread.id, read.bindingKey)).toBe(false);
     code = { ...code, executionPolicy: "plan" };
     expect(await observer.readPullRequest("code", thread.id, "octant/one", 12)).toMatchObject({
@@ -128,7 +135,7 @@ describe("reading a named pull request for a scheduled continuation", () => {
       type: "code",
       codeAccessPersistence: "current-session",
     });
-    const code = decodeCodeThread({
+    const code = decodeThreadWithCheckout({
       id: thread.id,
       projectId: thread.projectId,
       bindingRevisionId: thread.bindingRevisionId,

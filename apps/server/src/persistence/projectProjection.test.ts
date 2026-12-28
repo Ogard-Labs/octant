@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeMemoryEntryId,
   decodeProject,
   decodeProjectId,
@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { chosenAutoReviewer, defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
 import { promoteScratchProject } from "@octant/domain";
 import { plainFolderCheckoutIdentity } from "../code/codeCheckoutRootResolver";
-import { readCodeThread } from "./codeProjection";
+import { readThreadWithCheckout } from "./codeProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import {
@@ -657,7 +657,7 @@ describe("ProjectProjection", () => {
     });
     if (scratch.type !== "code") throw new Error("Expected a Code Project");
     const bindingRevisionId = scratch.bindingHistory[0].revisionId;
-    const thread = decodeCodeThread({
+    const thread = decodeThreadWithCheckout({
       id: crypto.randomUUID(),
       projectId: scratch.id,
       bindingRevisionId,
@@ -720,7 +720,7 @@ describe("ProjectProjection", () => {
       }
       expect(readProject(connection, scratch.id)).toEqual(promoted);
       expect(promoted.bindingHistory).toEqual(scratch.bindingHistory);
-      expect(readCodeThread(connection, thread.id)).toEqual(thread);
+      expect(readThreadWithCheckout(connection, thread.id)).toEqual(thread);
       expect(journal.headSequence()).toBe(3);
     }
     connection.close();

@@ -1,6 +1,6 @@
 import {
   decodeWorkRequest,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   decodeWorkflow,
   decodeProjectId,
@@ -32,7 +32,7 @@ describe("Work overview routes", () => {
     artifacts.apply(createdFrame());
     const route = createRoute(artifacts, {
       threads: [
-        decodeWorkThread({
+        decodeThreadWithFolderGrant({
           id: decodeThreadId("11111111-1111-4111-8111-111111111119"),
           projectId,
           title: "Prepare the brief",
@@ -73,7 +73,7 @@ describe("Work overview routes", () => {
     const threadId = decodeThreadId("11111111-1111-4111-8111-111111111119");
     const route = createRoute(artifacts, {
       threads: [
-        decodeWorkThread({
+        decodeThreadWithFolderGrant({
           id: threadId,
           projectId,
           title: "Prepare the brief",
@@ -180,7 +180,7 @@ function createRoute(
   artifacts: WorkArtifactProjection,
   options: {
     readonly accessible?: boolean;
-    readonly threads?: ReadonlyArray<ReturnType<typeof decodeWorkThread>>;
+    readonly threads?: ReadonlyArray<ReturnType<typeof decodeThreadWithFolderGrant>>;
     readonly workflows?: {
       readonly listByProject: (projectId: unknown) => ReadonlyArray<Workflow>;
     };

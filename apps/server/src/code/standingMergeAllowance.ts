@@ -2,7 +2,7 @@ import type {
   AutomationDefinition,
   AutomationRun,
   CodeMergeStandingSource,
-  CodeThread,
+  ThreadWithCheckout,
   Project,
 } from "@octant/contracts";
 import {
@@ -23,7 +23,7 @@ import {
  * and the routine must be enabled and still bound to this Project.
  */
 export function standingMergeAllowanceFor(input: {
-  readonly thread: Pick<CodeThread, "projectId">;
+  readonly thread: Pick<ThreadWithCheckout, "projectId">;
   readonly project: Project | undefined;
   readonly run: AutomationRun | undefined;
   readonly routine: AutomationDefinition | undefined;

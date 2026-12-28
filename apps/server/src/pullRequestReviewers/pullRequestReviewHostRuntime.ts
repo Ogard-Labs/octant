@@ -17,7 +17,7 @@ import {
   type CodeOperationResult,
   type CodeProjectPullRequestRow,
   type CodeReviewFinding,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type EventActor,
   type ProjectId,
@@ -82,7 +82,7 @@ function truncatePatch(text: string): { readonly patch: string; readonly truncat
 }
 
 function unifiedDiffToFiles(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   diffText: string,
 ): { readonly files: ReadonlyArray<PullRequestReviewDiffFile>; readonly truncated: boolean } {
   const parsed = parseUnifiedDiff(diffText);
@@ -241,7 +241,7 @@ export function createPullRequestReviewHostRuntime(
   };
 
   const makeTargetResolver = (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     reviewOperationId: CodeOperationCommand["operationId"],
   ) => {
     return async (targetInput: {

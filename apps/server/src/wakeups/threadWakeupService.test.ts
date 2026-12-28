@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProject,
   decodeThreadWakeupChanged,
   decodeThreadWakeupList,
@@ -879,7 +879,7 @@ describe("one-shot GitLab merge waits", () => {
       },
     ],
   });
-  const thread = decodeCodeThread({
+  const thread = decodeThreadWithCheckout({
     id: threadId,
     projectId: project.id,
     bindingRevisionId: revisionId,

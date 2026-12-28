@@ -10,9 +10,9 @@ const codeThread = (id: string, branchIntent: string) =>
 
 function persistence(project: unknown, threads = [codeThread(threadId, "feature/mine")]) {
   return {
-    readCodeThread: (id: unknown) =>
+    readThreadWithCheckout: (id: unknown) =>
       threads.find((thread: { id: string }) => thread.id === String(id)),
-    readCodeThreads: () => threads,
+    readThreadsWithCheckout: () => threads,
     readProject: () => project as never,
   } as Parameters<typeof codeThreadBranches>[0];
 }
@@ -40,7 +40,7 @@ describe("what a thread's shell may push and merge", () => {
   it("refuses a shell merge when the thread itself cannot be read", () => {
     const unreadable = {
       ...persistence({ type: "code" }),
-      readCodeThread: () => {
+      readThreadWithCheckout: () => {
         throw new Error("the thread's row could not be decoded");
       },
     } as Parameters<typeof codeThreadBranches>[0];

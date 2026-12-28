@@ -6,9 +6,9 @@ import {
   OCTANT_ASK_USER_TOOL,
   type AgentRun,
   type AgentRunAuthority,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type Thread,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ContextSubjectRef,
   type NativeHarnessCommandHost,
   type NativeHarnessContextRemaining,
@@ -18,7 +18,7 @@ import {
   type ProviderExecutionPolicy,
   type ProviderInstanceId,
   type ToolActionAuthority,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { decideHarnessProviderSearch, type ProviderOwnSearchOrigin } from "@octant/domain";
 import { hasKnownContextWindow } from "@octant/domain/context-policy";
@@ -396,7 +396,7 @@ export type PreparedThreadCommand =
 export interface NativeHarnessComposition {
   /** Ordinary admission for a fixed Code command; does not execute it or return credentials. */
   readonly prepareCodeCommand: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly checkoutRoot: string;
     readonly extraFolders?: ReadonlyArray<string>;
     readonly windowId: string;
@@ -407,7 +407,7 @@ export interface NativeHarnessComposition {
   }) => Promise<PreparedThreadCommand>;
   /** The same for a Work thread's running turn. */
   readonly prepareWorkCommand: (input: {
-    readonly thread: WorkThread;
+    readonly thread: ThreadWithFolderGrant;
     readonly projectRoot: string;
     readonly extraFolders?: ReadonlyArray<string>;
     readonly command: string;
@@ -423,7 +423,7 @@ export interface NativeHarnessComposition {
     readonly signal?: AbortSignal;
   }) => Promise<PreparedThreadCommand>;
   readonly forChat: (input: {
-    readonly thread: ChatThread;
+    readonly thread: ThreadWithoutFolder;
     readonly windowId: string;
     /**
      * The thread is a Side Chat sidecar. It is a side conversation about one
@@ -434,16 +434,16 @@ export interface NativeHarnessComposition {
     readonly sideChat?: boolean;
   }) => AppManagedToolSet | undefined;
   readonly forWork: (input: {
-    readonly thread: WorkThread;
+    readonly thread: ThreadWithFolderGrant;
     readonly projectRoot: string;
     /** The Project's extra folders, which the file tools treat as the root. */
     readonly extraFolders?: ReadonlyArray<string>;
     readonly windowId: string;
   }) => AppManagedToolSet | undefined;
   /** A runtime running on the server gets only the managed question, with no local file tools. */
-  readonly forPlacedCode: (thread: CodeThread) => AppManagedToolSet | undefined;
+  readonly forPlacedCode: (thread: ThreadWithCheckout) => AppManagedToolSet | undefined;
   readonly forCode: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly checkoutRoot: string;
     /** The Project's extra folders, which the file tools treat as the checkout. */
     readonly extraFolders?: ReadonlyArray<string>;
@@ -462,7 +462,7 @@ export interface NativeHarnessComposition {
    * command there asks the level's approver, with no remembered approval.
    */
   readonly forServerCode: (input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     /**
      * The file tools on the server, made with the thread's Full access
      * reader so they follow the level on every call, as `forCode`'s do.
@@ -480,7 +480,7 @@ export interface NativeHarnessComposition {
    * command there asks the level's approver, with no remembered approval.
    */
   readonly forServerWork: (input: {
-    readonly thread: WorkThread;
+    readonly thread: ThreadWithFolderGrant;
     /** As `forServerCode`'s, with the Work thread's Full access reader. */
     readonly filesystem: ServerFileTools;
     readonly shell: NativeHarnessShellPort;
@@ -637,7 +637,7 @@ export function createNativeHarnessComposition(
       readonly providerInstanceId: ProviderInstanceId;
       readonly threadId: string;
       readonly research: boolean;
-      readonly routing: ChatThread["researchRouting"];
+      readonly routing: ThreadWithoutFolder["researchRouting"];
       /** Read with the grant, since a turn's level can change before it is sent. */
       readonly fullAccess: () => boolean;
     },

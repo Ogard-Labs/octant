@@ -6,8 +6,8 @@ import { decodeThreadId } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   readChatContent,
-  readChatThread,
-  readChatThreads,
+  readThreadWithoutFolder,
+  readThreadsWithoutFolder,
   readPendingChatPurges,
   writeChatContent,
 } from "./chatProjection";
@@ -166,7 +166,9 @@ describe("chat persistence restart", () => {
       });
     }
 
-    expect(readChatThread(reopened, decodeThreadId(ids.thread))?.lifecycle).toBe("deleting");
+    expect(readThreadWithoutFolder(reopened, decodeThreadId(ids.thread))?.lifecycle).toBe(
+      "deleting",
+    );
     expect(readChatContent(reopened, ids.content)?.body).toBe(body);
     expect(readPendingChatPurges(reopened)).toHaveLength(1);
 
@@ -177,9 +179,11 @@ describe("chat persistence restart", () => {
       clock: () => now,
     });
 
-    expect(readChatThread(reopened, decodeThreadId(ids.thread))?.lifecycle).toBe("deleting");
+    expect(readThreadWithoutFolder(reopened, decodeThreadId(ids.thread))?.lifecycle).toBe(
+      "deleting",
+    );
     expect(readChatContent(reopened, ids.content)?.body).toBe(body);
-    expect(readChatThreads(reopened)).toHaveLength(1);
+    expect(readThreadsWithoutFolder(reopened)).toHaveLength(1);
     reopened.close();
   });
 });

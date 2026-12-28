@@ -80,7 +80,7 @@ describe("a worktree imported from Octant that no thread points at any more", ()
     );
     const ownedWorktreePaths = () =>
       octantOwnedWorktreePaths({
-        readCodeThreads: () => [],
+        readThreadsWithCheckout: () => [],
         readCodeCheckout: () => undefined,
         receipts,
       });
@@ -161,7 +161,7 @@ describe("a worktree imported from Octant whose thread was purged", () => {
 
     const ownedWorktreePaths = () =>
       octantOwnedWorktreePaths({
-        readCodeThreads: () => [],
+        readThreadsWithCheckout: () => [],
         readCodeCheckout: () => undefined,
         receipts,
       });

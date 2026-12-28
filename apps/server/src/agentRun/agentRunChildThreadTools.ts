@@ -1,4 +1,4 @@
-import type { CodeThread, WorkThread } from "@octant/contracts";
+import type { ThreadWithCheckout, ThreadWithFolderGrant } from "@octant/contracts";
 import { workAccessOfPosture } from "@octant/domain";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type {
@@ -20,11 +20,11 @@ export function childThreadsTools(input: {
   readonly host: AgentRunChildToolHost;
   readonly work?: {
     readonly build: WorkThreadsToolsFor;
-    readonly readThread: (threadId: string) => WorkThread | undefined;
+    readonly readThread: (threadId: string) => ThreadWithFolderGrant | undefined;
   };
   readonly code?: {
     readonly build: CodeThreadsToolsFor;
-    readonly readThread: (threadId: string) => CodeThread | undefined;
+    readonly readThread: (threadId: string) => ThreadWithCheckout | undefined;
   };
 }): AppManagedToolSet | undefined {
   const { host } = input;

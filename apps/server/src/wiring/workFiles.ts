@@ -488,14 +488,14 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       if (activeContext.mode !== "code" || threadId === undefined) {
         return "approval-gated";
       }
-      const thread = persistence.readCodeThread(threadId);
+      const thread = persistence.readThreadWithCheckout(threadId);
       if (thread === undefined) return "approval-gated";
       if (thread.executionPolicy === "plan") return "plan";
       if (thread.executionPolicy === "full-access") return "full";
       return "approval-gated";
     },
     codeThreadResolver: (threadId: ReturnType<typeof decodeThreadId>) =>
-      persistence.readCodeThread(threadId),
+      persistence.readThreadWithCheckout(threadId),
     hostId: previewHostId,
     maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
   };

@@ -6,7 +6,7 @@ import {
   type ProviderFileReviewSnapshot,
   type ProviderFileReviewRead,
 } from "@octant/contracts/provider-file-review";
-import type { CodeThread, WindowId } from "@octant/contracts";
+import type { ThreadWithCheckout, WindowId, ThreadId } from "@octant/contracts";
 import type {
   CodeProviderFileReviewCall,
   CodeProviderFileReviewDecisionRequest,
@@ -39,7 +39,7 @@ export interface CodeProviderFileReviewSession {
 }
 
 type Source = {
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly sessionId: ProviderSessionResume["sessionId"];
   readonly resumeCursor: ProviderSessionResume["resumeCursor"];
 };
@@ -109,11 +109,11 @@ export function createCodeProviderFileReview(options: {
     | "sessionAuthority"
   >;
   readonly saved?: { readonly git: GitService; readonly events: CodeOperationEventStore };
-  readonly source: (threadId: CodeThread["id"]) => Source | undefined;
-  readonly busy: (threadId: CodeThread["id"]) => boolean;
+  readonly source: (threadId: ThreadId) => Source | undefined;
+  readonly busy: (threadId: ThreadId) => boolean;
   readonly leases: Set<string>;
-  readonly extraFoldersForThread: (thread: CodeThread) => Promise<ReadonlyArray<string>>;
-  readonly harnessAutoReview: (thread: CodeThread) => boolean;
+  readonly extraFoldersForThread: (thread: ThreadWithCheckout) => Promise<ReadonlyArray<string>>;
+  readonly harnessAutoReview: (thread: ThreadWithCheckout) => boolean;
 }) {
   const revisionKey = randomBytes(32);
   return async (
@@ -144,7 +144,7 @@ export function createCodeProviderFileReview(options: {
         if (timer !== undefined) clearTimeout(timer);
       }
     };
-    const thread = host.persistence.readCodeThread(request.threadId);
+    const thread = host.persistence.readThreadWithCheckout(request.threadId);
     const access = host.windowAccess.currentProjectAccess;
     const refused = (
       reason: Extract<ProviderFileReviewRead, { status: "refused" }>["reason"],
@@ -166,7 +166,7 @@ export function createCodeProviderFileReview(options: {
       admissionCurrent() &&
       !signal?.aborted &&
       access(windowId, thread.projectId) &&
-      JSON.stringify(host.persistence.readCodeThread(thread.id)) === threadIdentity &&
+      JSON.stringify(host.persistence.readThreadWithCheckout(thread.id)) === threadIdentity &&
       host.isProviderModelAllowed?.(thread) !== false;
     if (!current() || String(thread.checkoutId) !== String(request.checkoutId))
       return refused("stale");

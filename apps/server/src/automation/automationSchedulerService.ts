@@ -20,7 +20,7 @@ import {
   type ChatSubmissionId,
   type CodeConversationTurn,
   type CodeRuntimeWork,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProjectId,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -145,7 +145,7 @@ export interface AutomationSchedulerServiceOptions {
   readonly readWorkTurn?: (requestId: WorkTurnRequestId) => WorkTurnState | undefined;
   readonly readCodeTurn?: (run: AutomationRun) =>
     | {
-        readonly thread: CodeThread;
+        readonly thread: ThreadWithCheckout;
         readonly turn: CodeConversationTurn;
         /** The matching provider turn's runtime work outlives its final transcript frame. */
         readonly runtimeState?: CodeRuntimeWork["state"] | undefined;
@@ -155,7 +155,7 @@ export interface AutomationSchedulerServiceOptions {
       }
     | undefined;
   /** Only the persisted Chat thread; never starts or recovers a provider call. */
-  readonly readChatThread?: (threadId: ThreadId) =>
+  readonly readThreadWithoutFolder?: (threadId: ThreadId) =>
     | {
         readonly thread: { readonly id: ThreadId; readonly projectId?: ProjectId | undefined };
         readonly turns: ReadonlyArray<{
@@ -219,7 +219,7 @@ export class AutomationSchedulerService {
   readonly #stopFileSources: AutomationSchedulerServiceOptions["stopFileSources"];
   readonly #readWorkTurn: AutomationSchedulerServiceOptions["readWorkTurn"];
   readonly #readCodeTurn: AutomationSchedulerServiceOptions["readCodeTurn"];
-  readonly #readChatThread: AutomationSchedulerServiceOptions["readChatThread"];
+  readonly #readThreadWithoutFolder: AutomationSchedulerServiceOptions["readThreadWithoutFolder"];
   readonly #onRunStatusChanged: AutomationSchedulerServiceOptions["onRunStatusChanged"];
   readonly #settleQuietRun: AutomationSchedulerServiceOptions["settleQuietRun"];
   readonly #heldCompletions = new Map<AutomationRunId, { settled: boolean }>();
@@ -238,7 +238,7 @@ export class AutomationSchedulerService {
     this.#config = { ...AUTOMATION_SCHEDULER_DEFAULTS, ...options.config };
     this.#readWorkTurn = options.readWorkTurn;
     this.#readCodeTurn = options.readCodeTurn;
-    this.#readChatThread = options.readChatThread;
+    this.#readThreadWithoutFolder = options.readThreadWithoutFolder;
     this.#reconcileFileSources = options.reconcileFileSources;
     this.#stopFileSources = options.stopFileSources;
     this.#onRunStatusChanged = options.onRunStatusChanged;
@@ -704,7 +704,7 @@ export class AutomationSchedulerService {
     )
       return;
     const threadId = String(run.threadId);
-    const view = this.#readChatThread?.(decodeThreadId(threadId));
+    const view = this.#readThreadWithoutFolder?.(decodeThreadId(threadId));
     if (
       view === undefined ||
       String(view.thread.id) !== threadId ||

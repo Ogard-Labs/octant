@@ -1,9 +1,10 @@
 import {
   decodeToolActionRequest,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ToolActionAuthority,
   type ToolActionRequest,
   type WindowId,
+  type ThreadId,
 } from "@octant/contracts";
 import {
   CODE_DEBUG_TOOL_DEFINITION,
@@ -86,8 +87,8 @@ const INVALID_INPUT_MESSAGE =
  * it runs, never journaled: a session does not outlive the host either.
  */
 export interface CodeDebugAgentSessionApprovals {
-  readonly covers: (threadId: CodeThread["id"], sessionId: CodeDebugSessionId) => boolean;
-  readonly remember: (threadId: CodeThread["id"], sessionId: CodeDebugSessionId) => void;
+  readonly covers: (threadId: ThreadId, sessionId: CodeDebugSessionId) => boolean;
+  readonly remember: (threadId: ThreadId, sessionId: CodeDebugSessionId) => void;
 }
 
 /** One covered session per thread, as a thread holds one session at a time. */
@@ -104,9 +105,9 @@ export function createCodeDebugAgentSessionApprovals(): CodeDebugAgentSessionApp
 export interface CodeDebugAgentToolsOptions {
   readonly windowId: WindowId;
   /** The thread as the turn started; its checkout is the one sessions run in. */
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   /** The thread as the turn's window sees it when a call runs, the turn's posture included. */
-  readonly readThread: () => CodeThread | undefined;
+  readonly readThread: () => ThreadWithCheckout | undefined;
   readonly authority: () => ToolActionAuthority | undefined;
   readonly externalContentIngested: () => boolean;
   readonly recordExternalContentIngestion: (

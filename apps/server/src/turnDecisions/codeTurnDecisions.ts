@@ -3,7 +3,7 @@ import {
   type CodeEvidenceReference,
   type CodeOperationEventFrame,
   type CodeOperationId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type PendingRequest,
   type TurnDecisionAskedBy,
@@ -19,13 +19,13 @@ export interface CodeTurnDecisionSources {
    * The Code threads this window's thread list holds, which is the reach the
    * Code send command checks before it starts a turn.
    */
-  readonly threads: (windowId: WindowId) => Promise<ReadonlyArray<CodeThread>>;
+  readonly threads: (windowId: WindowId) => Promise<ReadonlyArray<ThreadWithCheckout>>;
   /**
    * Whether the window's Code send command would start a turn on this thread
    * now. The thread list is read with browse reach, which is wider, so a
    * decision is offered only where its answer could land.
    */
-  readonly admitsTurn: (windowId: WindowId, thread: CodeThread) => Promise<boolean>;
+  readonly admitsTurn: (windowId: WindowId, thread: ThreadWithCheckout) => Promise<boolean>;
   readonly rewoundTurnIds?: (threadId: ThreadId) => ReadonlySet<string>;
   readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   /**
@@ -96,7 +96,7 @@ export class CodeTurnDecisions {
   }
 
   /** Replay only active provider turns, so a rewind also removes its decisions. */
-  historyForThread(thread: CodeThread, history: DecisionHistoryRead) {
+  historyForThread(thread: ThreadWithCheckout, history: DecisionHistoryRead) {
     const turns = this.#activeWorks(thread.id, this.#sources.runtimeWorks(thread.id))
       .filter(({ work }) => work.kind === "provider-turn")
       .toSorted((a, b) => a.firstSequence - b.firstSequence)
@@ -129,7 +129,7 @@ export class CodeTurnDecisions {
 
   /** The thread's open decision and the turn that asked it, if one is open. */
   forThread(
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     works = this.#sources.runtimeWorks(thread.id),
   ):
     | {
@@ -272,7 +272,7 @@ export function latestProviderTurn(
 }
 
 function codeDecisionRow(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   operationId: CodeOperationId,
   requestedAt: PendingRequest["requestedAt"],
   decision: TurnDecision,

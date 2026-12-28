@@ -1,11 +1,11 @@
-import type { CodeThread } from "@octant/contracts/code";
-import { decodeCodeThread } from "@octant/contracts/code";
-import { decodeAggregateVersion, decodeUtcTimestamp } from "@octant/contracts";
+import type { ThreadWithCheckout } from "@octant/contracts/code";
+import { decodeThreadWithCheckout } from "@octant/contracts/code";
+import { decodeAggregateVersion, decodeUtcTimestamp, type ThreadId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   archiveCodeThread,
   completeCodeThread,
-  findCodeThread,
+  findThreadWithCheckout,
   pinCodeThread,
   renameCodeThread,
   restoreCodeThreadDoneMark,
@@ -15,7 +15,7 @@ import {
   wakeCodeThread,
 } from "./codeThreadCommands";
 
-const thread = decodeCodeThread({
+const thread = decodeThreadWithCheckout({
   id: "10000000-0000-4000-8000-000000000001",
   projectId: "20000000-0000-4000-8000-000000000001",
   checkoutId: "40000000-0000-4000-8000-000000000001",
@@ -82,7 +82,7 @@ describe("Code thread commands", () => {
 
   it("marks the Undo of a Settle only where the host recorded that Settle", () => {
     const at = decodeUtcTimestamp("2026-07-21T13:00:00.000Z");
-    const settled: CodeThread = {
+    const settled: ThreadWithCheckout = {
       ...thread,
       completedAt: at,
       settledFrom: { at, activityAt: thread.updatedAt },
@@ -106,12 +106,12 @@ describe("Code thread commands", () => {
   });
 
   it("finds a thread by its branded identifier", () => {
-    expect(findCodeThread([thread], String(thread.id) as CodeThread["id"])).toBe(thread);
+    expect(findThreadWithCheckout([thread], String(thread.id) as ThreadId)).toBe(thread);
   });
 
   it("returns no thread for an unknown identifier", () => {
     expect(
-      findCodeThread([thread], "10000000-0000-4000-8000-000000000099" as CodeThread["id"]),
+      findThreadWithCheckout([thread], "10000000-0000-4000-8000-000000000099" as ThreadId),
     ).toBeUndefined();
   });
 });

@@ -13,8 +13,9 @@ import {
   decodeThreadId,
   decodeWindowId,
   type BrowserThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ToolActionAuthority,
+  type ProviderModelId,
 } from "@octant/contracts";
 import { runMcpCommand } from "@octant/cli/mcp";
 import { Schema } from "effect";
@@ -74,7 +75,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-function codeThread(id: string, overrides: Partial<CodeThread> = {}): CodeThread {
+function codeThread(id: string, overrides: Partial<ThreadWithCheckout> = {}): ThreadWithCheckout {
   return {
     id,
     checkoutId: ids.checkout,
@@ -92,7 +93,7 @@ function codeThread(id: string, overrides: Partial<CodeThread> = {}): CodeThread
     createdAt: now,
     updatedAt: now,
     ...overrides,
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
 }
 
 function authorityFor(): ToolActionAuthority {
@@ -109,7 +110,7 @@ function authorityFor(): ToolActionAuthority {
 
 interface HarnessOptions {
   readonly pageToolsEnabled?: () => boolean;
-  readonly threads?: ReadonlyArray<CodeThread>;
+  readonly threads?: ReadonlyArray<ThreadWithCheckout>;
   readonly lendsBrowser?: boolean;
   readonly delegatedBrowserTools?: TerminalBrowserGrantServiceOptions["delegatedBrowserTools"];
   readonly canAccess?: (window: string, project: string) => boolean;
@@ -129,7 +130,7 @@ function harness(options: HarnessOptions = {}) {
     projections: runtimeRegistries.projections,
     clock,
   });
-  const threads = new Map<string, CodeThread>(
+  const threads = new Map<string, ThreadWithCheckout>(
     (options.threads ?? [codeThread(ids.threadA)]).map((thread) => [String(thread.id), thread]),
   );
   const running = new Set<string>([ids.terminalA, ids.terminalB]);
@@ -607,7 +608,7 @@ describe("terminal Browser grant", () => {
       ids.threadA,
       codeThread(ids.threadA, {
         executionPolicy: "plan",
-        modelId: "model-b" as CodeThread["modelId"],
+        modelId: "model-b" as ProviderModelId,
       }),
     );
     expect(await session.call({ operation: "snapshot" })).toMatchObject({ isError: false });
@@ -1268,7 +1269,7 @@ it("refuses a stale terminal profile read instead of falling back to the thread'
   ).toMatchObject({ isError: false });
   fixture.threads.set(
     ids.threadA,
-    codeThread(ids.threadA, { modelId: "model-b" as CodeThread["modelId"] }),
+    codeThread(ids.threadA, { modelId: "model-b" as ProviderModelId }),
   );
   const stale = cli.call({ operation: "snapshot" });
   try {

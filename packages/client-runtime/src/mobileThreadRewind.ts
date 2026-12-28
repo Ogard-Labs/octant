@@ -11,8 +11,8 @@ import {
   type CodeOperationCommand,
   type CodeOperationResult,
   type CodeRewindFilesUnavailableReason,
-  type CodeThread,
-  type WorkThread,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
   type WorkTurnState,
 } from "@octant/contracts";
 import type { MessageSender } from "@octant/contracts/message-sender";
@@ -73,7 +73,7 @@ export const MOBILE_REWIND_NO_FILES_IN_THIS_MODE =
  * decides, and its refusal is shown as it is.
  */
 export function mobileCodeRewindFilesOffer(
-  policy: CodeThread["executionPolicy"],
+  policy: ThreadWithCheckout["executionPolicy"],
   options?: { readonly canConfirmOnPhone?: boolean },
 ): { readonly kind: "offered" } | { readonly kind: "conversation-only"; readonly reason: string } {
   if (policy === "plan") {
@@ -299,7 +299,7 @@ export async function rewindMobileChatThread(input: {
 /** Work's Fork from here: a new Work thread carrying the turns through one request. */
 export async function forkMobileWorkThread(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: WorkThread;
+  readonly thread: ThreadWithFolderGrant;
   readonly throughRequestId: string;
 }): Promise<MobileInboxRow> {
   const result = await postJson({

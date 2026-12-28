@@ -1,9 +1,9 @@
 import {
   CODE_LANGUAGE_TOOL_NAME,
   MAX_CODE_LANGUAGE_AGENT_REFERENCES,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeToolActionAuthority,
-  type CodeThread,
+  type ThreadWithCheckout,
   type WindowId,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
@@ -18,8 +18,8 @@ import type { CodeLanguageAgentRead, CodeLanguageAgentReadResult } from "./codeL
 const windowId = "10000000-0000-4000-8000-000000000001" as WindowId;
 const now = "2026-10-27T12:00:00.000Z";
 
-function codeThread(overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function codeThread(overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: "20000000-0000-4000-8000-000000000001",
     projectId: "40000000-0000-4000-8000-000000000001",
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -58,8 +58,8 @@ const authority = decodeToolActionAuthority({
 
 function tools(
   input: {
-    readonly thread?: CodeThread;
-    readonly current?: () => CodeThread | undefined;
+    readonly thread?: ThreadWithCheckout;
+    readonly current?: () => ThreadWithCheckout | undefined;
     readonly authority?: () => typeof authority | undefined;
     readonly answer?: CodeLanguageAgentReadResult;
     readonly served?: boolean;

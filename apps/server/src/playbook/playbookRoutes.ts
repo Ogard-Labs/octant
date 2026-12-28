@@ -41,7 +41,7 @@ export interface PlaybookRouteDependencies {
   >;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** A Code thread as the host holds it, read once per request and never from the request. */
-  readonly readCodeThread: (
+  readonly readThreadWithCheckout: (
     threadId: string,
   ) => { readonly projectId: string; readonly lifecycle: string } | undefined;
   /** Whether the window's Code workspace holds this Project, the same rule as a thread's plan. */
@@ -163,7 +163,7 @@ function codeThreadProject(
   windowId: WindowId,
   principal: ClientPrincipal,
 ): string | undefined {
-  const thread = dependencies.readCodeThread(threadId);
+  const thread = dependencies.readThreadWithCheckout(threadId);
   if (thread === undefined || thread.lifecycle !== "active") return undefined;
   if (principal.kind === "remote-device") return thread.projectId;
   return dependencies.windowHoldsCodeProject(windowId, thread.projectId)

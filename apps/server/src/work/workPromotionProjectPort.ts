@@ -16,7 +16,7 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 export interface CreateWorkPromotionProjectPortOptions {
   readonly persistence: Pick<PersistenceService, "readProject"> &
-    Partial<Pick<PersistenceService, "readCodeThreads">>;
+    Partial<Pick<PersistenceService, "readThreadsWithCheckout">>;
   readonly projects: Pick<ProjectService, "bootstrap">;
   readonly artifacts: WorkArtifactProjection;
   readonly gitObservation?: Pick<GitObservationPort, "observe">;
@@ -70,7 +70,7 @@ export function createWorkPromotionProjectPort(
       }
 
       const existing = options.persistence
-        .readCodeThreads?.()
+        .readThreadsWithCheckout?.()
         .filter(
           (thread) =>
             String(thread.projectId) === String(targetCodeProjectId) &&

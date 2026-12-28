@@ -265,7 +265,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     strictPreferences: (scope) => {
       const code =
         scope.kind === "session"
-          ? persistence.readCodeThread(decodeThreadId(scope.threadId))
+          ? persistence.readThreadWithCheckout(decodeThreadId(scope.threadId))
           : undefined;
       const work =
         scope.kind === "session" && code === undefined
@@ -310,7 +310,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     project: (id) => persistence.readProject(decodeProjectId(id)),
     thread: (id) => {
-      const code = persistence.readCodeThread(decodeThreadId(id));
+      const code = persistence.readThreadWithCheckout(decodeThreadId(id));
       if (code !== undefined) return { projectId: String(code.projectId), mode: "code" };
       const work = deps.workThreadProjection.read(decodeThreadId(id));
       return work === undefined ? undefined : { projectId: String(work.projectId), mode: "work" };
@@ -469,7 +469,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     threadAuthorityIsCurrent: (threadId, projectId) => {
       const chatThread = () => {
         try {
-          return persistence.readChatThread(decodeThreadId(threadId));
+          return persistence.readThreadWithoutFolder(decodeThreadId(threadId));
         } catch {
           return undefined;
         }
@@ -492,9 +492,9 @@ export function wireAuthority(deps: AuthorityDependencies) {
       windowReachesPromptThread(
         { threadId, projectId },
         {
-          readChatThread: (id) => {
+          readThreadWithoutFolder: (id) => {
             try {
-              return persistence.readChatThread(decodeThreadId(id));
+              return persistence.readThreadWithoutFolder(decodeThreadId(id));
             } catch {
               return undefined;
             }
@@ -608,7 +608,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
       executionWindows: agentRunExecutionWindows,
       codeSessionAuthority,
       windowAuthorityStore,
-      readWorkThread: (threadId) => workThreadProjection.read(threadId),
+      readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
       strict: deps.resolveThreadStrict,
       runningWorkTurnAccess: deps.runningWorkTurnAccess,
       runningWorkTurnSandbox: deps.runningWorkTurnSandbox,

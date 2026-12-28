@@ -32,7 +32,7 @@ import {
   type ChatCommandResult,
   type ChatEventFrame,
   type ChatFailure,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
   type ChatThreadWindowRequest,
   type ProjectId,
@@ -1562,7 +1562,7 @@ function corsHeaders(origin: string | null): Headers {
   return headers;
 }
 
-export type { ChatBootstrap, ChatCommandResult, ChatThread };
+export type { ChatBootstrap, ChatCommandResult, ThreadWithoutFolder };
 
 function asksForAnswerAtAcceptance(request: Request, command: ChatCommand): boolean {
   if (

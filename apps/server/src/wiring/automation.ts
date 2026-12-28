@@ -1,4 +1,7 @@
-import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
+import {
+  readToolEnabledThreadWithoutFolder,
+  readToolEnabledChatView,
+} from "../chat/chatToolAuthority";
 import { workBindingReceiptId, codeWorktreeReceiptId } from "../automation/threadRoutineDraft";
 import { plainFolderCheckoutIdentity } from "../code/codeCheckoutRootResolver";
 import { deriveExistingWorktreeCheckoutId } from "../code/repositoryIdentity";
@@ -115,7 +118,7 @@ import {
   routineNeedsThread,
 } from "../quietThreadHold";
 import { InactiveThreadSettleSweep, type InactiveSettleInput } from "../inactiveThreadSettleSweep";
-import { readChatThreads } from "../persistence/chatProjection";
+import { readThreadsWithoutFolder } from "../persistence/chatProjection";
 import { readChatThreadActivityTime, readChatThreadActivityTimes } from "../inactiveThreadActivity";
 import { AutomationCommandService } from "../automation/automationCommandService";
 import { createAutomationCodeDispatchPort } from "../automation/automationCodeDispatchPort";
@@ -714,7 +717,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         ...(latestCompletedTurn === undefined ? {} : { latestCompletedTurn }),
       };
     }
-    const thread = persistence.readCodeThread(decodeThreadId(input.threadId));
+    const thread = persistence.readThreadWithCheckout(decodeThreadId(input.threadId));
     if (thread === undefined) return { kind: "unavailable", reason: "missing" };
     if (thread.lifecycle === "archived") {
       return { kind: "unavailable", reason: "archived" };
@@ -781,7 +784,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       if (facts.hasOpenRequest || facts.hasPendingDecision) return "waiting";
       return "idle";
     };
-    for (const thread of persistence.readCodeThreads()) {
+    for (const thread of persistence.readThreadsWithCheckout()) {
       if (thread.lifecycle === "archived") continue;
       if (input.accessible.get(String(thread.projectId)) !== "code") continue;
       const facts = readFinishWaitTarget({
@@ -821,7 +824,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         hostId: LOCAL_HOST_ID,
       });
     }
-    for (const thread of persistence.readChatThreads()) {
+    for (const thread of persistence.readThreadsWithoutFolder()) {
       if (thread.lifecycle !== "active" || thread.projectId === undefined) continue;
       if (input.accessible.get(String(thread.projectId)) !== "chat") continue;
       const facts = readFinishWaitTarget({
@@ -909,7 +912,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         return true;
       }
       try {
-        const code = persistence.readCodeThread(decodeThreadId(candidateThreadId));
+        const code = persistence.readThreadWithCheckout(decodeThreadId(candidateThreadId));
         return (
           code?.coordinatorThreadId !== undefined &&
           String(code.coordinatorThreadId) === parentThreadId
@@ -1120,7 +1123,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   });
   const automationChatDispatch = createAutomationChatDispatchPort({
     chat: {
-      toolsOff: (threadId) => persistence.readChatThread(threadId)?.toolsOff === true,
+      toolsOff: (threadId) => persistence.readThreadWithoutFolder(threadId)?.toolsOff === true,
       read: (threadId) => chatService.read(threadId),
       execute: async (command, context) => chatService.execute(command, context),
     },
@@ -1206,7 +1209,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   function readCodeRoutineTurn(run: AutomationRun) {
     if (run.threadId === undefined) return undefined;
     const threadId = decodeThreadId(String(run.threadId));
-    const thread = persistence.readCodeThread(threadId);
+    const thread = persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) return undefined;
     const result = codeBoardEventStore.conversationWindow({
       threadId,
@@ -1364,7 +1367,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           : thread.access;
       }
       if (mode !== "code") return undefined;
-      const thread = persistence.readCodeThread(decodeThreadId(threadId));
+      const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
       return thread === undefined
         ? undefined
         : workAccessOfPermissionMode(permissionModeOf(thread));
@@ -1404,7 +1407,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       const chatThreadId = decodeThreadId(String(threadId));
       let thread;
       try {
-        thread = readToolEnabledChatThread(persistence, chatThreadId);
+        thread = readToolEnabledThreadWithoutFolder(persistence, chatThreadId);
       } catch {
         return { kind: "missing" };
       }
@@ -1441,7 +1444,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         modelId: String(thread.modelId),
       };
     }
-    const thread = persistence.readCodeThread(decodeThreadId(String(threadId)));
+    const thread = persistence.readThreadWithCheckout(decodeThreadId(String(threadId)));
     if (thread === undefined) return { kind: "missing" };
     return {
       kind: "present",
@@ -1650,7 +1653,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         return { allowed: true };
       }
       const counts = createCoordinatorCountStore(persistence.connection);
-      const thread = persistence.readCodeThread(decodeThreadId(threadId));
+      const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
       const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
       const bounds = coordinatorBoundsFor(thread?.coordinatorBounds, {
         wakesPerHour: settings.messageWakesPerHour,
@@ -1779,7 +1782,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     },
     readWorkTurn: (requestId) => workTurnProjection.lookup(requestId),
     readCodeTurn: readCodeRoutineTurn,
-    readChatThread: (threadId) => readToolEnabledChatView(persistence, threadId),
+    readThreadWithoutFolder: (threadId) => readToolEnabledChatView(persistence, threadId),
     onRunStatusChanged: observeRunStatusChanged,
     store: automationEventStore,
     projection: persistence.automationProjection,
@@ -1871,7 +1874,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       {
         mode: "chat" as const,
         threads: () =>
-          readChatThreads(persistence.connection, { settledOnly: true }).filter(
+          readThreadsWithoutFolder(persistence.connection, { settledOnly: true }).filter(
             (thread) => thread.toolsOff !== true,
           ),
         archive: (threadId: string, input: CompletedThreadArchiveInput) =>
@@ -1915,7 +1918,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         .some((definition) => routineHoldsThread(definition, threadId)),
     hasPendingDecision: (mode, threadId) => {
       if (mode === "code") {
-        const thread = persistence.readCodeThread(decodeThreadId(threadId));
+        const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         return thread !== undefined && deps.codeTurnDecisions?.forThread(thread) !== undefined;
       }
       if (mode === "work") {
@@ -1937,7 +1940,8 @@ export function wireAutomation(deps: AutomationDependencies) {
         : { ...codeInactiveThreadSource, held: quietThreadHeld("code") },
       {
         mode: "chat" as const,
-        threads: () => persistence.readChatThreads().filter((thread) => thread.toolsOff !== true),
+        threads: () =>
+          persistence.readThreadsWithoutFolder().filter((thread) => thread.toolsOff !== true),
         lastActivity: () => readChatThreadActivityTimes(persistence.connection),
         lastActivityOf: (threadId: string) =>
           readChatThreadActivityTime(persistence.connection, threadId),
@@ -2239,7 +2243,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       clampWorkAccess(
         workAccessOfPermissionMode(permissionModeOf(readThread() ?? thread)),
         workAccessOfPermissionMode(
-          permissionModeOf(persistence.readCodeThread(thread.id) ?? thread),
+          permissionModeOf(persistence.readThreadWithCheckout(thread.id) ?? thread),
         ),
       );
     // A secret card's handle is the turn's own: only a person's turn on this
@@ -2287,7 +2291,8 @@ export function wireAutomation(deps: AutomationDependencies) {
           clampTurnAccessPosture({
             requested: readThread()?.executionPolicy ?? thread.executionPolicy,
             thread:
-              persistence.readCodeThread(thread.id)?.executionPolicy ?? thread.executionPolicy,
+              persistence.readThreadWithCheckout(thread.id)?.executionPolicy ??
+              thread.executionPolicy,
           }),
         readLevel: readTurnLevel,
         readRoutineRun: (routineId) => {
@@ -2369,7 +2374,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           if (mode === "chat") {
             let thread;
             try {
-              thread = readToolEnabledChatThread(persistence, decodeThreadId(threadId));
+              thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId));
             } catch {
               return undefined;
             }
@@ -2393,7 +2398,7 @@ export function wireAutomation(deps: AutomationDependencies) {
                   modelId: String(thread.modelId),
                 };
           }
-          const thread = persistence.readCodeThread(decodeThreadId(threadId));
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           // A routine in a server Project runs in the Project's own folder
           // there, whichever worktree the proposing thread works in.
           const serverProject =

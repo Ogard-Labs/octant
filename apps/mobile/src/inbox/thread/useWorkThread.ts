@@ -9,7 +9,7 @@ import {
 } from "@octant/client-runtime";
 import type {
   ComputerUseDestinationSelection,
-  WorkThread,
+  ThreadWithFolderGrant,
   WorkTurnState,
   WorkTurnStreamFrame,
 } from "@octant/contracts";
@@ -83,7 +83,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
   const enabled = target?.mode === "work";
   const [record, setRecord] = useState<{
     readonly identity: string;
-    readonly thread: WorkThread;
+    readonly thread: ThreadWithFolderGrant;
   }>();
   const [loadedRun, setRun] = useState<WorkTurnRun | undefined>();
   const liveThread = record?.identity === identity ? record?.thread : undefined;
@@ -95,7 +95,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
   const held = recent?.mode === "work" ? recent : undefined;
   const thread = liveThread ?? held?.thread;
   const run = liveRun ?? held?.run;
-  const threadRef = useRef<WorkThread | undefined>(undefined);
+  const threadRef = useRef<ThreadWithFolderGrant | undefined>(undefined);
   threadRef.current = thread;
   const lastMetadataReadAtRef = useRef(0);
   const lastTurnsSignatureRef = useRef<string | undefined>(undefined);
@@ -153,7 +153,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
   // A new connection may reach a computer that started again and counts anew.
   useEffect(loseFeedPlace, [loseFeedPlace, transport]);
 
-  const showRecord = useCallback((read: number, of: string, loaded: WorkThread) => {
+  const showRecord = useCallback((read: number, of: string, loaded: ThreadWithFolderGrant) => {
     if (read < recordShown.current) return;
     recordShown.current = read;
     lastMetadataReadAtRef.current = Date.now();
@@ -215,17 +215,21 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
             const transcript = await loadTurns();
             const signature = workTurnsStateSignature(transcript.turns);
             if (lastTurnsSignatureRef.current === signature) {
-              return [undefined as WorkThread | undefined, transcript, signature] as const;
+              return [
+                undefined as ThreadWithFolderGrant | undefined,
+                transcript,
+                signature,
+              ] as const;
             }
             const loaded = await loadMobileWorkThread(transport, threadId);
-            return [loaded as WorkThread | undefined, transcript, signature] as const;
+            return [loaded as ThreadWithFolderGrant | undefined, transcript, signature] as const;
           }
           const [loaded, transcript] = await Promise.all([
             loadMobileWorkThread(transport, threadId),
             loadTurns(),
           ]);
           return [
-            loaded as WorkThread | undefined,
+            loaded as ThreadWithFolderGrant | undefined,
             transcript,
             workTurnsStateSignature(transcript.turns),
           ] as const;

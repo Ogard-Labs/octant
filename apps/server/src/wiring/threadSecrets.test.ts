@@ -1,10 +1,10 @@
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWindowId,
-  decodeWorkThread,
-  type CodeThread,
+  decodeThreadWithFolderGrant,
+  type ThreadWithCheckout,
   type ProviderExecutionPolicy,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -40,8 +40,8 @@ const base = {
   createdAt: now,
   updatedAt: now,
 };
-const codeThread = (over: Record<string, unknown> = {}): CodeThread =>
-  decodeCodeThread({
+const codeThread = (over: Record<string, unknown> = {}): ThreadWithCheckout =>
+  decodeThreadWithCheckout({
     ...base,
     repositoryId: `repo_${"a".repeat(64)}`,
     checkoutId: "92000000-0000-4000-8000-000000000006",
@@ -57,8 +57,8 @@ const codeThread = (over: Record<string, unknown> = {}): CodeThread =>
     },
     ...over,
   });
-const workThread = (over: Record<string, unknown> = {}): WorkThread =>
-  decodeWorkThread({ ...base, ...over });
+const workThread = (over: Record<string, unknown> = {}): ThreadWithFolderGrant =>
+  decodeThreadWithFolderGrant({ ...base, ...over });
 
 const services: ThreadSecretService[] = [];
 afterEach(() => {
@@ -88,8 +88,8 @@ function setup(over: Partial<Omit<ThreadSecretTurnFacts, "service">> = {}) {
     ...over,
   };
   const state = {
-    code: codeThread() as CodeThread | undefined,
-    work: workThread() as WorkThread | undefined,
+    code: codeThread() as ThreadWithCheckout | undefined,
+    work: workThread() as ThreadWithFolderGrant | undefined,
     posture: "approval-gated" as ProviderExecutionPolicy,
   };
   const offer = {

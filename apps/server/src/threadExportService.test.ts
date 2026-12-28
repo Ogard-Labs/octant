@@ -6,7 +6,7 @@ import { buildCanvasPublicShareDocument } from "@octant/domain/canvas-share-poli
 import {
   decodeWindowId,
   decodeThreadId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnState,
 } from "@octant/contracts";
 import { THREAD_EXPORT_FORMAT } from "@octant/contracts/thread-export";
@@ -111,7 +111,10 @@ function chatView() {
 function service(
   options: {
     readonly chat?: ChatThreadView | undefined;
-    readonly work?: { readonly thread: WorkThread; readonly turns: ReadonlyArray<WorkTurnState> };
+    readonly work?: {
+      readonly thread: ThreadWithFolderGrant;
+      readonly turns: ReadonlyArray<WorkTurnState>;
+    };
     readonly generatedImages?: {
       readonly listByScope: (scopeId: string) => ReadonlyArray<unknown>;
     };
@@ -155,7 +158,7 @@ function service(
 }
 
 function workFixture(): {
-  readonly thread: WorkThread;
+  readonly thread: ThreadWithFolderGrant;
   readonly turns: ReadonlyArray<WorkTurnState>;
 } {
   const workThread = {
@@ -172,7 +175,7 @@ function workFixture(): {
     version: 3,
     createdAt: now,
     updatedAt: now,
-  } as unknown as WorkThread;
+  } as unknown as ThreadWithFolderGrant;
   const turn = {
     requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     threadId: workThreadId,

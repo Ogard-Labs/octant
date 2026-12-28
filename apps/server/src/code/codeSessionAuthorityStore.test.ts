@@ -1,10 +1,10 @@
-import { decodeCodeThread, decodeWindowId } from "@octant/contracts";
+import { decodeThreadWithCheckout, decodeWindowId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { CodeSessionAuthorityStore } from "./codeSessionAuthorityStore";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const otherWindowId = decodeWindowId("10000000-0000-4000-8000-000000000002");
-const thread = decodeCodeThread({
+const thread = decodeThreadWithCheckout({
   id: "20000000-0000-4000-8000-000000000001",
   projectId: "30000000-0000-4000-8000-000000000001",
   bindingRevisionId: "40000000-0000-4000-8000-000000000001",

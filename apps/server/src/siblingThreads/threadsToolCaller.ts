@@ -1,11 +1,11 @@
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   ProviderExecutionPolicy,
   ProviderInstanceId,
   ProviderModelId,
   WindowId,
   WorkAccess,
-  WorkThread,
+  ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { CodePlannerToolPort } from "../code/codePlannerTools";
@@ -23,7 +23,7 @@ export type AskOnCallerThread = (
  * judged by the thread's Project, window and Strict, and read with the scope
  * of the turn they stand for.
  */
-export interface ThreadsToolCaller<Thread extends CodeThread | WorkThread> {
+export interface ThreadsToolCaller<Thread extends ThreadWithCheckout | ThreadWithFolderGrant> {
   readonly windowId: WindowId;
   readonly thread: Thread;
   /** The level the caller acts at now; Plan reads and sends nothing. */
@@ -53,11 +53,11 @@ export interface ThreadsToolCaller<Thread extends CodeThread | WorkThread> {
   readonly helper?: true;
 }
 
-export type WorkThreadsToolCaller = ThreadsToolCaller<WorkThread> & {
+export type WorkThreadsToolCaller = ThreadsToolCaller<ThreadWithFolderGrant> & {
   readonly operationId?: string;
 };
 
-export interface CodeThreadsToolCaller extends ThreadsToolCaller<CodeThread> {
+export interface CodeThreadsToolCaller extends ThreadsToolCaller<ThreadWithCheckout> {
   /**
    * What only a thread's own turn has: its operation, the planner and
    * worktree move it was composed with, and the coordinator start. A helper

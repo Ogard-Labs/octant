@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CodeCheckoutIdentity, CodeThread, WindowId } from "@octant/contracts";
+import type { CodeCheckoutIdentity, ThreadWithCheckout, WindowId } from "@octant/contracts";
 import {
   createRunningServiceScopeResolver,
   RUNNING_SERVICE_THREAD_LIMIT,
@@ -29,7 +29,7 @@ const bootstrap = {
   ],
 };
 
-function thread(id: string, overrides: Record<string, unknown> = {}): CodeThread {
+function thread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
   return {
     id,
     projectId: codeProjectId,
@@ -38,7 +38,7 @@ function thread(id: string, overrides: Record<string, unknown> = {}): CodeThread
     lifecycle: "active",
     executionPolicy: "approval-gated",
     ...overrides,
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
 }
 
 const managed = (id: string, head: unknown) =>

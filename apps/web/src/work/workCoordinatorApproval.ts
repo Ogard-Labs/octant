@@ -7,7 +7,7 @@ import {
   type CreateWorkThreadCommand,
   type ProjectAccessLimit,
   type WorkCoordinatorWorkerLevel,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
@@ -75,7 +75,7 @@ export function chosenApprovalLevel(
 export type ApproveWorkCoordinatorProposalOutcome =
   | {
       readonly status: "confirmed";
-      readonly thread: WorkThread;
+      readonly thread: ThreadWithFolderGrant;
       readonly notice: string;
     }
   | { readonly status: "refused"; readonly message: string };
@@ -87,7 +87,7 @@ export type ApproveWorkCoordinatorProposalOutcome =
  */
 export async function approveWorkCoordinatorProposal(input: {
   readonly entry: WorkCoordinatorProposalEntry;
-  readonly coordinatorThread: WorkThread;
+  readonly coordinatorThread: ThreadWithFolderGrant;
   readonly level: WorkCoordinatorWorkerLevel;
   readonly client: Pick<WorkThreadClient, "executeCoordinatorProposal">;
   readonly turnClient?: Pick<WorkTurnClient, "startFirstTurn">;

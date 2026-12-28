@@ -7,7 +7,7 @@ import {
   runHostGit,
 } from "./hostGitReads";
 import { sameHostPath } from "./hostPaths";
-import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts";
 import { worktreeAdminDirectory } from "./hostWorktreeDiscovery";
 import { importedWorktreeKey } from "./importedWorktreeRecords";
 import type { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
@@ -78,8 +78,10 @@ export interface HostWorktreeRemovalDependencies {
  * still Octant's live checkout.
  */
 export async function octantOwnedWorktreePaths(input: {
-  readonly readCodeThreads: () => ReadonlyArray<Pick<CodeThread, "checkoutId">>;
-  readonly readCodeCheckout: (id: CodeThread["checkoutId"]) => CodeCheckoutIdentity | undefined;
+  readonly readThreadsWithCheckout: () => ReadonlyArray<Pick<ThreadWithCheckout, "checkoutId">>;
+  readonly readCodeCheckout: (
+    id: ThreadWithCheckout["checkoutId"],
+  ) => CodeCheckoutIdentity | undefined;
   readonly receipts: Pick<ManagedWorktreeReceiptStore, "load" | "importedWorktreePaths">;
   readonly setReceipts?: Pick<ManagedWorktreeSetReceiptStore, "activeMemberWorktreePaths">;
 }): Promise<ReadonlySet<string>> {
@@ -89,7 +91,7 @@ export async function octantOwnedWorktreePaths(input: {
       owned.add(memberPath);
     }
   }
-  for (const thread of input.readCodeThreads()) {
+  for (const thread of input.readThreadsWithCheckout()) {
     const checkout = input.readCodeCheckout(thread.checkoutId);
     if (checkout?.kind !== "managed-worktree") continue;
     const receipt = await input.receipts

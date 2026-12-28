@@ -20,8 +20,10 @@ import {
   type ThreadMessageQueueSnapshot,
   type WindowId,
   type WorkAccess,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkThreadCommand,
+  type ProviderInstanceId,
+  type ProviderModelId,
 } from "@octant/contracts";
 import {
   accessLevelName,
@@ -81,9 +83,9 @@ export interface WorkThreadLifecycleDeps {
   readonly clock: () => string;
   /** Search and paged reads of Work threads, under the tool's admission. */
   readonly reads: ThreadReadToolPort;
-  readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   /** The level the thread's running turn holds now, or its own when none runs. */
-  readonly accessOf: (thread: WorkThread) => WorkAccess;
+  readonly accessOf: (thread: ThreadWithFolderGrant) => WorkAccess;
   /** One Work thread command, as the window; throws when the host refuses it. */
   readonly executeThreadCommand: (
     windowId: WindowId,
@@ -96,17 +98,17 @@ export interface WorkThreadLifecycleDeps {
     windowId: WindowId,
     input: {
       readonly threadId: ThreadId;
-      readonly projectId: WorkThread["projectId"];
+      readonly projectId: ThreadWithFolderGrant["projectId"];
       readonly title: string;
       readonly access: WorkAccess;
-      readonly providerInstanceId: WorkThread["providerInstanceId"];
-      readonly modelId: WorkThread["modelId"];
+      readonly providerInstanceId: ProviderInstanceId;
+      readonly modelId: ProviderModelId;
       readonly modelOptionValues?: ProviderModelOptionValues;
     },
   ) => Promise<boolean>;
   readonly readModelOptions?: (
-    providerInstanceId: WorkThread["providerInstanceId"],
-    modelId: WorkThread["modelId"],
+    providerInstanceId: ProviderInstanceId,
+    modelId: ProviderModelId,
   ) => ReadonlyArray<ProviderModelOption> | undefined;
   /** Starts a turn on the thread; `busy` while one already runs. */
   readonly startTurn: (
@@ -152,10 +154,10 @@ export interface WorkThreadLifecycleDeps {
   /** Asks the automatic title model for a new title; `undefined` when it gives none. */
   readonly regenerateTitle?: (
     windowId: WindowId,
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
   ) => Promise<string | undefined>;
   /** The thread's folder, where `attach` reads the files it names. */
-  readonly readFolder: (thread: WorkThread) => Promise<string | undefined>;
+  readonly readFolder: (thread: ThreadWithFolderGrant) => Promise<string | undefined>;
   /** Each provider instance and the models it lists now, to pair a half-named launch model. */
   readonly providerModels?: () => ReadonlyArray<OfferedProviderModels>;
   /** Stages one file for the thread's next turn, as the composer's upload does. */
@@ -188,7 +190,7 @@ export interface WorkThreadLifecycleDeps {
 interface ActingCaller {
   readonly id: string;
   readonly projectId: string;
-  readonly own: WorkThread | undefined;
+  readonly own: ThreadWithFolderGrant | undefined;
   readonly fromComputer?: string;
   /** The coordinator that started the caller, when it is a worker. */
   readonly coordinatorThreadId?: string;
@@ -216,7 +218,8 @@ function fail(error: string, message?: string): ThreadLifecycleToolOutcome {
 const notInWork = (): ThreadLifecycleToolOutcome =>
   fail("not-available-in-work", NOT_AVAILABLE_IN_WORK);
 
-const referenceOf = (thread: WorkThread) => `${String(thread.id)}@${String(thread.projectId)}`;
+const referenceOf = (thread: ThreadWithFolderGrant) =>
+  `${String(thread.id)}@${String(thread.projectId)}`;
 
 /**
  * The media types a Work turn carries for files an agent attaches, by name:
@@ -266,7 +269,7 @@ export function createWorkThreadLifecyclePort(
       await deps.discardAttachment?.(windowId, threadId, attachmentId).catch(() => undefined);
     }
   };
-  const read = (id: string): WorkThread | undefined => {
+  const read = (id: string): ThreadWithFolderGrant | undefined => {
     try {
       return deps.readThread(decodeThreadId(id));
     } catch {
@@ -276,7 +279,7 @@ export function createWorkThreadLifecyclePort(
   const resolveThread = (
     callerThreadId: string,
     reference: string | undefined,
-  ): WorkThread | undefined => {
+  ): ThreadWithFolderGrant | undefined => {
     if (reference === undefined) return read(callerThreadId);
     const parsed = parseSiblingThreadReference(reference);
     if (parsed === undefined) return read(reference);
@@ -315,7 +318,7 @@ export function createWorkThreadLifecyclePort(
     callerThreadId: string,
     reference: string | undefined,
   ):
-    | { readonly ok: true; readonly caller: ActingCaller; readonly target: WorkThread }
+    | { readonly ok: true; readonly caller: ActingCaller; readonly target: ThreadWithFolderGrant }
     | { readonly ok: false; readonly response: ThreadLifecycleToolOutcome } => {
     const caller = callerOf(callerThreadId);
     if (caller === undefined) {
@@ -332,7 +335,7 @@ export function createWorkThreadLifecyclePort(
   // it arrives, and reaches the target framed as data, never as the person.
   const prepareAgentAuthoredPrompt = (input: {
     readonly caller: ActingCaller;
-    readonly target: WorkThread;
+    readonly target: ThreadWithFolderGrant;
     readonly body: string;
     readonly referencePrefix: string;
     /** The person was shown this very text and approved it, as Strict asks. */
@@ -482,7 +485,7 @@ export function createWorkThreadLifecyclePort(
   });
 
   const enqueue = async (
-    target: WorkThread,
+    target: ThreadWithFolderGrant,
     prompt: string,
     timing: "next-turn" | undefined,
     sender: MessageSender,
@@ -534,9 +537,9 @@ export function createWorkThreadLifecyclePort(
       const callerAccess = deps.accessOf(caller);
       const levels: WorkAccess[] = [];
       const resolvedSpecs: Array<{
-        readonly targetProviderId: WorkThread["providerInstanceId"];
-        readonly targetModelId: WorkThread["modelId"];
-        readonly modelOptionValues: WorkThread["modelOptionValues"];
+        readonly targetProviderId: ProviderInstanceId;
+        readonly targetModelId: ProviderModelId;
+        readonly modelOptionValues: ThreadWithFolderGrant["modelOptionValues"];
       }> = [];
       for (const spec of threads) {
         if (spec.workspaceStrategy !== undefined || spec.outputSchema !== undefined) {
@@ -558,8 +561,8 @@ export function createWorkThreadLifecyclePort(
           );
         }
         const targetProviderId = (spec.providerInstanceId ??
-          String(caller.providerInstanceId)) as WorkThread["providerInstanceId"];
-        const targetModelId = (spec.modelId ?? String(caller.modelId)) as WorkThread["modelId"];
+          String(caller.providerInstanceId)) as ProviderInstanceId;
+        const targetModelId = (spec.modelId ?? String(caller.modelId)) as ProviderModelId;
         let modelOptionValues = spec.modelOptionValues;
         if (
           modelOptionValues === undefined &&
@@ -611,11 +614,10 @@ export function createWorkThreadLifecyclePort(
         const resolvedSpec = resolvedSpecs[index];
         const targetProviderId =
           resolvedSpec?.targetProviderId ??
-          ((spec.providerInstanceId ??
-            String(caller.providerInstanceId)) as WorkThread["providerInstanceId"]);
+          ((spec.providerInstanceId ?? String(caller.providerInstanceId)) as ProviderInstanceId);
         const targetModelId =
           resolvedSpec?.targetModelId ??
-          ((spec.modelId ?? String(caller.modelId)) as WorkThread["modelId"]);
+          ((spec.modelId ?? String(caller.modelId)) as ProviderModelId);
         const modelOptionValues = resolvedSpec?.modelOptionValues;
         const created = await deps
           .createThread(input.windowId, {
@@ -880,8 +882,8 @@ export function createWorkThreadLifecyclePort(
         if (matched !== undefined) rawProviderId = matched.providerInstanceId;
       }
       const providerInstanceId = (rawProviderId ??
-        String(target.providerInstanceId)) as WorkThread["providerInstanceId"];
-      const modelId = input.modelSelection.modelId as WorkThread["modelId"];
+        String(target.providerInstanceId)) as ProviderInstanceId;
+      const modelId = input.modelSelection.modelId as ProviderModelId;
       let nextModelOptionValues: ProviderModelOptionValues | undefined;
       let requestedReasoning: string | undefined;
       if (

@@ -332,7 +332,7 @@ export class ThreadWorkService {
   }
 
   #assertReadableThread(threadId: ThreadId): void {
-    const thread = this.#persistence.readChatThread(threadId);
+    const thread = this.#persistence.readThreadWithoutFolder(threadId);
     if (thread === undefined || thread.lifecycle === "deleted") {
       throw new ThreadWorkServiceError({
         category: "invalid",
@@ -349,7 +349,7 @@ export class ThreadWorkService {
 
   #assertMutableThread(threadId: ThreadId): void {
     this.#assertReadableThread(threadId);
-    const thread = this.#persistence.readChatThread(threadId);
+    const thread = this.#persistence.readThreadWithoutFolder(threadId);
     if (thread?.toolsOff === true) {
       throw new ThreadWorkServiceError({
         category: "unauthorized",

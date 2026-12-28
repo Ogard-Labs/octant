@@ -1,7 +1,7 @@
 import {
   decodeContextEntry,
   decodeProviderInstanceId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ContextEntry,
   type ProviderAttachmentInput,
   type ProviderContextBlock,
@@ -46,7 +46,10 @@ export interface CodeTurnSentContext {
  * that never bound a profile is unchanged.
  */
 export function composeCodeProfileContext(input: {
-  readonly thread: Pick<CodeThread, "id" | "providerInstanceId" | "profileId" | "profileContext">;
+  readonly thread: Pick<
+    ThreadWithCheckout,
+    "id" | "providerInstanceId" | "profileId" | "profileContext"
+  >;
   readonly skills?: ReadonlyArray<CodeProfileSkillContribution>;
   readonly uuid: () => string;
 }): ComposedCodeProfileContext {

@@ -1,9 +1,9 @@
-import { decodeWorkThread, type WorkThread } from "@octant/contracts";
+import { decodeThreadWithFolderGrant, type ThreadWithFolderGrant } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { workThreadStillHoldsShell } from "./workThreadShellHold";
 
 const now = "2026-12-08T12:00:00.000Z";
-const started: WorkThread = decodeWorkThread({
+const started: ThreadWithFolderGrant = decodeThreadWithFolderGrant({
   id: "98000000-0000-4000-8000-000000000002",
   projectId: "98000000-0000-4000-8000-000000000003",
   title: "Tidy the notes",
@@ -17,8 +17,8 @@ const started: WorkThread = decodeWorkThread({
   createdAt: now,
   updatedAt: now,
 });
-const changed = (overrides: Record<string, unknown>): WorkThread =>
-  decodeWorkThread({ ...started, version: 2, ...overrides });
+const changed = (overrides: Record<string, unknown>): ThreadWithFolderGrant =>
+  decodeThreadWithFolderGrant({ ...started, version: 2, ...overrides });
 
 describe("a shell started for a Work thread", () => {
   it("keeps running through a rename or a model switch", () => {

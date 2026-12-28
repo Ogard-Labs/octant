@@ -776,7 +776,7 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
     hubActScope: hubActScopeSlot.current,
     threadProjectId: (threadId) => {
-      const projectId = persistence.readCodeThread(threadId)?.projectId;
+      const projectId = persistence.readThreadWithCheckout(threadId)?.projectId;
       return projectId === undefined ? undefined : String(projectId);
     },
   });
@@ -2330,8 +2330,9 @@ export function wireRemote(deps: RemoteDependencies) {
     // Another member's agent starts and steers threads here through the same
     // thread actions a Work turn uses on a thread in another Project.
     actions: createPeerThreadActionsHost({
-      readCodeThread: (threadId) => persistence.readCodeThread(decodeThreadId(threadId)),
-      readWorkThread: (threadId) => workThreadProjection.read(decodeThreadId(threadId)),
+      readThreadWithCheckout: (threadId) =>
+        persistence.readThreadWithCheckout(decodeThreadId(threadId)),
+      readThreadWithFolderGrant: (threadId) => workThreadProjection.read(decodeThreadId(threadId)),
       journal: peerThreadActionsJournal,
       code: () => deps.codeThreadActionsFor,
       work: () => deps.workThreadActionsSlot?.current,
@@ -2481,7 +2482,7 @@ export function wireRemote(deps: RemoteDependencies) {
           });
         }
       } else if (thread.mode === "code") {
-        const code = persistence.readCodeThread(decodeThreadId(thread.threadId));
+        const code = persistence.readThreadWithCheckout(decodeThreadId(thread.threadId));
         if (code !== undefined && deps.liveTurns.read(thread.threadId) !== undefined) {
           const stopped = await deps.codeOperationRuntime?.execute(ROUTINE_HOST_SCOPE_ID, {
             kind: "cancel-provider-turn",
@@ -2526,7 +2527,7 @@ export function wireRemote(deps: RemoteDependencies) {
       {
         startedThreads: () => peerThreadActionsJournal.startedThreads(memberId),
         thread: (threadId) => {
-          const code = persistence.readCodeThread(decodeThreadId(threadId));
+          const code = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           if (code !== undefined) {
             return {
               threadId,
@@ -2543,7 +2544,7 @@ export function wireRemote(deps: RemoteDependencies) {
         grantLevel: hubMemberSenders.threadActionsLevel,
         setLevel: async (thread, level) => {
           if (thread.mode === "code") {
-            const code = persistence.readCodeThread(decodeThreadId(thread.threadId));
+            const code = persistence.readThreadWithCheckout(decodeThreadId(thread.threadId));
             if (code === undefined) return;
             await deps.codeService.execute(
               ROUTINE_HOST_SCOPE_ID,
@@ -2769,7 +2770,7 @@ export function wireRemote(deps: RemoteDependencies) {
       if (file === undefined) return undefined;
       const thread =
         request.mode === "code"
-          ? persistence.readCodeThread(decodeThreadId(request.threadId))
+          ? persistence.readThreadWithCheckout(decodeThreadId(request.threadId))
           : workThreadProjection.read(decodeThreadId(request.threadId));
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       const project = persistence.readProject(thread.projectId);
@@ -2826,12 +2827,12 @@ export function wireRemote(deps: RemoteDependencies) {
     spoke: spokeLinkService,
     unlock: ownerUnlock,
     postures: createOwnerPostureHost({
-      readCodeThreads: () => persistence.readCodeThreads(),
+      readThreadsWithCheckout: () => persistence.readThreadsWithCheckout(),
       readProjects: () => persistence.readProjects(),
       readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
       code: deps.codeService instanceof CodeService ? deps.codeService : undefined,
       projects: deps.projectService,
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readProject: (projectId) => persistence.readProject(projectId),
       work: {
         readThreads: () => workThreadProjection.list(),
@@ -2840,7 +2841,7 @@ export function wireRemote(deps: RemoteDependencies) {
       },
     }),
     threadWakes: createOwnerThreadWakeHost({
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readProject: (projectId) => persistence.readProject(projectId),
       code: deps.codeService instanceof CodeService ? deps.codeService : undefined,
     }),
@@ -3117,7 +3118,7 @@ export function wireRemote(deps: RemoteDependencies) {
   const readThread = (surface: "code" | "work", threadId: string) => {
     try {
       return surface === "code"
-        ? persistence.readCodeThread(decodeThreadId(threadId))
+        ? persistence.readThreadWithCheckout(decodeThreadId(threadId))
         : workThreadProjection.read(decodeThreadId(threadId));
     } catch {
       return undefined;
@@ -3137,7 +3138,7 @@ export function wireRemote(deps: RemoteDependencies) {
     threadLevel: (surface, threadId) => {
       try {
         if (surface === "code") {
-          const thread = persistence.readCodeThread(decodeThreadId(threadId));
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           return thread === undefined ? undefined : permissionModeOf(thread);
         }
         const thread = workThreadProjection.read(decodeThreadId(threadId));
@@ -3149,7 +3150,7 @@ export function wireRemote(deps: RemoteDependencies) {
     setThreadLevel: async ({ surface, threadId, level, scopeId, actor }) => {
       try {
         if (surface === "code") {
-          const thread = persistence.readCodeThread(decodeThreadId(threadId));
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           if (thread === undefined) return failed(undefined);
           await deps.codeService.execute(
             scopeId,
@@ -3391,7 +3392,7 @@ export function wireRemote(deps: RemoteDependencies) {
     purgeThreadArtifacts: async ({ mode, threadId, beforeRemoval: quietWorkflows }) => {
       const purgedCheckoutId =
         mode === "code"
-          ? persistence.readCodeThread(decodeThreadId(String(threadId)))?.checkoutId
+          ? persistence.readThreadWithCheckout(decodeThreadId(String(threadId)))?.checkoutId
           : undefined;
       // Nothing is deleted or stopped until the thread's worktree receipts are
       // held (see `whileReceiptIdle`), so a wait that gives up leaves the thread
@@ -3530,7 +3531,7 @@ export function wireRemote(deps: RemoteDependencies) {
       readCrashRecords: () => readHostCrashRecords(persistence.dataDirectory),
       codeSettings: () => persistence.readCodeSettings()?.settings,
       codeThreadPolicies: () =>
-        persistence.readCodeThreads().map((thread) => thread.executionPolicy),
+        persistence.readThreadsWithCheckout().map((thread) => thread.executionPolicy),
       platformCapabilities: options.platformCapabilities ?? [],
       hostDiagnostics: async () =>
         composeHostDiagnostics({ status: await persistence.inspectStatus() }),

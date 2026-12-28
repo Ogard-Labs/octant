@@ -1,6 +1,6 @@
 import {
   type WorkRequest,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type Workflow,
   decodeWorkOverviewProjection,
   type WorkOverviewItem,
@@ -22,7 +22,7 @@ import type {
 export function composeWorkOverviewProjection(
   projection: WorkArtifactProjection,
   projectId: ProjectId,
-  threads: ReadonlyArray<WorkThread> = [],
+  threads: ReadonlyArray<ThreadWithFolderGrant> = [],
   workflows: ReadonlyArray<Workflow> = [],
   hasActiveWorkflowForThread?: (threadId: string) => boolean,
   pendingRequests: ReadonlyArray<WorkRequest> = [],
@@ -72,7 +72,7 @@ export function composeWorkOverviewProjection(
  * lists stale or historical workflow state.
  */
 function workflowAndThreadItems(
-  threads: ReadonlyArray<WorkThread>,
+  threads: ReadonlyArray<ThreadWithFolderGrant>,
   workflows: ReadonlyArray<Workflow>,
   projectId: ProjectId,
   hasActiveWorkflowForThread?: (threadId: string) => boolean,

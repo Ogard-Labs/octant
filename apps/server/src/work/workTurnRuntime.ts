@@ -53,7 +53,7 @@ import {
   type WorkAccess,
   type WorkTurnFailure,
   type Project,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type ThreadId,
   MAX_THREAD_TASKS_PER_TURN,
   restateThreadTaskList,
@@ -315,7 +315,7 @@ export function workSessionKey(threadId: ThreadId): string {
  * working folder.
  */
 export function workSessionTerms(
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
   project: Project | undefined,
 ): string | undefined {
   if (thread.lifecycle !== "active" || thread.completionConfirmed === true) return undefined;

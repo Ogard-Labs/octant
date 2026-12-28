@@ -21,12 +21,13 @@ import {
   decodeCodeFileChangeNotice,
   decodeCodeProjectFilePath,
   decodeCodeRelativePath,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWindowId,
   type CodeCheckoutIdentity,
   type CodeFileId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type WindowId,
+  type ThreadId,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeCodeLanguageReadRequest } from "@octant/contracts/code-language";
@@ -73,8 +74,8 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-function codeThread(overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function codeThread(overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: "20000000-0000-4000-8000-000000000001",
     projectId: "40000000-0000-4000-8000-000000000001",
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -149,8 +150,8 @@ interface Harness {
   readonly service: CodeLanguageService;
   readonly launches: () => number;
   readonly state: {
-    thread: CodeThread;
-    threads: CodeThread[];
+    thread: ThreadWithCheckout;
+    threads: ThreadWithCheckout[];
     checkout: CodeCheckoutIdentity;
     /** Each thread's folder, by thread id; a thread on the harness's checkout is at its root. */
     folders: Map<string, string>;
@@ -163,7 +164,7 @@ interface Harness {
     path: string,
     options?: { principal?: PrincipalKind; text?: string },
   ): Promise<CodeLanguageDocumentResult>;
-  diagnostics(fileId: CodeFileId, threadId?: CodeThread["id"]): Promise<CodeLanguageReadResult>;
+  diagnostics(fileId: CodeFileId, threadId?: ThreadId): Promise<CodeLanguageReadResult>;
   definition(fileId: CodeFileId, line: number, character: number): Promise<CodeLanguageReadResult>;
   /** An agent's read of the saved file, by path. */
   agent(
@@ -197,7 +198,7 @@ function harness(input: {
 }): Harness {
   const state = {
     thread: codeThread(),
-    threads: [] as CodeThread[],
+    threads: [] as ThreadWithCheckout[],
     checkout: plainCheckout(),
     folders: new Map<string, string>(),
     reach: true,
@@ -1286,7 +1287,7 @@ describe("Code language service reads for an agent", () => {
     const refused = { status: "refused", reason: "local-host-required" };
     expect(await test.agent("b.ts")).toEqual(refused);
     expect(test.launches()).toBe(0);
-    const offered = (posture: CodeThread["executionPolicy"]) =>
+    const offered = (posture: ThreadWithCheckout["executionPolicy"]) =>
       test.service.servesAgentsIn([paths.checkout], {
         projectId: test.state.thread.projectId,
         posture,
@@ -1336,7 +1337,7 @@ describe("Code language service reads for an agent", () => {
   });
 
   it("at Full access starts a repository-tooling server without approval for the agent, respects the effective turn posture, and stops it once Full access ends", async () => {
-    let effectivePosture: CodeThread["executionPolicy"] = "full-access";
+    let effectivePosture: ThreadWithCheckout["executionPolicy"] = "full-access";
     const paths = workspace();
     const log = join(paths.root, "server.log");
     const test = harness({
@@ -1345,7 +1346,7 @@ describe("Code language service reads for an agent", () => {
       confinement: passthrough,
       approvals: { holds: () => false, record: () => "recorded" },
       effectiveThread: (_scope, thread) =>
-        decodeCodeThread({ ...thread, executionPolicy: effectivePosture }),
+        decodeThreadWithCheckout({ ...thread, executionPolicy: effectivePosture }),
       egress: {
         start: async () => ({
           status: "listening",

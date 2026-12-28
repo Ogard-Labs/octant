@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeCodeCheckoutIdentity,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProjectId,
   decodeWindowId,
   decodeWindowWorkspace,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   type ProviderExecutionPolicy,
   type WorkAccess,
 } from "@octant/contracts";
@@ -48,7 +48,7 @@ function fixture(mode: "work" | "code", worktree?: "existing-worktree" | "manage
         workspace: state.workspace,
         aggregateVersion: state.workspace.version,
       }),
-      readCodeThread: () => state.code,
+      readThreadWithCheckout: () => state.code,
       readCodeCheckout: () => state.checkout,
     },
     canUseWindow: () => state.current,
@@ -166,8 +166,8 @@ describe.each(["work", "code"] as const)("a person's active %s cloud document sc
       { bindingRevisionId: randomUUID() },
       { projectId: randomUUID() },
     ]) {
-      state.work = decodeWorkThread({ ...work, ...change });
-      state.code = decodeCodeThread({ ...code, ...change });
+      state.work = decodeThreadWithFolderGrant({ ...work, ...change });
+      state.code = decodeThreadWithCheckout({ ...code, ...change });
       expect(await resolve()).toBeUndefined();
     }
     state.code = code;
@@ -215,7 +215,7 @@ it("refuses an unbound, remote, unavailable or mismatched Code checkout", async 
     expect(await resolve()).toBeUndefined();
   }
   state.checkout = original;
-  state.code = decodeCodeThread({ ...state.code, checkoutId: randomUUID() });
+  state.code = decodeThreadWithCheckout({ ...state.code, checkoutId: randomUUID() });
   expect(await resolve()).toBeUndefined();
 });
 

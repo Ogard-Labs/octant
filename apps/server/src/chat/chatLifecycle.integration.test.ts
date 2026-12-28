@@ -26,8 +26,8 @@ import {
   readChatContent,
   readChatNavigation,
   readChatSettings,
-  readChatThread,
-  readChatThreads,
+  readThreadWithoutFolder,
+  readThreadsWithoutFolder,
   readChatThreadView,
   readPendingChatPurges,
   searchChatThreads,
@@ -266,8 +266,8 @@ function makePersistence(databasePath: string): PersistenceService {
     }),
     readChatSettings: () => readChatSettings(connection),
     readChatNavigation: () => readChatNavigation(connection),
-    readChatThread: (threadId: ThreadId) => readChatThread(connection, threadId),
-    readChatThreads: () => readChatThreads(connection),
+    readThreadWithoutFolder: (threadId: ThreadId) => readThreadWithoutFolder(connection, threadId),
+    readThreadsWithoutFolder: () => readThreadsWithoutFolder(connection),
     readChatThreadView: (threadId: ThreadId) => readChatThreadView(connection, threadId),
     readChatContent: (contentId: string) => readChatContent(connection, contentId),
     searchChatThreads: (query: string) => searchChatThreads(connection, query),
@@ -368,11 +368,12 @@ function createFixture(behaviors?: {
         conversationInputTransfer: new ConversationInputTransfer({
           dataDirectory,
           ownerCurrent: (owner) =>
-            persistence.readChatThread(decodeThreadId(owner.threadId))?.lifecycle === "active",
+            persistence.readThreadWithoutFolder(decodeThreadId(owner.threadId))?.lifecycle ===
+            "active",
           sourceCurrent: (reference) =>
             behaviors?.originalInputsCurrent?.() !== false &&
-            persistence.readChatThread(decodeThreadId(reference.source.threadId))?.lifecycle ===
-              "active",
+            persistence.readThreadWithoutFolder(decodeThreadId(reference.source.threadId))
+              ?.lifecycle === "active",
           supports: (target) =>
             target.providerInstanceId === ids.providerA || behaviors?.providerBAttachments === true,
           read: (reference) =>
@@ -1376,12 +1377,16 @@ describe("Chat lifecycle integration", () => {
         expectedVersion: view.thread.version,
       }),
     ).rejects.toThrow();
-    expect(fixture.persistence.readChatThread(created.thread.id)?.lifecycle).toBe("deleting");
+    expect(fixture.persistence.readThreadWithoutFolder(created.thread.id)?.lifecycle).toBe(
+      "deleting",
+    );
     expect(fixture.persistence.readPendingChatPurges()).toHaveLength(1);
     fixture.persistence.connection.exec("DROP TRIGGER fail_deleted_lifecycle_event");
 
     await fixture.restart();
-    expect(fixture.persistence.readChatThread(created.thread.id)?.lifecycle).toBe("deleted");
+    expect(fixture.persistence.readThreadWithoutFolder(created.thread.id)?.lifecycle).toBe(
+      "deleted",
+    );
     await expect(
       fixture.service.bootstrap().then((bootstrap) => bootstrap.threads),
     ).resolves.toEqual([]);
@@ -1477,7 +1482,7 @@ describe("Chat lifecycle integration", () => {
         failure: { category: "invalid", message: "That thread ID is already in use." },
       });
 
-      expect(fixture.persistence.readChatThread(heldId)).toBeUndefined();
+      expect(fixture.persistence.readThreadWithoutFolder(heldId)).toBeUndefined();
       expect(readThreadExternalContentTaint(connection, heldId).externalContentIngested).toBe(true);
       fixture.close();
     }

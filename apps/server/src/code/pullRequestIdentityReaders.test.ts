@@ -13,7 +13,7 @@ import {
   decodeAggregateVersion,
   decodeCodeProjectPullRequestDetailRefreshCommand,
   decodeCodeProjectPullRequestSwitchTarget,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeThreadFollowUp,
   decodeProjectId,
   decodeWindowId,
@@ -682,7 +682,7 @@ describe("pull request readers use the single forge identity owner", () => {
       },
       pullRequestLinks: links,
     });
-    const codeThread = decodeCodeThread({
+    const codeThread = decodeThreadWithCheckout({
       id: threadId,
       projectId,
       bindingRevisionId: "50000000-0000-4000-8000-000000000001",

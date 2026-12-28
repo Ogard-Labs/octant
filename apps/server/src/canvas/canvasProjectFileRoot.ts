@@ -27,7 +27,7 @@ export async function canvasProjectFileRoot(
   owner: CanvasProjectFileOwner,
   sources: {
     readonly readProject: (projectId: ProjectId) => Project | undefined;
-    readonly readWorkThread: (threadId: string) =>
+    readonly readThreadWithFolderGrant: (threadId: string) =>
       | {
           readonly projectId: ProjectId;
           readonly workingFolderId?: ProjectWorkingFolderId | undefined;
@@ -46,7 +46,7 @@ export async function canvasProjectFileRoot(
     return sources.codeCheckoutRoot(owner.threadId, String(owner.projectId));
   }
   if (project.type !== "work") return undefined;
-  const thread = sources.readWorkThread(owner.threadId);
+  const thread = sources.readThreadWithFolderGrant(owner.threadId);
   if (thread === undefined || String(thread.projectId) !== String(owner.projectId)) {
     return undefined;
   }

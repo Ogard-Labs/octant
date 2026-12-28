@@ -3,7 +3,7 @@ import {
   type CodeCheckoutIdentity,
   type CodeFileId,
   type CodeRelativePath,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
   type WindowId,
 } from "@octant/contracts";
@@ -44,7 +44,7 @@ function projectCoversPath(
  *   Project, returns `[]` so no extra root is exposed.
  */
 export async function resolveCodeThreadExtraFolders(input: {
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly project: Project | undefined;
   readonly setReceipts?: Pick<ManagedWorktreeSetReceiptStore, "loadSetForThread">;
   /** Optional observer recording each resolved member worktree's original repository path. */
@@ -84,11 +84,11 @@ export async function resolveCodeThreadExtraFolders(input: {
  * resolutions and already-resolved file handles immediately.
  */
 export function createCodeThreadExtraFolderResolver(input: {
-  readonly readProject: (projectId: CodeThread["projectId"]) => Project | undefined;
+  readonly readProject: (projectId: ThreadWithCheckout["projectId"]) => Project | undefined;
   readonly setReceipts?: Pick<ManagedWorktreeSetReceiptStore, "loadSetForThread">;
 }): {
-  readonly resolve: (thread: CodeThread) => Promise<ReadonlyArray<string>>;
-  readonly isCurrent: (thread: CodeThread, folder: string) => boolean;
+  readonly resolve: (thread: ThreadWithCheckout) => Promise<ReadonlyArray<string>>;
+  readonly isCurrent: (thread: ThreadWithCheckout, folder: string) => boolean;
 } {
   const memberOriginalByWorktree = new Map<string, string>();
   return {
@@ -153,12 +153,12 @@ export function directoryInResolvedRoot(
 export function withProjectExtraFolders(options: {
   readonly resolve: (
     scopeId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     relativePath: CodeRelativePath,
   ) => CodeFileRootResolution | undefined | Promise<CodeFileRootResolution | undefined>;
   readonly extraFolders: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => ReadonlyArray<string> | Promise<ReadonlyArray<string>>;
   /**
    * Synchronous liveness predicate for a resolved extra folder. When omitted
@@ -166,7 +166,7 @@ export function withProjectExtraFolders(options: {
    * `extraFolders(thread)`; when `extraFolders` is async, falls back to
    * `main.current?.() !== false` unless supplied.
    */
-  readonly isExtraFolderCurrent?: (thread: CodeThread, folder: string) => boolean;
+  readonly isExtraFolderCurrent?: (thread: ThreadWithCheckout, folder: string) => boolean;
   readonly probePath: CodeRelativePath;
   readonly fileId: (threadId: string, checkoutId: string, path: string) => CodeFileId;
   readonly statIdentity: (
@@ -175,7 +175,7 @@ export function withProjectExtraFolders(options: {
 }) {
   return async (
     scopeId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     named: CodeRelativePath,
   ): Promise<CodeFolderRootResolution | undefined> => {

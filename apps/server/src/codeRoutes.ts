@@ -232,7 +232,7 @@ import {
   decodeCodeArchivedThreads,
   decodeCodeToolchainInventory,
   decodeCodeTranscriptSearch,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeToolchainInventory,
   type CodeTranscriptSearch,
 } from "@octant/contracts";
@@ -444,7 +444,7 @@ export interface CodeRouteService {
   /** The threads search across modes may look in: what bootstrap lists. */
   readonly listSearchableThreads?: (
     authenticatedWindowId: WindowId,
-  ) => Promise<ReadonlyArray<CodeThread>>;
+  ) => Promise<ReadonlyArray<ThreadWithCheckout>>;
   readonly navigation: (
     authenticatedWindowId: WindowId,
   ) => Promise<CodeNavigation> | CodeNavigation;

@@ -11,7 +11,7 @@ import {
   StableHostId,
   decodeCodeCheckoutId,
   decodeCodeRepositoryId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
@@ -88,7 +88,7 @@ function setup() {
     activation: () => ({ installed: true, trusted: true, enabled: true }),
     reviewer: createSecondModelPullRequestReviewer(),
   });
-  const thread = decodeCodeThread({
+  const thread = decodeThreadWithCheckout({
     id: THREAD_ID,
     projectId: PROJECT_ID,
     bindingRevisionId: "51000000-0000-4000-8000-000000000001",

@@ -1,12 +1,12 @@
 import {
   ActorId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ConnectThreadSettingsPart,
   type OctantMode,
   AggregateVersion,
   CorrelationId,
   type AppReleaseRing,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type ThreadId,
   decodeThreadId,
   EventId,
@@ -109,11 +109,11 @@ export interface ShellServiceApi {
 export interface ServerCodeProjectBindings {
   readonly has: (projectId: ProjectId) => boolean;
   /** Whether the thread runs in a server Project, on the checkout that Project derives. */
-  readonly holdsThread: (thread: CodeThread) => boolean;
+  readonly holdsThread: (thread: ThreadWithCheckout) => boolean;
   /** Whether a server Project holds Work threads; a window binds one as it binds a Code one. */
   readonly hasWork?: (projectId: ProjectId) => boolean;
   /** Whether the Work thread runs in a server Work Project, on the binding that Project derives. */
-  readonly holdsWorkThread?: (thread: WorkThread) => boolean;
+  readonly holdsWorkThread?: (thread: ThreadWithFolderGrant) => boolean;
 }
 
 const NO_SERVER_CODE_PROJECTS: ServerCodeProjectBindings = {
@@ -135,7 +135,7 @@ function isServerProjectFor(
 export interface ShellServiceOptions {
   readonly persistence: PersistenceService;
   readonly serverCodeProjects?: ServerCodeProjectBindings;
-  readonly readWorkThread?: (threadId: ThreadId) => WorkThread | undefined;
+  readonly readThreadWithFolderGrant?: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly uuid: () => string;
   readonly clock: () => string;
   /** The user's home directory; the default folder must live inside it. */
@@ -170,7 +170,7 @@ function newWindowWorkspace(windowId: WindowId): WindowWorkspace {
 
 export class ShellService implements ShellServiceApi {
   readonly #persistence: PersistenceService;
-  readonly #readWorkThread: ShellServiceOptions["readWorkThread"];
+  readonly #readThreadWithFolderGrant: ShellServiceOptions["readThreadWithFolderGrant"];
   readonly #serverCodeProjects: ServerCodeProjectBindings;
   readonly #uuid: () => string;
   readonly #clock: () => string;
@@ -183,7 +183,7 @@ export class ShellService implements ShellServiceApi {
 
   constructor(options: ShellServiceOptions) {
     this.#persistence = options.persistence;
-    this.#readWorkThread = options.readWorkThread;
+    this.#readThreadWithFolderGrant = options.readThreadWithFolderGrant;
     this.#departedThread = options.departedThread;
     this.#serverCodeProjects = options.serverCodeProjects ?? NO_SERVER_CODE_PROJECTS;
     this.#uuid = options.uuid;
@@ -955,7 +955,12 @@ export class ShellService implements ShellServiceApi {
     const persistence = this.#persistence;
     return {
       tabContext: (tab) =>
-        resolveTabContext(tab, persistence, this.#readWorkThread, this.#serverCodeProjects),
+        resolveTabContext(
+          tab,
+          persistence,
+          this.#readThreadWithFolderGrant,
+          this.#serverCodeProjects,
+        ),
       departedThread: (tab) => {
         const departed = this.#departedThread;
         if (departed === undefined) return false;
@@ -1202,7 +1207,9 @@ function threadOwnedCanvasTabAuthority(
     mode,
     canvas: provenance === undefined ? undefined : { projectId: provenance.projectId },
     thread:
-      provenance?.mode === "chat" ? persistence.readChatThread(provenance.threadId) : undefined,
+      provenance?.mode === "chat"
+        ? persistence.readThreadWithoutFolder(provenance.threadId)
+        : undefined,
   });
 }
 
@@ -1447,7 +1454,7 @@ function introducedSurface(
 function resolveTabContext(
   tab: Parameters<WorkspaceContextResolves["tabContext"]>[0],
   persistence: PersistenceService,
-  readWorkThread: ShellServiceOptions["readWorkThread"],
+  readThreadWithFolderGrant: ShellServiceOptions["readThreadWithFolderGrant"],
   server: ServerCodeProjectBindings,
 ): WorkspaceContextKey | undefined {
   if (tab.kind === "project") {
@@ -1491,7 +1498,7 @@ function resolveTabContext(
     };
   }
   if (tab.kind === "chat-thread") {
-    const thread = persistence.readChatThread(tab.threadId);
+    const thread = persistence.readThreadWithoutFolder(tab.threadId);
     if (thread === undefined) return undefined;
     const projectId = thread.projectId ?? null;
     if (projectId !== null) {
@@ -1508,7 +1515,7 @@ function resolveTabContext(
     };
   }
   if (tab.kind === "work-thread") {
-    const thread = readWorkThread?.(tab.threadId);
+    const thread = readThreadWithFolderGrant?.(tab.threadId);
     if (thread === undefined) return undefined;
     if (thread.lifecycle === "active" && server.holdsWorkThread?.(thread) === true) {
       return { host: LOCAL_HOST_ID, mode: "work", projectId: thread.projectId, boundRoot: null };
@@ -1525,7 +1532,7 @@ function resolveTabContext(
     };
   }
   if (tab.kind === "browser" && tab.mode === "work" && tab.threadId !== undefined) {
-    const thread = readWorkThread?.(decodeThreadId(tab.threadId));
+    const thread = readThreadWithFolderGrant?.(decodeThreadId(tab.threadId));
     if (thread === undefined) return undefined;
     const project = persistence.readProject(thread.projectId);
     if (project === undefined || project.lifecycle !== "active" || project.type !== "work") {
@@ -1553,7 +1560,7 @@ function resolveTabContext(
   }
   if ("threadId" in tab && tab.threadId !== undefined && tab.mode === "code") {
     // Browser tabs carry a separate ID brand. Resolve them only after checking the route.
-    const thread = persistence.readCodeThread(decodeThreadId(tab.threadId));
+    const thread = persistence.readThreadWithCheckout(decodeThreadId(tab.threadId));
     if (thread === undefined) return undefined;
     const project = persistence.readProject(thread.projectId);
     // A server thread opens its own view and its terminal, which is a login

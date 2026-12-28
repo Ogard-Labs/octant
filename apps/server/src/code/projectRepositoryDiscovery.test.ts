@@ -10,7 +10,7 @@ import {
   decodeCodeOperationId,
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodeProject,
   decodeProjectId,
@@ -459,7 +459,7 @@ describe("plain-folder binding, checkout reachability, and per-repository Git is
     const checkoutA = linked[0]!.checkout;
     const checkoutB = linked[1]!.checkout;
 
-    const thread = decodeCodeThread({
+    const thread = decodeThreadWithCheckout({
       id: IDS.thread,
       projectId: IDS.project,
       bindingRevisionId: prepared.bindingRevisionId,
@@ -837,7 +837,7 @@ describe("plain-folder binding, checkout reachability, and per-repository Git is
     expect(linkedExtra?.label).toBe("extra-repo");
     if (linkedExtra === undefined) throw new Error("expected linked extra checkout");
 
-    const thread = decodeCodeThread({
+    const thread = decodeThreadWithCheckout({
       id: IDS.thread,
       projectId: IDS.project,
       bindingRevisionId: prepared.bindingRevisionId,

@@ -1,6 +1,10 @@
 import { lstat, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { CodeCheckoutIdentity, CodeFileReference, CodeThread } from "@octant/contracts";
+import type {
+  CodeCheckoutIdentity,
+  CodeFileReference,
+  ThreadWithCheckout,
+} from "@octant/contracts";
 import { admitDesktopBroker, admitsWindow } from "./desktopBrokerAdmission";
 import type { WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -44,7 +48,7 @@ interface CheckoutTargetRequest {
 }
 
 export function isCodeCheckoutOpenTargetCurrent(input: {
-  readonly thread: Pick<CodeThread, "checkoutId" | "lifecycle">;
+  readonly thread: Pick<ThreadWithCheckout, "checkoutId" | "lifecycle">;
   readonly checkout: Pick<CodeCheckoutIdentity, "id" | "availability">;
 }): boolean {
   return (
@@ -55,7 +59,7 @@ export function isCodeCheckoutOpenTargetCurrent(input: {
 }
 
 export function isCodeExternalEditorTargetCurrent(input: {
-  readonly thread: Pick<CodeThread, "id" | "checkoutId" | "lifecycle">;
+  readonly thread: Pick<ThreadWithCheckout, "id" | "checkoutId" | "lifecycle">;
   readonly checkout: Pick<CodeCheckoutIdentity, "id" | "availability">;
   readonly reference: Pick<
     CodeFileReference,

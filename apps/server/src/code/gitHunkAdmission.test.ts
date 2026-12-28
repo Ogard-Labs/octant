@@ -18,7 +18,7 @@ import {
   decodeCodeEvidenceContentId,
   decodeCodeOperationId,
   decodeCodeRelativePath,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWindowId,
   type CodeOperationEventFrame,
 } from "@octant/contracts";
@@ -41,7 +41,7 @@ const now = "2026-08-18T09:00:00.000Z";
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId(id(1));
 const nativeRepositoryId: `repo_${string}` = `repo_${"a".repeat(64)}`;
-const source = decodeCodeThread({
+const source = decodeThreadWithCheckout({
   id: id(2),
   projectId: id(3),
   bindingRevisionId: id(4),
@@ -316,7 +316,9 @@ function harness() {
       cancel: unused,
       holdsTurn: () => false,
       threadsWritingIn: () =>
-        otherWriter ? [decodeCodeThread({ ...source, id: id(12), title: "Other writer" })] : [],
+        otherWriter
+          ? [decodeThreadWithCheckout({ ...source, id: id(12), title: "Other writer" })]
+          : [],
     },
     terminals: { launch: unused, attach: unused, write: unused, resize: unused, terminate: unused },
     repositoryTests: { discover: unused, run: unused },
@@ -377,7 +379,7 @@ function harness() {
       otherWriter = true;
     },
     changeModel: () => {
-      activeThread = decodeCodeThread({ ...activeThread, modelId: "changed", version: 2 });
+      activeThread = decodeThreadWithCheckout({ ...activeThread, modelId: "changed", version: 2 });
     },
   };
 }

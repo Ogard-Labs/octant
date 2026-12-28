@@ -1,11 +1,11 @@
 import {
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   type ThreadId,
   THREAD_RETENTION_EVENT_NAMES,
   type Project,
   type ProjectId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
 import { workSessionKey, workSessionTerms } from "./workTurnRuntime";
@@ -20,7 +20,7 @@ interface CommittedEvent {
 export interface WorkKeptSessionReads {
   readonly keeper: Pick<OutlivingSessions, "stopThreadIfChanged" | "keptKeys">;
   /** The Work thread projection, which a committed thread change has not reached yet. */
-  readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   /**
    * The Project as committed: the Project projection is applied inside the
    * journal's append, before any listener is told of it.
@@ -77,7 +77,7 @@ export async function stopKeptSessionsOfChangedWorkThreads(
       if (!key.startsWith("work:")) continue;
       const threadId = key.slice("work:".length);
       if (changed.has(threadId)) continue;
-      let thread: WorkThread | undefined;
+      let thread: ThreadWithFolderGrant | undefined;
       try {
         thread = reads.readThread(decodeThreadId(threadId));
       } catch {
@@ -103,10 +103,10 @@ export async function stopKeptSessionsOfChangedWorkThreads(
   }
 }
 
-function committedThread(payload: unknown): WorkThread | undefined {
+function committedThread(payload: unknown): ThreadWithFolderGrant | undefined {
   if (typeof payload !== "object" || payload === null || !("thread" in payload)) return undefined;
   try {
-    return decodeWorkThread(payload.thread);
+    return decodeThreadWithFolderGrant(payload.thread);
   } catch {
     return undefined;
   }

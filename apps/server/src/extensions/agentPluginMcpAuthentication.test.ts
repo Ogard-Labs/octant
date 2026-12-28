@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Schema } from "effect";
-import { decodeChatThread, decodeWindowId } from "@octant/contracts";
+import { decodeThreadWithoutFolder, decodeWindowId } from "@octant/contracts";
 import { ExtensionSelection } from "@octant/contracts/extensions";
 import { decodeHostOAuthDescriptor } from "@octant/contracts/host-oauth";
 import type { HostOAuthService } from "../providers/oauth/hostOAuthService";
@@ -350,7 +350,7 @@ describe("MCP authentication retirement", () => {
       ),
       toolExecution: subject.createToolExecutionPort(),
     });
-    const thread = decodeChatThread({
+    const thread = decodeThreadWithoutFolder({
       id: THREAD,
       title: "Fixture",
       lifecycle: "active",

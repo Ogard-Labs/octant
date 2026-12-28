@@ -19,7 +19,7 @@ import type {
   CodeProjectPullRequestConnection,
   CodeProjectPullRequestForgeTarget,
   CodeProjectPullRequestLinkedThread,
-  CodeThread,
+  ThreadWithCheckout,
   ThreadId,
   CodeProjectPullRequestDetailQuery,
   CodeProjectPullRequestFreshness,
@@ -201,7 +201,9 @@ type ReconcileGitlabMerges = (
 
 interface GitlabThreadLinks {
   readonly registry: Pick<PullRequestLinkService, "recordGitlabLink" | "listForProject">;
-  readonly readThread: (id: ThreadId) => Pick<CodeThread, "id" | "projectId" | "title"> | undefined;
+  readonly readThread: (
+    id: ThreadId,
+  ) => Pick<ThreadWithCheckout, "id" | "projectId" | "title"> | undefined;
   readonly created: (projectId: ProjectId) => ReadonlyArray<{
     readonly host: string;
     readonly path: string;

@@ -3,15 +3,15 @@ import {
   decodeAgentRun,
   type AgentRun,
   type AgentRunId,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type CodeEvidenceReference,
   type CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CommittedAppend,
   type EventEnvelope,
   type HelperQuestionDeliveryMark,
   type ThreadDeliveryMark,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import {
   createChatHelperQuestionDeliveryPort,
@@ -648,7 +648,7 @@ describe("a helper's question reaching its parent agent", () => {
       id: PARENT,
       lifecycle: "active",
       checkoutId: "checkout-1",
-    } as unknown as CodeThread;
+    } as unknown as ThreadWithCheckout;
     const mark: HelperQuestionDeliveryMark = {
       kind: "helper-question",
       requests: [{ runId: runningRun().id, requestId: QUESTION }],
@@ -716,7 +716,7 @@ describe("a helper's question reaching its parent agent", () => {
       uuid: () => "d8a1b000-0000-4000-8000-0000000000f1",
       isEnabled: () => true,
       readThread: () =>
-        ({ id: PARENT, lifecycle: "active", completedAt: now }) as unknown as CodeThread,
+        ({ id: PARENT, lifecycle: "active", completedAt: now }) as unknown as ThreadWithCheckout,
       busy: () => false,
       turnDeliveryMarks: () => [],
       stageEvidence: () => ({}) as CodeEvidenceReference,
@@ -732,7 +732,7 @@ describe("a helper's question reaching its parent agent", () => {
     const execute = vi.fn();
     const chat = createChatHelperQuestionDeliveryPort({
       readThread: () =>
-        ({ id: PARENT, lifecycle: "active", completedAt: now }) as unknown as ChatThread,
+        ({ id: PARENT, lifecycle: "active", completedAt: now }) as unknown as ThreadWithoutFolder,
       chat: { read: vi.fn(), execute } as never,
     });
     await expect(chat.dispatch(PARENT, mark, "note")).resolves.toMatchObject({ kind: "held" });
@@ -747,7 +747,7 @@ describe("a helper's question reaching its parent agent", () => {
 
     const execute = vi.fn();
     const chat = createChatHelperQuestionDeliveryPort({
-      readThread: () => ({ id: PARENT, lifecycle: "active" }) as unknown as ChatThread,
+      readThread: () => ({ id: PARENT, lifecycle: "active" }) as unknown as ThreadWithoutFolder,
       chat: {
         read: () => ({ thread: { id: PARENT, version: 3 }, turns: [{ delivery: told }] }),
         execute,
@@ -765,7 +765,7 @@ describe("a helper's question reaching its parent agent", () => {
           id: PARENT,
           lifecycle: "active",
           bindingRevisionId: "binding-1",
-        }) as unknown as WorkThread,
+        }) as unknown as ThreadWithFolderGrant,
       startFirstTurn,
       turnDeliveryMarks: () => [told],
     });
@@ -788,7 +788,7 @@ describe("a helper's question reaching its parent agent", () => {
           lifecycle: "active",
           bindingRevisionId: "binding-1",
           completionConfirmed: true,
-        }) as unknown as WorkThread,
+        }) as unknown as ThreadWithFolderGrant,
       startFirstTurn,
       turnDeliveryMarks: () => [],
     });
@@ -799,7 +799,7 @@ describe("a helper's question reaching its parent agent", () => {
     const code = createCodeHelperQuestionDeliveryPort({
       uuid: () => "d8a1b000-0000-4000-8000-0000000000f1",
       isEnabled: () => true,
-      readThread: () => ({ id: PARENT, lifecycle: "archived" }) as unknown as CodeThread,
+      readThread: () => ({ id: PARENT, lifecycle: "archived" }) as unknown as ThreadWithCheckout,
       busy: () => false,
       turnDeliveryMarks: () => [],
       stageEvidence: () => ({}) as CodeEvidenceReference,
@@ -817,7 +817,7 @@ describe("a helper's question reaching its parent agent", () => {
     const read = vi.fn();
     const execute = vi.fn();
     const chat = createChatHelperQuestionDeliveryPort({
-      readThread: () => ({ id: PARENT, lifecycle: "archived" }) as unknown as ChatThread,
+      readThread: () => ({ id: PARENT, lifecycle: "archived" }) as unknown as ThreadWithoutFolder,
       chat: { read, execute } as never,
     });
     await expect(chat.dispatch(PARENT, mark, "note")).resolves.toMatchObject({ kind: "held" });
@@ -834,7 +834,7 @@ describe("a helper's question reaching its parent agent", () => {
           id: PARENT,
           lifecycle: "archived",
           bindingRevisionId: "binding-1",
-        }) as unknown as WorkThread,
+        }) as unknown as ThreadWithFolderGrant,
       startFirstTurn,
       turnDeliveryMarks,
     });

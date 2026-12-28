@@ -27,7 +27,7 @@ import {
   decodeProjectId,
   decodeProviderInstance,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import {
   decodePersonalMoveReply,
@@ -236,7 +236,7 @@ async function host(
   const project = persistence.readProject(projectId);
   const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
   if (!revision) throw new Error("Code Project missing.");
-  const folder = (thread: CodeThread) =>
+  const folder = (thread: ThreadWithCheckout) =>
     managedThreadFolder(repository, thread.repositoryId, thread.id, thread.checkoutId);
   const ports = createManagedWorktreeNodePorts();
   const worktrees = new ManagedWorktreeService({
@@ -954,7 +954,7 @@ it.each([
                 "Reviewed version.",
               );
               expect(await git("-C", remote, "show", "-s", "--format=%B", tip)).toContain(note);
-              expect(targetDb.readCodeThreads()).toHaveLength(0);
+              expect(targetDb.readThreadsWithCheckout()).toHaveLength(0);
               const extra = join(root, "second");
               await git("clone", "--local", devbox, extra);
               await git("-C", extra, "remote", "set-url", "origin", origin);
@@ -990,7 +990,7 @@ it.each([
                 status: "handovers",
                 items: [],
               });
-              expect(targetDb.readCodeThreads()).toHaveLength(0);
+              expect(targetDb.readThreadsWithCheckout()).toHaveLength(0);
               grantReplaced = false;
               const continued = await home(choose);
               expect(continued).toMatchObject({ status: "handover-started" });
@@ -1000,7 +1000,7 @@ it.each([
                 status: "handovers",
                 items: [],
               });
-              expect(targetDb.readCodeThreads()).toHaveLength(1);
+              expect(targetDb.readThreadsWithCheckout()).toHaveLength(1);
               const id = decodeThreadId(continued.threadId);
               const { thread } = await target.service.read(target.windowId, id);
               expect(thread).toMatchObject({
@@ -1178,7 +1178,7 @@ it.each([
               await run({ ...preview, kind: "confirm", review: paused.review, continueCode: true }),
             ).toMatchObject({ status: "refused" });
             expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
-            expect(targetDb.readCodeThreads()).toHaveLength(0);
+            expect(targetDb.readThreadsWithCheckout()).toHaveLength(0);
             olderDestination = false;
           }
           if (state === "large" && dials) {
@@ -1210,7 +1210,7 @@ it.each([
               canCancel: true,
             });
             expect(offsets).toHaveLength(2);
-            expect(targetDb.readCodeThreads()).toHaveLength(0);
+            expect(targetDb.readThreadsWithCheckout()).toHaveLength(0);
             expect(await run({ kind: "retry", threadId })).toMatchObject({
               status: "pending",
               canCancel: false,
@@ -1237,7 +1237,7 @@ it.each([
             expect(await git("-C", folder, "rev-parse", ":notes draft.md")).toBe(
               await git("-C", checkoutRoot, "rev-parse", ":notes draft.md"),
             );
-            expect(targetDb.readCodeThreads()).toHaveLength(1);
+            expect(targetDb.readThreadsWithCheckout()).toHaveLength(1);
             return id;
           }
           if (state === "edited") {
@@ -1261,7 +1261,7 @@ it.each([
             target.canRestoreFiles.mockResolvedValueOnce(false);
             expect(await run(preview)).toMatchObject({ status: "refused" });
             expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
-            expect(targetDb.readCodeThreads()).toHaveLength(0);
+            expect(targetDb.readThreadsWithCheckout()).toHaveLength(0);
           }
           let tip = head;
           if (withCommits) {
@@ -1358,7 +1358,7 @@ it.each([
             await run({ ...preview, kind: "confirm", projectChoice, review: chosen.review }),
           ).toMatchObject({ status: "refused" });
           expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
-          expect(targetDb.readCodeThreads()).toHaveLength(0);
+          expect(targetDb.readThreadsWithCheckout()).toHaveLength(0);
           const localChange = join(source.folder(created.thread), "local.md");
           await writeFile(localChange, "Still editing.");
           expect(await run({ ...preview, kind: "confirm", review: review.review })).toMatchObject({
@@ -1439,7 +1439,7 @@ it.each([
           let confirmed = state === "clean" ? await confirmFromTwoWindows() : await run(confirm);
           if (state === "edited") {
             expect(confirmed).toMatchObject({ status: "pending", canCancel: true });
-            expect(targetDb.readCodeThreads()).toHaveLength(0);
+            expect(targetDb.readThreadsWithCheckout()).toHaveLength(0);
             expect(await readFile(notes, "utf8")).toBe("Late local edit.\n");
             await writeFile(notes, "Last working edit.\n");
             confirmed = await run({ kind: "retry", threadId });
@@ -1451,13 +1451,13 @@ it.each([
               nextCode: {
                 submissionId: moveId,
                 expectedVersion: 1,
-                checkoutId: targetDb.readCodeThreads()[0]?.checkoutId,
+                checkoutId: targetDb.readThreadsWithCheckout()[0]?.checkoutId,
               },
             });
           } else expect(confirmed).toMatchObject({ status: "pending", canCancel: false });
           if (state === "edited") {
             expect(loseReceipt).toBe(true);
-            expect(targetDb.readCodeThreads()).toHaveLength(0);
+            expect(targetDb.readThreadsWithCheckout()).toHaveLength(0);
             const pendingFolder = target.restoredRoot();
             expect(pendingFolder).not.toBe("");
             const pendingNotes = join(pendingFolder, "notes draft.md");
@@ -1467,7 +1467,7 @@ it.each([
               canCancel: false,
             });
             expect(await readFile(pendingNotes, "utf8")).toBe("Edited during the interruption.\n");
-            expect(targetDb.readCodeThreads()).toHaveLength(0);
+            expect(targetDb.readThreadsWithCheckout()).toHaveLength(0);
             await writeFile(pendingNotes, "Last working edit.\n");
             expect(await run({ kind: "retry", threadId })).toMatchObject({
               status: "pending",
@@ -1478,7 +1478,7 @@ it.each([
           expect(network.dialled.at(-1)).toBe(state === "edited" ? "192.168.0.2" : right.address);
           for (const side of [left, right])
             expect(side.reopenLinks().inventory().links[0]?.lastUsedAt).toBeDefined();
-          expect(targetDb.readCodeThreads()).toHaveLength(1);
+          expect(targetDb.readThreadsWithCheckout()).toHaveLength(1);
           await expect(
             source.service.execute(source.windowId, {
               kind: "rename-code-thread",
@@ -1701,13 +1701,13 @@ it.each([
             expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(true);
             expect(threadMoveHeld(targetDb.journal, id)).toBe(true);
             expect(threadMoveHeld(sourceDb.journal, again)).toBe(false);
-            expect(sourceDb.readCodeThreads()).toHaveLength(2);
+            expect(sourceDb.readThreadsWithCheckout()).toHaveLength(2);
             expect(personalMoveHistory(sourceDb).entries(again)).toHaveLength(4);
           }
           expect(await git("-C", source.folder(created.thread), "branch", "--show-current")).toBe(
             "feature/notes",
           );
-          expect(targetDb.readCodeThreads()).toHaveLength(1);
+          expect(targetDb.readThreadsWithCheckout()).toHaveLength(1);
           expect(targetDb.readCodeRuntimeWorks(id)).toEqual([]);
           expect(
             readThreadExternalContentTaint(targetDb.connection, id).externalContentIngested,
@@ -1716,11 +1716,13 @@ it.each([
         }),
       );
       await withDatabase(b, async (restored) => {
-        expect(restored.readCodeThread(destinationThreadId)).toMatchObject({ strict: true });
+        expect(restored.readThreadWithCheckout(destinationThreadId)).toMatchObject({
+          strict: true,
+        });
         const history = personalMoveHistory(restored);
         if (state === "handover") {
           expect(history.peek(destinationThreadId)?.text).toContain("Finish the release notes");
-          expect(restored.readCodeThreads()).toHaveLength(1);
+          expect(restored.readThreadsWithCheckout()).toHaveLength(1);
           return;
         }
         expect(history.peek(destinationThreadId)?.text).toContain(prompt);

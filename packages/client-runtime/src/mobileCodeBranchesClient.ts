@@ -3,7 +3,7 @@ import {
   decodeCodeOperationCommand,
   decodeHostAnswer,
   type CodeOperationCommand,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
@@ -25,7 +25,7 @@ export interface MobileBranchChoices {
   readonly changedPaths: ReadonlyArray<string>;
 }
 
-type SwitchScope = Pick<CodeThread, "id" | "checkoutId" | "projectId">;
+type SwitchScope = Pick<ThreadWithCheckout, "id" | "checkoutId" | "projectId">;
 
 async function readCheckout(transport: MobileRemoteTransport, thread: SwitchScope) {
   const observed = await executeMobileCodeOperation(
@@ -120,7 +120,7 @@ export type MobileSwitchOutcome =
  */
 export async function switchMobileCodeBranch(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly branch: string;
   readonly stateToken: string;
   readonly dirty: "refuse" | "stash";

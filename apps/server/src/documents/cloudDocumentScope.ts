@@ -4,12 +4,13 @@ import {
   ProviderExecutionPolicy,
   WorkAccess,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
   type PaneId,
   type WindowId,
   type WorkspaceLayoutNode,
   type WorkspaceTab,
-  type WorkThread,
+  type ThreadWithFolderGrant,
+  type ThreadId,
 } from "@octant/contracts";
 import type { CloudDocumentContext } from "@octant/contracts/cloud-documents";
 import { activePaneContext } from "@octant/domain/shell-policy";
@@ -33,17 +34,17 @@ const validPolicy = Schema.is(ProviderExecutionPolicy);
 export function createCloudDocumentScopeResolver(input: {
   readonly persistence: Pick<
     PersistenceService,
-    "readWindowWorkspace" | "readProject" | "readCodeThread" | "readCodeCheckout"
+    "readWindowWorkspace" | "readProject" | "readThreadWithCheckout" | "readCodeCheckout"
   >;
   readonly canUseWindow: (id: WindowId) => boolean;
   readonly canOpen: (id: WindowId, mode: "work" | "code", threadId: string) => boolean;
   readonly modeEnabled: (mode: "work" | "code") => boolean;
-  readonly readWork: (id: WorkThread["id"]) => WorkThread | undefined;
+  readonly readWork: (id: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly runningWork: (id: string) => WorkAccess | undefined;
-  readonly effectiveCode: (id: WindowId, thread: CodeThread) => ProviderExecutionPolicy;
+  readonly effectiveCode: (id: WindowId, thread: ThreadWithCheckout) => ProviderExecutionPolicy;
   readonly verifyCheckout: (
     id: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     signal: AbortSignal,
   ) => Promise<Pick<CodeFileRootResolution, "rootPath" | "rootIdentity" | "current"> | undefined>;
@@ -85,7 +86,7 @@ export function createCloudDocumentScopeResolver(input: {
       const thread =
         context.mode === "work"
           ? input.readWork(context.threadId)
-          : persistence.readCodeThread(context.threadId);
+          : persistence.readThreadWithCheckout(context.threadId);
       if (
         revision === undefined ||
         revision.currentBinding.canonicalRoot !== project.binding.canonicalRoot ||
@@ -119,7 +120,7 @@ export function createCloudDocumentScopeResolver(input: {
       );
       let plan: boolean;
       let code:
-        | { readonly thread: CodeThread; readonly checkout: CodeCheckoutIdentity }
+        | { readonly thread: ThreadWithCheckout; readonly checkout: CodeCheckoutIdentity }
         | undefined;
       if ("checkoutId" in thread) {
         if (context.mode !== "code" || thread.checkoutId !== context.checkoutId) return undefined;

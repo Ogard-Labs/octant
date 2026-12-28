@@ -28,7 +28,7 @@ export function repoLessonRoots(deps: {
     | "readProject"
     | "readProviderInstance"
     | "readProviderInstances"
-    | "readCodeThread"
+    | "readThreadWithCheckout"
     | "readCodeCheckout"
   >;
   readonly code: Pick<CodeRouteService, "read">;
@@ -125,7 +125,7 @@ export function repoLessonRoots(deps: {
           plan,
           reading: (name) => readingMessage(driver, name),
           current: () => {
-            const latest = persistence.readCodeThread(id);
+            const latest = persistence.readThreadWithCheckout(id);
             if (
               latest?.lifecycle !== "active" ||
               String(latest.checkoutId) !== String(primary.id) ||

@@ -10,7 +10,7 @@ import {
   type ProjectId,
 } from "@octant/contracts";
 import { canonicalizeWorkRelativePath } from "@octant/domain";
-import type { WorkThread } from "@octant/contracts/work-threads";
+import type { ThreadWithFolderGrant } from "@octant/contracts/work-threads";
 import type { ServerProjectStore } from "./serverProjectStore";
 import type { ServerConnection } from "./serverConnection";
 import { serverWorkProjectOf } from "./serverWorkThreads";
@@ -34,7 +34,9 @@ export function createServerWorkFileListing(options: {
   readonly connection: Pick<ServerConnection, "run">;
   readonly thread: (
     id: ThreadId,
-  ) => Pick<WorkThread, "id" | "projectId" | "bindingRevisionId" | "lifecycle"> | undefined;
+  ) =>
+    | Pick<ThreadWithFolderGrant, "id" | "projectId" | "bindingRevisionId" | "lifecycle">
+    | undefined;
   readonly canOpen: (windowId: WindowId, threadId: string) => Promise<boolean>;
   readonly clock: () => string;
 }): ServerWorkFileListing {

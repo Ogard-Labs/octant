@@ -1,4 +1,9 @@
-import { decodeThreadId, type CodeThread, type CodeOperationEventFrame } from "@octant/contracts";
+import {
+  decodeThreadId,
+  type ThreadWithCheckout,
+  type CodeOperationEventFrame,
+  type ThreadId,
+} from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { describe, expect, it, vi } from "vitest";
 import { CodeOperationService, type CodeOperationServiceOptions } from "./codeOperationService";
@@ -44,7 +49,7 @@ const thread = {
   version: 1,
   createdAt: now,
   updatedAt: now,
-} as unknown as CodeThread;
+} as unknown as ThreadWithCheckout;
 
 const checkout = {
   id: ids.checkout,
@@ -108,7 +113,7 @@ function harness(
   };
   const service = new CodeOperationService({
     authority: {
-      readThread: (id: CodeThread["id"]) =>
+      readThread: (id: ThreadId) =>
         id === activeThread.id ? activeThread : id === otherThread.id ? otherThread : undefined,
       readCheckout: () => checkout,
       canAccessProject: async () => true,
@@ -178,7 +183,7 @@ function harness(
     git,
     mergeRun,
     otherThread,
-    setThread: (next: CodeThread) => {
+    setThread: (next: ThreadWithCheckout) => {
       activeThread = next;
     },
   };

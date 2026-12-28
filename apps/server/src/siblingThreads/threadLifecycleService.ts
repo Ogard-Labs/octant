@@ -18,7 +18,7 @@ import {
   type CodeCommandResult,
   type CodeOperationCommand,
   type CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
   type MessageSender,
   type MessageSenderTextRange,
   type PendingRequest,
@@ -29,6 +29,9 @@ import {
   type ThreadMessageQueueScope,
   type ThreadMessageQueueSnapshot,
   type WindowId,
+  type ProviderInstanceId,
+  type ProviderModelId,
+  type UtcTimestamp,
 } from "@octant/contracts";
 import {
   accessLevelName,
@@ -78,14 +81,14 @@ export interface CodeThreadLifecycleDeps {
   readonly outsideCaller?: OutsideCaller;
   readonly uuid: () => string;
   readonly clock: () => string;
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
-  readonly listThreads: () => ReadonlyArray<CodeThread>;
-  readonly readProjectRoot: (projectId: CodeThread["projectId"]) => string | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
+  readonly listThreads: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly readProjectRoot: (projectId: ThreadWithCheckout["projectId"]) => string | undefined;
   readonly readCheckoutPath: (
-    checkoutId: CodeThread["checkoutId"],
+    checkoutId: ThreadWithCheckout["checkoutId"],
     context?: {
       readonly windowId: WindowId;
-      readonly thread: CodeThread;
+      readonly thread: ThreadWithCheckout;
       readonly signal?: AbortSignal;
     },
   ) =>
@@ -98,11 +101,13 @@ export interface CodeThreadLifecycleDeps {
     threadId: ThreadId,
   ) => ReadonlyArray<{ readonly operationId: string; readonly status: string }>;
   /** Whether a new worktree in that Project starts from origin, its own setting over the global one. */
-  readonly readStartFromOriginDefault?: (projectId: CodeThread["projectId"]) => boolean;
-  readonly readWorktreeBranchPrefix?: (projectId: CodeThread["projectId"]) => string | undefined;
+  readonly readStartFromOriginDefault?: (projectId: ThreadWithCheckout["projectId"]) => boolean;
+  readonly readWorktreeBranchPrefix?: (
+    projectId: ThreadWithCheckout["projectId"],
+  ) => string | undefined;
   readonly readModelOptions?: (
-    providerInstanceId: CodeThread["providerInstanceId"],
-    modelId: CodeThread["modelId"],
+    providerInstanceId: ProviderInstanceId,
+    modelId: ProviderModelId,
   ) => ReadonlyArray<ProviderModelOption> | undefined;
   /** Each provider instance and the models it lists now, to pair a half-named launch model. */
   readonly providerModels?: () => ReadonlyArray<OfferedProviderModels>;
@@ -247,7 +252,7 @@ function resolveCodeThread(
   readThread: CodeThreadLifecycleDeps["readThread"],
   callerThreadId: string,
   reference: string | undefined,
-): CodeThread | undefined {
+): ThreadWithCheckout | undefined {
   try {
     if (reference === undefined) return readThread(decodeThreadId(callerThreadId));
     const parsed = parseSiblingThreadReference(reference);
@@ -412,7 +417,7 @@ export function createCodeThreadLifecyclePort(
     callerThreadId: string,
     reference: string | undefined,
   ):
-    | { readonly ok: true; readonly caller: ActingCaller; readonly target: CodeThread }
+    | { readonly ok: true; readonly caller: ActingCaller; readonly target: ThreadWithCheckout }
     | { readonly ok: false; readonly response: ThreadLifecycleToolOutcome } => {
     const caller = callerOf(callerThreadId);
     if (caller === undefined) {
@@ -427,7 +432,7 @@ export function createCodeThreadLifecyclePort(
 
   const recordTargetProvenance = (
     caller: ActingCaller,
-    target: CodeThread,
+    target: ThreadWithCheckout,
     referencePrefix: string,
   ): ThreadLifecycleToolOutcome | undefined => {
     if (String(target.id) === String(caller.id)) return undefined;
@@ -455,7 +460,7 @@ export function createCodeThreadLifecyclePort(
 
   const prepareAgentAuthoredPrompt = (input: {
     readonly caller: ActingCaller;
-    readonly target: CodeThread;
+    readonly target: ThreadWithCheckout;
     readonly body: string;
     readonly referencePrefix: string;
     /** The person was shown this very text and approved it, as Strict asks. */
@@ -544,8 +549,8 @@ export function createCodeThreadLifecyclePort(
       for (const spec of paired.threads) {
         if (spec.reasoning !== undefined || spec.options !== undefined) {
           const targetProviderId = (spec.providerInstanceId ??
-            String(caller.providerInstanceId)) as CodeThread["providerInstanceId"];
-          const targetModelId = (spec.modelId ?? String(caller.modelId)) as CodeThread["modelId"];
+            String(caller.providerInstanceId)) as ProviderInstanceId;
+          const targetModelId = (spec.modelId ?? String(caller.modelId)) as ProviderModelId;
           const declaredOptions = deps.readModelOptions?.(targetProviderId, targetModelId);
           const resolvedOpt = resolveOrchestrationModelOptionValues({
             declaredOptions,
@@ -569,7 +574,7 @@ export function createCodeThreadLifecyclePort(
       // A thread with no level named starts at the level the caller's turn
       // runs at now, never the wider one its thread may store.
       const callerLevel = input.posture === "plan" ? caller.executionPolicy : input.posture;
-      const levels: Array<CodeThread["executionPolicy"]> = [];
+      const levels: Array<ThreadWithCheckout["executionPolicy"]> = [];
       for (const spec of threads) {
         const level = spec.level ?? callerLevel;
         if (
@@ -1069,10 +1074,10 @@ export function createCodeThreadLifecyclePort(
         if (matched !== undefined) rawProviderId = matched.providerInstanceId;
       }
       const providerInstanceId = (rawProviderId ??
-        String(target.providerInstanceId)) as CodeThread["providerInstanceId"];
-      const modelId = input.modelSelection.modelId as CodeThread["modelId"];
+        String(target.providerInstanceId)) as ProviderInstanceId;
+      const modelId = input.modelSelection.modelId as ProviderModelId;
       let requestedReasoning: string | undefined;
-      let nextModelOptionValues: CodeThread["modelOptionValues"] | undefined;
+      let nextModelOptionValues: ThreadWithCheckout["modelOptionValues"] | undefined;
       if (
         input.modelSelection.reasoning !== undefined ||
         input.modelSelection.options !== undefined
@@ -2043,9 +2048,9 @@ export function formatPendingQuestionResponse(
 async function launchOneCodeThread(input: {
   readonly deps: CodeThreadLifecycleDeps;
   readonly windowId: WindowId;
-  readonly caller: CodeThread;
+  readonly caller: ThreadWithCheckout;
   readonly spec: ThreadLaunchSpec;
-  readonly executionPolicy: CodeThread["executionPolicy"];
+  readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
   /** The person approved the launch with its first message shown. */
   readonly confirmed: boolean;
   readonly signal: AbortSignal | undefined;
@@ -2093,8 +2098,8 @@ async function launchOneCodeThread(input: {
   const newThreadId = decodeThreadId(deps.uuid());
   const now = deps.clock();
   const providerInstanceId = (spec.providerInstanceId ??
-    String(caller.providerInstanceId)) as CodeThread["providerInstanceId"];
-  const modelId = (spec.modelId ?? String(caller.modelId)) as CodeThread["modelId"];
+    String(caller.providerInstanceId)) as ProviderInstanceId;
+  const modelId = (spec.modelId ?? String(caller.modelId)) as ProviderModelId;
   try {
     const prepared = await deps.executeCodeCommand(
       windowId,
@@ -2189,8 +2194,8 @@ async function launchOneCodeThread(input: {
               executionPolicy,
               permissionPersistence: caller.permissionPersistence,
               deliveryTarget: rootDeliveryTarget,
-              createdAt: now as CodeThread["createdAt"],
-              updatedAt: now as CodeThread["updatedAt"],
+              createdAt: now as UtcTimestamp,
+              updatedAt: now as UtcTimestamp,
               version: decodeAggregateVersion(1),
             },
           } as CodeCommand);
@@ -2324,13 +2329,16 @@ const REASONING_OPTION_IDS = new Set([
 ]);
 
 function resolveReasoningOptionValues(input: {
-  readonly target: CodeThread;
-  readonly providerInstanceId: CodeThread["providerInstanceId"];
-  readonly modelId: CodeThread["modelId"];
+  readonly target: ThreadWithCheckout;
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly modelId: ProviderModelId;
   readonly reasoning: string;
   readonly readModelOptions: CodeThreadLifecycleDeps["readModelOptions"];
 }):
-  | { readonly ok: true; readonly modelOptionValues: NonNullable<CodeThread["modelOptionValues"]> }
+  | {
+      readonly ok: true;
+      readonly modelOptionValues: NonNullable<ThreadWithCheckout["modelOptionValues"]>;
+    }
   | { readonly ok: false; readonly message: string } {
   if (input.readModelOptions === undefined) {
     return {

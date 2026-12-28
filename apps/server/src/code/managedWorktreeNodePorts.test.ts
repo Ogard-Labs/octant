@@ -273,8 +273,8 @@ describe("managed worktree Node ports", () => {
         personRestore: () => {
           const thread = { id: threadId, projectId: "p", checkoutId, title: "t" };
           return createCleanedUpWorktrees({
-            readCodeThreads: () => [thread] as never,
-            readCodeThread: () => thread as never,
+            readThreadsWithCheckout: () => [thread] as never,
+            readThreadWithCheckout: () => thread as never,
             readCodeCheckout: () =>
               ({
                 kind: "managed-worktree",
@@ -1082,10 +1082,10 @@ describe("managed worktree Node ports", () => {
     expect((await receipts.load(created.receipt.receiptId))?.state).toBe("reclaimed");
 
     const cleanedUp = createCleanedUpWorktrees({
-      readCodeThreads: () => [
+      readThreadsWithCheckout: () => [
         { id: threadId, projectId: "p", checkoutId, title: "custom" } as never,
       ],
-      readCodeThread: () =>
+      readThreadWithCheckout: () =>
         ({ id: threadId, projectId: "p", checkoutId, title: "custom" }) as never,
       readCodeCheckout: () =>
         ({ kind: "managed-worktree", ownershipReceiptId: created.receipt.receiptId }) as never,

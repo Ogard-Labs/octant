@@ -2,8 +2,9 @@ import { isAbsolute, relative, sep } from "node:path";
 import type {
   CodeOperationCommand,
   CodeOperationId,
-  CodeThread,
+  ThreadWithCheckout,
   ThreadId,
+  Thread,
 } from "@octant/contracts";
 import { turnBlocksInPlaceRestore } from "@octant/domain/code-policy";
 import { TurnOwnership } from "../turnOwnership";
@@ -12,7 +13,7 @@ import type { CodeTurnOutcome } from "./codeTurnRunner";
 type StartCommand = Extract<CodeOperationCommand, { kind: "start-provider-turn" }>;
 
 interface OwnedTurn {
-  readonly thread: Pick<CodeThread, "id">;
+  readonly thread: Pick<Thread, "id">;
   readonly operationId: CodeOperationId;
   readonly lastPersistedState?: "running" | CodeTurnOutcome;
   launch?: () => void;
@@ -171,14 +172,14 @@ export function turnFoldersOverlap(left: TurnFolders, right: TurnFolders): boole
 export function checkoutWriters(
   turns: Iterable<
     TurnFolders & {
-      readonly thread: CodeThread;
+      readonly thread: ThreadWithCheckout;
       readonly state?: "running" | CodeTurnOutcome;
     }
   >,
   checkoutRoot: string,
   exceptThreadId: ThreadId,
-): ReadonlyArray<CodeThread> {
-  const writers: CodeThread[] = [];
+): ReadonlyArray<ThreadWithCheckout> {
+  const writers: ThreadWithCheckout[] = [];
   for (const turn of turns) {
     if (
       turnFoldersOverlap(turn, { checkoutRoot }) &&

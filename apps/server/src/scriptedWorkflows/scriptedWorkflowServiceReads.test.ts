@@ -515,7 +515,7 @@ describe("the buttons and waits a run answer carries", () => {
         readProviderInstance: () => undefined,
         offeredModelIds: () => undefined,
         readThread: () => undefined,
-        readCodeThread: (id) =>
+        readThreadWithCheckout: (id) =>
           threadExists && id === threadOf()
             ? { access: "approval", providerInstanceId: "p", modelId: "m" }
             : undefined,

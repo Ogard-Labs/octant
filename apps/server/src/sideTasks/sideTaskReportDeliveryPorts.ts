@@ -5,18 +5,18 @@ import {
   decodeProviderSessionId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
   type CodeEvidenceReference,
   type CodeOperationCommand,
   type CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type SideTaskReportDeliveryMark,
   type SideTaskReportOwed,
   type ThreadDeliveryMark,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnLookupResult,
   type WorkTurnState,
 } from "@octant/contracts";
@@ -133,7 +133,7 @@ const markCovers = (mark: ThreadDeliveryMark | undefined, reportId: string): boo
 export function createWorkSideTaskReportDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
-  readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly listTurns: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
   readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
 }): SideTaskReportDeliveryModePort {
@@ -212,7 +212,7 @@ export function createWorkSideTaskReportDeliveryPort(input: {
  */
 export function createCodeSideTaskReportDeliveryPort(input: {
   readonly uuid: () => string;
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /** Whether the thread's session is being compacted, which holds every new turn. */
   readonly compacting?: (threadId: ThreadId) => boolean;
   readonly busy: (threadId: ThreadId) => boolean;
@@ -293,7 +293,7 @@ export function createCodeSideTaskReportDeliveryPort(input: {
  * reports and journals the turn with the report mark.
  */
 export function createChatSideTaskReportDeliveryPort(input: {
-  readonly readThread: (threadId: ThreadId) => ChatThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
   readonly readThreadView: (threadId: ThreadId) => ChatThreadView | undefined;
   readonly chat: Pick<ChatService, "read" | "execute">;
 }): SideTaskReportDeliveryModePort {

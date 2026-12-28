@@ -7,7 +7,7 @@ import {
   deriveAutomationOccurrenceKey,
   decodeAutomationThreadDefinition,
   decodeAutomationId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   CodeConversationTurn,
   decodeChatSubmissionId,
   decodeThreadId,
@@ -1012,7 +1012,7 @@ describe("AutomationDispatchService", () => {
       now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
     });
     await dispatcher.dispatchNow(definition.id, run.id);
-    const thread = decodeCodeThread({
+    const thread = decodeThreadWithCheckout({
       id: automationThreadIdForOccurrence(String(run.occurrenceKey)),
       projectId: definition.projectId,
       bindingRevisionId: AUTOMATION_TEST_IDS.bindingRevision,
@@ -1685,7 +1685,8 @@ describe("AutomationDispatchService", () => {
         projection: session.projection,
         dispatch: { offer: () => undefined },
         now: () => "2026-08-10T13:00:40.000Z" as UtcTimestamp,
-        readChatThread: (id) => (String(id) === String(threadId) ? { thread, turns } : undefined),
+        readThreadWithoutFolder: (id) =>
+          String(id) === String(threadId) ? { thread, turns } : undefined,
       });
       scheduler.runPass();
       expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");

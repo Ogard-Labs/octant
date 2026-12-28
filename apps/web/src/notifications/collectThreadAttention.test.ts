@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeThread } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/code";
 import type { CodeApprovalId } from "@octant/contracts";
 import {
   collectThreadAttention as resolveAttention,
@@ -21,7 +21,7 @@ const codeBase = {
   executionPolicy: "approval-gated" as const,
   lifecycle: "active" as const,
   providerInstanceId: "provider-one" as never,
-  projectId: "project-1" as CodeThread["projectId"],
+  projectId: "project-1" as ThreadWithCheckout["projectId"],
 };
 
 describe("collecting thread attention", () => {
@@ -183,7 +183,7 @@ describe("collecting thread attention", () => {
       executionPolicy: "approval-gated" as const,
       lifecycle: "active" as const,
       providerInstanceId: "provider-one" as never,
-      projectId: "project-1" as CodeThread["projectId"],
+      projectId: "project-1" as ThreadWithCheckout["projectId"],
       threadId: "code-a" as ThreadId,
       title: "Fix the parser",
       awaitingInput: true,
@@ -308,7 +308,7 @@ describe("collecting thread attention", () => {
       executionPolicy: "approval-gated" as const,
       lifecycle: "active" as const,
       providerInstanceId: "provider-one" as never,
-      projectId: "project-1" as CodeThread["projectId"],
+      projectId: "project-1" as ThreadWithCheckout["projectId"],
     };
     expect(
       collectThreadAttentionSignals({
@@ -348,7 +348,9 @@ describe("collecting thread attention", () => {
             threadId: "code-completed" as ThreadId,
             title: "Completed",
             unread: true,
-            completedAt: "2026-10-01T10:00:00.000Z" as NonNullable<CodeThread["completedAt"]>,
+            completedAt: "2026-10-01T10:00:00.000Z" as NonNullable<
+              ThreadWithCheckout["completedAt"]
+            >,
           },
         ],
       }),
@@ -391,7 +393,7 @@ describe("collecting thread attention", () => {
             executionPolicy: "approval-gated",
             lifecycle: "active",
             providerInstanceId: "provider-one" as never,
-            projectId: "project-1" as CodeThread["projectId"],
+            projectId: "project-1" as ThreadWithCheckout["projectId"],
             threadId,
             title: "Diff pane",
           },
@@ -438,7 +440,7 @@ describe("collecting thread attention", () => {
             executionPolicy: "approval-gated",
             lifecycle: "active",
             providerInstanceId: "provider-one" as never,
-            projectId: "project-1" as CodeThread["projectId"],
+            projectId: "project-1" as ThreadWithCheckout["projectId"],
             threadId: activeThreadId,
             title: "Active thread",
           },
@@ -446,7 +448,7 @@ describe("collecting thread attention", () => {
             executionPolicy: "approval-gated",
             lifecycle: "active",
             providerInstanceId: "provider-one" as never,
-            projectId: "project-2" as CodeThread["projectId"],
+            projectId: "project-2" as ThreadWithCheckout["projectId"],
             threadId: backgroundThreadId,
             title: "Background thread",
           },
@@ -480,7 +482,7 @@ describe("collecting thread attention", () => {
 
 describe("collecting thread stops", () => {
   const now = Date.parse("2026-12-07T12:00:00.000Z");
-  const at = (value: string) => value as NonNullable<CodeThread["completedAt"]>;
+  const at = (value: string) => value as NonNullable<ThreadWithCheckout["completedAt"]>;
 
   it("raises a failed turn for a Chat, a Work and a Code thread whose row says so", () => {
     expect(
@@ -630,7 +632,9 @@ describe("collecting thread stops", () => {
               title: "Put away",
               latestTurnFailed: true,
               unread: true,
-              completedAt: "2026-12-07T10:00:00.000Z" as NonNullable<CodeThread["completedAt"]>,
+              completedAt: "2026-12-07T10:00:00.000Z" as NonNullable<
+                ThreadWithCheckout["completedAt"]
+              >,
             },
             {
               ...codeBase,

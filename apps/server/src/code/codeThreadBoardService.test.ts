@@ -6,7 +6,7 @@ import {
   MAX_CODE_THREAD_METADATA_VIEW_SIZE,
   decodeCodeCheckoutHead,
   decodeCodeCheckoutIdentity,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   type ThreadId,
   decodeProjectId,
@@ -15,7 +15,7 @@ import {
   type CodeBoardQuery,
   type CodeDeliveryOutcomeKind,
   type CodeRuntimeWork,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import { threadBoardGroup } from "@octant/domain/thread-board-policy";
 import { Schema } from "effect";
@@ -58,15 +58,15 @@ const ids = {
 } as const;
 
 function thread(overrides: {
-  readonly id: CodeThread["id"];
-  readonly projectId?: CodeThread["projectId"];
+  readonly id: ThreadId;
+  readonly projectId?: ThreadWithCheckout["projectId"];
   readonly outcomeKind?: CodeDeliveryOutcomeKind;
-  readonly lifecycle?: CodeThread["lifecycle"];
+  readonly lifecycle?: ThreadWithCheckout["lifecycle"];
   readonly providerInstanceId?: string;
   readonly title?: string;
   readonly completedAt?: string;
-}): CodeThread {
-  return decodeCodeThread({
+}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: overrides.id,
     projectId: overrides.projectId ?? ids.projectA,
     bindingRevisionId: ids.binding,
@@ -94,7 +94,7 @@ function thread(overrides: {
 }
 
 function boardThread(
-  overrides: Partial<CodeBoardThread> & { readonly thread: CodeThread },
+  overrides: Partial<CodeBoardThread> & { readonly thread: ThreadWithCheckout },
 ): CodeBoardThread {
   return {
     thread: overrides.thread,
@@ -865,7 +865,7 @@ describe("CodeThreadBoardService filters", () => {
   });
 
   it("names each worker's coordinator and filters to one coordinator's workers", async () => {
-    const worker = decodeCodeThread({
+    const worker = decodeThreadWithCheckout({
       ...thread({ id: ids.ready }),
       coordinatorThreadId: ids.done,
     });

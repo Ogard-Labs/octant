@@ -39,7 +39,7 @@ import {
   normalizeZenReferenceUrl,
 } from "@octant/contracts/zen";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { ChatThread, ChatThreadView } from "@octant/contracts/chat";
+import type { ThreadWithoutFolder, ChatThreadView } from "@octant/contracts/chat";
 import type { CanvasId } from "@octant/contracts/canvas";
 import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/code";
 import type { WindowId, HostId } from "@octant/contracts/shell";
@@ -174,7 +174,7 @@ export interface ZenServiceDependencies {
   readonly canvases?: ZenCanvasPort;
   readonly uuid?: () => string;
   readonly assistantChat?: ZenAssistantChatPort;
-  readonly assistantProviderState?: (thread: ChatThread) => ZenAssistantProviderState;
+  readonly assistantProviderState?: (thread: ThreadWithoutFolder) => ZenAssistantProviderState;
   readonly timerClock?: () => ZenTimerClockSample;
   readonly scheduleTimer?: (delayMs: number, callback: () => void) => () => void;
 }
@@ -190,7 +190,7 @@ export interface ZenAssistantChatPort {
    * assistant can be asked for a widget on one thread while the tools that
    * would propose it are pinned to another.
    */
-  readonly create: (windowId: WindowId) => Promise<ChatThread>;
+  readonly create: (windowId: WindowId) => Promise<ThreadWithoutFolder>;
   readonly read: (threadId: ThreadId) => ChatThreadView | undefined;
 }
 

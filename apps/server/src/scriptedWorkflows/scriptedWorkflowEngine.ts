@@ -344,7 +344,7 @@ export function createScriptedWorkflowEngine(
     ...(host.code === undefined
       ? {}
       : {
-          readCodeThread: (threadId: string) => {
+          readThreadWithCheckout: (threadId: string) => {
             const thread = host.code?.readThread(threadId);
             return thread === undefined
               ? undefined

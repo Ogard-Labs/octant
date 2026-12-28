@@ -1,4 +1,4 @@
-import type { ChatThread, ThreadId, WindowId } from "@octant/contracts";
+import type { ThreadWithoutFolder, ThreadId, WindowId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { navigatorThreadTools } from "./navigatorThreadSource";
 import type { SiblingThreadSource } from "./siblingThreadTools";
@@ -11,8 +11,8 @@ const nothing: SiblingThreadSource = {
   readTranscript: async () => undefined,
 };
 
-function chatThread(id: string): ChatThread {
-  return { id, title: "Navigator", lifecycle: "active" } as ChatThread;
+function chatThread(id: string): ThreadWithoutFolder {
+  return { id, title: "Navigator", lifecycle: "active" } as ThreadWithoutFolder;
 }
 
 function toolsFor(input: { readonly bound?: boolean; readonly personTurn?: boolean } = {}) {

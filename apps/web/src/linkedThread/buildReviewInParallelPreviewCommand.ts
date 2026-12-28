@@ -1,5 +1,5 @@
 import type { LinkedThreadPromptPreviewCommand } from "@octant/contracts";
-import type { ChatThread } from "@octant/contracts/chat";
+import type { ThreadWithoutFolder } from "@octant/contracts/chat";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { resolveReviewInParallelSkillPrompt } from "@octant/domain";
 
@@ -8,7 +8,7 @@ export type BuildReviewInParallelPreviewCommandResult =
   | { readonly kind: "invalid"; readonly reason: string };
 
 export async function buildReviewInParallelPreviewCommand(input: {
-  readonly thread: ChatThread;
+  readonly thread: ThreadWithoutFolder;
   readonly task: string;
   readonly requestedCount: number;
   readonly requestId: string;

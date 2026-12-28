@@ -6,7 +6,7 @@ import {
   decodeCodeCheckoutIdentity,
   decodeCodeRepositoryId,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts/code";
 import { decodeBindingRevisionId, type BindingRevisionId } from "@octant/contracts/projects";
 import type { ServerProject } from "@octant/contracts/server-projects";
@@ -141,7 +141,7 @@ export interface ServerThreadPlace {
 export function serverThreadOf(
   store: Pick<ServerProjectStore, "codeProject">,
   thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId"
   >,
 ): ServerThreadPlace | undefined {
@@ -170,7 +170,7 @@ export function serverThreadOf(
 export function serverProjectOf(
   store: Pick<ServerProjectStore, "codeProject">,
   thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId"
   >,
 ): ServerProject | undefined {
@@ -200,7 +200,7 @@ export function withServerCodeCheckouts(
 export function serverCodeCheckoutRoot(
   store: Pick<ServerProjectStore, "codeProject">,
   thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId"
   >,
 ) {
@@ -262,7 +262,7 @@ export function bindServerCodeTurn(
     ) => "recorded" | "unavailable";
   },
   input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly windowId: WindowId;
     readonly secrets: ReadonlyArray<string>;
     /** The thread's runtime reports that it runs on a server over the connection. */

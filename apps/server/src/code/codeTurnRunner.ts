@@ -9,7 +9,7 @@ import { isAbsolute } from "node:path";
 import {
   DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
   decodeCodeRelativePath,
-  type CodeThread,
+  type ThreadWithCheckout,
   type PermissionPersistence,
   type ProviderContextBreakdown,
   type ProviderDriverKind,
@@ -160,7 +160,7 @@ export interface CodeObservationReconciliation {
 export interface CodeObservationInput {
   readonly checkoutRoot: string;
   readonly claim: ProviderRuntimeEvent;
-  readonly authority: Pick<CodeThread, "executionPolicy" | "permissionPersistence">;
+  readonly authority: Pick<ThreadWithCheckout, "executionPolicy" | "permissionPersistence">;
 }
 
 export interface CodeProviderEventSanitizerInput {
@@ -279,7 +279,7 @@ export interface CodeTurnEvent {
   readonly delayMs?: number;
   readonly providerClaimIsMutationProof?: false;
   readonly reconciliation?: CodeObservationReconciliation;
-  readonly executionPolicy?: CodeThread["executionPolicy"];
+  readonly executionPolicy?: ThreadWithCheckout["executionPolicy"];
   readonly permissionPersistence?: PermissionPersistence;
   /** Where the turn ends in the runtime's own session; only on `completion`. */
   readonly nativeAnchor?: string;
@@ -295,7 +295,7 @@ export interface CodeTurnSession {
 
 export interface CodeTurnRunnerInput {
   readonly onProviderAcquired?: (session: CodeTurnSession) => void;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly sessionId: ProviderRuntimeEvent["sessionId"];
   readonly checkoutRoot: string;
   readonly providerRoot?: string;

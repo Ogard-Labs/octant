@@ -1,15 +1,20 @@
-import { decodeCodeThread, type CodeThread, type WindowId } from "@octant/contracts";
+import {
+  decodeThreadWithCheckout,
+  type ThreadWithCheckout,
+  type WindowId,
+  type ThreadId,
+} from "@octant/contracts";
 
 export class CodeSessionAuthorityStore {
   readonly #threadsByWindow = new Map<WindowId, Set<string>>();
 
-  grantFullAccess(windowId: WindowId, threadId: CodeThread["id"]): void {
+  grantFullAccess(windowId: WindowId, threadId: ThreadId): void {
     const threads = this.#threadsByWindow.get(windowId) ?? new Set<string>();
     threads.add(threadId);
     this.#threadsByWindow.set(windowId, threads);
   }
 
-  revokeThread(windowId: WindowId, threadId: CodeThread["id"]): void {
+  revokeThread(windowId: WindowId, threadId: ThreadId): void {
     const threads = this.#threadsByWindow.get(windowId);
     threads?.delete(threadId);
     if (threads?.size === 0) this.#threadsByWindow.delete(windowId);
@@ -24,16 +29,16 @@ export class CodeSessionAuthorityStore {
   // but nothing stops a second window from independently holding one for the
   // same thread; recovery must clear all of them or the discarded grant simply
   // survives in whichever window did not initiate the recovery.
-  revokeThreadEverywhere(threadId: CodeThread["id"]): void {
+  revokeThreadEverywhere(threadId: ThreadId): void {
     for (const [windowId, threads] of this.#threadsByWindow) {
       threads.delete(threadId);
       if (threads.size === 0) this.#threadsByWindow.delete(windowId);
     }
   }
 
-  effectiveThread(windowId: WindowId, thread: CodeThread): CodeThread {
+  effectiveThread(windowId: WindowId, thread: ThreadWithCheckout): ThreadWithCheckout {
     return this.#threadsByWindow.get(windowId)?.has(thread.id) === true
-      ? decodeCodeThread({ ...thread, executionPolicy: "full-access" })
+      ? decodeThreadWithCheckout({ ...thread, executionPolicy: "full-access" })
       : thread;
   }
 }

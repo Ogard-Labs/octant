@@ -4,8 +4,8 @@ import {
   decodeGitlabMergeWakeupSchedule,
   type GitlabMergeWakeupSchedule,
   type WindowId,
-  type CodeThread,
-  type WorkThread,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
   type Project,
   type ProjectId,
   type ThreadWakeupMode,
@@ -87,10 +87,13 @@ interface ThreadPullRequestMergeSources {
   readonly gitlab?: Pick<GitlabMergeRequestActions, "agentLocate"> & {
     readonly observeMergeWait?: ObserveGitlabMerge;
   };
-  readonly readWork: (id: WorkThread["id"]) => WorkThread | undefined;
-  readonly readCode: (id: CodeThread["id"]) => CodeThread | undefined;
+  readonly readWork: (id: ThreadId) => ThreadWithFolderGrant | undefined;
+  readonly readCode: (id: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (id: ProjectId) => Project | undefined;
-  readonly checkoutRoot: (thread: CodeThread, signal: AbortSignal) => Promise<string | undefined>;
+  readonly checkoutRoot: (
+    thread: ThreadWithCheckout,
+    signal: AbortSignal,
+  ) => Promise<string | undefined>;
   readonly folderIdentity: (path: string) => string | undefined;
   readonly remotes: GitObservationPort["observeRemotes"];
   /** Enterprise hosts the person's `gh` is signed in to. */

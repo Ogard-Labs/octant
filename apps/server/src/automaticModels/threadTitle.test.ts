@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeAggregateVersion,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeProject,
   decodeProviderInstance,
   decodeProviderModel,
   decodeSpendCeilingReservationId,
   decodeUtcTimestamp,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   type WorkProject,
 } from "@octant/contracts";
 import type { ShellSettings, ThreadTitleSettings } from "@octant/contracts/shell";
@@ -19,7 +19,7 @@ import { defaultShellSettings } from "@octant/domain";
 import { encodeSubscriptionOAuthCredential } from "@octant/provider-sdk/subscription-oauth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
-import { readAggregateVersion, readChatThread } from "../persistence/chatProjection";
+import { readAggregateVersion, readThreadWithoutFolder } from "../persistence/chatProjection";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -165,7 +165,7 @@ function fixture(
     source: "manual",
     verification: "unverified",
   });
-  const thread = decodeChatThread({
+  const thread = decodeThreadWithoutFolder({
     ...(toolsOff ? { toolsOff: true, restartContinuationOff: true } : {}),
     id: randomUUID(),
     title: prompt,
@@ -206,7 +206,7 @@ function fixture(
   const workThread =
     workProject === undefined
       ? undefined
-      : decodeWorkThread({
+      : decodeThreadWithFolderGrant({
           id: randomUUID(),
           projectId: workProject.id,
           title: prompt,
@@ -329,7 +329,7 @@ function fixture(
         : generate.regenerate("work", workThread.id, message),
     readTitle: () =>
       workThread === undefined
-        ? readChatThread(connection, thread.id)?.title
+        ? readThreadWithoutFolder(connection, thread.id)?.title
         : workThreads.read(workThread.id)?.title,
     writeTitle,
     readUsage: () => readAllUsageRecords(connection),

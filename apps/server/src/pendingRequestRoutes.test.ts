@@ -600,7 +600,7 @@ describe("pending request route", () => {
         windowReachesPromptThread(
           { threadId: thread, projectId: project },
           {
-            readChatThread: (id) => (id === chatThreadId ? chatThread : undefined),
+            readThreadWithoutFolder: (id) => (id === chatThreadId ? chatThread : undefined),
             readProject: () => undefined,
             windowDrivesProjectThread: () => false,
           },

@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi, type MockedFunction } from "vitest";
 import {
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeProviderInstanceId,
   USAGE_RESUME_CANCELLED,
   USAGE_RESUME_SCHEDULED,
   USAGE_RESUME_SETTLED,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type UsageResumeRecord,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -101,8 +101,8 @@ function record(overrides: Partial<UsageResumeRecord> = {}): UsageResumeRecord {
   };
 }
 
-function thread(overrides: Record<string, unknown> = {}): ChatThread {
-  return decodeChatThread({
+function thread(overrides: Record<string, unknown> = {}): ThreadWithoutFolder {
+  return decodeThreadWithoutFolder({
     id: ids.thread,
     title: "Provider-neutral Chat",
     lifecycle: "active",

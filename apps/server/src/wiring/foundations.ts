@@ -291,7 +291,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
         persistence.connection,
         String(threadId),
       ).externalContentIngested,
-      readThread: (id) => persistence.readCodeThread(id),
+      readThread: (id) => persistence.readThreadWithCheckout(id),
       readActivity: (id) =>
         persistence
           .readCodeThreadActivity()
@@ -304,7 +304,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
           threadId: String(id),
           mode: "code",
           readThread: (candidateId) => {
-            const candidate = persistence.readCodeThread(decodeThreadId(candidateId));
+            const candidate = persistence.readThreadWithCheckout(decodeThreadId(candidateId));
             return candidate === undefined
               ? undefined
               : {
@@ -325,7 +325,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
       // reported it. Other purposes keep the fixed bound.
       ...(selection.purpose === "provider-switch" || selection.purpose === "rewind"
         ? (() => {
-            const thread = persistence.readCodeThread(threadId);
+            const thread = persistence.readThreadWithCheckout(threadId);
             if (thread === undefined) return {};
             const contextLimit = providerRuntimeRegistry
               .observedState(thread.providerInstanceId)
@@ -360,7 +360,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
   };
   // The one reading of Strict every gate uses, decided per launch and call.
   const strictReads = {
-    codeThread: (threadId) => persistence.readCodeThread(threadId as ThreadId),
+    codeThread: (threadId) => persistence.readThreadWithCheckout(threadId as ThreadId),
     workThread: (threadId) => workThreadProjection.read(threadId as ThreadId),
     project: (projectId) => {
       const project = persistence.readProject(projectId as ProjectId);

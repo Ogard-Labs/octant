@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import { decodeWindowId, type CodeThread } from "@octant/contracts";
+import { decodeWindowId, type ThreadWithCheckout } from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import { ServerConnection } from "../serverProjects/serverConnection";
 import {
@@ -129,7 +129,7 @@ function bind(
     providerInstanceId: "00000000-0000-4000-8000-0000000000ef",
     modelId: "claude-sonnet",
     executionPolicy: "approval-gated",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
   return bindServerCodeTurn(
     {
       store: {

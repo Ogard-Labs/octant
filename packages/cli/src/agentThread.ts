@@ -6,7 +6,7 @@ import {
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   ChatThreadView,
   type OctantMode,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   ChatCommandResult,
   CodeNavigation,
   CodeCommandResult,
@@ -326,7 +326,7 @@ function chatThreadPort(session: OpenedLocalControlSession, threadId: string): A
 // ── Work ─────────────────────────────────────────────────────────────────────
 
 function workThreadPort(session: OpenedLocalControlSession, threadId: string): AgentThreadPort {
-  let thread: WorkThread | undefined;
+  let thread: ThreadWithFolderGrant | undefined;
   const loadThread = async () => {
     // The list read leaves archived threads out; a host that predates the
     // per-thread read answers 404 and still lists them in bootstrap.

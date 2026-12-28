@@ -19,7 +19,7 @@ import {
   type WorkProjectConversationBound,
   type WorkSettings,
   type WorkSettingsUpdated,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkThreadCompletionConfirmed,
   type WorkThreadCreated,
   type ThreadId,
@@ -38,7 +38,7 @@ const decodeWorkThreadCompletionConfirmed = Schema.decodeUnknownSync(
   WorkThreadCompletionConfirmedSchema,
 );
 
-function folderSnapshot(thread: Thread): WorkThread {
+function folderSnapshot(thread: Thread): ThreadWithFolderGrant {
   if (!hasThreadFolder(thread) || hasThreadCheckout(thread))
     throw new Error("Invalid folder snapshot");
   return thread;
@@ -55,7 +55,7 @@ export class WorkThreadProjection {
   constructor(connection?: SqliteConnection) {
     this.#connection = connection;
   }
-  #listed: ReadonlyArray<WorkThread> | undefined;
+  #listed: ReadonlyArray<ThreadWithFolderGrant> | undefined;
   readonly #lifecycleFacts: Array<WorkflowThreadLifecycleFact> = [];
   #settings: WorkSettings | undefined;
   readonly #projectConversations = new Map<ProjectId, ThreadId>();
@@ -134,7 +134,7 @@ export class WorkThreadProjection {
   // Live reads use the durable usage-resume overlay on every route.
   readonly #usageResumeByThread = new Map<string, UsageResumeThreadState>();
 
-  read(threadId: ThreadId): WorkThread | undefined {
+  read(threadId: ThreadId): ThreadWithFolderGrant | undefined {
     if (this.#connection) {
       const thread = readThreadSnapshot(this.#connection, threadId, "work");
       return thread === undefined ? undefined : folderSnapshot(thread);
@@ -158,7 +158,7 @@ export class WorkThreadProjection {
     return false;
   }
 
-  list(): ReadonlyArray<WorkThread> {
+  list(): ReadonlyArray<ThreadWithFolderGrant> {
     if (this.#connection) return listThreadSnapshots(this.#connection, "work").map(folderSnapshot);
     // Live progress and turn events don't change the order of the durable rows.
     // Project visibility and live state are still checked by each reader.
@@ -175,7 +175,7 @@ export class WorkThreadProjection {
     return this.#listed;
   }
 
-  #withUsageResume(thread: WorkThread): WorkThread {
+  #withUsageResume(thread: ThreadWithFolderGrant): ThreadWithFolderGrant {
     const usageResume = this.#usageResumeByThread.get(String(thread.id));
     if (usageResume === undefined && thread.usageResume === undefined) return thread;
     const { usageResume: _embedded, ...rest } = thread;
@@ -214,7 +214,7 @@ export class WorkThreadProjection {
     return [...this.#lifecycleFacts];
   }
 
-  listByProject(projectId: ProjectId): ReadonlyArray<WorkThread> {
+  listByProject(projectId: ProjectId): ReadonlyArray<ThreadWithFolderGrant> {
     return this.list().filter((thread) => String(thread.projectId) === String(projectId));
   }
 }
@@ -356,6 +356,6 @@ export function hydrateWorkProjectConversationsFromJournal(input: {
   }
 }
 
-function compareIds(left: WorkThread, right: WorkThread): number {
+function compareIds(left: ThreadWithFolderGrant, right: ThreadWithFolderGrant): number {
   return String(left.id).localeCompare(String(right.id));
 }

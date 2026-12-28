@@ -1,7 +1,7 @@
 import {
   decodeCodeProjectPullRequestView,
-  decodeCodeThread,
-  decodeWorkThread,
+  decodeThreadWithCheckout,
+  decodeThreadWithFolderGrant,
   decodeWorkThreadBootstrap,
   decodeWorkThreadCommandResult,
   decodeWorkThreadNavigation,
@@ -10,7 +10,7 @@ import { decodeWorkBoardView } from "@octant/contracts/work-board";
 import {
   decodeChatCommandResult,
   decodeChatNavigation,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
 } from "@octant/contracts/chat";
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
@@ -154,7 +154,7 @@ describe("thread rest from the sidebar", () => {
     const bootstrap = await api.bootstrap();
     const navigation = await api.navigation();
     // Keep Controller foundation open while snoozing a different thread.
-    const other = decodeCodeThread({
+    const other = decodeThreadWithCheckout({
       ...bootstrap.threads[0],
       id: "00000000-0000-4000-8000-0000000006a1",
       title: "Check the build",
@@ -297,7 +297,7 @@ describe("thread rest from the sidebar", () => {
         await userEvent.click(screen.getByRole("button", { name: "Custom…" }));
 
       // Another window snoozes the same thread after this chooser loaded its head.
-      const replacement = decodeCodeThread({
+      const replacement = decodeThreadWithCheckout({
         ...other,
         version: 8,
         snooze: { until: "2099-05-01T00:00:00.000Z", at: "2026-07-21T12:00:00.000Z" },
@@ -466,7 +466,7 @@ describe("thread rest from the sidebar", () => {
       const listed = (await base.bootstrap()).threads[0];
       if (listed === undefined) throw new Error("The Code fixture listed no thread.");
       return [
-        decodeCodeThread({
+        decodeThreadWithCheckout({
           ...listed,
           lifecycle: "waiting",
           snooze: { until: "2099-01-01T00:00:00.000Z", at: "2026-07-21T12:00:00.000Z" },
@@ -604,13 +604,13 @@ describe("thread rest from the sidebar", () => {
     const execute = vi.fn<ChatClient["execute"]>(async (command) => {
       if (command.kind === "pin-chat-thread") {
         const { pinned: _pinned, ...unpinned } = held;
-        held = decodeChatThread({
+        held = decodeThreadWithoutFolder({
           ...unpinned,
           ...(command.pinned ? { pinned: true } : {}),
           version: held.version + 1,
         });
       } else if (command.kind === "change-chat-thread-lifecycle") {
-        held = decodeChatThread({
+        held = decodeThreadWithoutFolder({
           ...held,
           lifecycle: command.lifecycle,
           version: held.version + 1,
@@ -666,7 +666,7 @@ describe("thread rest from the sidebar", () => {
   });
 
   it("pins, unpins and archives a Work thread from its sidebar row", async () => {
-    let held = decodeWorkThread({
+    let held = decodeThreadWithFolderGrant({
       id: workThreadId,
       projectId: workProjectId,
       title: "Draft brief",
@@ -683,13 +683,13 @@ describe("thread rest from the sidebar", () => {
     const execute = vi.fn<WorkThreadClient["execute"]>(async (command) => {
       if (command.kind === "pin-work-thread") {
         const { pinned: _pinned, ...unpinned } = held;
-        held = decodeWorkThread({
+        held = decodeThreadWithFolderGrant({
           ...unpinned,
           ...(command.pinned ? { pinned: true } : {}),
           version: held.version + 1,
         });
       } else if (command.kind === "change-work-thread-lifecycle") {
-        held = decodeWorkThread({
+        held = decodeThreadWithFolderGrant({
           ...held,
           lifecycle: command.lifecycle,
           version: held.version + 1,
@@ -734,7 +734,7 @@ describe("thread rest from the sidebar", () => {
     "puts a Work thread's pin back when a Settle from its %s is undone, each command at the version the one before it left",
     async (place) => {
       const onBoard = place === "Board card";
-      let held = decodeWorkThread({
+      let held = decodeThreadWithFolderGrant({
         id: workThreadId,
         projectId: workProjectId,
         title: "Draft brief",
@@ -761,11 +761,15 @@ describe("thread rest from the sidebar", () => {
         const version = held.version + 1;
         if (command.kind === "complete-work-thread") {
           // Settling drops the pin.
-          held = decodeWorkThread({ ...rest, completedAt: "2026-07-26T10:00:00.000Z", version });
+          held = decodeThreadWithFolderGrant({
+            ...rest,
+            completedAt: "2026-07-26T10:00:00.000Z",
+            version,
+          });
         } else if (command.kind === "reopen-work-thread") {
-          held = decodeWorkThread({ ...rest, version });
+          held = decodeThreadWithFolderGrant({ ...rest, version });
         } else if (command.kind === "pin-work-thread") {
-          held = decodeWorkThread({
+          held = decodeThreadWithFolderGrant({
             ...rest,
             ...(command.pinned ? { pinned: true } : {}),
             version,

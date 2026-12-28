@@ -11,9 +11,11 @@ import {
   decodeWindowId,
   LINEAR_ISSUE_CREATE_OPERATION,
   type CodeProjectPullRequestMergeRecorded,
-  type CodeThread,
+  type ThreadWithCheckout,
   type LinkedIssueRef,
   type WindowId,
+  type ProviderModelId,
+  type UtcTimestamp,
 } from "@octant/contracts";
 import { CodeProjectPullRequestService } from "./codeProjectPullRequestService";
 import { GhPullRequestActionPort } from "./ghPullRequestActionPort";
@@ -36,15 +38,16 @@ import type { ProjectForgeHost } from "../github/projectForgeHost";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 
-function makeThread(overrides: Partial<CodeThread> = {}): CodeThread {
+function makeThread(overrides: Partial<ThreadWithCheckout> = {}): ThreadWithCheckout {
   return {
     id: decodeThreadId("20000000-0000-4000-8000-000000000001"),
     projectId: decodeProjectId("30000000-0000-4000-8000-000000000001"),
     checkoutId: decodeCodeCheckoutId("40000000-0000-4000-8000-000000000001"),
-    repositoryId: "repo-1" as CodeThread["repositoryId"],
+    repositoryId: "repo-1" as ThreadWithCheckout["repositoryId"],
     providerInstanceId: decodeProviderInstanceId("50000000-0000-4000-8000-000000000001"),
-    modelId: "gpt-5" as CodeThread["modelId"],
-    bindingRevisionId: "60000000-0000-4000-8000-000000000001" as CodeThread["bindingRevisionId"],
+    modelId: "gpt-5" as ProviderModelId,
+    bindingRevisionId:
+      "60000000-0000-4000-8000-000000000001" as ThreadWithCheckout["bindingRevisionId"],
     title: "PR & Issue Test",
     lifecycle: "active",
     executionPolicy: "full-access",
@@ -55,11 +58,11 @@ function makeThread(overrides: Partial<CodeThread> = {}): CodeThread {
       branchIntent: "feat/demo",
       remoteName: "origin",
       outcomeKind: "opened-pr",
-      confirmedAt: "2026-11-01T00:00:00.000Z" as CodeThread["createdAt"],
+      confirmedAt: "2026-11-01T00:00:00.000Z" as UtcTimestamp,
     },
     version: decodeAggregateVersion(1),
-    createdAt: "2026-11-01T00:00:00.000Z" as CodeThread["createdAt"],
-    updatedAt: "2026-11-01T00:00:00.000Z" as CodeThread["updatedAt"],
+    createdAt: "2026-11-01T00:00:00.000Z" as UtcTimestamp,
+    updatedAt: "2026-11-01T00:00:00.000Z" as UtcTimestamp,
     ...overrides,
   };
 }
@@ -1317,7 +1320,7 @@ describe("extended pull-request forge actions", () => {
 describe("extended octant_pull_request tool operations", () => {
   /** `strict` left out leaves the option absent, which reads as Strict. */
   function setup(
-    executionPolicy: CodeThread["executionPolicy"] = "full-access",
+    executionPolicy: ThreadWithCheckout["executionPolicy"] = "full-access",
     turnWindowId: WindowId = windowId,
     strict?: boolean,
     standingMerge?: () => "project" | "routine" | undefined,

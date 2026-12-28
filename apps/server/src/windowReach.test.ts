@@ -77,11 +77,12 @@ function fixture(input: {
               },
             }
           : undefined,
-      readCodeThread: (id: unknown) =>
+      readThreadWithCheckout: (id: unknown) =>
         id === ids.code
           ? { projectId: input.codeProject ?? onDesk, lifecycle: input.codeLifecycle ?? "active" }
           : undefined,
-      readChatThread: (id: unknown) => (id === ids.chat ? { lifecycle: "active" } : undefined),
+      readThreadWithoutFolder: (id: unknown) =>
+        id === ids.chat ? { lifecycle: "active" } : undefined,
     } as never,
     workThreads: {
       read: (id: unknown) =>

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeAgentRun,
-  decodeCodeThread,
-  decodeWorkThread,
+  decodeThreadWithCheckout,
+  decodeThreadWithFolderGrant,
   type AgentRun,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -35,7 +35,7 @@ const ids = {
 let counter = 0;
 const uuid = () => `84000000-0000-4000-8000-${String(++counter).padStart(12, "1")}`;
 
-const workThread = decodeWorkThread({
+const workThread = decodeThreadWithFolderGrant({
   id: ids.thread,
   projectId: ids.project,
   title: "Draft brief",
@@ -49,7 +49,7 @@ const workThread = decodeWorkThread({
   updatedAt: NOW,
 });
 
-const codeThread = decodeCodeThread({
+const codeThread = decodeThreadWithCheckout({
   id: ids.thread,
   projectId: ids.project,
   bindingRevisionId: ids.binding,
@@ -213,7 +213,7 @@ describe("agent result delivery to a Work or Code parent", () => {
   });
 
   it("holds a Work parent's result while a person's Done mark stands, then delivers it", async () => {
-    let parent = decodeWorkThread({ ...workThread, completionConfirmed: true });
+    let parent = decodeThreadWithFolderGrant({ ...workThread, completionConfirmed: true });
     const work = workPort(true, () => parent);
 
     expect(await work.port.dispatch([run])).toEqual({
@@ -222,7 +222,7 @@ describe("agent result delivery to a Work or Code parent", () => {
     });
     expect(work.startFirstTurn).not.toHaveBeenCalled();
 
-    parent = decodeWorkThread({ ...workThread, version: 3 });
+    parent = decodeThreadWithFolderGrant({ ...workThread, version: 3 });
     expect(await work.port.dispatch([run])).toMatchObject({ kind: "dispatched" });
     expect(work.startFirstTurn).toHaveBeenCalledTimes(1);
   });
@@ -237,7 +237,9 @@ describe("agent result delivery to a Work or Code parent", () => {
       resultText: () => "Found the regression.",
       isEnabled: () => true,
       readThread: () =>
-        reads++ === 0 ? workThread : decodeWorkThread({ ...workThread, completionConfirmed: true }),
+        reads++ === 0
+          ? workThread
+          : decodeThreadWithFolderGrant({ ...workThread, completionConfirmed: true }),
       startFirstTurn,
     });
 

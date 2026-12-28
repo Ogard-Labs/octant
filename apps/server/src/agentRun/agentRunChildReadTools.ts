@@ -1,4 +1,4 @@
-import type { CodeThread } from "@octant/contracts";
+import type { ThreadWithCheckout } from "@octant/contracts";
 import type { ImageDescriber } from "../harness/imageDescription";
 import { lookToolForThread } from "../image/lookTool";
 import type { GithubReadToolService } from "../github/githubReadToolService";
@@ -50,7 +50,7 @@ export function childGithubTools(input: {
   readonly github: Pick<GithubReadToolService, "createToolSet">;
   /** The same check the lead's tool passes: the integration is effective. */
   readonly effective: (create: () => AppManagedToolSet) => AppManagedToolSet | undefined;
-  readonly readThread: () => CodeThread | undefined;
+  readonly readThread: () => ThreadWithCheckout | undefined;
 }): AppManagedToolSet | undefined {
   const { host } = input;
   const window = host.window();

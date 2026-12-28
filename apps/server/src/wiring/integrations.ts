@@ -464,7 +464,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     const githubForgeBridge = createGithubForgeBridge({
       projects: {
         accounts: projectGithubAccounts,
-        threadProject: (id) => persistence.readCodeThread(id)?.projectId,
+        threadProject: (id) => persistence.readThreadWithCheckout(id)?.projectId,
         profile: projectProfile,
       },
       ...(githubCommand === undefined ? {} : { command: githubCommand }),
@@ -663,7 +663,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         : Promise.resolve({ kind: "refused", reason: "Connect Linear to authorize this host." });
     const linearAccountForThread = (threadId: string): string | undefined => {
       try {
-        const thread = persistence.readCodeThread(decodeThreadId(threadId));
+        const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         if (thread === undefined) return undefined;
         const project = persistence.readProject(thread.projectId);
         return project?.type === "code" ? project.linearTarget?.accountRef : undefined;
@@ -692,7 +692,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         linearAccountForThread,
         port: defaultTracker,
         githubPort: (threadId, host = "github.com") => {
-          const thread = persistence.readCodeThread(decodeThreadId(threadId));
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           if (!thread || !githubCommand) return trackerPort();
           const readProfile = () => projectProfile(thread.projectId);
           const profile = readProfile();
@@ -735,7 +735,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         eligibleTerminalSessionFolders({
           project: projectId === undefined ? undefined : persistence.readProject(projectId),
           projectFolder: folder,
-          threads: persistence.readCodeThreads(),
+          threads: persistence.readThreadsWithCheckout(),
           readCheckout: (threadId) => persistence.readCodeThreadView(threadId)?.checkout,
           loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
           loadManagedSetForThread: (threadId) =>

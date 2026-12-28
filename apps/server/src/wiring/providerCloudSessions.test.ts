@@ -41,7 +41,10 @@ describe("cloud job thread authority", () => {
       checkoutId: "fixture-checkout",
     };
     wireProviderCloudSessions({
-      persistence: { readCodeThread: () => thread, readProviderInstances: () => [] } as never,
+      persistence: {
+        readThreadWithCheckout: () => thread,
+        readProviderInstances: () => [],
+      } as never,
       codeProjectAccess: {
         standingAuthority: (_project: unknown, read: () => boolean) => read(),
         canAccessProject: () => true,

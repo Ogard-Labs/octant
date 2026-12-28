@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach } from "vitest";
 import {
   decodeCodeCheckoutIdentity,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeProjectFilePath,
   decodeWindowId,
 } from "@octant/contracts";
@@ -49,7 +49,7 @@ export function codeLanguageReferencesFixture(
   writeFileSync(join(outside, "private.ts"), "private source");
   symlinkSync(join(outside, "private.ts"), join(checkout, "escape.ts"));
   const repositoryId = `repo_${"a".repeat(64)}`;
-  const thread = decodeCodeThread({
+  const thread = decodeThreadWithCheckout({
     id: "20000000-0000-4000-8000-000000000001",
     projectId: "40000000-0000-4000-8000-000000000001",
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",

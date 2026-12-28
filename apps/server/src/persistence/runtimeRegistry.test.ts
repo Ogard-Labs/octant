@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
-import { ChatThread, decodeHostAnswer, WorkThread } from "@octant/contracts";
+import { ThreadWithoutFolder, decodeHostAnswer, ThreadWithFolderGrant } from "@octant/contracts";
 import { EventRegistry } from "./eventRegistry";
 import { REMOTE_ACCESS_EVENT_NAMES } from "@octant/contracts/remote-access";
 import { HOST_PUSH_SENDER_EVENT_NAMES } from "@octant/contracts/remote-push-notifications";
@@ -821,7 +821,9 @@ describe("createPhase1RuntimeRegistries", () => {
       expect(() => registry.decodePersisted(name, 1, withPin("yes"))).toThrow(EventPayloadInvalid);
 
       // Model the previous field set on both sides of the compatibility boundary.
-      const { pinned: _pin, ...fields } = (mode === "work" ? WorkThread : ChatThread).fields;
+      const { pinned: _pin, ...fields } = (
+        mode === "work" ? ThreadWithFolderGrant : ThreadWithoutFolder
+      ).fields;
       const previous = Schema.Struct({
         kind: Schema.Literal("thread-updated"),
         thread: Schema.Struct(fields),

@@ -5,11 +5,11 @@
 
 import {
   decodeThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProjectId,
   type SiblingThreadId,
   type WorkAccess,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { permissionModeOf, workThreadAccessOfMode } from "@octant/domain";
 import type {
@@ -29,8 +29,8 @@ import type { PeerThreadActionsJournal } from "./peerThreadActionsJournal";
 import type { PeerThreadActionsHostPort } from "./peerThreadsService";
 
 export interface PeerThreadActionsHostDependencies {
-  readonly readCodeThread: (threadId: string) => CodeThread | undefined;
-  readonly readWorkThread: (threadId: string) => WorkThread | undefined;
+  readonly readThreadWithCheckout: (threadId: string) => ThreadWithCheckout | undefined;
+  readonly readThreadWithFolderGrant: (threadId: string) => ThreadWithFolderGrant | undefined;
   readonly journal: Pick<PeerThreadActionsJournal, "startedBy" | "recordReceived">;
   /** Code's thread actions, bound once the Code runtime has wired. */
   readonly code: () => ThreadActionsForCaller | undefined;
@@ -71,16 +71,16 @@ export function createPeerThreadActionsHost(
 ): PeerThreadActionsHostPort {
   const readThread = (projectId: ProjectId, threadId: SiblingThreadId) => {
     const id = String(threadId);
-    let code: CodeThread | undefined;
-    let work: WorkThread | undefined;
+    let code: ThreadWithCheckout | undefined;
+    let work: ThreadWithFolderGrant | undefined;
     try {
-      code = deps.readCodeThread(String(decodeThreadId(id)));
+      code = deps.readThreadWithCheckout(String(decodeThreadId(id)));
     } catch {
       code = undefined;
     }
     if (code === undefined) {
       try {
-        work = deps.readWorkThread(String(decodeThreadId(id)));
+        work = deps.readThreadWithFolderGrant(String(decodeThreadId(id)));
       } catch {
         work = undefined;
       }

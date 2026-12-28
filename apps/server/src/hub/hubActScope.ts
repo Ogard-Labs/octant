@@ -121,14 +121,18 @@ export function hubActRefusal(
  * thread, and for an id that names no thread here.
  */
 export function codeOrWorkThreadProjectId(sources: {
-  readonly readCodeThread: (threadId: ThreadId) => { readonly projectId: ProjectId } | undefined;
-  readonly readWorkThread: (threadId: ThreadId) => { readonly projectId: ProjectId } | undefined;
+  readonly readThreadWithCheckout: (
+    threadId: ThreadId,
+  ) => { readonly projectId: ProjectId } | undefined;
+  readonly readThreadWithFolderGrant: (
+    threadId: ThreadId,
+  ) => { readonly projectId: ProjectId } | undefined;
 }): (threadId: string) => string | undefined {
   return (threadId) => {
     try {
       const projectId =
-        sources.readCodeThread(decodeThreadId(threadId))?.projectId ??
-        sources.readWorkThread(decodeThreadId(threadId))?.projectId;
+        sources.readThreadWithCheckout(decodeThreadId(threadId))?.projectId ??
+        sources.readThreadWithFolderGrant(decodeThreadId(threadId))?.projectId;
       return projectId === undefined ? undefined : String(projectId);
     } catch {
       return undefined;

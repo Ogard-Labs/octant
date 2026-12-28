@@ -22,12 +22,12 @@ import { suggestion as otherThreadSuggestion } from "./decisions/decisions.test-
 import { noNavigatorProposals } from "./navigator/navigatorConversation.test-fixture";
 import {
   decodeBindingRevisionId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
   decodeCodePlannerView,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWorkspaceOperation,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -579,7 +579,7 @@ describe("App", () => {
           ownershipReceiptId: "90000000-0000-4000-8000-000000000001",
         });
         if (checkout.kind !== "managed-worktree") throw new Error("Expected a managed checkout");
-        const thread = decodeCodeThread({
+        const thread = decodeThreadWithCheckout({
           ...original.thread,
           id: command.threadId,
           title: command.title,
@@ -1774,7 +1774,7 @@ describe("App", () => {
     const api = codes();
     const base = await api.bootstrap();
     const view = await api.thread(codeThreadId);
-    const coordinator = decodeCodeThread({
+    const coordinator = decodeThreadWithCheckout({
       ...view.thread,
       id: "00000000-0000-4000-8000-000000000893",
       title: "Release train",
@@ -1896,7 +1896,7 @@ describe("App", () => {
     ];
     try {
       const onServer = (title: string, id: string, extra: object) =>
-        decodeCodeThread({
+        decodeThreadWithCheckout({
           ...view.thread,
           id,
           title,
@@ -4405,7 +4405,7 @@ describe("App", () => {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(async () => ({
         kind: "thread-created" as const,
-        thread: decodeWorkThread({
+        thread: decodeThreadWithFolderGrant({
           id: workThreadId,
           projectId: workProjectId,
           title: "Draft brief",
@@ -4565,7 +4565,7 @@ describe("App", () => {
   it("keeps an uncertain first Work request private when its response is lost", async () => {
     const user = userEvent.setup();
     const shellApi = client(workShellBootstrap());
-    const createdWorkThread = decodeWorkThread({
+    const createdWorkThread = decodeThreadWithFolderGrant({
       id: workThreadId,
       projectId: workProjectId,
       title: "Draft brief",
@@ -4778,7 +4778,7 @@ describe("App", () => {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(async () => ({
         kind: "thread-created" as const,
-        thread: decodeWorkThread({
+        thread: decodeThreadWithFolderGrant({
           id: workThreadId,
           projectId: workProjectId,
           title: "Release checklist",
@@ -4880,7 +4880,7 @@ describe("App", () => {
         createCount += 1;
         return {
           kind: "thread-created" as const,
-          thread: decodeWorkThread({
+          thread: decodeThreadWithFolderGrant({
             id: createCount === 1 ? workThreadId : secondWorkThreadId,
             projectId: workProjectId,
             title: command.title ?? "Background work",

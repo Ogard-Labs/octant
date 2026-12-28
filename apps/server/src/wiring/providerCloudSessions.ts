@@ -130,7 +130,7 @@ export function wireProviderCloudSessions(
               }),
       }),
     context: (windowId, threadId, signal, principal) => {
-      const stored = persistence.readCodeThread(threadId);
+      const stored = persistence.readThreadWithCheckout(threadId);
       if (stored === undefined || stored.lifecycle !== "active") return undefined;
       if (principal?.kind === "remote-device") return undefined;
       const isDevice = principal?.kind === "person-paired-device";
@@ -145,7 +145,7 @@ export function wireProviderCloudSessions(
       }
       const projectId = stored.projectId;
       const threadUnchanged = () => {
-        const next = persistence.readCodeThread(threadId);
+        const next = persistence.readThreadWithCheckout(threadId);
         return (
           next !== undefined &&
           next.lifecycle === "active" &&
@@ -181,7 +181,7 @@ export function wireProviderCloudSessions(
         projectId,
         current,
         canSubmit: () => {
-          const next = persistence.readCodeThread(threadId);
+          const next = persistence.readThreadWithCheckout(threadId);
           return (
             next !== undefined &&
             input.codeSessionAuthority.effectiveThread(windowId, next).executionPolicy !== "plan"

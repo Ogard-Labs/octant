@@ -1,6 +1,6 @@
 import {
   decodeWorkRequest,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeThreadId,
   decodeWorkflow,
   decodeProjectId as decodeWorkProjectId,
@@ -59,7 +59,7 @@ describe("composeWorkOverviewProjection", () => {
   it("composes active Work threads from the Work thread spine", () => {
     const threadId = decodeThreadId("88888888-8888-4888-8888-888888888888");
     const overview = composeWorkOverviewProjection(new WorkArtifactProjection(), ids.project, [
-      decodeWorkThread({
+      decodeThreadWithFolderGrant({
         id: threadId,
         projectId: decodeWorkProjectId(String(ids.project)),
         title: "Prepare the brief",
@@ -83,7 +83,7 @@ describe("composeWorkOverviewProjection", () => {
     const ordinaryThreadId = decodeThreadId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     const workflowId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     const threads = [
-      decodeWorkThread({
+      decodeThreadWithFolderGrant({
         id: workflowThreadId,
         projectId: decodeWorkProjectId(String(ids.project)),
         title: "Prepare the brief",
@@ -94,7 +94,7 @@ describe("composeWorkOverviewProjection", () => {
         createdAt: occurredAt,
         updatedAt: "2026-07-23T12:02:00.000Z",
       }),
-      decodeWorkThread({
+      decodeThreadWithFolderGrant({
         id: ordinaryThreadId,
         projectId: decodeWorkProjectId(String(ids.project)),
         title: "Ask a quick question",
@@ -135,7 +135,7 @@ describe("composeWorkOverviewProjection", () => {
     const settled = composeWorkOverviewProjection(
       new WorkArtifactProjection(),
       ids.project,
-      threads.map((thread) => decodeWorkThread({ ...thread, completedAt: occurredAt })),
+      threads.map((thread) => decodeThreadWithFolderGrant({ ...thread, completedAt: occurredAt })),
       workflows,
     );
     expect(settled.workflowsAndThreads).toEqual([]);
@@ -143,7 +143,7 @@ describe("composeWorkOverviewProjection", () => {
 
   it("does not surface a completed workflow's thread as a workflow item once its lifecycle-driving thread is no longer active", () => {
     const threadId = decodeThreadId("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
-    const thread = decodeWorkThread({
+    const thread = decodeThreadWithFolderGrant({
       id: threadId,
       projectId: decodeWorkProjectId(String(ids.project)),
       title: "Prepare the brief",
@@ -179,7 +179,7 @@ describe("composeWorkOverviewProjection", () => {
 
   it("does not surface an active thread after the user confirmed its workflow complete", () => {
     const threadId = decodeThreadId("cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd");
-    const thread = decodeWorkThread({
+    const thread = decodeThreadWithFolderGrant({
       id: threadId,
       projectId: decodeWorkProjectId(String(ids.project)),
       title: "Completed brief",
@@ -214,7 +214,7 @@ describe("composeWorkOverviewProjection", () => {
 
   it("retains an archived thread when it still owns an active workflow", () => {
     const threadId = decodeThreadId("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
-    const thread = decodeWorkThread({
+    const thread = decodeThreadWithFolderGrant({
       id: threadId,
       projectId: decodeWorkProjectId(String(ids.project)),
       title: "Paused brief",
@@ -250,7 +250,7 @@ describe("composeWorkOverviewProjection", () => {
 
   it("preserves workflow membership supplied outside the bounded workflow slice", () => {
     const threadId = decodeThreadId("12121212-1212-4121-8121-121212121212");
-    const thread = decodeWorkThread({
+    const thread = decodeThreadWithFolderGrant({
       id: threadId,
       projectId: decodeWorkProjectId(String(ids.project)),
       title: "Older workflow",
@@ -277,7 +277,7 @@ describe("composeWorkOverviewProjection", () => {
 
   it("uses unbounded workflow membership for archived threads before filtering them", () => {
     const threadId = decodeThreadId("13131313-1313-4131-8131-131313131313");
-    const thread = decodeWorkThread({
+    const thread = decodeThreadWithFolderGrant({
       id: threadId,
       projectId: decodeWorkProjectId(String(ids.project)),
       title: "Older paused workflow",

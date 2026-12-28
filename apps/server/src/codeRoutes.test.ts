@@ -6,7 +6,7 @@ import {
   HELD_STREAM_MEDIA_TYPE,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceContentId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodeCodeOperationId,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
@@ -55,7 +55,7 @@ const checkout = decodeCodeCheckoutIdentity({
   observedAt: now,
 });
 
-const thread = decodeCodeThread({
+const thread = decodeThreadWithCheckout({
   id: threadId,
   projectId,
   bindingRevisionId,

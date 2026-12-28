@@ -1,5 +1,5 @@
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   type CodePlannerThreadCreation,
   type CodePlannerView,
 } from "@octant/contracts";
@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createPlannerProposalTask } from "./plannerProposalCreation";
 
 const now = "2026-11-02T00:00:00.000Z";
-const thread = decodeCodeThread({
+const thread = decodeThreadWithCheckout({
   id: "10000000-0000-4000-8000-000000000001",
   projectId: "10000000-0000-4000-8000-000000000002",
   bindingRevisionId: "10000000-0000-4000-8000-000000000003",
@@ -74,7 +74,7 @@ describe("creating the task a person approved from a planner proposal", () => {
     );
     const replacement = {
       kind: "create-code-thread" as const,
-      thread: decodeCodeThread({ ...thread, id: "10000000-0000-4000-8000-000000000011" }),
+      thread: decodeThreadWithCheckout({ ...thread, id: "10000000-0000-4000-8000-000000000011" }),
     };
     const newerPending = { ...review, proposalVersion: 4 as never };
     await createPlannerProposalTask(

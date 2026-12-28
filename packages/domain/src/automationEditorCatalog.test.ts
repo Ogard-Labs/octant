@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentProfile } from "@octant/contracts/agent-profile";
-import type { CodeBootstrap, CodeThread } from "@octant/contracts/code";
+import type { CodeBootstrap, ThreadWithCheckout } from "@octant/contracts/code";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { decodeBindingReceiptId } from "@octant/contracts/projects";
 import {
@@ -89,7 +89,7 @@ function managedCodeBootstrap(): CodeBootstrap {
     version: 1,
     createdAt: now,
     updatedAt: now,
-  } as CodeThread;
+  } as ThreadWithCheckout;
   return {
     settings: {
       defaultExecutionPolicy: "approval-gated",

@@ -5,7 +5,7 @@ import type {
   ArchivedWorktreeRefusalReason,
   CodeCheckoutId,
   CodeCheckoutIdentity,
-  CodeThread,
+  ThreadWithCheckout,
   ThreadId,
   ProjectId,
   RemoveArchivedWorktreeResult,
@@ -21,8 +21,8 @@ const MAX_SIZE_ENTRIES = 200_000;
 const MAX_LISTED = 1_000;
 
 export interface ArchivedWorktreesDependencies {
-  readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
-  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThreadsWithCheckout: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
   /** Loads a multi-repository worktree set for a thread, when present. */
@@ -109,11 +109,13 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
   // A removal on archive goes ahead only while the thread is still archived
   // and idle; a Restore that lands before the receipt is locked stops it.
   const stillArchivedAndIdle = (threadId: ThreadId): boolean =>
-    dependencies.readCodeThread(threadId)?.lifecycle === "archived" &&
+    dependencies.readThreadWithCheckout(threadId)?.lifecycle === "archived" &&
     !dependencies.turnInProgress(threadId) &&
     dependencies.workGoing?.(threadId) !== true;
 
-  async function ownedReceipt(thread: CodeThread): Promise<ManagedWorktreeReceipt | undefined> {
+  async function ownedReceipt(
+    thread: ThreadWithCheckout,
+  ): Promise<ManagedWorktreeReceipt | undefined> {
     const checkout = dependencies.readCodeCheckout(thread.checkoutId);
     if (checkout?.kind !== "managed-worktree") return undefined;
     const receipt = await dependencies
@@ -122,7 +124,9 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
     return receipt?.state === "ready" || receipt?.state === "cleanup-pending" ? receipt : undefined;
   }
 
-  async function ownedSet(thread: CodeThread): Promise<LoadedManagedWorktreeSet | undefined> {
+  async function ownedSet(
+    thread: ThreadWithCheckout,
+  ): Promise<LoadedManagedWorktreeSet | undefined> {
     if (dependencies.loadSetForThread === undefined) return undefined;
     const loaded = await dependencies.loadSetForThread(String(thread.id)).catch(() => undefined);
     if (loaded === undefined) return undefined;
@@ -134,7 +138,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
   return {
     async list(): Promise<ReadonlyArray<ArchivedWorktree>> {
       const listed: ArchivedWorktree[] = [];
-      for (const thread of dependencies.readCodeThreads()) {
+      for (const thread of dependencies.readThreadsWithCheckout()) {
         if (thread.lifecycle !== "archived") continue;
         const receipt = await ownedReceipt(thread);
         if (receipt !== undefined) {
@@ -186,7 +190,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
     },
 
     async remove(threadId: ThreadId): Promise<RemoveArchivedWorktreeResult> {
-      const thread = dependencies.readCodeThread(threadId);
+      const thread = dependencies.readThreadWithCheckout(threadId);
       if (thread === undefined) return refused("not-found");
       if (thread.lifecycle !== "archived") return refused("not-archived");
       if (dependencies.turnInProgress(threadId)) return refused("turn-running");
@@ -237,7 +241,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
      * pushed or merged, and refuses everything else, which then stays listed.
      */
     async reclaimOnArchive(threadId: ThreadId): Promise<void> {
-      const thread = dependencies.readCodeThread(threadId);
+      const thread = dependencies.readThreadWithCheckout(threadId);
       if (thread?.lifecycle !== "archived") return;
       if (dependencies.cleanupOnArchive?.(thread.projectId) === false) return;
       // A turn still running keeps its worktree; it stays listed in Settings.

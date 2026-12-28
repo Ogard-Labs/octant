@@ -143,7 +143,7 @@ import {
 } from "react";
 import { buildModelPickerGroups, resolveStrict } from "@octant/domain";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { ChatThread, ChatTurnId } from "@octant/contracts/chat";
+import type { ThreadWithoutFolder, ChatTurnId } from "@octant/contracts/chat";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import { useChatController } from "../chat/useChatController";
 import type { ChatController, ChatReadCursorStore } from "../chat/useChatController";
@@ -231,7 +231,7 @@ import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-cl
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
 import { isScratchProject, listedProjectNames } from "../projects/scratchProject";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
-import type { WorkThread, SideChatSidecar } from "@octant/contracts";
+import type { ThreadWithFolderGrant, SideChatSidecar } from "@octant/contracts";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { LocalServerClient } from "@octant/client-runtime";
@@ -447,7 +447,7 @@ export interface WorkspaceViewProps {
   readonly workPromotionController: WorkPromotionController;
   readonly workMutationClient?: WorkMutationClient;
   readonly workThreadClient?: WorkThreadClient;
-  readonly workThreads?: ReadonlyArray<WorkThread>;
+  readonly workThreads?: ReadonlyArray<ThreadWithFolderGrant>;
   readonly workProjectConversationIds?: ReadonlyArray<ThreadId>;
   readonly workNavigationRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly onRefreshWorkThreads?: () => void;
@@ -459,7 +459,7 @@ export interface WorkspaceViewProps {
    */
   readonly sideTaskNavigationRevision?: number | undefined;
   readonly workRequestClient?: WorkRequestClient;
-  readonly onWorkThreadUpdated?: (thread: WorkThread) => void;
+  readonly onWorkThreadUpdated?: (thread: ThreadWithFolderGrant) => void;
   readonly codeProviderChoices: ReadonlyArray<CodeThreadProviderChoice>;
   readonly openInApplications?: ReadonlyArray<OpenInApplicationId>;
   /**
@@ -4677,7 +4677,7 @@ function OrdinaryChatThreadWorkspace(
               {...(props.onOpenThread === undefined
                 ? {}
                 : {
-                    onThreadBranched: (thread: ChatThread) =>
+                    onThreadBranched: (thread: ThreadWithoutFolder) =>
                       props.onOpenThread?.(thread.id, thread.title, thread.projectId),
                   })}
               {...(props.onOpenSideChat === undefined
@@ -4783,7 +4783,7 @@ function WorkProjectOverviewSlot(props: {
   readonly client?: WorkOverviewClient;
   readonly threadClient?: WorkThreadClient;
   readonly turnClient?: WorkTurnClient;
-  readonly threads?: ReadonlyArray<WorkThread>;
+  readonly threads?: ReadonlyArray<ThreadWithFolderGrant>;
   readonly navigationRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly changeRevision?: number;
   readonly hostId?: import("@octant/contracts/host").HostId;

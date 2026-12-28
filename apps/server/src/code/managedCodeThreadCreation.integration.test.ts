@@ -20,7 +20,7 @@ import {
   decodeBindingRevisionId,
   decodeCodeOperationId,
   decodeCodeRepositoryId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   type ThreadId,
   decodeProjectId,
@@ -31,7 +31,7 @@ import {
   decodeCodeCheckoutIdentity,
   type CodeCheckoutIdentity,
   type CodeRuntimeWork,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -179,7 +179,7 @@ class MemoryReceipts {
 function harness(
   options: {
     readonly fetch?: "fetched" | "failed" | "interrupted";
-    readonly threads?: ReadonlyArray<CodeThread>;
+    readonly threads?: ReadonlyArray<ThreadWithCheckout>;
     readonly forkPoint?: CodeForkPoint;
     /** How a fork's conversation reads; defaults to a source whose history hands over. */
     readonly forkConversation?: CodeForkConversationReader;
@@ -263,15 +263,16 @@ function harness(
   const persistence: CodePersistencePort = {
     journal: options.journal ?? journal,
     readCodeSettings: () => undefined,
-    readCodeThread: (id) => options.threads?.find((entry) => String(entry.id) === String(id)),
+    readThreadWithCheckout: (id) =>
+      options.threads?.find((entry) => String(entry.id) === String(id)),
     readThreadIdModes: (id) => {
       if (options.connection !== undefined) return readThreadIdModes(options.connection, id);
       return options.threads?.some((entry) => String(entry.id) === id) === true ? ["code"] : [];
     },
-    readCodeThreads: () => options.threads ?? [],
-    readListedCodeThreads: () =>
+    readThreadsWithCheckout: () => options.threads ?? [],
+    readListedThreadsWithCheckout: () =>
       (options.threads ?? []).filter((thread) => thread.lifecycle !== "archived"),
-    readArchivedCodeThreads: () => [],
+    readArchivedThreadsWithCheckout: () => [],
     readCodeThreadActivity: () => [],
     readCodeThreadActivityTime: () => undefined,
     readCodeRuntimeWorks: (id) =>
@@ -404,8 +405,8 @@ const forkConversationMarkedBy =
 const readableForkConversation = forkConversationMarkedBy(() => false);
 
 /** The thread a fork comes from, as the host holds it. */
-function sourceThread(): CodeThread {
-  return decodeCodeThread({
+function sourceThread(): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: sourceThreadId,
     projectId,
     bindingRevisionId,
@@ -1114,7 +1115,8 @@ describe("a thread made from a thread marked with outside content", () => {
     host.markSource();
     const { codeService } = forkingHarness(host);
     const restore = createCheckpointCodePort({
-      readCodeThread: (id) => (String(id) === String(sourceThreadId) ? sourceThread() : undefined),
+      readThreadWithCheckout: (id) =>
+        String(id) === String(sourceThreadId) ? sourceThread() : undefined,
       readProject: () => project,
       readOperationStart: () => undefined,
       execute: (window, command) => codeService.execute(window, command),
@@ -1297,10 +1299,10 @@ describe("a thread confirmed from a marked planner thread's proposal", () => {
         connection: host.connection,
         journal: host.journal,
         readProject: () => project,
-        readCodeThread: (id: ThreadId) =>
+        readThreadWithCheckout: (id: ThreadId) =>
           String(id) === String(sourceThreadId) ? sourceThread() : undefined,
         // Designation counts the Project's coordinators across its threads.
-        readCodeThreads: () => [sourceThread()],
+        readThreadsWithCheckout: () => [sourceThread()],
       } as unknown as PersistenceService,
       uuid: host.uuid,
       clock: () => now,
@@ -1591,7 +1593,7 @@ describe("moving a thread into its own worktree", () => {
   });
 
   it("refuses while another thread is writing to the same checkout, or its own turn runs", async () => {
-    const other = decodeCodeThread({
+    const other = decodeThreadWithCheckout({
       ...sourceThread(),
       id: "60000000-0000-4000-8000-000000000073",
     });
@@ -1607,7 +1609,7 @@ describe("moving a thread into its own worktree", () => {
       outcome: { status: "refused", reason: "turn-running" },
     });
     const plan = moving({
-      threads: [decodeCodeThread({ ...sourceThread(), executionPolicy: "plan" })],
+      threads: [decodeThreadWithCheckout({ ...sourceThread(), executionPolicy: "plan" })],
     });
     expect(await plan.codeService.execute(windowId, move)).toMatchObject({
       outcome: { status: "refused", reason: "plan" },
@@ -1628,7 +1630,10 @@ describe("moving a thread into its own worktree", () => {
 
   it("a Full access session grant does not survive the move", async () => {
     const sessionAuthority = new CodeSessionAuthorityStore();
-    const gated = decodeCodeThread({ ...sourceThread(), executionPolicy: "approval-gated" });
+    const gated = decodeThreadWithCheckout({
+      ...sourceThread(),
+      executionPolicy: "approval-gated",
+    });
     sessionAuthority.grantFullAccess(windowId, gated.id);
     const { codeService } = moving({ threads: [gated], sessionAuthority });
     const result = await codeService.execute(windowId, move);
@@ -1708,7 +1713,7 @@ describe("moving a thread into its own worktree", () => {
   });
 
   it("refuses to move a task that works in another of the Project's folders", async () => {
-    const elsewhere = decodeCodeThread({
+    const elsewhere = decodeThreadWithCheckout({
       ...sourceThread(),
       workingFolderId: `folder_${"a".repeat(64)}`,
     });
@@ -1723,7 +1728,7 @@ describe("moving a thread into its own worktree", () => {
       (folder) => folder.kind === "main",
     );
     if (mainFolder === undefined) throw new Error("no main folder");
-    const inMain = decodeCodeThread({ ...sourceThread(), workingFolderId: mainFolder.id });
+    const inMain = decodeThreadWithCheckout({ ...sourceThread(), workingFolderId: mainFolder.id });
     const main = moving({ threads: [inMain] });
     expect(
       await main.codeService.execute(windowId, { ...move, expectedVersion: inMain.version }),
@@ -1775,7 +1780,7 @@ describe("moving a thread into its own worktree", () => {
   });
 
   it("refuses to move an archived thread", async () => {
-    const archived = decodeCodeThread({ ...sourceThread(), lifecycle: "archived" });
+    const archived = decodeThreadWithCheckout({ ...sourceThread(), lifecycle: "archived" });
     const fixture = moving({ threads: [archived] });
     expect(await fixture.codeService.execute(windowId, move)).toMatchObject({
       outcome: { status: "refused", reason: "unavailable" },
@@ -1865,7 +1870,7 @@ describe("continuing a Code thread imported from Octant", () => {
       };
     });
     const fixture = harness({
-      threads: [decodeCodeThread({ ...sourceThread(), checkoutId: importedCheckoutId })],
+      threads: [decodeThreadWithCheckout({ ...sourceThread(), checkoutId: importedCheckoutId })],
       checkouts: [importedCheckout],
       applySourceFiles,
       ...(options.onThreadCheckoutLeft === undefined
@@ -2122,7 +2127,7 @@ describe("continuing a Code thread imported from Octant on the Project's own che
     });
     const awaitsOwnWorktree = vi.fn(() => options.imported ?? true);
     const fixture = harness({
-      threads: [decodeCodeThread({ ...sourceThread(), checkoutId: sharedCheckoutId })],
+      threads: [decodeThreadWithCheckout({ ...sourceThread(), checkoutId: sharedCheckoutId })],
       checkouts: [checkoutOf(options.kind ?? "existing-worktree")],
       applySourceFiles,
       importedWorktrees: createImportedCodeWorktreePort({

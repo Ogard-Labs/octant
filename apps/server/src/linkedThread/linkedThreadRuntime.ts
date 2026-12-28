@@ -1,6 +1,6 @@
 import type {
   AgentRunAuthority,
-  ChatThread,
+  ThreadWithoutFolder,
   ChatThreadView,
   EventActor,
   LinkedThreadLimitSnapshot,
@@ -35,7 +35,7 @@ export interface LinkedThreadRuntimeOptions {
 function sourceThreadFor(
   options: LinkedThreadRuntimeOptions,
   command: LinkedThreadPromptPreviewCommand,
-): ChatThread | undefined {
+): ThreadWithoutFolder | undefined {
   if (command.sourceScope.mode !== "chat" || command.targetScope.mode !== "chat") return undefined;
   if (
     command.sourceScope.hostId !== LOCAL_HOST_ID ||

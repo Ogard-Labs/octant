@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeChatBootstrap,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeChatThreadView,
   decodeCodeBootstrap,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeBoardView,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeWorkThreadBootstrap,
 } from "@octant/contracts";
 import {
@@ -37,7 +37,7 @@ const now = "2026-08-05T10:00:00.000Z";
 const later = "2026-08-05T12:00:00.000Z";
 const mid = "2026-08-05T11:00:00.000Z";
 
-const chatThread = decodeChatThread({
+const chatThread = decodeThreadWithoutFolder({
   id: "00000000-0000-4000-8000-000000000001",
   title: "Chat alpha",
   lifecycle: "active",
@@ -51,7 +51,7 @@ const chatThread = decodeChatThread({
   updatedAt: now,
 });
 
-const workThread = decodeWorkThread({
+const workThread = decodeThreadWithFolderGrant({
   id: "00000000-0000-4000-8000-000000000101",
   projectId: "20000000-0000-4000-8000-000000000001",
   title: "Work brief",
@@ -164,7 +164,7 @@ const chatSettings = {
 
 describe("mobileInboxClient", () => {
   it("keeps Tools off from either phone listing without inferring it for older Chats", () => {
-    const restricted = decodeChatThread({
+    const restricted = decodeThreadWithoutFolder({
       ...chatThread,
       id: "00000000-0000-4000-8000-000000000002",
       toolsOff: true,
@@ -203,8 +203,8 @@ describe("mobileInboxClient", () => {
       chatThreads: [],
       workThreads: [{ ...workThread, completionConfirmed: true }],
       codeThreads: [
-        decodeCodeThread({ ...codeThread, markedDoneAt: mid }),
-        decodeCodeThread({
+        decodeThreadWithCheckout({ ...codeThread, markedDoneAt: mid }),
+        decodeThreadWithCheckout({
           ...codeThread,
           id: "10000000-0000-4000-8000-000000000002",
           completionReceiptId: "10000000-0000-4000-8000-000000000003",
@@ -248,7 +248,7 @@ describe("mobileInboxClient", () => {
       hostId,
       chatThreads: [{ ...chatThread, pinned: true }],
       workThreads: [{ ...workThread, pinned: true }],
-      codeThreads: [decodeCodeThread({ ...codeThread, pinned: false })],
+      codeThreads: [decodeThreadWithCheckout({ ...codeThread, pinned: false })],
     });
     expect(
       rows
@@ -265,7 +265,7 @@ describe("mobileInboxClient", () => {
       hostId,
       chatThreads: [chatThread],
       workThreads: [{ ...workThread, id }],
-      codeThreads: [decodeCodeThread({ ...codeThread, id })],
+      codeThreads: [decodeThreadWithCheckout({ ...codeThread, id })],
       chatRuntime: [{ threadId: id, executing: true, awaitingInput: true }],
       chatActivity: new Map([[id, 11]]),
       workActivity: new Map([[id, 22]]),
@@ -444,7 +444,7 @@ describe("mobileInboxClient", () => {
   it("gives each listed thread its own runtime report whatever order the reports arrive in", () => {
     const ids = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000020${n}`);
     const threads = ids.map((id, index) =>
-      decodeWorkThread({
+      decodeThreadWithFolderGrant({
         id,
         projectId: "20000000-0000-4000-8000-000000000001",
         title: `Work ${index}`,
@@ -1353,7 +1353,7 @@ describe("mobileInboxClient", () => {
   });
 
   it("preserves coordinator and worker metadata on Code and Work inbox rows", () => {
-    const workCoord = decodeWorkThread({
+    const workCoord = decodeThreadWithFolderGrant({
       id: "00000000-0000-4000-8000-000000000050",
       projectId: "20000000-0000-4000-8000-000000000001",
       title: "Work coordinator",
@@ -1364,7 +1364,7 @@ describe("mobileInboxClient", () => {
       createdAt: now,
       updatedAt: later,
     });
-    const workWorker = decodeWorkThread({
+    const workWorker = decodeThreadWithFolderGrant({
       id: "00000000-0000-4000-8000-000000000051",
       projectId: "20000000-0000-4000-8000-000000000001",
       title: "Work worker",

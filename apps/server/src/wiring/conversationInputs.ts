@@ -1,4 +1,4 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import type { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { decodeProviderInstanceId, isAcpAgentKind } from "@octant/contracts";
@@ -76,10 +76,10 @@ export function conversationInputSource(
   }): boolean => {
     const thread =
       source.mode === "chat"
-        ? readToolEnabledChatThread(persistence, decodeThreadId(source.threadId))
+        ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(source.threadId))
         : source.mode === "work"
           ? workThreads.read(decodeThreadId(source.threadId))
-          : persistence.readCodeThread(decodeThreadId(source.threadId));
+          : persistence.readThreadWithCheckout(decodeThreadId(source.threadId));
     return (
       thread !== undefined &&
       thread.lifecycle !== "deleting" &&

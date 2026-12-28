@@ -1,7 +1,7 @@
 import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
-  type CodeThread,
+  type ThreadWithCheckout,
   type PendingRequest,
   type ThreadMessageQueueCommand,
   type ThreadMessageQueueReadResult,
@@ -22,13 +22,13 @@ import type { OpenCoordinatorEscalation } from "./coordinatorEscalationJournal";
 export interface CoordinatorEscalationRequestPorts {
   /** Every open request that asks the person now, oldest first. */
   readonly waiting: () => ReadonlyArray<{
-    readonly worker: CodeThread;
+    readonly worker: ThreadWithCheckout;
     readonly escalation: OpenCoordinatorEscalation;
   }>;
   /** The Code threads this window lists: rows and their titles reach no other. */
-  readonly threads: (windowId: WindowId) => Promise<ReadonlyArray<CodeThread>>;
+  readonly threads: (windowId: WindowId) => Promise<ReadonlyArray<ThreadWithCheckout>>;
   /** Whether the window could start the worker's next turn, which an answer may do. */
-  readonly admitsTurn: (windowId: WindowId, thread: CodeThread) => Promise<boolean>;
+  readonly admitsTurn: (windowId: WindowId, thread: ThreadWithCheckout) => Promise<boolean>;
 }
 
 const requestIdOf = Schema.decodeUnknownSync(ProviderRequestId);

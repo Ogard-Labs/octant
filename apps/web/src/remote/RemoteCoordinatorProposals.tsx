@@ -1,4 +1,4 @@
-import type { CodePlannerView, CodeThread } from "@octant/contracts";
+import type { CodePlannerView, ThreadWithCheckout } from "@octant/contracts";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import {
   approveCoordinatorProposal,
@@ -30,7 +30,7 @@ export function RemoteCoordinatorProposals(props: {
     | "executeOperation"
     | "bootstrap"
   >;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   /** What the host said of this session; absent or false shows no decision. */
   readonly actsAsHostPerson?: boolean;
   /** False while the session is stale: the host would not hear a decision. */

@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
 import { Schema } from "effect";
-import { WorkAccess, ProviderExecutionPolicy } from "@octant/contracts";
+import { WorkAccess, ProviderExecutionPolicy, type ThreadId } from "@octant/contracts";
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   CodeCheckoutIdentity,
   OwnerPosture,
   OwnerPostureChangeRequest,
   OwnerPostureSubject,
   OwnerPostureTarget,
   Project,
-  WorkThread,
+  ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { CodeService } from "../code/codeService";
 import type { ProjectService } from "../projectService";
@@ -42,16 +42,18 @@ export interface OwnerPostureHost {
 }
 
 export function createOwnerPostureHost(options: {
-  readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
+  readonly readThreadsWithCheckout: () => ReadonlyArray<ThreadWithCheckout>;
   readonly readProjects: () => ReadonlyArray<Project>;
-  readonly readCodeThread: (threadId: CodeThread["id"]) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (projectId: Project["id"]) => Project | undefined;
-  readonly readCheckout: (checkoutId: CodeThread["checkoutId"]) => CodeCheckoutIdentity | undefined;
+  readonly readCheckout: (
+    checkoutId: ThreadWithCheckout["checkoutId"],
+  ) => CodeCheckoutIdentity | undefined;
   readonly code: Pick<CodeService, "changeOwnerPosture"> | undefined;
   readonly projects: Pick<ProjectService, "changeOwnerPosture">;
   readonly work?: {
-    readonly readThreads: () => ReadonlyArray<WorkThread>;
-    readonly readThread: (threadId: WorkThread["id"]) => WorkThread | undefined;
+    readonly readThreads: () => ReadonlyArray<ThreadWithFolderGrant>;
+    readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
     readonly changeAccess: WorkThreadService["changeOwnerAccess"];
   };
 }): OwnerPostureHost {
@@ -83,7 +85,7 @@ export function createOwnerPostureHost(options: {
       };
     }
     const thread =
-      subject.kind === "code-thread" ? options.readCodeThread(subject.threadId) : undefined;
+      subject.kind === "code-thread" ? options.readThreadWithCheckout(subject.threadId) : undefined;
     if (subject.kind === "code-thread" && thread === undefined)
       return { status: "refused", kind: "not-found" };
     const projectId =
@@ -132,7 +134,7 @@ export function createOwnerPostureHost(options: {
         if (result.status === "read")
           targets.push({ title: project.name, posture: result.posture });
       }
-      for (const thread of options.readCodeThreads()) {
+      for (const thread of options.readThreadsWithCheckout()) {
         const result = snapshot({ kind: "code-thread", threadId: thread.id });
         if (result.status === "read")
           targets.push({ title: thread.title, posture: result.posture });
@@ -169,7 +171,7 @@ export function createOwnerPostureHost(options: {
           return { status: "refused", kind: "unsupported" };
         } else if (request.subject.kind === "code-thread") {
           if (options.code === undefined) return { status: "refused", kind: "unsupported" };
-          const current = options.readCodeThread(request.subject.threadId);
+          const current = options.readThreadWithCheckout(request.subject.threadId);
           if (current === undefined) return { status: "refused", kind: "not-found" };
           options.code.changeOwnerPosture({
             threadId: current.id,

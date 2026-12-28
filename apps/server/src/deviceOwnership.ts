@@ -1,9 +1,12 @@
-import type { CodeThread, ThreadId } from "@octant/contracts";
+import type { ThreadWithCheckout, ThreadId } from "@octant/contracts";
 import { ProcessAuthorityClock } from "./processAuthorityClock";
 
 const IDLE_MS = 10 * 60_000;
 
-type Owner = Pick<CodeThread, "id" | "projectId" | "bindingRevisionId" | "checkoutId" | "title">;
+type Owner = Pick<
+  ThreadWithCheckout,
+  "id" | "projectId" | "bindingRevisionId" | "checkoutId" | "title"
+>;
 
 export interface DeviceUse {
   readonly id: string;

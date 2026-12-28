@@ -13,7 +13,7 @@ import {
   decodeProviderCatalogSnapshot,
   decodeProviderInstance,
   decodeWindowId,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ProviderCatalogSnapshot,
   type ProviderInstance,
 } from "@octant/contracts";
@@ -86,7 +86,7 @@ const catalog = decodeProviderCatalogSnapshot({
 });
 const signal = new AbortController().signal;
 
-function message(thread: ChatThread, prompt = "Hello") {
+function message(thread: ThreadWithoutFolder, prompt = "Hello") {
   return {
     threadId: thread.id,
     submissionId: randomUUID(),
@@ -344,7 +344,7 @@ describe("Tools off direct APIs", () => {
     expect(() =>
       service.create({ ...api, modelId: "removed", reviewedEndpointDigest: digest }),
     ).toThrow();
-    expect(persistence.readChatThreads()).toEqual([]);
+    expect(persistence.readThreadsWithoutFolder()).toEqual([]);
     const original = service.create(api);
     const reviewed = service.create({
       ...api,
@@ -813,9 +813,9 @@ describe("Tools off host commands", () => {
     ).toBe(false);
     expect(
       connectorAppCallThread("chat", id, {
-        readChatThread: () => persistence.readChatThread(id),
-        readWorkThread: () => undefined,
-        readCodeThread: () => undefined,
+        readThreadWithoutFolder: () => persistence.readThreadWithoutFolder(id),
+        readThreadWithFolderGrant: () => undefined,
+        readThreadWithCheckout: () => undefined,
       }),
     ).toBeUndefined();
     const transfer = conversationInputSource(persistence, new WorkThreadProjection());
@@ -1050,7 +1050,7 @@ describe("Tools off Chat", () => {
     expect(persistence.readChatThreadView).not.toHaveBeenCalled();
     expect(spendCeiling.admit).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
-    expect(persistence.readChatThreads()).toEqual([thread]);
+    expect(persistence.readThreadsWithoutFolder()).toEqual([thread]);
   });
 
   it("keeps legacy commands, mentions, delegation, files and recovery outside the text path", async () => {

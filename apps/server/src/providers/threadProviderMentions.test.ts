@@ -12,7 +12,7 @@ import {
   decodeThreadWorkingDirectory,
   decodeWindowId,
   decodeWorktreeReceiptId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProviderMention,
 } from "@octant/contracts";
 import { openCodeProjectModels } from "./openCodeProjectModels";
@@ -62,7 +62,7 @@ function fixture(
     readonly worktreePath?: string;
     readonly projectType?: "code" | "work" | "chat";
     readonly checkoutKind?: "existing-worktree" | "managed-worktree" | "remote-root";
-    readonly codeLifecycle?: CodeThread["lifecycle"];
+    readonly codeLifecycle?: ThreadWithCheckout["lifecycle"];
     readonly executionPolicy?: "approval-gated" | "full-access" | "plan";
     readonly workingDirectory?: string;
     readonly accountNativeSetup?: boolean;
@@ -82,7 +82,7 @@ function fixture(
   const checkoutKind = overrides.checkoutKind ?? "existing-worktree";
   const sources: ThreadProviderMentionsSources = {
     canAccessProject: async () => overrides.canAccessProject ?? true,
-    readCodeThread: () =>
+    readThreadWithCheckout: () =>
       ({
         id: codeThreadId,
         projectId,
@@ -96,7 +96,7 @@ function fixture(
       (checkoutKind === "managed-worktree"
         ? { id: checkoutId, kind: "managed-worktree", ownershipReceiptId: receiptId }
         : { id: checkoutId, kind: checkoutKind }) as never,
-    readWorkThread: () =>
+    readThreadWithFolderGrant: () =>
       ({
         id: workThreadId,
         projectId,

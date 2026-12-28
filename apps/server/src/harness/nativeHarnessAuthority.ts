@@ -1,10 +1,10 @@
 import { Schema } from "effect";
 import { LOCAL_HOST_ID, ToolRootId, ToolWorktreeId } from "@octant/contracts";
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   OctantMode,
   WorkAccess,
-  WorkThread,
+  ThreadWithFolderGrant,
   ThreadExternalContentTaint,
   ToolActionAuthority,
   ToolHostId,
@@ -22,7 +22,7 @@ export interface NativeHarnessAuthorityOptions {
   readonly hostId: ToolHostId;
   readonly persistence: Pick<
     PersistenceService,
-    "readProject" | "readCodeThread" | "readProviderInstance" | "readChatThread"
+    "readProject" | "readThreadWithCheckout" | "readProviderInstance" | "readThreadWithoutFolder"
   >;
   readonly workThreads: Pick<WorkThreadProjection, "read">;
   /**
@@ -39,9 +39,9 @@ export interface NativeHarnessAuthorityOptions {
    * Project derives. Such a Project lives in its own catalog, not in the
    * Project catalog the resolver reads.
    */
-  readonly holdsServerCodeThread?: (thread: CodeThread) => boolean;
+  readonly holdsServerCodeThread?: (thread: ThreadWithCheckout) => boolean;
   /** Whether a Work thread runs in a server Work Project, on the binding that Project derives. */
-  readonly holdsServerWorkThread?: (thread: WorkThread) => boolean;
+  readonly holdsServerWorkThread?: (thread: ThreadWithFolderGrant) => boolean;
   readonly clock?: () => string;
 }
 
@@ -75,7 +75,7 @@ export function createNativeHarnessAuthority(
   // its own: active thread, enabled provider, and the root and checkout its
   // Project derives. Its tools act only on the server.
   const serverCodeAuthority = (threadId: string): ToolActionAuthority | undefined => {
-    const thread = options.persistence.readCodeThread(threadId as never);
+    const thread = options.persistence.readThreadWithCheckout(threadId as never);
     if (thread === undefined || thread.lifecycle !== "active") return undefined;
     if (options.holdsServerCodeThread?.(thread) !== true) return undefined;
     const provider = options.persistence.readProviderInstance(thread.providerInstanceId);
@@ -117,7 +117,7 @@ export function createNativeHarnessAuthority(
     resolveGrantedAuthority: (threadId, mode) => resolve(threadId, mode),
     resolveLiveFacts: ({ threadId, mode }) => {
       const code =
-        mode === "code" ? options.persistence.readCodeThread(threadId as never) : undefined;
+        mode === "code" ? options.persistence.readThreadWithCheckout(threadId as never) : undefined;
       // A Work turn's access is the running turn's: the thread's own, clamped
       // to a goal-loop round's or routine's ceiling. It means what the same
       // Code posture means, Full access included; no turn at all asks.

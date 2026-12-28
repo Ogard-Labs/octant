@@ -16,12 +16,12 @@ import {
   decodeSideTaskReportOwed,
   decodeProviderSessionId,
   type CodeOperationEventFrame,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   type ThreadId,
   type AgentRun,
   type CodeTerminalId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeCheckoutId,
   type CodeReviewFinding,
   type CodeReviewFindingId,
@@ -68,8 +68,8 @@ const ids = {
 
 const testRunId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
-const thread = (): CodeThread =>
-  decodeCodeThread({
+const thread = (): ThreadWithCheckout =>
+  decodeThreadWithCheckout({
     id: ids.thread,
     projectId: "66666666-6666-4666-8666-666666666666",
     bindingRevisionId: "77777777-7777-4777-8777-777777777777",
@@ -230,8 +230,8 @@ describe("CodeOperationService", () => {
       ),
       read: vi.fn(async () => "prompt"),
     };
-    let activeThread = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
-    const otherThread = decodeCodeThread({
+    let activeThread = decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" });
+    const otherThread = decodeThreadWithCheckout({
       ...thread(),
       id: decodeThreadId("12121212-1212-4212-8212-121212121212"),
       checkoutId: decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434"),
@@ -378,7 +378,7 @@ describe("CodeOperationService", () => {
     // Typing reaches a shell that is already open; the root was resolved once
     // when it opened, and re-resolving per key is what made typing crawl.
     expect(authority.resolveCheckoutRoot).toHaveBeenCalledTimes(1);
-    activeThread = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    activeThread = decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" });
     expect(terminals.write).not.toHaveBeenCalled();
     approved = true;
     expect(evidence.put).toHaveBeenCalledWith("private output");
@@ -703,7 +703,7 @@ describe("CodeOperationService", () => {
       failure: { category: "unavailable" },
     });
 
-    activeThread = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    activeThread = decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" });
     approved = true;
     const providerOperation = decodeCodeOperationId("48484848-4848-4484-8484-484848484848");
     await expect(
@@ -974,7 +974,10 @@ describe("CodeOperationService", () => {
 
   /** A service that answers approvals on an approval-gated thread. */
   const answering = () => {
-    const activeThread = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    const activeThread = decodeThreadWithCheckout({
+      ...thread(),
+      executionPolicy: "approval-gated",
+    });
     const answerApproval = vi.fn(
       async (_input: Record<string, unknown>): Promise<Record<string, unknown>> => ({
         state: "running",
@@ -1082,7 +1085,10 @@ describe("CodeOperationService", () => {
       digest: "e".repeat(64),
       byteLength: 6,
     });
-    const activeThread = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    const activeThread = decodeThreadWithCheckout({
+      ...thread(),
+      executionPolicy: "approval-gated",
+    });
     const turns = {
       start: vi.fn(async () => ({ state: "running" as const })),
       answerInput: vi.fn(),
@@ -1232,7 +1238,10 @@ describe("CodeOperationService", () => {
       digest: "a".repeat(64),
       byteLength: 6,
     });
-    const activeThread = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    const activeThread = decodeThreadWithCheckout({
+      ...thread(),
+      executionPolicy: "approval-gated",
+    });
     const turns = {
       start: vi.fn(async () => ({ state: "running" as const })),
       answerInput: vi.fn(),
@@ -1371,7 +1380,10 @@ describe("CodeOperationService", () => {
       digest: "b".repeat(64),
       byteLength: 6,
     });
-    const activeThread = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    const activeThread = decodeThreadWithCheckout({
+      ...thread(),
+      executionPolicy: "approval-gated",
+    });
     const turns = {
       start: vi.fn(async () => ({ state: "running" as const })),
       answerInput: vi.fn(),
@@ -1521,7 +1533,10 @@ describe("CodeOperationService", () => {
       digest: "f".repeat(64),
       byteLength: 6,
     });
-    const activeThread = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    const activeThread = decodeThreadWithCheckout({
+      ...thread(),
+      executionPolicy: "approval-gated",
+    });
     const turns = {
       start: vi.fn(async () => ({ state: "running" as const })),
       answerInput: vi.fn(),
@@ -1641,7 +1656,7 @@ describe("CodeOperationService", () => {
   it("never discards uncommitted work on an auto-accepting thread without an approval", async () => {
     const discard = vi.fn(async () => ({ status: "applied" as const }));
     let approved = false;
-    const activeThread = decodeCodeThread({
+    const activeThread = decodeThreadWithCheckout({
       ...thread(),
       executionPolicy: "auto-accept-edits",
     });
@@ -1746,13 +1761,13 @@ describe("CodeOperationService", () => {
     function liveTurn(input: {
       readonly title?: string;
       readonly projectId?: string;
-      readonly posture?: CodeThread["executionPolicy"];
+      readonly posture?: ThreadWithCheckout["executionPolicy"];
       readonly checkoutRoot?: string;
-      readonly threadId?: CodeThread["id"];
+      readonly threadId?: ThreadId;
       readonly state?: "running" | "waiting" | "completed";
     }) {
       return {
-        thread: decodeCodeThread({
+        thread: decodeThreadWithCheckout({
           ...thread(),
           id: input.threadId ?? decodeThreadId("12121212-1212-4212-8212-121212121212"),
           projectId: input.projectId ?? writerProject,
@@ -1766,9 +1781,9 @@ describe("CodeOperationService", () => {
 
     function restoreFixture(
       live: ReadonlyArray<ReturnType<typeof liveTurn>>,
-      requester: CodeThread = thread(),
+      requester: ThreadWithCheckout = thread(),
       /** Other threads on the same checkout, which may start turns of their own. */
-      others: ReadonlyArray<CodeThread> = [],
+      others: ReadonlyArray<ThreadWithCheckout> = [],
     ) {
       const restoreCheckpoint = vi.fn(async () => ({
         status: "applied" as const,
@@ -1788,7 +1803,7 @@ describe("CodeOperationService", () => {
       const append = vi.fn();
       const restorePointRecorded = vi.fn(
         (_input: {
-          readonly threadId: CodeThread["id"];
+          readonly threadId: ThreadId;
           readonly checkoutId: typeof ids.checkout;
           readonly checkpoint: typeof restoredCheckpoint;
         }): "recorded" | "unrecorded" | "unreadable" => "recorded",
@@ -1797,8 +1812,7 @@ describe("CodeOperationService", () => {
         restorePointRecorded,
         authority: {
           readThread: vi.fn(
-            (id: CodeThread["id"]) =>
-              others.find((other) => String(other.id) === String(id)) ?? requester,
+            (id: ThreadId) => others.find((other) => String(other.id) === String(id)) ?? requester,
           ),
           readCheckout: vi.fn(() =>
             decodeCodeCheckoutIdentity({
@@ -1830,7 +1844,7 @@ describe("CodeOperationService", () => {
           cancel,
           holdsTurn: (threadId: string) =>
             live.some((turn) => String(turn.thread.id) === threadId && turn.state !== "completed"),
-          threadsWritingIn: (checkoutRoot: string, exceptThreadId: CodeThread["id"]) =>
+          threadsWritingIn: (checkoutRoot: string, exceptThreadId: ThreadId) =>
             live
               .filter((turn) =>
                 turnBlocksInPlaceRestore(
@@ -1984,7 +1998,7 @@ describe("CodeOperationService", () => {
       const live: ReturnType<typeof liveTurn>[] = [];
       const { service, discard, validate } = restoreFixture(
         live,
-        decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+        decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }),
       );
       const entered = Promise.withResolvers<void>();
       const approved = Promise.withResolvers<boolean>();
@@ -2077,7 +2091,7 @@ describe("CodeOperationService", () => {
     });
 
     it("refuses a restore while another Project's restore is overwriting the same folder", async () => {
-      const otherRestorer = decodeCodeThread({
+      const otherRestorer = decodeThreadWithCheckout({
         ...thread(),
         id: decodeThreadId("13131313-1313-4313-8313-131313131313"),
         projectId: otherProject,
@@ -2118,7 +2132,7 @@ describe("CodeOperationService", () => {
 
     it("makes a turn that starts while another Project restores the same folder wait for the files", async () => {
       const writer = liveTurn({}).thread;
-      const restorer = decodeCodeThread({ ...thread(), projectId: otherProject });
+      const restorer = decodeThreadWithCheckout({ ...thread(), projectId: otherProject });
       const { service, restoreCheckpoint, checkpoint, start } = restoreFixture([], restorer, [
         writer,
       ]);
@@ -2167,7 +2181,7 @@ describe("CodeOperationService", () => {
 
     it("captures no checkpoint for a turn stopped while it waited for another Project's restore", async () => {
       const writer = liveTurn({}).thread;
-      const restorer = decodeCodeThread({ ...thread(), projectId: otherProject });
+      const restorer = decodeThreadWithCheckout({ ...thread(), projectId: otherProject });
       const { service, restoreCheckpoint, checkpoint, start } = restoreFixture([], restorer, [
         writer,
       ]);
@@ -2209,7 +2223,7 @@ describe("CodeOperationService", () => {
       "journals a preparing start as stopped when Stop also ends $live only if the runtime had not taken it on",
       async ({ stoppedOperationId, atStop }) => {
         const writer = liveTurn({}).thread;
-        const restorer = decodeCodeThread({ ...thread(), projectId: otherProject });
+        const restorer = decodeThreadWithCheckout({ ...thread(), projectId: otherProject });
         const { service, restoreCheckpoint, cancel, append } = restoreFixture([], restorer, [
           writer,
         ]);
@@ -2258,7 +2272,7 @@ describe("CodeOperationService", () => {
       "journals %s stop request ahead of a preparing start's interrupted result",
       async (_whose, initiator, stopRequestedBy, reason) => {
         const writer = liveTurn({}).thread;
-        const restorer = decodeCodeThread({ ...thread(), projectId: otherProject });
+        const restorer = decodeThreadWithCheckout({ ...thread(), projectId: otherProject });
         const { service, restoreCheckpoint, cancel, append } = restoreFixture([], restorer, [
           writer,
         ]);
@@ -2415,7 +2429,7 @@ describe("CodeOperationService", () => {
     });
 
     it("never restores from a Plan thread", async () => {
-      const planThread = decodeCodeThread({ ...thread(), executionPolicy: "plan" });
+      const planThread = decodeThreadWithCheckout({ ...thread(), executionPolicy: "plan" });
       const { service, restoreCheckpoint } = restoreFixture([], planThread);
 
       await expect(service.execute(ids.window, restoreCommand)).resolves.toMatchObject({
@@ -3338,7 +3352,7 @@ describe("CodeOperationService", () => {
   it("takes no restore point on a Plan turn, which may write nothing", async () => {
     const checkpoint = vi.fn(async () => ({ status: "failed" as const }));
     const planning = providerTurnFixture({
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "plan" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "plan" }),
       git: { checkpoint } as never,
     });
 
@@ -3386,7 +3400,7 @@ describe("CodeOperationService", () => {
 
   it("sends snapshotted profile instructions with the Code turn", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         ...thread(),
         profileId: "60000000-0000-4000-8000-000000000001",
         profileContext: {
@@ -3434,7 +3448,7 @@ describe("CodeOperationService", () => {
   it("does not load an approved skill the resolver refused", async () => {
     const resolveProfileSkills = vi.fn(async () => []);
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         ...thread(),
         profileId: "60000000-0000-4000-8000-000000000001",
         profileContext: {
@@ -3518,7 +3532,7 @@ describe("CodeOperationService", () => {
   it("refuses a turn on a thread whose checkout is a folder on a remote machine, and offers no decision there", async () => {
     const fixture = providerTurnFixture({
       remoteRoot: true,
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }),
     });
     const result = await fixture.service.execute(ids.window, startProviderTurn);
     expect(result).toMatchObject({
@@ -3551,7 +3565,7 @@ describe("CodeOperationService", () => {
       runtimeScratch: { forLaunch },
       remoteRoot: true,
       holdsServerThread: () => true,
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }),
     });
     await server.service.execute(ids.window, startProviderTurn);
     expect(forLaunch).not.toHaveBeenCalled();
@@ -3564,7 +3578,7 @@ describe("CodeOperationService", () => {
       remoteRoot: true,
       holdsServerThread: () => true,
       git: { checkpoint } as never,
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }),
     });
     const result = await fixture.service.execute(ids.window, startProviderTurn);
     expect(result.kind).toBe("provider-turn-state");
@@ -3597,7 +3611,7 @@ describe("CodeOperationService", () => {
     const resolveSelectedExtensions = vi.fn<
       NonNullable<CodeOperationServiceOptions["resolveSelectedExtensions"]>
     >(async () => ({ kind: "resolved", context: [], tools }));
-    const offered = decodeCodeThread({
+    const offered = decodeThreadWithCheckout({
       ...thread(),
       offeredExtensionIds: ["94000000-0000-4000-8000-000000000011"],
     });
@@ -3631,7 +3645,7 @@ describe("CodeOperationService", () => {
       holdsServerThread: () => true,
       resolveSelectedExtensions,
       pinnedExtensionIds: () => ["94000000-0000-4000-8000-000000000011"],
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }),
     });
     const selection = {
       kind: "plugin",
@@ -3696,7 +3710,7 @@ describe("CodeOperationService", () => {
       holdsServerThread: () => true,
       attachments: attachments as never,
       supportsAttachments: () => true,
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }),
     });
     const journalled = () =>
       fixture.events.append.mock.calls
@@ -3742,7 +3756,10 @@ describe("CodeOperationService", () => {
     };
     const serverPath = "/home/me/.octant/thread-attachments/thread/attachment/report.pdf";
     const transferServerAttachments = vi.fn(
-      async (_thread: CodeThread, files: ReadonlyArray<{ readonly displayName: string }>) => ({
+      async (
+        _thread: ThreadWithCheckout,
+        files: ReadonlyArray<{ readonly displayName: string }>,
+      ) => ({
         status: "transferred" as const,
         files: files.map((sent) => ({
           displayName: sent.displayName,
@@ -3758,7 +3775,7 @@ describe("CodeOperationService", () => {
       transferServerAttachments,
       attachments: attachments as never,
       supportsAttachments: () => true,
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }),
     });
     await expect(
       fixture.service.execute(ids.window, {
@@ -3798,7 +3815,7 @@ describe("CodeOperationService", () => {
       }),
       attachments: attachments as never,
       supportsAttachments: () => true,
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }),
     });
     await expect(
       fixture.service.execute(ids.window, {
@@ -3835,7 +3852,7 @@ describe("CodeOperationService", () => {
       holdsServerThread: () => true,
       git: { stage: localStage } as never,
       serverGit: () => (serverHasGit ? ({ stage: serverStage } as never) : undefined),
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "full-access" }),
     });
     expect(await fixture.service.execute(ids.window, stage)).toMatchObject({
       kind: "git-mutation-state",
@@ -3911,7 +3928,7 @@ describe("CodeOperationService", () => {
             run: serverRun,
           }) as never,
         evidence: evidence as never,
-        thread: decodeCodeThread({ ...thread(), executionPolicy }),
+        thread: decodeThreadWithCheckout({ ...thread(), executionPolicy }),
       });
     expect(await fixture("full-access").service.execute(ids.window, command)).toMatchObject({
       kind: "repository-test-state",
@@ -3959,7 +3976,7 @@ describe("CodeOperationService", () => {
       git: { observeRemotes: localRemotes } as never,
       serverGit: () => ({ observeRemotes: serverObserveRemotes }) as never,
       pullRequests: { ensure } as never,
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "full-access" }),
     });
     const create = {
       kind: "create-pull-request",
@@ -4010,7 +4027,7 @@ describe("CodeOperationService", () => {
     const mergeRequestUrl = "https://gitlab.example/group/sub/app/-/merge_requests/12";
     function gitlabFixture(
       options: {
-        readonly executionPolicy?: CodeThread["executionPolicy"];
+        readonly executionPolicy?: ThreadWithCheckout["executionPolicy"];
         readonly write?: GitlabAgentOutcome;
       } = {},
     ) {
@@ -4048,7 +4065,7 @@ describe("CodeOperationService", () => {
         standingMergeAllowance: () => ["project"],
         projectForgeChoices: () => ({ defaultBranchPush: false, comments: true }) as never,
         threadReadOutsideContent: () => false,
-        thread: decodeCodeThread({
+        thread: decodeThreadWithCheckout({
           ...thread(),
           executionPolicy: options.executionPolicy ?? "full-access",
         }),
@@ -4235,7 +4252,7 @@ describe("CodeOperationService", () => {
     const fixture = providerTurnFixture({
       git: { observeRemotes: vi.fn(async () => githubRemote), branchWorktree } as never,
       pullRequests: { ensure } as never,
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "full-access" }),
     });
     const create = (head: string, id: number) =>
       ({
@@ -4306,7 +4323,7 @@ describe("CodeOperationService", () => {
         } as never,
         projectForgeChoices: () =>
           ({ defaultBranchPush: options.switchOn, comments: true }) as never,
-        thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+        thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "full-access" }),
       });
       await fixture.service.execute(
         ids.window,
@@ -4364,7 +4381,7 @@ describe("CodeOperationService", () => {
         observeReview: vi.fn(),
         actions: { defaultBranch: async () => "development" },
       } as never,
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "full-access" }),
     });
     const command = (id: number) =>
       ({
@@ -4436,7 +4453,7 @@ describe("CodeOperationService", () => {
           observeReview: vi.fn(async () => ({ status: "unavailable" as const })),
         },
         pullRequestLinks: { recordObservation },
-        thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+        thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "full-access" }),
       });
 
       const result = await fixture.service.execute(
@@ -4481,7 +4498,7 @@ describe("CodeOperationService", () => {
     "reports a newly linked pull request only from the thread's own local checkout (%s)",
     async (path) => {
       const attached = decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434");
-      const owner = decodeCodeThread({
+      const owner = decodeThreadWithCheckout({
         ...thread(),
         linkedCheckouts: [
           { label: "other", checkoutId: attached, repositoryId: `repo_${"c".repeat(64)}` },
@@ -4577,7 +4594,7 @@ describe("CodeOperationService", () => {
         observeReview: vi.fn(async () => ({ status: "unavailable" as const })),
       },
       pullRequestLinks: { recordObservation },
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "full-access" }),
     });
 
     const result = await fixture.service.execute(ids.window, {
@@ -4641,7 +4658,7 @@ describe("CodeOperationService", () => {
 
   it("keeps using the snapshotted instructions after the live profile would have changed", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         ...thread(),
         profileId: "60000000-0000-4000-8000-000000000001",
         profileContext: {
@@ -5061,7 +5078,7 @@ describe("CodeOperationService", () => {
 
   it("clamps a composer posture that exceeds the thread and records the posture the turn ran under", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }),
     });
 
     await expect(
@@ -5088,7 +5105,7 @@ describe("CodeOperationService", () => {
 
   it("runs a routine's turn at the level the routine was given, above its thread's", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }),
     });
 
     await expect(
@@ -5129,7 +5146,7 @@ describe("CodeOperationService", () => {
       [false, true],
     ] as const) {
       const fixture = providerTurnFixture({
-        thread: decodeCodeThread({
+        thread: decodeThreadWithCheckout({
           ...thread(),
           executionPolicy: "approval-gated",
           autoApprove: threadAuto,
@@ -5160,12 +5177,12 @@ describe("CodeOperationService", () => {
     });
     const started = async (
       threadLevel: { readonly executionPolicy: string; readonly autoApprove?: boolean },
-      executionPolicy: CodeThread["executionPolicy"],
+      executionPolicy: ThreadWithCheckout["executionPolicy"],
       limit: "no-full-access" | "ask-first",
       options: Parameters<CodeOperationService["execute"]>[2] = {},
     ) => {
       const fixture = providerTurnFixture({
-        thread: decodeCodeThread({ ...thread(), ...threadLevel }),
+        thread: decodeThreadWithCheckout({ ...thread(), ...threadLevel }),
         projectAccessLimit: () => limit,
       });
       await expect(
@@ -5232,7 +5249,7 @@ describe("CodeOperationService", () => {
     ] as const;
     for (const { executionPolicy, options, recorded } of cases) {
       const fixture = providerTurnFixture({
-        thread: decodeCodeThread({
+        thread: decodeThreadWithCheckout({
           ...thread(),
           executionPolicy: "full-access",
           autoApprove: true,
@@ -5254,7 +5271,7 @@ describe("CodeOperationService", () => {
     // The person turned Auto on, and set the thread to the stopped turn's
     // level, after the stop: the continuation is still held.
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         ...thread(),
         executionPolicy: "approval-gated",
         autoApprove: true,
@@ -5286,7 +5303,7 @@ describe("CodeOperationService", () => {
 
   it("lets a continuation of a turn that followed its thread take up the Auto the person turned on", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         ...thread(),
         executionPolicy: "approval-gated",
         autoApprove: true,
@@ -5304,7 +5321,7 @@ describe("CodeOperationService", () => {
 
   it("runs a routine's turn in a Plan thread as a Plan turn, whatever level the routine was given", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "plan" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "plan" }),
     });
 
     await expect(
@@ -5329,7 +5346,7 @@ describe("CodeOperationService", () => {
 
   it("keeps a Plan thread read-only even when the composer asks to write", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "plan" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "plan" }),
     });
 
     await expect(
@@ -5356,7 +5373,11 @@ describe("CodeOperationService", () => {
 
   it("runs a coordinator's turn at Full access under Strict under Plan's read-only gate", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access", coordinator: true }),
+      thread: decodeThreadWithCheckout({
+        ...thread(),
+        executionPolicy: "full-access",
+        coordinator: true,
+      }),
       isCoordinatorThread: () => true,
       threadStrict: () => true,
     });
@@ -5375,7 +5396,11 @@ describe("CodeOperationService", () => {
 
   it("runs a coordinator's turn at Full access at that level outside Strict, and carries its roster", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access", coordinator: true }),
+      thread: decodeThreadWithCheckout({
+        ...thread(),
+        executionPolicy: "full-access",
+        coordinator: true,
+      }),
       isCoordinatorThread: () => true,
       threadStrict: () => false,
       coordinatorContext: () => "Coordinator roster, written by Octant.",
@@ -5400,7 +5425,7 @@ describe("CodeOperationService", () => {
 
   it("runs a coordinator's turn below Full access under Plan's read-only gate", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         ...thread(),
         executionPolicy: "auto-accept-edits",
         coordinator: true,
@@ -5463,7 +5488,7 @@ describe("CodeOperationService", () => {
 
   it("keeps a recorded start that ran without Auto without it when it is started again, whatever its thread's Auto", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         ...thread(),
         executionPolicy: "approval-gated",
         autoApprove: true,
@@ -5512,7 +5537,7 @@ describe("CodeOperationService", () => {
     for (const [fixture, options] of [
       [
         providerTurnFixture({
-          thread: decodeCodeThread({
+          thread: decodeThreadWithCheckout({
             ...thread(),
             executionPolicy: "full-access",
             coordinator: true,
@@ -5524,7 +5549,7 @@ describe("CodeOperationService", () => {
       ],
       [
         providerTurnFixture({
-          thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+          thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "full-access" }),
         }),
         { routineRun },
       ],
@@ -5548,7 +5573,7 @@ describe("CodeOperationService", () => {
 
   it("clamps a recorded Full-access turn to a later lower thread grant", async () => {
     const fixture = providerTurnFixture({
-      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+      thread: decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }),
     });
     fixture.events.replay.mockReturnValue({
       status: "ok" as const,
@@ -5720,12 +5745,15 @@ function providerTurnFixture(
       | "workerRequests"
     >
   > & {
-    readonly thread?: CodeThread;
+    readonly thread?: ThreadWithCheckout;
     readonly recordEvents?: boolean;
     /** The thread's checkout is a remote root, a folder on another machine. */
     readonly remoteRoot?: boolean;
     /** The thread as the asking window holds it, with its session grants. */
-    readonly effectiveThread?: (windowId: WindowId, thread: CodeThread) => CodeThread;
+    readonly effectiveThread?: (
+      windowId: WindowId,
+      thread: ThreadWithCheckout,
+    ) => ThreadWithCheckout;
   } = {},
 ) {
   const {
@@ -5914,13 +5942,13 @@ describe("CodeOperationService pull", () => {
 
   function pullFixture(
     input: {
-      readonly executionPolicy?: CodeThread["executionPolicy"];
+      readonly executionPolicy?: ThreadWithCheckout["executionPolicy"];
       readonly strict?: boolean;
       readonly approved?: boolean;
       readonly runningTurn?: boolean;
     } = {},
   ) {
-    const activeThread = decodeCodeThread({
+    const activeThread = decodeThreadWithCheckout({
       ...thread(),
       executionPolicy: input.executionPolicy ?? "auto-accept-edits",
     });
@@ -6082,13 +6110,13 @@ describe("CodeOperationService branch switch", () => {
     input: {
       readonly runningTurn?: boolean;
       readonly remoteRoot?: boolean;
-      readonly executionPolicy?: CodeThread["executionPolicy"];
+      readonly executionPolicy?: ThreadWithCheckout["executionPolicy"];
       readonly approved?: boolean;
       readonly checkoutObserved?: () => Promise<void>;
-      readonly writers?: ReadonlyArray<CodeThread>;
+      readonly writers?: ReadonlyArray<ThreadWithCheckout>;
     } = {},
   ) {
-    const activeThread = decodeCodeThread({
+    const activeThread = decodeThreadWithCheckout({
       ...thread(),
       ...(input.executionPolicy === undefined ? {} : { executionPolicy: input.executionPolicy }),
     });
@@ -6254,7 +6282,7 @@ describe("CodeOperationService branch switch", () => {
   });
 
   it("refuses the switch while another thread writes in the same checkout, naming it", async () => {
-    const writer = decodeCodeThread({
+    const writer = decodeThreadWithCheckout({
       ...thread(),
       id: decodeThreadId("12121212-1212-4212-8212-121212121212"),
       projectId: "66666666-6666-4666-8666-666666666666",
@@ -6427,7 +6455,7 @@ describe("CodeOperationService terminal readers", () => {
       summaryForThread: vi.fn(() => ({ status: "ok" as const, frames: [] })),
     };
     const authority = {
-      readThread: vi.fn((_threadId: ThreadId): CodeThread | undefined => thread()),
+      readThread: vi.fn((_threadId: ThreadId): ThreadWithCheckout | undefined => thread()),
       readCheckout: vi.fn((_checkoutId: CodeCheckoutId) =>
         decodeCodeCheckoutIdentity({
           id: ids.checkout,
@@ -6557,7 +6585,7 @@ describe("CodeOperationService terminal readers", () => {
     const worktree = decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434");
     const boundTo = new Map<string, CodeCheckoutId>();
     authority.readThread.mockImplementation((threadId) =>
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         ...thread(),
         id: threadId,
         checkoutId: boundTo.get(String(threadId)) ?? ids.checkout,
@@ -6692,7 +6720,7 @@ describe("CodeOperationService terminal readers", () => {
     await vi.waitFor(() => expect(authority.resolveCheckoutRoot).toHaveBeenCalledOnce());
     // The move commits, and finds no shell of the thread to end yet.
     authority.readThread.mockReturnValue(
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         ...thread(),
         checkoutId: decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434"),
       }),
@@ -7382,7 +7410,7 @@ describe("CodeOperationService live terminal output", () => {
       readonly canAccessProject?: (windowId: WindowId) => boolean;
       readonly retainProjectAccess?: (
         windowId: WindowId,
-      ) => ((projectId: CodeThread["projectId"]) => boolean) | undefined;
+      ) => ((projectId: ThreadWithCheckout["projectId"]) => boolean) | undefined;
       /** Hold the launch open until `finishLaunch` is called. */
       readonly deferLaunch?: boolean;
     } = {},
@@ -8133,7 +8161,7 @@ describe("CodeOperationService provider terminal", () => {
   function providerFixture(
     options: {
       readonly strict?: boolean;
-      readonly thread?: Partial<CodeThread>;
+      readonly thread?: Partial<ThreadWithCheckout>;
     } = {},
   ) {
     const terminals = {
@@ -8151,7 +8179,7 @@ describe("CodeOperationService provider terminal", () => {
     };
     const providerTerminal = vi.fn(
       (_input: {
-        readonly thread: CodeThread;
+        readonly thread: ThreadWithCheckout;
         readonly shell: string;
         readonly strict: boolean;
       }): ProviderTerminalLaunch => ({
@@ -8164,7 +8192,11 @@ describe("CodeOperationService provider terminal", () => {
     const service = new CodeOperationService({
       authority: {
         readThread: vi.fn(() =>
-          decodeCodeThread({ ...thread(), executionPolicy: "approval-gated", ...options.thread }),
+          decodeThreadWithCheckout({
+            ...thread(),
+            executionPolicy: "approval-gated",
+            ...options.thread,
+          }),
         ),
         readCheckout: vi.fn(() =>
           decodeCodeCheckoutIdentity({

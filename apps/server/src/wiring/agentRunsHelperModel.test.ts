@@ -38,9 +38,9 @@ function unnamed(input: {
   const helperModel = input.stored === undefined ? {} : { helperModel: input.stored };
   return unnamedHelperModelOf({
     persistence: {
-      readChatThread: (id: unknown) =>
+      readThreadWithoutFolder: (id: unknown) =>
         String(id) === String(chat) ? { id, ...helperModel } : undefined,
-      readCodeThread: (id: unknown) =>
+      readThreadWithCheckout: (id: unknown) =>
         Object.values(code).some((known) => String(known) === String(id))
           ? {
               id,

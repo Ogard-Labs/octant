@@ -271,7 +271,7 @@ export class CodeFollowUpService {
   }
 
   #assertReadableThread(threadId: ThreadId): void {
-    const thread = this.#persistence.readCodeThread(threadId);
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) {
       throw new CodeFollowUpServiceError(
         decodeCodeFailure({ category: "invalid", message: "Thread was not found." }),
@@ -280,7 +280,7 @@ export class CodeFollowUpService {
   }
 
   #assertMutableThread(threadId: ThreadId): void {
-    const thread = this.#persistence.readCodeThread(threadId);
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) {
       throw new CodeFollowUpServiceError(
         decodeCodeFailure({ category: "invalid", message: "Thread was not found." }),

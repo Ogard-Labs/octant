@@ -2,7 +2,7 @@ import {
   decodeSiblingThreadId,
   decodeThreadId,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { WorkBoardRuntimeActivity } from "../work/workThreadBoardService";
@@ -13,7 +13,10 @@ const projectA = "a2000000-0000-4000-8000-000000000001";
 const projectB = "b2000000-0000-4000-8000-000000000001";
 const windowId = "a2000000-0000-4000-8000-0000000000ff" as WindowId;
 
-function workThread(id: string, overrides: Partial<Record<keyof WorkThread, unknown>> = {}) {
+function workThread(
+  id: string,
+  overrides: Partial<Record<keyof ThreadWithFolderGrant, unknown>> = {},
+) {
   return {
     id: decodeThreadId(id),
     projectId: projectA,
@@ -21,7 +24,7 @@ function workThread(id: string, overrides: Partial<Record<keyof WorkThread, unkn
     lifecycle: "active",
     createdAt: created,
     ...overrides,
-  } as never as WorkThread;
+  } as never as ThreadWithFolderGrant;
 }
 
 const idle: WorkBoardRuntimeActivity = {
@@ -31,7 +34,7 @@ const idle: WorkBoardRuntimeActivity = {
 };
 
 function evidenceFor(
-  threads: ReadonlyArray<WorkThread>,
+  threads: ReadonlyArray<ThreadWithFolderGrant>,
   activity: Readonly<Record<string, Partial<WorkBoardRuntimeActivity>>> = {},
   turns: Readonly<Record<string, ReadonlyArray<string>>> = {},
 ): WorkSiblingThreadEvidence {
@@ -64,7 +67,8 @@ describe("Work sibling-thread source", () => {
       ),
       windowId,
     );
-    const at = (thread: WorkThread) => source.thread(decodeSiblingThreadId(String(thread.id)));
+    const at = (thread: ThreadWithFolderGrant) =>
+      source.thread(decodeSiblingThreadId(String(thread.id)));
 
     expect(at(running)).toMatchObject({
       mode: "work",

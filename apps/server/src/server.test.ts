@@ -18,7 +18,7 @@ import {
   DEFAULT_HOST_RESOURCE_POLICY,
   decodeCodeBootstrap,
   decodeCodeOperationResult,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWorkThreadBootstrap,
   decodeProviderInstance,
   decodeStableHostId,
@@ -3988,7 +3988,7 @@ describe("startOctantServer", () => {
     directories.push(directory);
     let routeHandler: ((request: Request) => Response | Promise<Response>) | undefined;
     const now = "2026-08-15T09:00:00.000Z";
-    const codeThread = decodeCodeThread({
+    const codeThread = decodeThreadWithCheckout({
       id: "00000000-0000-4000-8000-000000001501",
       projectId: "00000000-0000-4000-8000-000000001502",
       bindingRevisionId: "00000000-0000-4000-8000-000000001503",

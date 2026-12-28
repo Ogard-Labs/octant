@@ -7,13 +7,13 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { readContinuationLink } from "../continuity/continuationLink";
 import { decodeThreadId, type ThreadId } from "@octant/contracts";
 import { ConversationInputClientContext } from "../continuity/ConversationInputs";
-import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
-import type { WorkThread } from "@octant/contracts/work-threads";
+import type { ThreadWithFolderGrant } from "@octant/contracts/work-threads";
 import { buildModelPickerGroups, type PickerGroup } from "@octant/domain";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { HomePinningContext } from "../home/homePinningContext";
@@ -505,7 +505,7 @@ function RemoteModeSurface(
                 threadClient: props.clients.workThread,
                 turnClient: props.clients.workTurn,
                 providerGroups: groups.work,
-                onCreated: (thread: WorkThread) => {
+                onCreated: (thread: ThreadWithFolderGrant) => {
                   void work.refresh();
                   onSelect({ mode: "work", threadId: thread.id });
                 },
@@ -754,7 +754,7 @@ function pairedQuestions(
 function RemoteWorkSurface(
   props: RemoteSurfaceProps & {
     readonly workNavigation: ReturnType<typeof useWorkThreadNavigation>;
-    readonly activeThread: WorkThread;
+    readonly activeThread: ThreadWithFolderGrant;
   },
 ) {
   const [desktopOpenedThreadId, setDesktopOpenedThreadId] = useState<string | undefined>(undefined);
@@ -989,7 +989,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
   /** What the open thread shows above its conversation, such as its servers on that computer. */
   /** `checkout` is the thread's checkout as the host's bootstrap names it, when it does. */
   readonly renderThreadExtras?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity | undefined,
     preview: (page: ThreadServerPreview) => void,
   ) => ReactNode;

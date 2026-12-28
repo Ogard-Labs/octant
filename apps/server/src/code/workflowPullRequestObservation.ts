@@ -1,4 +1,4 @@
-import type { CodeThread, ThreadId, ProjectId } from "@octant/contracts";
+import type { ThreadWithCheckout, ThreadId, ProjectId } from "@octant/contracts";
 import {
   decodeScriptedWorkflowPullRequestPin,
   type ScriptedWorkflowPullRequestPin,
@@ -54,7 +54,7 @@ export function createWorkflowPullRequestObservation(options: {
   readonly connectionRevoked: (host: string, projectId: ProjectId) => boolean;
   readonly readThread: (
     threadId: ThreadId,
-  ) => Pick<CodeThread, "projectId" | "lifecycle"> | undefined;
+  ) => Pick<ThreadWithCheckout, "projectId" | "lifecycle"> | undefined;
   readonly links: Pick<
     PullRequestLinkReader,
     "resolveLink" | "listForThread" | "canonicalRepository"

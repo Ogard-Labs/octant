@@ -122,7 +122,7 @@ export function wireShip(deps: ShipDependenciesWiring) {
     }
 
     const checkoutObserver = createShipCheckoutObserver({
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
       resolveCheckoutRoot: async ({ windowId, thread, checkout }) => {
         if (windowId === undefined) return undefined;
@@ -235,7 +235,7 @@ export function wireShip(deps: ShipDependenciesWiring) {
     }): boolean => {
       let thread;
       try {
-        thread = persistence.readCodeThread(decodeThreadId(threadId));
+        thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
       } catch {
         return false;
       }

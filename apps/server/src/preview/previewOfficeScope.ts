@@ -6,12 +6,13 @@ import {
   ProviderExecutionPolicy,
   WorkAccess,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
   type WorkspaceTab,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkspaceLayoutNode,
   type PaneId,
+  type ThreadId,
 } from "@octant/contracts";
 import { activePaneContext } from "@octant/domain/shell-policy";
 import { authorizeCodeOperation, defaultShellSettings, enabledModes } from "@octant/domain";
@@ -57,14 +58,14 @@ const validPolicy = Schema.is(ProviderExecutionPolicy);
 export function createOfficeScope(input: {
   readonly persistence: Pick<
     PersistenceService,
-    "readWindowWorkspace" | "readProject" | "readShellSettings" | "readCodeThread"
+    "readWindowWorkspace" | "readProject" | "readShellSettings" | "readThreadWithCheckout"
   >;
   readonly effectiveCode: (
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => ProviderExecutionPolicy | undefined;
   readonly artifacts: Pick<WorkArtifactProjection, "snapshot">;
-  readonly readThread: (id: WorkThread["id"]) => WorkThread | undefined;
+  readonly readThread: (id: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly runningAccess: (id: string) => WorkAccess | undefined;
 }) {
   const { persistence } = input;
@@ -105,7 +106,7 @@ export function createOfficeScope(input: {
     const revision = project.bindingHistory.at(-1);
     const thread =
       surface.mode === "code"
-        ? persistence.readCodeThread(surface.threadId)
+        ? persistence.readThreadWithCheckout(surface.threadId)
         : input.readThread(surface.threadId);
     if (
       !revision ||

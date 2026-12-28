@@ -5,7 +5,7 @@ import {
   decodeThreadId,
   decodeChatTurnId,
   type AggregateVersion,
-  type ChatThread,
+  type ThreadWithoutFolder,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
 import type {
@@ -48,7 +48,7 @@ function openConnection(): SqliteConnection {
   return connection;
 }
 
-function thread(): ChatThread {
+function thread(): ThreadWithoutFolder {
   return {
     id: decodeThreadId(ids.thread),
     title: "Pooled thread",
@@ -61,7 +61,7 @@ function thread(): ChatThread {
     version: 1 as AggregateVersion,
     createdAt: now,
     updatedAt: now,
-  } as ChatThread;
+  } as ThreadWithoutFolder;
 }
 
 function fixture(): {

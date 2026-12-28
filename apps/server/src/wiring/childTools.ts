@@ -3,9 +3,9 @@ import { join } from "node:path";
 import {
   decodeThreadId,
   decodeUtcTimestamp,
-  type CodeThread,
+  type ThreadWithCheckout,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
@@ -118,9 +118,9 @@ export function wireChildTools(deps: ChildToolsDependencies): {
     externalContentIngestionStore.record(mark);
   const tainted = (threadId: string) =>
     readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested;
-  const parentThread = (host: AgentRunChildToolHost): CodeThread | undefined => {
+  const parentThread = (host: AgentRunChildToolHost): ThreadWithCheckout | undefined => {
     if (host.mode !== "code") return undefined;
-    return persistence.readCodeThread(decodeThreadId(host.parentThreadId));
+    return persistence.readThreadWithCheckout(decodeThreadId(host.parentThreadId));
   };
   const codeInput = (host: AgentRunChildToolHost): ChildCodeToolInput => ({
     host,
@@ -173,14 +173,14 @@ export function wireChildTools(deps: ChildToolsDependencies): {
     }),
   );
   // A helper acts as its parent thread, which a person may have removed since.
-  const readCodeParent = (threadId: string): CodeThread | undefined => {
+  const readCodeParent = (threadId: string): ThreadWithCheckout | undefined => {
     try {
-      return persistence.readCodeThread(decodeThreadId(threadId));
+      return persistence.readThreadWithCheckout(decodeThreadId(threadId));
     } catch {
       return undefined;
     }
   };
-  const readWorkParent = (threadId: string): WorkThread | undefined => {
+  const readWorkParent = (threadId: string): ThreadWithFolderGrant | undefined => {
     try {
       return deps.workThreadProjection.read(decodeThreadId(threadId));
     } catch {

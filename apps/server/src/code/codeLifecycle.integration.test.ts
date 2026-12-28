@@ -19,7 +19,7 @@ import {
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodeProviderRuntimeEvent,
   type WindowId,
@@ -924,7 +924,7 @@ function makeRuntime(
     readonly onObserve?: () => void;
   } = {},
 ) {
-  const thread = decodeCodeThread({
+  const thread = decodeThreadWithCheckout({
     id: threadId,
     projectId: "91000000-0000-4000-8000-000000000020",
     bindingRevisionId: "91000000-0000-4000-8000-000000000021",
@@ -1003,7 +1003,7 @@ function makeRuntime(
       readCodeRuntimeWorkAggregateVersion: (id) =>
         readCodeRuntimeWorkAggregateVersion(connection, id),
       readCodeRuntimeWorks: () => [],
-      readCodeThread: (id) =>
+      readThreadWithCheckout: (id) =>
         id === threadId
           ? options.plan?.()
             ? { ...thread, executionPolicy: "plan" }

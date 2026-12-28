@@ -21,7 +21,7 @@ import {
   decodeShellCommandResult,
   LOCAL_HOST_ID,
   type CanvasThreadReferenceCard,
-  type CodeThread,
+  type ThreadWithCheckout,
   type OctantMode,
 } from "@octant/contracts";
 import { decodeArtifactLibraryListing } from "@octant/contracts/artifact-library";
@@ -204,7 +204,7 @@ async function startHolidayThread(
   };
 }
 
-async function reopenHolidayThread({ json, open }: LocalWindow, thread: CodeThread) {
+async function reopenHolidayThread({ json, open }: LocalWindow, thread: ThreadWithCheckout) {
   await open({ kind: "code-overview", threadId: thread.id });
   // At startup every checkout is waiting. The desktop's authenticated
   // bootstrap observes it again before a document can use its scope.
@@ -378,7 +378,7 @@ it.runIf(process.platform === "darwin" || process.platform === "linux")(
 // The editor needs the native helper, byte responses and a raw UTF-8 PUT.
 const helperPath = process.env.OCTANT_CODE_FILE_HELPER_PATH;
 
-async function readItinerary(window: LocalWindow, thread: CodeThread, expected: string) {
+async function readItinerary(window: LocalWindow, thread: ThreadWithCheckout, expected: string) {
   const query = new URLSearchParams({
     threadId: thread.id,
     checkoutId: thread.checkoutId,

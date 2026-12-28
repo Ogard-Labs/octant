@@ -13,7 +13,7 @@ import type {
   CodeOperationCommand,
   CodeOperationResult,
   CodeProjectPullRequestSwitchTarget,
-  CodeThread,
+  ThreadWithCheckout,
   LinkedIssueRef,
   ToolActionAuthority,
   WindowId,
@@ -1227,7 +1227,7 @@ describe("Code app-managed tools", () => {
         isRestrictedDevice: (scope) => String(scope) === String(restrictedPhone),
       });
       const authority = browserAuthority();
-      const current: CodeThread = thread({
+      const current: ThreadWithCheckout = thread({
         browserTaskProfile: "personal",
       });
       const bindings = new Map<string, BrowserModelBinding>();
@@ -1770,7 +1770,7 @@ describe("Code app-managed tools", () => {
     function planTools(
       options: {
         readonly approved?: boolean;
-        readonly startsAt?: CodeThread["executionPolicy"];
+        readonly startsAt?: ThreadWithCheckout["executionPolicy"];
       } = {},
     ) {
       let current = thread({ executionPolicy: options.startsAt ?? "plan" });
@@ -1827,7 +1827,7 @@ describe("Code app-managed tools", () => {
           runScript: vi.fn(),
         },
       });
-      const switchTo = (executionPolicy: CodeThread["executionPolicy"]) => {
+      const switchTo = (executionPolicy: ThreadWithCheckout["executionPolicy"]) => {
         current = thread({ executionPolicy });
       };
       return { tools, act, create, releaseThread, saveDownload, ask, save, switchTo };
@@ -3168,7 +3168,7 @@ describe("Code app-managed tools", () => {
 describe("the Apple capability as an agent tool", () => {
   function appleTools(
     apple: Partial<Parameters<typeof createCodeAppManagedTools>[0]["apple"]> = {},
-    threadOverrides: Partial<CodeThread> = {},
+    threadOverrides: Partial<ThreadWithCheckout> = {},
     deviceApproval?: Parameters<typeof createCodeAppManagedTools>[0]["deviceApproval"],
     strict?: boolean,
     deviceEffectSettled?: (kind: string) => boolean,
@@ -3614,7 +3614,7 @@ describe("the Apple capability as an agent tool", () => {
   it.each(["plan", "approval-gated"] as const)(
     "withdraws input when a baseline crosses into %s",
     async (posture) => {
-      const live = { executionPolicy: "full-access" as CodeThread["executionPolicy"] };
+      const live = { executionPolicy: "full-access" as ThreadWithCheckout["executionPolicy"] };
       const inject = vi.fn();
       const { tools } = appleTools(
         {
@@ -4557,7 +4557,7 @@ function appleDiscovery() {
 describe("the Android capability as an agent tool", () => {
   function androidTools(
     android: Partial<Parameters<typeof createCodeAppManagedTools>[0]["android"]> = {},
-    threadOverrides: Partial<CodeThread> = {},
+    threadOverrides: Partial<ThreadWithCheckout> = {},
     deviceApproval?: Parameters<typeof createCodeAppManagedTools>[0]["deviceApproval"],
   ) {
     const execute = vi.fn(async (..._args: ReadonlyArray<unknown>) => androidEvidence());
@@ -5137,7 +5137,7 @@ describe("the Code browser tool's page evidence", () => {
 });
 
 describe("Code tool families", () => {
-  function familyTools(threadOverrides: Partial<CodeThread> = {}) {
+  function familyTools(threadOverrides: Partial<ThreadWithCheckout> = {}) {
     const ports = {
       executeOperation: vi.fn(async () => ({}) as never),
       terminalRead: vi.fn(async () => ({}) as never),
@@ -5341,7 +5341,7 @@ describe("the pull request as an agent tool", () => {
   const approvalId = "d0000000-0000-4000-8000-000000000001";
 
   function pullRequestTools(
-    threadOverrides: Partial<CodeThread> = {},
+    threadOverrides: Partial<ThreadWithCheckout> = {},
     answer: "approved" | "denied" = "approved",
     standingMerge?: () => "project" | "routine" | undefined,
     projectAllowsComments?: () => boolean,
@@ -5477,7 +5477,7 @@ describe("the pull request as an agent tool", () => {
       ...thread().deliveryTarget,
       remoteName: "origin",
     },
-  } as Partial<CodeThread>;
+  } as Partial<ThreadWithCheckout>;
   const sent = (executeOperation: {
     mock: { calls: ReadonlyArray<readonly [unknown, unknown]> };
   }) => executeOperation.mock.calls.map(([, command]) => (command as CodeOperationCommand).kind);
@@ -5642,7 +5642,7 @@ describe("the pull request as an agent tool", () => {
         },
       },
       delivery,
-    ] as ReadonlyArray<Partial<CodeThread>>) {
+    ] as ReadonlyArray<Partial<ThreadWithCheckout>>) {
       const { tools, executeOperation } = pullRequestTools(
         overrides,
         "approved",
@@ -6296,7 +6296,10 @@ describe("watching the thread's own pull request as an agent tool", () => {
     number: 42,
   } as unknown as CodeProjectPullRequestSwitchTarget;
 
-  function watchTools(threadOverrides: Partial<CodeThread> = {}, scope: WindowId = windowId) {
+  function watchTools(
+    threadOverrides: Partial<ThreadWithCheckout> = {},
+    scope: WindowId = windowId,
+  ) {
     const request = vi.fn();
     const watch = vi.fn(async (): Promise<PullRequestWatchOutcome> => ({
       status: "watching",
@@ -6418,7 +6421,7 @@ describe("reading and rerunning the CI of the thread's own pull request as an ag
 
   /** `strict` left out leaves the option absent, which reads as Strict. */
   function ciTools(
-    threadOverrides: Partial<CodeThread> = {},
+    threadOverrides: Partial<ThreadWithCheckout> = {},
     answer: PullRequestCiConfirmation = "approved",
     strict?: boolean,
   ) {
@@ -6625,7 +6628,7 @@ describe("reading and rerunning the CI of the thread's own pull request as an ag
 describe("review guides of the thread's own pull request as an agent tool", () => {
   /** `strict` left out leaves the option absent, which reads as Strict. */
   function guideTools(
-    threadOverrides: Partial<CodeThread> = {},
+    threadOverrides: Partial<ThreadWithCheckout> = {},
     answer: PullRequestCiConfirmation = "approved",
     strict?: boolean,
   ) {
@@ -6724,7 +6727,7 @@ describe("review guides of the thread's own pull request as an agent tool", () =
   });
 });
 
-function thread(overrides: Partial<CodeThread> = {}): CodeThread {
+function thread(overrides: Partial<ThreadWithCheckout> = {}): ThreadWithCheckout {
   return {
     id: threadId,
     checkoutId,
@@ -6747,7 +6750,7 @@ function thread(overrides: Partial<CodeThread> = {}): CodeThread {
     createdAt: "2026-08-06T08:00:00.000Z",
     updatedAt: "2026-08-06T08:00:00.000Z",
     ...overrides,
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
 }
 
 function browserAuthority(): ToolActionAuthority {
@@ -6792,7 +6795,7 @@ function uuidFactory() {
 }
 
 it("retains task staleness and Plan refusals when a routine has its own Browser tools", async () => {
-  let current: CodeThread | undefined = thread();
+  let current: ThreadWithCheckout | undefined = thread();
   const execute = vi.fn(async () => ({ result: { status: "observed" } }));
   const close = vi.fn(async () => {});
   const tools = createCodeAppManagedTools({
@@ -6844,7 +6847,7 @@ it("retains task staleness and Plan refusals when a routine has its own Browser 
 it("forwards an explicit reviewed download manifest through the Code routine boundary", async () => {
   const execute = vi.fn(async () => ({ result: { status: "saved" } }));
   const initial = thread({ executionPolicy: "approval-gated" });
-  let current: CodeThread | undefined = initial;
+  let current: ThreadWithCheckout | undefined = initial;
   const ready: BrowserAutomationSnapshot = {
     status: "ready",
     threadId: decodeBrowserThreadId(threadId),
@@ -7075,7 +7078,7 @@ describe("GitLab merge requests as an agent tool", () => {
    */
   function gitlabTools(
     options: {
-      readonly posture?: CodeThread["executionPolicy"];
+      readonly posture?: ThreadWithCheckout["executionPolicy"];
       readonly strict?: boolean;
       readonly answer?: "approved" | "denied";
       readonly tool?: { readonly projectAllowsComments: boolean };

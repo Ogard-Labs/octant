@@ -29,7 +29,7 @@ import {
   type CodeReviewDiffAnchor,
   type CodeReviewFinding,
   type CodeReviewTarget,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type EventActor,
   type ProjectId,
@@ -240,7 +240,7 @@ export interface PullRequestReviewDiffCapture {
 }
 
 export interface PullRequestReviewThreadPort {
-  readThread(threadId: ThreadId): CodeThread | undefined;
+  readThread(threadId: ThreadId): ThreadWithCheckout | undefined;
   isWorkerTurnActive(threadId: ThreadId): boolean;
   isStrict(threadId: ThreadId): boolean;
   maxStrictHandBackAttempts(): number;
@@ -286,7 +286,7 @@ export interface PullRequestReviewFindingWriter {
 
 export interface PullRequestReviewTurnExecutionInput {
   readonly route: PullRequestReviewRoute;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly prompt: string;
   readonly systemInstructions?: string;
   readonly signal: AbortSignal;
@@ -315,7 +315,7 @@ export interface PullRequestReviewHostRuntimePort {
   capturePullRequestDiff(
     input: {
       readonly target: PullRequestReviewTarget;
-      readonly thread: CodeThread;
+      readonly thread: ThreadWithCheckout;
       readonly headSha: string;
       readonly baseRef: string;
       readonly baseSha?: string;
@@ -1769,7 +1769,7 @@ export class PullRequestReviewService {
   }
 
   async #resolveFindingForProposal(input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly capture: PullRequestReviewDiffCapture;
     readonly proposal: PullRequestReviewFindingProposal;
   }): Promise<
@@ -1895,7 +1895,7 @@ export class PullRequestReviewService {
   }
 
   #recordTurnMetrics(input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly route: PullRequestReviewRoute;
     readonly startedAt: string;
     readonly endedAt: string;

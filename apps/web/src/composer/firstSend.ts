@@ -1,6 +1,9 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import { findWorkThread, type WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import {
+  findThreadWithFolderGrant,
+  type WorkThreadClient,
+} from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
@@ -117,7 +120,7 @@ export async function checkFirstSend(
         return existing(view.thread);
       }
       case "work": {
-        const thread = await findWorkThread(clients.work, threadId);
+        const thread = await findThreadWithFolderGrant(clients.work, threadId);
         if (thread === undefined || thread.id !== threadId) return unknown;
         if (phase === "sending") {
           const result = await clients.turns.lookupFirstTurn(

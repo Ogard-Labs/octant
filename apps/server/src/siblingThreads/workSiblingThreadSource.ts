@@ -5,7 +5,7 @@ import {
   type ThreadId,
   type SiblingThreadState,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ThreadMentionDirectory } from "../chat/threadMentionService";
 import type { WorkBoardRuntimeActivity } from "../work/workThreadBoardService";
@@ -18,8 +18,8 @@ import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThread
  */
 export interface WorkSiblingThreadEvidence {
   /** Every projected Work thread; a deleted one is closed and never listed. */
-  readonly threads: () => ReadonlyArray<WorkThread>;
-  readonly thread: (threadId: ThreadId) => WorkThread | undefined;
+  readonly threads: () => ReadonlyArray<ThreadWithFolderGrant>;
+  readonly thread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   /** The activity the Work board files the thread by. */
   readonly activity: (threadId: ThreadId) => WorkBoardRuntimeActivity;
   /** When each of the thread's turns last changed. */
@@ -37,7 +37,7 @@ export function workSiblingThreadSource(
   evidence: WorkSiblingThreadEvidence,
   windowId: WindowId,
 ): SiblingThreadSource {
-  const snapshot = (thread: WorkThread): SiblingThreadSnapshot => ({
+  const snapshot = (thread: ThreadWithFolderGrant): SiblingThreadSnapshot => ({
     threadId: decodeSiblingThreadId(String(thread.id)),
     projectId: thread.projectId,
     mode: "work",
@@ -77,7 +77,7 @@ export function workSiblingThreadSource(
  * the newest change among its turns, or its creation when it has never run.
  */
 export function workSiblingThreadState(
-  thread: WorkThread,
+  thread: ThreadWithFolderGrant,
   evidence: Pick<WorkSiblingThreadEvidence, "activity" | "turnUpdates">,
 ): { readonly state: SiblingThreadState; readonly stateChangedAt: string } {
   const activity = evidence.activity(thread.id);

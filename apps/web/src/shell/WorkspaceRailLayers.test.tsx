@@ -24,7 +24,7 @@ import {
   workShellBootstrap,
   workThreadId,
 } from "../App.test-fixtures";
-import { decodeCodeProjectPullRequestView, decodeWorkThread } from "@octant/contracts";
+import { decodeCodeProjectPullRequestView, decodeThreadWithFolderGrant } from "@octant/contracts";
 import {
   automationCodeDraftFixture,
   automationDefinitionFixture,
@@ -452,7 +452,7 @@ describe("WorkspaceRailLayers", () => {
     const workThreadClient = {
       bootstrap: vi.fn(async () => ({
         threads: [
-          decodeWorkThread({
+          decodeThreadWithFolderGrant({
             id: workThreadId,
             projectId: workProjectId,
             title: "Draft brief",

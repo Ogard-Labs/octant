@@ -9,14 +9,14 @@ import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   type CodeConversationPage,
   type CodeEvidenceReference,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeThreadActivity,
   type ThreadId,
   type Thread,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ChatThreadView,
   type ProviderContextBlock,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkTurnState,
 } from "@octant/contracts";
 import type { ReadCodeConversationInput } from "../code/codeOperationEventStore";
@@ -455,7 +455,7 @@ export interface AdmittedParentWorkContextInput {
   readonly externalContentIngested: boolean;
   readonly readThread: (
     threadId: ThreadId,
-  ) => Pick<WorkThread, "id" | "projectId" | "version" | "lifecycle"> | undefined;
+  ) => Pick<ThreadWithFolderGrant, "id" | "projectId" | "version" | "lifecycle"> | undefined;
   /** The durable projection, without live delta overlays. */
   readonly readTurns: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
   /**
@@ -603,7 +603,9 @@ export interface AdmittedChatConversationInput {
   readonly excludeTurnId?: string;
   readonly readThread: (
     threadId: ThreadId,
-  ) => Pick<ChatThread, "id" | "projectId" | "version" | "lifecycle" | "toolsOff"> | undefined;
+  ) =>
+    | Pick<ThreadWithoutFolder, "id" | "projectId" | "version" | "lifecycle" | "toolsOff">
+    | undefined;
   /** The durable projection of the thread's turns and message bodies. */
   readonly readView: (
     threadId: ThreadId,
@@ -770,7 +772,7 @@ export interface AdmittedParentCodeContextInput {
   readonly externalContentIngested: boolean;
   readonly readThread: (
     threadId: ThreadId,
-  ) => Pick<CodeThread, "id" | "projectId" | "version" | "lifecycle"> | undefined;
+  ) => Pick<ThreadWithCheckout, "id" | "projectId" | "version" | "lifecycle"> | undefined;
   readonly readActivity: (threadId: ThreadId) => CodeThreadActivity | undefined;
   readonly conversation: (input: ReadCodeConversationInput) => CodeConversationPage;
   /** CodeEvidenceStore.read verifies the immutable digest and byte length. */

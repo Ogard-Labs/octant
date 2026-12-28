@@ -19,7 +19,7 @@ describe("ThreadDialogueService", () => {
     const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
-      readChatThread: () => targetView(),
+      readThreadWithoutFolder: () => targetView(),
       isChatThread: (threadId) => threadId === String(targetChatThreadId),
       executeChat,
     });
@@ -60,7 +60,7 @@ describe("ThreadDialogueService", () => {
     const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
-      readChatThread: () => targetView(),
+      readThreadWithoutFolder: () => targetView(),
       isChatThread: (threadId) => threadId === String(targetChatThreadId),
       executeChat,
       isSideChat: (threadId) => threadId === String(sourceThreadId),
@@ -81,7 +81,7 @@ describe("ThreadDialogueService", () => {
     const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
-      readChatThread: () => targetView(),
+      readThreadWithoutFolder: () => targetView(),
       isChatThread: (threadId) => threadId === String(targetChatThreadId),
       executeChat,
       isSideChat: (threadId) => threadId === String(targetThreadId),
@@ -106,7 +106,7 @@ describe("ThreadDialogueService", () => {
     const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [],
-      readChatThread: () => targetView(),
+      readThreadWithoutFolder: () => targetView(),
       isChatThread: (threadId) => threadId === String(targetChatThreadId),
       executeChat,
     });
@@ -134,7 +134,7 @@ describe("ThreadDialogueService", () => {
     ]);
     const service = new ThreadDialogueService({
       resolveChatTargets,
-      readChatThread: () => targetView(),
+      readThreadWithoutFolder: () => targetView(),
       isChatThread: (threadId) => threadId === String(targetChatThreadId),
       executeChat: vi.fn(),
     });
@@ -157,7 +157,7 @@ describe("ThreadDialogueService", () => {
   it("does not expose coordination tools to a target turn", () => {
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [],
-      readChatThread: () => targetView(),
+      readThreadWithoutFolder: () => targetView(),
       isChatThread: (threadId) => threadId === String(targetChatThreadId),
       executeChat: vi.fn(),
     });
@@ -182,7 +182,7 @@ describe("ThreadDialogueService", () => {
     });
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
-      readChatThread: () => targetView(),
+      readThreadWithoutFolder: () => targetView(),
       isChatThread: (threadId) => threadId === String(targetChatThreadId),
       executeChat,
     });
@@ -210,7 +210,7 @@ describe("ThreadDialogueService", () => {
     const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
-      readChatThread: () => targetView(),
+      readThreadWithoutFolder: () => targetView(),
       isChatThread: (threadId) => threadId === String(targetChatThreadId),
       executeChat,
       messagesPerTurn: () => 2,
@@ -239,7 +239,7 @@ describe("ThreadDialogueService", () => {
     let limit: number | undefined;
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
-      readChatThread: () => targetView(),
+      readThreadWithoutFolder: () => targetView(),
       isChatThread: (threadId) => threadId === String(targetChatThreadId),
       executeChat,
       ...(limit === undefined ? {} : { messagesPerTurn: () => limit ?? 3 }),
@@ -272,7 +272,7 @@ describe("ThreadDialogueService", () => {
 
     const configuredService = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
-      readChatThread: () => targetView(),
+      readThreadWithoutFolder: () => targetView(),
       isChatThread: (threadId) => threadId === String(targetChatThreadId),
       executeChat,
       messagesPerTurn: () => 5,

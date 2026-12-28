@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeCodeThread } from "@octant/contracts";
+import { decodeThreadWithCheckout } from "@octant/contracts";
 import {
   carriedSentContext,
   composeCodeProfileContext,
@@ -11,7 +11,7 @@ import {
 } from "./codeTurnContext";
 
 const now = "2026-07-21T10:00:00.000Z";
-const thread = decodeCodeThread({
+const thread = decodeThreadWithCheckout({
   id: "22222222-2222-4222-8222-222222222222",
   projectId: "66666666-6666-4666-8666-666666666666",
   bindingRevisionId: "77777777-7777-4777-8777-777777777777",
@@ -40,7 +40,7 @@ describe("composeCodeProfileContext", () => {
   it("includes snapshotted profile instructions with attribution", () => {
     let n = 0;
     const composed = composeCodeProfileContext({
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         ...thread,
         profileId: "60000000-0000-4000-8000-000000000001",
         profileContext: {
@@ -87,7 +87,7 @@ describe("composeCodeProfileContext", () => {
   it("attributes admitted skills as extension instructions", () => {
     let n = 0;
     const composed = composeCodeProfileContext({
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         ...thread,
         profileId: "60000000-0000-4000-8000-000000000001",
         profileContext: {

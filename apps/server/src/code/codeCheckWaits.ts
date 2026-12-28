@@ -3,7 +3,7 @@ import {
   type CodeCheckTarget,
   type CodeCheckWaitRecorded,
   type CodeNavigation,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type WindowId,
 } from "@octant/contracts";
@@ -39,10 +39,10 @@ export async function withinDeadline<T>(signal: AbortSignal, start: () => Promis
 
 export interface CheckWaitHost {
   readonly journal: Pick<Journal, "latestAggregateEvent">;
-  readonly read: (id: ThreadId) => CodeThread | undefined;
-  readonly canRead: (windowId: WindowId, thread: CodeThread) => boolean;
+  readonly read: (id: ThreadId) => ThreadWithCheckout | undefined;
+  readonly canRead: (windowId: WindowId, thread: ThreadWithCheckout) => boolean;
   readonly finish: (wait: CodeCheckWaitRecorded, outcome: CheckResult) => void;
-  readonly raisedHand: (thread: CodeThread) => boolean;
+  readonly raisedHand: (thread: ThreadWithCheckout) => boolean;
 }
 
 interface Scope {
@@ -53,7 +53,7 @@ interface Scope {
 export interface CheckWaitSession {
   readonly decorate: <T extends CodeNavigation>(value: T) => T;
   readonly admit: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     target: CodeCheckTarget,
     signal: AbortSignal,
   ) => Promise<CodeCheckWaitRecorded | undefined>;
@@ -112,7 +112,7 @@ export class CodeCheckWaits {
     return this.#active.size > 0;
   }
 
-  #record(thread: CodeThread) {
+  #record(thread: ThreadWithCheckout) {
     const generation = thread.snooze?.checkWaitGeneration;
     if (!generation) return;
     const current = this.#host.read(thread.id);
@@ -174,7 +174,7 @@ export class CodeCheckWaits {
     };
   }
 
-  #allowed(scope: Scope, thread: CodeThread) {
+  #allowed(scope: Scope, thread: ThreadWithCheckout) {
     return (
       thread.lifecycle === "active" &&
       !thread.completedAt &&
@@ -184,7 +184,12 @@ export class CodeCheckWaits {
     );
   }
 
-  async #link(scope: Scope, thread: CodeThread, target: CodeCheckTarget, signal: AbortSignal) {
+  async #link(
+    scope: Scope,
+    thread: ThreadWithCheckout,
+    target: CodeCheckTarget,
+    signal: AbortSignal,
+  ) {
     if (signal.aborted || !this.#allowed(scope, thread) || target.projectId !== thread.projectId)
       return;
     const { forge, host, headSha: _sha, ...request } = target;
@@ -225,7 +230,12 @@ export class CodeCheckWaits {
     );
   }
 
-  async #admit(scope: Scope, thread: CodeThread, target: CodeCheckTarget, signal: AbortSignal) {
+  async #admit(
+    scope: Scope,
+    thread: ThreadWithCheckout,
+    target: CodeCheckTarget,
+    signal: AbortSignal,
+  ) {
     const before = await this.#link(scope, thread, target, signal);
     if (
       !before ||

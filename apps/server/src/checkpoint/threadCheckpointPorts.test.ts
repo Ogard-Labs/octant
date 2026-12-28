@@ -1,4 +1,4 @@
-import type { CodeThread, EventEnvelope, Project } from "@octant/contracts";
+import type { ThreadWithCheckout, EventEnvelope, Project } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createCheckpointChatPort, createCheckpointCodePort } from "./threadCheckpointPorts";
 
@@ -41,7 +41,7 @@ const codeThread = {
   version: 3,
   createdAt: now,
   updatedAt: now,
-} as unknown as CodeThread;
+} as unknown as ThreadWithCheckout;
 
 function turnStartedEnvelope(options: { readonly head?: string } = {}): EventEnvelope {
   return {
@@ -77,7 +77,7 @@ describe("Chat's side of a checkpoint", () => {
       thread: { id: ids.branch },
     }));
     const port = createCheckpointChatPort({
-      readChatThread: () => ({ id: ids.chatThread, version: 9 }) as never,
+      readThreadWithoutFolder: () => ({ id: ids.chatThread, version: 9 }) as never,
       readChatThreadView: () => undefined,
       readProject: () => activeProject,
       execute,
@@ -102,7 +102,7 @@ describe("Chat's side of a checkpoint", () => {
 
   it("reports a refusal from Chat rather than a thread that was never created", async () => {
     const port = createCheckpointChatPort({
-      readChatThread: () => ({ id: ids.chatThread, version: 9 }) as never,
+      readThreadWithoutFolder: () => ({ id: ids.chatThread, version: 9 }) as never,
       readChatThreadView: () => undefined,
       readProject: () => activeProject,
       execute: async () => {
@@ -129,7 +129,7 @@ describe("Code's side of a checkpoint", () => {
     return {
       execute,
       port: createCheckpointCodePort({
-        readCodeThread: () => codeThread,
+        readThreadWithCheckout: () => codeThread,
         readProject: () => activeProject,
         readOperationStart: () => options.envelope,
         execute: execute as never,

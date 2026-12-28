@@ -15,7 +15,7 @@ import {
   type CodeOperationEvent,
   type CodeOperationEventFrame,
   type CodeOperationId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type ProviderContextBlock,
   type WindowId,
@@ -49,7 +49,7 @@ export type ForkContextDelivered = Extract<
  * a provider switch use (purpose `fork-merge-back`).
  */
 export type CodeForkMergeBackReader = (input: {
-  readonly fork: CodeThread;
+  readonly fork: ThreadWithCheckout;
   readonly afterOperationId?: string;
   readonly throughOperationId: string;
 }) => AgentRunParentContextSelection;
@@ -57,10 +57,10 @@ export type CodeForkMergeBackReader = (input: {
 export interface CodeForkMergeBackPorts {
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
   readonly read: CodeForkMergeBackReader | undefined;
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly canAccessProject: (
     windowId: WindowId,
-    projectId: CodeThread["projectId"],
+    projectId: ThreadWithCheckout["projectId"],
   ) => Promise<boolean> | boolean;
   /** The fork's own turns, to check the named one finished. */
   readonly forkTurns: (
@@ -113,8 +113,8 @@ export async function mergeForkConversation(
   const refused = (reason: CodeForkMergeBackRefusal, message?: string) =>
     ({ status: "refused", reason, ...(message === undefined ? {} : { message }) }) as const;
   if (ports.read === undefined) return refused("unsupported");
-  let fork: CodeThread | undefined;
-  let source: CodeThread | undefined;
+  let fork: ThreadWithCheckout | undefined;
+  let source: ThreadWithCheckout | undefined;
   try {
     fork = ports.readThread(input.forkThreadId);
     if (fork === undefined || String(fork.id) !== String(input.forkThreadId))
@@ -127,7 +127,7 @@ export async function mergeForkConversation(
   const origin = fork.forkedFrom;
   if (source === undefined || String(source.id) !== String(origin.threadId))
     return refused("source-unavailable");
-  const authorized = async (projectId: CodeThread["projectId"]) => {
+  const authorized = async (projectId: ThreadWithCheckout["projectId"]) => {
     try {
       return await ports.canAccessProject(input.windowId, projectId);
     } catch {

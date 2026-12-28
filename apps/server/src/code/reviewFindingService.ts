@@ -14,7 +14,7 @@ import {
   type CodeReviewFinding,
   type CodeReviewTarget,
   type CodeReviewFindingId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProjectId,
   type WindowId,
 } from "@octant/contracts";
@@ -25,7 +25,9 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
 export interface ReviewFindingPersistencePort {
   readonly journal: Pick<Journal, "append">;
-  readonly readCodeThread: (threadId: typeof ThreadId.Type) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (
+    threadId: typeof ThreadId.Type,
+  ) => ThreadWithCheckout | undefined;
   readonly readReviewFinding: (
     findingId: typeof CodeReviewFindingId.Type,
   ) => CodeReviewFinding | undefined;
@@ -236,13 +238,13 @@ export class ReviewFindingService {
   async #authorize(
     authenticatedWindowId: WindowId,
     threadId: typeof ThreadId.Type,
-  ): Promise<CodeThread> {
-    const thread = this.#persistence.readCodeThread(threadId);
+  ): Promise<ThreadWithCheckout> {
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) throw new ReviewFindingServiceError("invalid");
     if (!(await this.#access.canAccessProject(authenticatedWindowId, thread.projectId))) {
       throw new ReviewFindingServiceError("unauthorized");
     }
-    const current = this.#persistence.readCodeThread(threadId);
+    const current = this.#persistence.readThreadWithCheckout(threadId);
     if (current === undefined || current.projectId !== thread.projectId)
       throw new ReviewFindingServiceError("stale");
     return current;

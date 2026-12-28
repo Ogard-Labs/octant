@@ -9,7 +9,7 @@ import {
   type CodeCheckoutIdentity,
   type CodeNavigation,
   type CodeRuntimeWork,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ThreadId,
   type CodeThreadOperationalMetadata,
   type CodeThreadOperationalMetadataView,
@@ -41,7 +41,7 @@ const ALL_BOARD_STATUSES: readonly CodeBoardStatus[] = ["ready", "in-progress", 
  * field.
  */
 export interface CodeBoardThread {
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly project: { readonly id: ProjectId; readonly name: string };
   readonly checkout: CodeCheckoutIdentity | undefined;
   readonly projectProjectionPresent: boolean;
@@ -106,7 +106,7 @@ export interface CodeBoardRuntimeWorkRecord {
 }
 
 export interface CodeBoardMetadataInput {
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly projectProjectionPresent: boolean;
 }
 
@@ -392,7 +392,10 @@ export type ThreadListBoardCard = Pick<
 type BoardList = Pick<CodeNavigation, "threads" | "plannerThreadIds">;
 type ThreadListBoardEntry = Pick<CodeBoardThread, "thread" | "checkout">;
 
-export function readsAsCoordinator(thread: CodeThread, plannerThreadIds: ReadonlySet<string>) {
+export function readsAsCoordinator(
+  thread: ThreadWithCheckout,
+  plannerThreadIds: ReadonlySet<string>,
+) {
   return (
     thread.coordinator === true ||
     (thread.coordinatorThreadId === undefined && plannerThreadIds.has(String(thread.id)))
@@ -400,7 +403,7 @@ export function readsAsCoordinator(thread: CodeThread, plannerThreadIds: Readonl
 }
 
 /** Full Board and phone enrichment must agree on which threads can deliver. */
-export function boardMembers(list: BoardList): ReadonlyArray<CodeThread> {
+export function boardMembers(list: BoardList): ReadonlyArray<ThreadWithCheckout> {
   const planners = new Set((list.plannerThreadIds ?? []).map(String));
   return list.threads.filter(
     (thread) =>
@@ -424,7 +427,9 @@ export function threadListBoardEntries(
 /** Compute only the fields used on a phone, for the board's authorized threads. */
 export function threadListBoardCards(
   entries: ReadonlyArray<ThreadListBoardEntry>,
-  fieldsFor: (thread: CodeThread) => ReturnType<CodeThreadMetadataService["threadListFields"]>,
+  fieldsFor: (
+    thread: ThreadWithCheckout,
+  ) => ReturnType<CodeThreadMetadataService["threadListFields"]>,
   snapshot: ThreadBoardPullRequestSnapshot,
 ): ReadonlyArray<ThreadListBoardCard> {
   // A board too large for either full view used to leave the phone's

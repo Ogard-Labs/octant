@@ -26,7 +26,7 @@ import { serverCodeCheckout } from "./serverProjectThreads";
 import { serverTerminalLogin } from "./serverTerminal";
 import { createServerWorkActionTask } from "./serverWorkProjectActions";
 import { serverWorkBindingRevisionId } from "./serverWorkThreads";
-import { decodeWorkThread } from "@octant/contracts/work-threads";
+import { decodeThreadWithFolderGrant } from "@octant/contracts/work-threads";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { windowCanAccessWorkProject } from "../windowCodeProjectAccess";
 import * as terminalProcess from "../code/terminalProcessPort";
@@ -143,7 +143,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       },
     };
     let windowLive = true;
-    let workThread = decodeWorkThread({
+    let workThread = decodeThreadWithFolderGrant({
       id: randomUUID(),
       projectId: project.id,
       title: "Synthetic Work task",
@@ -288,7 +288,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
         workThread = { ...workThread, access: "full-access" };
       },
       changeWorkModel: () => {
-        workThread = decodeWorkThread({ ...workThread, modelId: "changed-model" });
+        workThread = decodeThreadWithFolderGrant({ ...workThread, modelId: "changed-model" });
       },
       loseWorkProject: () => {
         workspace = emptyWorkspace;

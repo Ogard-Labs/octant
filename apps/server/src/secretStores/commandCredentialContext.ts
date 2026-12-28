@@ -3,7 +3,7 @@ import {
   type ThreadId,
   decodeCodeRelativePath,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProjectId,
   type WindowId,
 } from "@octant/contracts";
@@ -20,21 +20,21 @@ import { sandboxCommandState } from "../process/sandboxRuntimePolicy";
 export function commandCredentialContext(options: {
   readonly persistence: Pick<
     PersistenceService,
-    "readCodeThread" | "readCodeCheckout" | "readProject"
+    "readThreadWithCheckout" | "readCodeCheckout" | "readProject"
   >;
-  readonly read: (windowId: WindowId, threadId: ThreadId) => Promise<CodeThread>;
+  readonly read: (windowId: WindowId, threadId: ThreadId) => Promise<ThreadWithCheckout>;
   readonly roots: CodeFileRootAuthorityPort;
   readonly session: Pick<CodeSessionAuthorityStore, "effectiveThread">;
   readonly runtime: Pick<CodeOperationRuntime, "threadWithActiveTurnPosture"> | undefined;
-  readonly providerRevision: (thread: CodeThread) => number | undefined;
+  readonly providerRevision: (thread: ThreadWithCheckout) => number | undefined;
   readonly windowCurrent: (windowId: WindowId) => boolean;
   readonly canAccess: (windowId: WindowId, projectId: ProjectId) => boolean;
 }): (windowId: string, threadId: string) => Promise<CommandCredentialContext | undefined> {
-  const effective = (windowId: WindowId, thread: CodeThread) => {
+  const effective = (windowId: WindowId, thread: ThreadWithCheckout) => {
     const session = options.session.effectiveThread(windowId, thread);
     return options.runtime?.threadWithActiveTurnPosture?.(session) ?? session;
   };
-  const key = (thread: CodeThread) =>
+  const key = (thread: ThreadWithCheckout) =>
     JSON.stringify([
       thread.id,
       thread.projectId,
@@ -108,7 +108,7 @@ export function commandCredentialContext(options: {
 
       const current = () => {
         try {
-          const stored = options.persistence.readCodeThread(id);
+          const stored = options.persistence.readThreadWithCheckout(id);
           return (
             stored !== undefined &&
             options.windowCurrent(windowId) &&

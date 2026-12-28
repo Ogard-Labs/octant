@@ -3,7 +3,7 @@ import { act, createElement, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { WorkThread } from "@octant/contracts";
+import type { ThreadWithFolderGrant } from "@octant/contracts";
 import type { HostNotices } from "../runtime/hostNotices";
 import type { MobileThreads } from "./MobileThreadsContext";
 
@@ -489,7 +489,7 @@ describe("the thread list after a restart", { timeout: 60_000 }, () => {
     const pairing = { hostId: studio, hostKeyFingerprint: "key-1", keyId: "device-key" };
     const view = {
       mode: "work",
-      thread: { id: row.threadId } as WorkThread,
+      thread: { id: row.threadId } as ThreadWithFolderGrant,
       run: { turns: [], hasEarlier: true },
     } as const;
     await settled(() => {
@@ -1049,7 +1049,7 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
     const pairing = { hostId: studio, hostKeyFingerprint: "key-1", keyId: "device-key" };
     views?.keep(pairing, row.threadId, {
       mode: "work",
-      thread: { id: row.threadId } as WorkThread,
+      thread: { id: row.threadId } as ThreadWithFolderGrant,
       run: { turns: [], hasEarlier: false },
     });
     phone.inbox.rows = [];

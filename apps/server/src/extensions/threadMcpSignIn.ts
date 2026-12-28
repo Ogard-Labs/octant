@@ -9,8 +9,8 @@ import {
   decodeThreadId,
   type ThreadId,
   type Thread,
-  type CodeThread,
-  type WorkThread,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { hasThreadFolder, threadRoute } from "@octant/domain/thread-policy";
 import { ExtensionProviderFamily } from "@octant/contracts/extensions";
@@ -59,7 +59,9 @@ export function createThreadMcpSignInThreads(records: {
   readonly onServer: (projectId: string) => boolean;
   readonly strict: (threadId: string) => boolean;
   /** Undefined until the provider has been observed. */
-  readonly carriesAppManagedTools: (thread: WorkThread | CodeThread) => boolean | undefined;
+  readonly carriesAppManagedTools: (
+    thread: ThreadWithFolderGrant | ThreadWithCheckout,
+  ) => boolean | undefined;
   readonly pinnedExtensionIds: (projectId: string) => ReadonlyArray<string>;
   readonly platform: string;
 }): (mode: OctantMode, threadId: string) => ThreadMcpSignInThread | undefined {

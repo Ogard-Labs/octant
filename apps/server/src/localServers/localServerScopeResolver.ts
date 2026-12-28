@@ -1,7 +1,7 @@
 import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
-  CodeThread,
+  ThreadWithCheckout,
   ThreadId,
   ProjectId,
   WindowId,
@@ -10,12 +10,12 @@ import type { ProjectService } from "../projectService";
 import type { LocalServerScopeBinding, LocalServerScopeResolver } from "./localServerService";
 
 export interface CodeThreadLocalServerSource {
-  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   /** Canonical root of the checkout this thread is bound to, or undefined. */
   readonly resolveCheckoutRoot: (
     authenticatedWindowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     signal?: AbortSignal,
   ) => Promise<string | undefined>;

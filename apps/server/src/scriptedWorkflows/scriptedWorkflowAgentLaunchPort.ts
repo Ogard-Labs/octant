@@ -5,7 +5,7 @@ import {
   decodeScriptedWorkflowAgentRequest,
   type ScriptedWorkflowAgentRequest,
 } from "@octant/contracts/scripted-workflows";
-import type { MessageSender, WorkThread } from "@octant/contracts";
+import type { MessageSender, ThreadWithFolderGrant } from "@octant/contracts";
 import type { ProviderUsageLimit, UtcTimestamp, WorkTurnState } from "@octant/contracts";
 import type {
   ScriptedWorkflowFoldedClaim,
@@ -59,7 +59,7 @@ import type {
  */
 export interface ScriptedWorkflowWorkReceiver {
   /** A host-internal read of the thread, whatever its Project now allows. */
-  readonly readThread: (threadId: string) => WorkThread | undefined;
+  readonly readThread: (threadId: string) => ThreadWithFolderGrant | undefined;
   /** `create-work-thread` in the host's scope; throws the service's refusal. */
   readonly createThread: (command: Readonly<Record<string, unknown>>) => Promise<void>;
   /** `start-work-thread-turn` in the host's scope, answering a drain as a value. */

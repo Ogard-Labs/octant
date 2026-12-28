@@ -6,7 +6,7 @@ import {
   decodeThreadPendingRequest,
   type ThreadPendingRequest,
 } from "@octant/contracts/pending-requests";
-import { decodeWorkThread } from "@octant/contracts/work-threads";
+import { decodeThreadWithFolderGrant } from "@octant/contracts/work-threads";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -282,7 +282,7 @@ describe("Review request on a waiting subagent", () => {
   it("switches a Code window to Work when the waiting subagent's parent is a Work thread", async () => {
     const user = userEvent.setup();
     const shellClient = client(codeShellBootstrap());
-    const thread = decodeWorkThread({
+    const thread = decodeThreadWithFolderGrant({
       id: workThreadId,
       projectId: workProjectId,
       title: "Quarterly brief",

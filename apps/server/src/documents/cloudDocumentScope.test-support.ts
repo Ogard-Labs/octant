@@ -4,11 +4,11 @@ import { join } from "node:path";
 import {
   LOCAL_HOST_ID,
   decodeCodeCheckoutIdentity,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProject,
   decodeWindowId,
   decodeWorkspaceTab,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   type BoundProject,
   type WindowWorkspace,
 } from "@octant/contracts";
@@ -100,8 +100,8 @@ export function documentTask(
     projectId: owner.id,
     bindingRevisionId: revisionId,
   };
-  const work = decodeWorkThread(common);
-  const code = decodeCodeThread({
+  const work = decodeThreadWithFolderGrant(common);
+  const code = decodeThreadWithCheckout({
     ...common,
     ...plainFolderCheckoutIdentity({
       projectId: owner.id,

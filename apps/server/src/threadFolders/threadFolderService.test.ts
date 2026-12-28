@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeWindowId,
-  decodeWorkThread,
-  type ChatThread,
-  type CodeThread,
+  decodeThreadWithFolderGrant,
+  type ThreadWithoutFolder,
+  type ThreadWithCheckout,
   type Project,
   type ProjectId,
   type ShellSettings,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { DEFAULT_THREAD_FOLDER_RULE } from "@octant/contracts/thread-folders";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
@@ -29,8 +29,8 @@ function createHarness(
   initialSettings: Partial<ShellSettings> = {},
   options: {
     readonly threadStatuses?: Readonly<Record<string, Partial<SidebarThreadStatusInput>>>;
-    readonly workThreads?: ReadonlyArray<WorkThread>;
-    readonly chatThreads?: ReadonlyArray<ChatThread>;
+    readonly workThreads?: ReadonlyArray<ThreadWithFolderGrant>;
+    readonly chatThreads?: ReadonlyArray<ThreadWithoutFolder>;
   } = {},
 ) {
   const connection = openSqlite(":memory:");
@@ -47,7 +47,7 @@ function createHarness(
     ...defaultShellSettings(),
     ...initialSettings,
   };
-  let codeThreads: ReadonlyArray<CodeThread> = [
+  let codeThreads: ReadonlyArray<ThreadWithCheckout> = [
     {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       projectId: PROJECT_A,
@@ -56,7 +56,7 @@ function createHarness(
       pinned: false,
       updatedAt: NOW,
       checkoutId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
     {
       id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
       projectId: PROJECT_A,
@@ -65,7 +65,7 @@ function createHarness(
       pinned: false,
       updatedAt: NOW,
       checkoutId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
     {
       id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       projectId: PROJECT_A,
@@ -74,7 +74,7 @@ function createHarness(
       pinned: true,
       updatedAt: NOW,
       checkoutId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
   ];
   const workThreads = options.workThreads ?? [];
   const projects: ReadonlyArray<Project> = [
@@ -88,11 +88,11 @@ function createHarness(
       readShellSettings: () => ({ settings, aggregateVersion: 1 as never }),
       readThreadFolderState: (mode) => readThreadFolderState(connection, mode),
       readProjects: () => projects,
-      readChatThreads: () => options.chatThreads ?? [],
-      readCodeThreads: () => codeThreads,
+      readThreadsWithoutFolder: () => options.chatThreads ?? [],
+      readThreadsWithCheckout: () => codeThreads,
       readCodeCheckouts: () => [],
     },
-    readWorkThreads: () => workThreads,
+    readThreadsWithFolderGrant: () => workThreads,
     readThreadStatus: (_mode, threadIds) => {
       const map = new Map<string, Partial<SidebarThreadStatusInput>>();
       for (const threadId of threadIds) {
@@ -113,7 +113,7 @@ function createHarness(
     setSettings: (patch: Partial<ShellSettings>) => {
       settings = { ...settings, ...patch };
     },
-    setCodeThreads: (next: ReadonlyArray<CodeThread>) => {
+    setCodeThreads: (next: ReadonlyArray<ThreadWithCheckout>) => {
       codeThreads = next;
     },
     changedCount: () => changedCount,
@@ -271,7 +271,7 @@ describe("ThreadFolderService", () => {
   });
 
   it("keeps Tools off out of the agent's open thread list and folder rules in both modes", () => {
-    const chat = decodeChatThread({
+    const chat = decodeThreadWithoutFolder({
       id: "a3333333-3333-4333-8333-333333333333",
       title: "Private question",
       lifecycle: "active",
@@ -310,9 +310,9 @@ describe("ThreadFolderService", () => {
       updatedAt: NOW,
     };
     const workThread = (id: string, title: string, pinned: boolean) =>
-      decodeWorkThread({ ...open, id, title, ...(pinned ? { pinned } : {}) });
+      decodeThreadWithFolderGrant({ ...open, id, title, ...(pinned ? { pinned } : {}) });
     const chatThread = (id: string, title: string, pinned: boolean) =>
-      decodeChatThread({
+      decodeThreadWithoutFolder({
         ...open,
         id,
         title,

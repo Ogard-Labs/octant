@@ -514,8 +514,8 @@ describe("remote native exit evidence: migration and projection rebuild", () => 
               .all(),
             hostIdentity: readHostIdentity(connection),
             devices: readDeviceRegistrations(connection),
-            chatThreads: persistence.readChatThreads().length,
-            codeThreads: persistence.readCodeThreads().length,
+            chatThreads: persistence.readThreadsWithoutFolder().length,
+            codeThreads: persistence.readThreadsWithCheckout().length,
             layoutJson: readLayoutPayload(connection),
           };
         }).pipe(

@@ -17,7 +17,7 @@ import {
   AcpClientTerminalWaitForExitInput,
   AcpClientWriteTextFileInput,
 } from "@octant/provider-sdk";
-import type { CodeThread, WindowId } from "@octant/contracts";
+import type { ThreadWithCheckout, WindowId } from "@octant/contracts";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { secretGuardRefusal } from "../process/secretGuard";
 import {
@@ -133,8 +133,8 @@ export interface CodeAcpTerminalConfinement {
 
 export interface CodeAcpClientToolsOptions {
   readonly windowId: WindowId;
-  readonly thread: CodeThread;
-  readonly readExecutionPolicy: () => CodeThread["executionPolicy"];
+  readonly thread: ThreadWithCheckout;
+  readonly readExecutionPolicy: () => ThreadWithCheckout["executionPolicy"];
   /**
    * The secret guard's refusal for a path, or undefined; defaults to this
    * host's protected list. Checked at every posture; at Full access

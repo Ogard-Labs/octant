@@ -7,10 +7,10 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   ProviderModelOptionValues,
   ProviderRegistrySnapshot,
-  WorkThread,
+  ThreadWithFolderGrant,
 } from "@octant/contracts";
 import {
   buildModelPickerGroups,
@@ -24,8 +24,8 @@ import type { LiveRefreshOutcome, ThreadHookInput } from "./threadTypes";
 import { t } from "../../language/translate";
 
 type Subject =
-  | { readonly mode: "work"; readonly thread: WorkThread; readonly started: boolean }
-  | { readonly mode: "code"; readonly thread: CodeThread; readonly started: boolean };
+  | { readonly mode: "work"; readonly thread: ThreadWithFolderGrant; readonly started: boolean }
+  | { readonly mode: "code"; readonly thread: ThreadWithCheckout; readonly started: boolean };
 
 export interface ModelDraft {
   readonly transport: MobileRemoteTransport;

@@ -3,15 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeCodeEvidenceBatchResponse,
   decodeCodeEvidenceContentId,
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProviderInstanceId,
   decodeWindowId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   decodeWorkTurnState,
   type AgentRun,
   type EventEnvelope,
@@ -73,7 +73,7 @@ function record(): UsageResumeRecord {
 }
 
 function chatThread(overrides: Record<string, unknown> = {}) {
-  return decodeChatThread({
+  return decodeThreadWithoutFolder({
     id: ids.thread,
     title: "Provider-neutral Chat",
     lifecycle: "active",
@@ -90,7 +90,7 @@ function chatThread(overrides: Record<string, unknown> = {}) {
 }
 
 function workThread(overrides: Record<string, unknown> = {}) {
-  return decodeWorkThread({
+  return decodeThreadWithFolderGrant({
     id: ids.thread,
     projectId: ids.project,
     title: "Draft brief",
@@ -147,7 +147,7 @@ function waitingWorkTurn() {
 }
 
 function codeThread(overrides: Record<string, unknown> = {}) {
-  return decodeCodeThread({
+  return decodeThreadWithCheckout({
     id: ids.thread,
     projectId: ids.project,
     bindingRevisionId: ids.binding,
