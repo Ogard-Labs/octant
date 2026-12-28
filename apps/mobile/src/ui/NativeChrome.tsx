@@ -146,6 +146,8 @@ export interface ListRowProps {
   /** How far the detail may wrap at ordinary text sizes; one line unless told. */
   readonly detailLines?: number | undefined;
   readonly icon?: MobileIconName;
+  /** Reserve room for a thumbnail without moving the label when it loads. */
+  readonly iconWidth?: number | undefined;
   /** Colour of a bare status glyph, without changing its size or adding a badge. */
   readonly iconColor?: string | undefined;
   /** The icon's badge hue; without one the glyph sits bare in the secondary ink. */
@@ -248,7 +250,9 @@ export function ListRow(props: ListRowProps) {
           <Icon color={colors.statusForeground} name={props.icon} size={17} />
         </View>
       ) : (
-        <View style={styles.bareIcon}>
+        <View
+          style={[styles.bareIcon, props.iconWidth !== undefined && { width: props.iconWidth }]}
+        >
           <Icon color={props.iconColor ?? colors.textSecondary} name={props.icon} size={20} />
         </View>
       )}

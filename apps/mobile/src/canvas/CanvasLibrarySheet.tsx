@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   copyMobileClaudeArtifactToCanvas,
@@ -32,7 +32,8 @@ import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
-import { artifactCaption, artifactCount, type LibraryMedia } from "./artifactResults";
+import { ArtifactRows } from "./ArtifactRows";
+import { artifactCount, type LibraryMedia } from "./artifactResults";
 import { ArtifactScroll, OnArtifactPage } from "./ArtifactScroll";
 import { LibraryMediaView } from "./LibraryMediaView";
 import { ChoicePill } from "../ui/ChoicePill";
@@ -44,6 +45,7 @@ export interface CanvasLibrarySheetProps {
   readonly offlineDemo?: boolean | undefined;
   readonly computerLabel?: string | undefined;
   readonly embedded?: boolean;
+  readonly computerPicker?: ReactNode;
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
@@ -303,7 +305,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
         computerLabel={props.computerLabel}
         media={media}
         transport={transport}
-        onBack={backToList}
+        onBack={props.embedded ? undefined : backToList}
       />
     ) : selected !== undefined ? (
       visible ? (
@@ -315,7 +317,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
           {...(selected.blockId === undefined ? {} : { focusBlockId: selected.blockId })}
           initialTags={selected.tags}
           initialTitle={selected.title}
-          onBack={backToList}
+          onBack={props.embedded ? undefined : backToList}
           // A Canvas opened by id alone takes its own title once it is read.
           onTitle={(id, title) => {
             setSelected((current) =>
@@ -602,28 +604,16 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                       tone={colors.textSecondary}
                     />
                   ) : (
-                    libraryEntries.map((entry, index) => {
-                      const { detail, icon } = artifactCaption(entry);
-                      return (
-                        <ListRow
-                          accessory="chevron"
-                          detail={formatScreenshotSafeLabel(detail)}
-                          detailLines={2}
-                          icon={icon}
-                          key={String(entry.canvasId)}
-                          label={formatScreenshotSafeLabel(entry.title)}
-                          last={index === libraryEntries.length - 1}
-                          onPress={() =>
-                            setSelected({
-                              canvasId: String(entry.canvasId),
-                              title: entry.title,
-                              ...(entry.tags === undefined ? {} : { tags: entry.tags }),
-                            })
-                          }
-                          testID={`mobile-canvas-row-${String(entry.canvasId)}`}
-                        />
-                      );
-                    })
+                    <ArtifactRows
+                      entries={libraryEntries}
+                      onOpen={(entry) =>
+                        setSelected({
+                          canvasId: String(entry.canvasId),
+                          title: entry.title,
+                          ...(entry.tags === undefined ? {} : { tags: entry.tags }),
+                        })
+                      }
+                    />
                   )}
                 </ListSection>
               ) : null}
@@ -702,7 +692,29 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
         </ArtifactScroll>
       </View>
     );
-  if (props.embedded) return <OnArtifactPage value>{content}</OnArtifactPage>;
+  if (props.embedded) {
+    // The native Back button leaves this page. Keep the way back to the
+    // filtered library beside the computer, even deep in a document.
+    const itemOpen = selected !== undefined || media !== undefined;
+    return (
+      <OnArtifactPage value>
+        {props.computerPicker || itemOpen ? (
+          <View style={styles.libraryBar}>
+            {props.computerPicker}
+            {itemOpen && (
+              <ToolButton
+                label={MOBILE_COPY.canvasesLibrary}
+                accessibilityLabel={t("Back to artifacts")}
+                onPress={backToList}
+                testID="mobile-canvas-back"
+              />
+            )}
+          </View>
+        ) : null}
+        {content}
+      </OnArtifactPage>
+    );
+  }
   return (
     <BottomSheet
       onClose={onClose}
@@ -722,6 +734,15 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  libraryBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    columnGap: space.sm,
+    paddingHorizontal: space.md,
+    minHeight: MIN_TAP_TARGET,
+  },
   search: {
     flexDirection: "row",
     alignItems: "center",

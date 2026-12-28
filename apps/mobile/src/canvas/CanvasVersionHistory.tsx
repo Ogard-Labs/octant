@@ -5,7 +5,8 @@ import {
   loadMobileCanvasHistory,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { CanvasVersion } from "@octant/contracts";
+import type { CanvasBlock, CanvasVersion } from "@octant/contracts";
+import { metricValue } from "./canvasValue";
 import type {
   CanvasVersionHistory as History,
   CanvasVersionHistoryEntry,
@@ -178,6 +179,26 @@ function EarlierVersion({
   );
 }
 
+function blockReading(block: CanvasBlock | undefined) {
+  if (block?.kind === "metric") return metricValue(block);
+  if (block?.kind === "status") return block.value;
+  return undefined;
+}
+
+function changeName(block: CanvasBlock | undefined, fallback: string): string {
+  if (!block) return tShared(fallback);
+  if ("title" in block && typeof block.title === "string") return block.title;
+  if ("label" in block && typeof block.label === "string") return block.label;
+  if (block.kind === "table") return t`Table (${String(block.rows.length)} rows)`;
+  if (block.kind === "chart")
+    return [t("Chart"), ...block.series.slice(0, 3).map((series) => series.label)].join(" · ");
+  if (fallback === `${block.kind} (${block.blockId})`) {
+    const kind = block.kind.replace(/-/g, " ");
+    return tShared(kind.charAt(0).toUpperCase() + kind.slice(1));
+  }
+  return tShared(fallback);
+}
+
 function Changes({
   earlier,
   current,
@@ -187,12 +208,26 @@ function Changes({
 }) {
   const { colors } = useTheme();
   const diff = diffCanvasDefinitions(earlier.definition, current.definition);
+  const before = new Map(earlier.definition.blocks.map((block) => [String(block.blockId), block]));
+  const after = new Map(current.definition.blocks.map((block) => [String(block.blockId), block]));
   const labels = [
     ...(diff.titleChanged ? [t`Renamed to ${diff.laterTitle}`] : []),
     ...diff.blocks.map((change) => {
-      const name = tShared(change.label);
+      const previous = before.get(change.blockId);
+      const latest = after.get(change.blockId);
+      const name = changeName(latest ?? previous, change.label);
       if (change.kind === "added") return t`Added · ${name}`;
       if (change.kind === "removed") return t`Removed · ${name}`;
+      const from = blockReading(previous);
+      const to = blockReading(latest);
+      if (
+        previous?.kind === latest?.kind &&
+        from !== undefined &&
+        to !== undefined &&
+        from !== to
+      ) {
+        return `${name} · ${from} → ${to}`;
+      }
       return t`Changed · ${name}`;
     }),
   ];

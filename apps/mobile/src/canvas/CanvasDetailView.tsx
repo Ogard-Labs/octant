@@ -61,6 +61,7 @@ import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { ToolButton } from "../ui/ToolButton";
 import { Icon } from "../ui/Icon";
+import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { HighlightedCode } from "../ui/HighlightedCode";
 import { useCodeHighlight } from "../ui/useCodeHighlight";
@@ -76,7 +77,7 @@ import { CanvasWhiteboardView } from "./CanvasWhiteboardView";
 import { CanvasImage, CanvasVideo } from "./CanvasMedia";
 import { CanvasVisual } from "./CanvasVisual";
 import { dashboardPanels, DashboardTile } from "./CanvasDashboard";
-import { formatCanvasNumberWithUnit } from "@octant/domain/canvas-number-format";
+import { formatScalar, metricValue } from "./canvasValue";
 import { CanvasSheet, CanvasTable } from "./CanvasDataTable";
 import {
   CanvasReading,
@@ -91,7 +92,7 @@ import { copyCanvasSnapshot } from "./canvasSnapshot";
 import { reconcileChoiceAnswersState, type ChoiceAnswersSnapshot } from "./canvasChoiceState";
 import { InlineCanvasBlock } from "./InlineCanvasBlock";
 import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
-import { spokenLocale, t, tShared } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 export interface CanvasDetailViewProps {
   readonly transport: MobileRemoteTransport;
@@ -1177,12 +1178,6 @@ function CodeExcerptCard(props: {
   );
 }
 
-function formatScalar(value: string | number | boolean | null): string {
-  if (value === null) return "—";
-  if (typeof value === "boolean") return value ? t("Yes") : t("No");
-  return String(value);
-}
-
 /** A block, and under it the caption of a numbered figure or table. */
 function CanvasBlockSummary(props: CanvasBlockSummaryProps) {
   const { colors } = useTheme();
@@ -1532,17 +1527,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
   if (block.kind === "metric") {
     return (
       <ListSection>
-        <ListRow
-          label={block.label}
-          last
-          value={
-            typeof block.value === "number"
-              ? formatCanvasNumberWithUnit(block.value, block.unit, block.format, spokenLocale())
-              : block.unit === undefined
-                ? formatScalar(block.value)
-                : `${formatScalar(block.value)} ${block.unit}`
-          }
-        />
+        <ListRow label={block.label} last value={metricValue(block)} />
       </ListSection>
     );
   }
@@ -1619,6 +1604,7 @@ function CanvasFrames(
 const styles = StyleSheet.create({
   content: { paddingBottom: space.xl, gap: space.sm },
   backRow: {
+    minHeight: MIN_TAP_TARGET,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,

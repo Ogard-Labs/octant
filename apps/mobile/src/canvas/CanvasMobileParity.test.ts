@@ -28,6 +28,7 @@ import {
 } from "./canvasBoardEdits";
 import { OnWorkbenchStage } from "../navigation/stageBar";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
+import { artifactPreviewImage } from "./ArtifactRows";
 import { ArtifactScroll, OnArtifactPage } from "./ArtifactScroll";
 import { CanvasDetailView } from "./CanvasDetailView";
 import { CanvasWhiteboardView } from "./CanvasWhiteboardView";
@@ -364,7 +365,19 @@ describe("artifact reading on a paired phone", () => {
   });
 
   it("keeps versions separate and read only, compares their actual blocks, and never posts choices or approvals", async () => {
-    const current = sampleVersion(2);
+    const version = sampleVersion(2);
+    const latency = {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "ops-latency",
+      kind: "metric",
+      label: "p95 latency",
+      value: 212,
+      unit: "ms",
+    };
+    const current = decodeCanvasVersion({
+      ...version,
+      definition: { ...version.definition, blocks: [...version.definition.blocks, latency] },
+    });
     const earlierId = "20000000-0000-4000-8000-000000000605";
     const earlier = decodeCanvasVersion({
       ...current,
@@ -373,7 +386,7 @@ describe("artifact reading on a paired phone", () => {
       definition: {
         ...current.definition,
         title: "Earlier brief",
-        blocks: current.definition.blocks.slice(0, 1),
+        blocks: [...current.definition.blocks.slice(0, 1), { ...latency, value: 230 }],
       },
     });
     const { open, requests } = reader(current, (path) => {
@@ -407,6 +420,8 @@ describe("artifact reading on a paired phone", () => {
     const view = byTestId("mobile-canvas-full-view");
     expect(view.textContent).toContain("Version 1 · Read only");
     expect(view.textContent).toContain("What changed");
+    expect(view.textContent).toContain("p95 latency · 230 ms → 212 ms");
+    expect(view.textContent).not.toContain("ops-latency");
     expect(view.textContent).toContain("Release overview");
     expect(view.textContent).toContain("Earlier brief");
     expect(view.textContent).toContain("Draft announcement");
@@ -468,6 +483,27 @@ describe("artifact reading on a paired phone", () => {
     await act(async () => second.render(null));
     await reader(version).open();
     expect(byTestId("mobile-canvas-deck-position-results").textContent).toBe("Slide 1 of 2");
+  });
+
+  it("places a single inert thumbnail image over measured rows and leaves private or absent previews as icons", () => {
+    const card = (label: string) => ({
+      preview: {
+        format: "svg" as const,
+        markup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200"><text x="8" y="24">${label}</text></svg>`,
+      },
+    });
+    const entries = [card("First"), {}, card("/Users/reader/private/file"), card("Last")];
+    expect(artifactPreviewImage(entries, [24])).toBeUndefined();
+    const image = artifactPreviewImage(entries, [24, 76, 142, 205]);
+    expect(image?.height).toBe(220);
+    expect(image?.uri).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
+    const svg = decodeURIComponent(image!.uri);
+    expect(svg).toContain('<svg y="9" width="48" height="30"');
+    expect(svg).toContain('<svg y="190" width="48" height="30"');
+    expect(svg).toContain("First");
+    expect(svg).toContain("Last");
+    expect(svg).not.toContain("/Users/reader");
+    expect(artifactPreviewImage([{}, card("/Users/reader/private")], [19, 68])).toBeUndefined();
   });
 
   it.each([

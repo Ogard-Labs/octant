@@ -12,6 +12,9 @@ describe("phone artifact discovery", () => {
     const transport = createMobileMockScenario("full").transports[0]!;
     const library = await listMobileArtifactLibrary(transport);
     expect(library.entries).toHaveLength(4);
+    expect(
+      library.entries.filter((entry) => entry.preview?.format === "svg").map((entry) => entry.kind),
+    ).toEqual(["dashboard", "table"]);
     for (const entry of library.entries) {
       const result = await loadMobileCanvas(transport, entry.canvasId);
       expect(result).toMatchObject({

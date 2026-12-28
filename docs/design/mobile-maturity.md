@@ -368,9 +368,12 @@ These rules hold for every phase and are not reopened by any slice:
   account, model and reasoning with Apply. A fixed model explains why, and
   a reader on an earlier Code page can jump to the latest page.
   Keep each list's query and selection separate. Pull requests and Issues
-  resume their own details, including unsent writing. The hidden side has
-  no active header actions. A response arriving there ends the pending action
-  without announcing it over the other page. Unpairing or losing access
+  share a compact filter summary, count and reset. On Issues, keep the state
+  and tracker visible and preserve the computer, tracker and workspace on
+  reset. Both lists resume their own details, including unsent writing.
+  The hidden side has no active header actions. A response arriving there
+  ends the pending action without announcing it over the other page.
+  Unpairing or losing access
   removes the issue list, content and controls. Reopen a file or design on
   its own thread after a change of width.
 - **Motion.** The outer action grows toward a full swipe. A newly visible
@@ -900,10 +903,14 @@ These rules hold for every phase and are not reopened by any slice:
 - **Artifacts.** The same library works as a place and from a thread.
   Keep the computer visible and hold that selection through connection
   changes. Use the host's search, type, tag and truncation information.
+  Use the supplied static previews with a type icon when absent. Opening a
+  list must not download each file. Keep the way back to the filtered
+  library within reach while reading a long artifact.
   List authorized images and clips with a date. The selected item opens
   directly. Keep documents and inert previews separate from file downloads,
   export and publishing. A desktop-only result explains where to open it.
-  Reading a version is read-only. Show changes against the current document
+  Reading a version is read-only. Compare it with the current document.
+  Name the changed items, show old and new readings in their original units
   and restore the reader's position. Render charts, diagrams, coordinates,
   tables, saved spreadsheet values, decks, designs and boards with a text
   or data alternative where available. Zooming and inspecting content never

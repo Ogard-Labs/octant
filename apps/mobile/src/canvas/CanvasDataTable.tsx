@@ -5,7 +5,6 @@ import {
   type CanvasTableBlock,
   type CanvasSpreadsheetBlock,
   type CanvasSpreadsheetSheet,
-  type CanvasScalar,
 } from "@octant/contracts";
 import { spreadsheetCellDisplayValue, isFormulaCell } from "@octant/domain";
 import { formatCanvasNumber } from "@octant/domain/canvas-number-format";
@@ -17,6 +16,7 @@ import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { CanvasFullScreen } from "./CanvasFullScreen";
 import { useCanvasSelection } from "./canvasReadingPlace";
+import { formatScalar } from "./canvasValue";
 
 const PAGE_SIZE = 25;
 const INLINE_ROWS = 4;
@@ -47,12 +47,6 @@ function measureGrid(grid: Grid): MeasuredGrid {
   return { ...grid, widths };
 }
 
-function cellText(value: CanvasScalar) {
-  if (value === null) return "—";
-  if (typeof value === "boolean") return value ? t("Yes") : t("No");
-  return String(value);
-}
-
 /** No formula engine, HTML or links. An uncached expression is shown as literal text. */
 export function savedSheetRow(sheet: CanvasSpreadsheetSheet, index: number): string[] {
   const row = sheet.rows[index];
@@ -66,7 +60,7 @@ export function savedSheetRow(sheet: CanvasSpreadsheetSheet, index: number): str
     )
       return raw.formula;
     const value = spreadsheetCellDisplayValue(raw);
-    if (typeof value !== "number") return cellText(value);
+    if (typeof value !== "number") return formatScalar(value);
     const override = spreadsheetCellFormatAt(sheet, index, col);
     const format =
       override?.format ??
@@ -96,7 +90,7 @@ export function CanvasTable({ block }: { readonly block: CanvasTableBlock }) {
           const format = block.columns[col]?.format;
           return typeof value === "number" && format !== undefined
             ? formatCanvasNumber(value, format, spokenLocale())
-            : cellText(value);
+            : formatScalar(value);
         });
       }}
     />

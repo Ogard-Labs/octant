@@ -27,6 +27,10 @@ import { chartSeriesColors } from "@octant/theme";
 import type { ThemeColors, ThemeScheme } from "../../design-system";
 
 type Block = CanvasChartBlock | CanvasDiagramBlock | CanvasMapBlock;
+export function canvasDrawingUri(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/[\uD800-\uDFFF]/gu, "\uFFFD"))}`;
+}
+
 export interface Picture extends Pick<CanvasExportDrawing, "legend"> {
   readonly uri: string;
   readonly width: number;
@@ -229,7 +233,7 @@ export function canvasDrawing(
   return {
     width,
     height,
-    uri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/[\uD800-\uDFFF]/gu, "\uFFFD"))}`,
+    uri: canvasDrawingUri(svg),
     ...(legend === undefined ? {} : { legend }),
   };
 }

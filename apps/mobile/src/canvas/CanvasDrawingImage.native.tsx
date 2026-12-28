@@ -6,7 +6,7 @@ import type { DrawingProps } from "./CanvasDrawingImage";
 
 /** Native Image does not decode SVG reliably. The one image is data, never an HTML document
  * supplied by the artifact. No bridge, scripts, storage, file access, or navigation. */
-export function CanvasDrawingImage({ uri, onError }: DrawingProps) {
+export function CanvasDrawingImage({ uri, onError, decorative }: DrawingProps) {
   const { colors } = useTheme();
   const source = useMemo(
     () => ({
@@ -32,7 +32,7 @@ export function CanvasDrawingImage({ uri, onError }: DrawingProps) {
       onRenderProcessGone={onError}
       onShouldStartLoadWithRequest={(request) => request.url === "about:blank"}
       originWhitelist={["*"]}
-      startInLoadingState
+      startInLoadingState={!decorative}
       renderLoading={() => (
         <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.accent} />
       )}

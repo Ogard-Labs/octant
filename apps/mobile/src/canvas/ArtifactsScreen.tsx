@@ -11,6 +11,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { ListRow } from "../ui/NativeChrome";
+import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { CanvasLibrarySheet } from "./CanvasLibrarySheet";
 
 /** One paired library at a time. Never move an open item onto another computer. */
@@ -35,6 +36,16 @@ export function ArtifactsScreen() {
   const standing = host && lastStanding(host.hostId);
   const demo = environment.kind === "mock";
   const unavailable = !host || !transport || hostHealthIsStale(host.hostId, health);
+  const computerPicker =
+    hosts.length > 1 || (host === undefined && hosts.length > 0) ? (
+      <ChoicePill
+        title={t("Computer")}
+        selected={host?.hostId ?? ""}
+        options={hosts.map((entry) => ({ id: entry.hostId, label: entry.label }))}
+        onSelect={choose}
+        testID="mobile-artifact-host"
+      />
+    ) : null;
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-artifacts">
       <ScreenHeader
@@ -42,19 +53,20 @@ export function ArtifactsScreen() {
         title={t("Artifacts")}
         subtitle={hosts.length === 1 ? host?.label : undefined}
       />
-      {hosts.length > 1 || (host === undefined && hosts.length > 0) ? (
-        <View style={{ alignSelf: "flex-start", marginHorizontal: space.md }}>
-          <ChoicePill
-            title={t("Computer")}
-            selected={host?.hostId ?? ""}
-            options={hosts.map((entry) => ({ id: entry.hostId, label: entry.label }))}
-            onSelect={choose}
-            testID="mobile-artifact-host"
-          />
-        </View>
-      ) : null}
       {unavailable ? (
         <>
+          {computerPicker && (
+            <View
+              style={{
+                alignSelf: "flex-start",
+                marginHorizontal: space.md,
+                minHeight: MIN_TAP_TARGET,
+                justifyContent: "center",
+              }}
+            >
+              {computerPicker}
+            </View>
+          )}
           <EmptyPlace
             icon="layers-outline"
             text={
@@ -82,6 +94,7 @@ export function ArtifactsScreen() {
             standing?.accessLevel,
           ])}
           embedded
+          computerPicker={computerPicker}
           offlineDemo={demo}
           computerLabel={host.label}
           visible={focused}

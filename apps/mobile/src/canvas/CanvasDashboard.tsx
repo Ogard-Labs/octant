@@ -8,6 +8,7 @@ import { formatCanvasNumberWithUnit } from "@octant/domain/canvas-number-format"
 import { radii, space, typography, useTheme } from "../../design-system";
 import { spokenLocale, t } from "../language/translate";
 import { Text } from "../ui/Text";
+import { metricValue } from "./canvasValue";
 
 interface Panel {
   readonly block: CanvasBlock;
@@ -55,16 +56,7 @@ export function DashboardTile({
   if (block.kind === "metric") {
     const number = (n: number) =>
       formatCanvasNumberWithUnit(n, block.unit, block.format, spokenLocale());
-    value =
-      typeof block.value === "number"
-        ? number(block.value)
-        : block.value === null
-          ? "—"
-          : typeof block.value === "boolean"
-            ? block.value
-              ? t("Yes")
-              : t("No")
-            : block.value;
+    value = metricValue(block);
     const delta =
       block.delta === undefined ? undefined : (block.delta > 0 ? "+" : "") + number(block.delta);
     caption = [

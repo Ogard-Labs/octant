@@ -6,6 +6,7 @@ import type { MobileIconName } from "./symbols";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
 import { FILTER_WORD } from "./filterLine";
+import { MIN_TAP_TARGET } from "./touchTarget";
 import { ListRow, ListSection } from "./NativeChrome";
 
 export interface ChoicePillAction {
@@ -36,6 +37,9 @@ export interface ChoicePillProps<Id extends string> {
   readonly testID: string;
 }
 
+const PILL_HEIGHT = 34;
+const PILL_SLOP = (MIN_TAP_TARGET - PILL_HEIGHT) / 2;
+
 /** A control that names its choice; pressing it offers the others. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const { colors } = useTheme();
@@ -45,7 +49,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
     () =>
       StyleSheet.create({
         pill: {
-          minHeight: 34,
+          minHeight: PILL_HEIGHT,
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
@@ -105,6 +109,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
             : `${props.title}, ${chosen.label}`
         }
         accessibilityRole="button"
+        hitSlop={look === "pill" ? { top: PILL_SLOP, bottom: PILL_SLOP } : undefined}
         onPress={() => setOpen(true)}
         style={({ pressed }) => [
           styles.pill,

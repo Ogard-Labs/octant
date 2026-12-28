@@ -42,7 +42,7 @@ const kinds: Record<ArtifactLibraryEntry["kind"], readonly [string, MobileIconNa
   mixed: [t("Artifact"), "layers-outline"],
 };
 
-/** A short caption from the inert preview. Never feed row markup to a web view. */
+/** Keep a readable caption even when the thumbnail is unavailable. */
 export function artifactCaption(
   entry: Pick<ArtifactLibraryEntry, "kind" | "title" | "projectName" | "tags" | "preview">,
 ) {

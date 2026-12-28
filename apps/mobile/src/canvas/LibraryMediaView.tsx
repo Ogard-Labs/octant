@@ -22,7 +22,7 @@ interface MediaProps {
   readonly canExport: boolean;
   readonly visible: boolean;
   readonly computerLabel: string | undefined;
-  readonly onBack: () => void;
+  readonly onBack?: (() => void) | undefined;
 }
 
 export function LibraryMediaView(props: MediaProps) {
@@ -63,13 +63,15 @@ function MediaDetail({ transport, media, canExport, computerLabel, onBack, visib
     .join(" · ");
   return (
     <View style={{ flex: 1 }}>
-      <ListRow
-        icon="chevron-back"
-        label={t("Back to artifacts")}
-        onPress={onBack}
-        accessory="none"
-        last
-      />
+      {onBack && (
+        <ListRow
+          icon="chevron-back"
+          label={t("Back to artifacts")}
+          onPress={onBack}
+          accessory="none"
+          last
+        />
+      )}
       {transport.hostId !== sourceHost ? (
         <Text style={{ padding: space.md, color: colors.textSecondary }}>
           {t("The computer changed. Choose this item again in Artifacts.")}
