@@ -156,9 +156,19 @@ and import follow the same rule when they open a store first. A failed
 upgrade or journal check restores the pre-upgrade store. The host refuses
 new writes while an interruption marker remains, since recovery would undo
 them on the next start. A later start skips completed migrations.
-Each browser upgrades its own cached tab references on load and saves the
-new format on the next write. Released commands, links and exact replies
-needed by older clients remain at the protocol boundary.
+New move records use the current field names. Replay accepts a complete
+older record through the [move adapter](../../packages/contracts/src/threadMoveWire.ts)
+and rejects mixed names for the same field. Transfer requests and signed
+receipts keep their published encoding. The adapter translates known
+fields on the relevant message only.
+
+Each browser upgrades its own tab references, read positions and preferences
+when it opens them. A current value takes precedence over an older copy.
+The composer upgrades saved drafts and recovery locations together in the
+browser’s database. If a recovery location already has a newer draft, the
+older draft goes to saved drafts. First-send receipts keep their identities
+so a retry can still find the original message. The phone upgrades saved
+reading positions when it restores the paired session.
 
 New IDs are unique across all routes. Older stores can have an ID in two
 streams. The snapshot key includes the original stream so both histories

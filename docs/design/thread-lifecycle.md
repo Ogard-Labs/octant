@@ -38,16 +38,20 @@ use **Text conversations**, **Folder threads** and **General threads**.
 Desktop Settings has independent visibility switches for the first two.
 Hiding either scope preserves its data. **Side Chat** names a separate feature.
 
-The API routes `chat`, `work` and `code` identify the existing formats for
-these bindings. Host and client code select operations by resource binding
-through the shared [thread protocol](../../packages/contracts/src/threadProtocol.ts).
-Its published command names, attachment headers and links stay readable by
-installed clients. A route by itself grants no permissions. On the
-first start after upgrade the host [migrates the saved threads and settings](journal-and-replay.md#thread-snapshots).
+The host and clients use the binding to select commands through the
+[thread protocol](../../packages/contracts/src/threadProtocol.ts).
+Commands use the prefixes `thread.text`, `thread.folder` and `thread.checkout`.
+The [wire adapter](../../packages/contracts/src/threadWire.ts) keeps the
+published spellings for installed clients, saved links and signed receipts.
+The route alone grants no permissions.
+
+On the first start after upgrade the host
+[migrates the saved threads and settings](journal-and-replay.md#thread-snapshots).
 Opening a row restores its history and layout and checks its current
-Project, files and permissions. The [composer](../../apps/web/src/composer/threadDraftScopes.ts)
-keeps the existing draft keys so the same pane or Project reopens the person's
-unsent message after an upgrade.
+Project, files and permissions. Each browser upgrades its own
+[composer drafts](../../apps/web/src/composer/threadDraftMigration.ts).
+A draft retains its host, Project, window and pane. An unsent message can
+therefore reopen in the same place even if the host upgraded earlier.
 
 - **No folder.** A thread can belong to a memory-scoped Project or have
   no Project. It has no filesystem or shell authority. Safe research tools
@@ -85,7 +89,7 @@ earlier messages.
 
 A thread with no folder or Project can use **Move to Project…** in its
 thread menu to select or create an active, memory-only Project. The
-`move-chat-thread` command preserves history and settings and adds no
+`thread.text.move` command preserves history and settings and adds no
 filesystem, shell or network authority. Project memory applies from the
 next message. Once filed, the thread offers no further move. A tool
 extension selected outside a Project needs to be selected again.
@@ -101,7 +105,7 @@ thread and turn. Closing the dialog drops the request and a newer turn
 invalidates it. **Stop and move now** can interrupt only the exact turn
 this window started.
 
-The `move-work-thread` and `move-code-thread` commands preserve history
+The `thread.folder.move` and `thread.checkout.move` commands preserve history
 and binding scope. The destination's [highest level](approvals.md#a-projects-highest-level)
 can lower the thread's access. The shared `decideThreadMove` policy admits
 only a different, active Project with a compatible binding. It rejects a
@@ -177,22 +181,23 @@ failed or interrupted event, or its late answer to the interrupt, is the turn's
 one terminal outcome. On a runtime with Force stop the answer adds that Force
 stop can end it. Rationale: recording a shared-process turn interrupted at the
 bound freed the thread under work that was still running, and a late
-completion then landed on a turn that already read as ended. A busy host cannot hold Stop back either: every Chat, Work and Code
+completion then landed on a turn that already read as ended. To keep Stop responsive on a busy host, every
 turn hands the event loop back (one `setImmediate`) after 10 ms of processing
 provider events (`PROVIDER_EVENT_SLICE_MS`). Rationale: a provider streaming
 deltas as fast as they could be pulled kept each turn's work on one unbroken
 chain of microtasks, so timers and incoming requests never ran until it
 paused; with the slice, a Stop issued into that flood settled the turn at p95
-22–23 ms (Code) and 54–179 ms (Chat) over three sets of 10 runs. Work
-returns `stop-requested` while its exact request-owned supported runtime is
-still ending. Its force command requires the same request/thread/turn and an already-aborted owned controller. Code's force
-command additionally names the original turn operation, rejects replacement
-operations and requires that Stop already reached that controller. Code's Stop
-names the turn it was pressed for too: a Stop that names a turn no longer current
-is refused and leaves the newer turn running, so a Stop that arrives late cannot
-end a queued message the host sent on. A Stop that names no turn, from a client
-built before the field, still ends the live turn. Neither path
-accepts a PID or kills a shared runtime; the provider owns process verification.
+22–23 ms with a checkout and 54–179 ms without a folder over three sets
+of 10 runs.
+
+A folder turn returns `stop-requested` while its runtime is still ending.
+Force stop must identify the same request, thread and turn, and the host must
+already have aborted its controller. For a checkout, Force stop also identifies
+the original operation and rejects any replacement. Stop on a checkout names
+the original turn. The host refuses a late Stop for an earlier turn so it
+cannot interrupt a queued message that has since started. A Stop that omits
+the turn on an older client still ends the live turn. Neither path accepts
+a PID or kills a shared runtime. The provider verifies the process.
 The normal turn lifecycle records completion/cancellation, preserving queued
 messages and history. A kill failure leaves an explicit recovery error.
 
@@ -403,10 +408,9 @@ even where a remembered approval would cover the command otherwise. Network egre
 Guarded and Reviewed follow the Project's egress rules, so a host those
 rules do not allow is refused; at Full access the network is open.
 
-Chat always withholds filesystem and shell authority. An ordinary Chat
-session starts in its per-thread scratch directory. Nothing a provider
-asks for in Chat is anyone's to approve, so
-every approval request is declined at the agent. A provider sandbox that only
+A thread without a folder has no filesystem or shell authority. Its
+session starts in its per-thread scratch directory. The agent declines
+every provider approval request. A provider sandbox that only
 blocks writes is not enough, because reads never escalate. Pi starts with no
 built-in tools. OpenCode and ACP agents launch confined with process exec and
 fork denied and the scratch directory read-only. Claude's gate keeps its reads
@@ -418,24 +422,24 @@ off, so a CLI that ignores `environments` still has no shell, and the user's
 own Codex plugins do not load. MCP servers from the user's Codex config run
 outside any environment (a `node_repl` server read another repository with
 none), and no setting turns them all off, so the driver reads the effective
-config and switches each named server off for the thread; a Chat thread whose
-servers cannot be listed does not start. Those are the person's own tool
-servers, so a person may turn them on for Chat with the account's **Run
+config and switches each named server off for the thread. If the driver cannot list
+the servers, it refuses to start the folderless thread. Those are the person's own tool
+servers, so a person may turn them on for folderless threads with the account's **Run
 Codex as itself** switch (built), or for one thread with its own-setup choice
 (built; see the per-thread switch below).
-Such a Chat thread keeps no environment, shell, or image reads, and its
+Such a thread keeps no environment, shell, or image reads, and its
 servers, plugins, and apps stay as the person's Codex config has them. A server turned on runs with its own reach,
-which Chat's no-filesystem rule does not cover, and the switch says so. Octant-managed tools (research,
+outside the thread’s filesystem restrictions, and the switch says so. Octant-managed tools (research,
 Canvas) are unaffected; they run on the host, not in the provider's
 environment.
 
 ### Tools off for a folderless conversation
 
 An authenticated local window can explicitly choose **Tools off** at
-creation. The host stores `toolsOff: true` on the existing Chat thread, with no
+creation. The host stores `toolsOff: true` on the thread, with no
 Project, and keeps that choice and the provider and model fixed on replay.
-Absence preserves ordinary Chat. This adds no thread kind or composer mode
-and leaves Work, Code, Plan, Navigator and Side Chat unchanged.
+When the field is absent the ordinary folderless rules apply. The choice
+leaves folder and checkout access, Plan, Navigator and Side Chat unchanged.
 
 The local desktop offers **Turn tools off** in a new unbound draft. It
 shows only the text field and a model choice for sending. Incompatible
@@ -491,12 +495,12 @@ connectors, browser, shell, files or delegation to a runtime. It opens no
 provider session and buffers the response until validated. Never publish
 or replay reasoning metadata, provider state or tool calls. An unexpected
 tool request fails the turn without exposing any of the reply. A repeated
-submission returns the stored turn. Ordinary Chat commands, retries, resume,
+submission returns the stored turn. Ordinary thread commands, retries, resume,
 automatic restart, moves and forks cannot continue the conversation. Use a
 new thread for a different choice.
 
-The host accepts `create-tools-off-chat-thread` and `send-tools-off-chat-turn`
-through the Chat command route. Older hosts reject these commands. The
+The host accepts `thread.text.createToolsOff` and `thread.text.sendToolsOffTurn`
+through the command route for threads without a folder. Older hosts reject these commands. The
 ordinary command decoder never accepts them, and omitting the choice on a
 later request cannot restore ordinary authority. Even a fully paired device
 cannot create or send. The host person's windows and fully paired devices
@@ -549,24 +553,23 @@ finish, or drop one, and a proposal claims no progress.
 
 ## Rewind and fork instead of edit
 
-**Rewind and fork instead of edit (maintainer decision, 2026-11-01).** Chat,
-Work and Code threads do not edit a sent message: editing rewrites what the
-model was told behind its back and leaves a session that still holds the old
-turn. Every message of a thread instead offers **Fork from here** and
-**Rewind to here**. Restoring a marked checkpoint still forks; a thread can
-now also move back in place. Chat's differences are under **Chat** below.
+**Rewind and fork instead of edit (maintainer decision, 2026-11-01).** Editing a sent
+message would change the recorded prompt while the model still holds the
+original turn. Every message of a thread instead offers **Fork from here** and
+**Rewind to here**. Restoring a marked checkpoint still forks. A thread
+can also move back in place. See **Without a folder** below for text-only rewinds.
 
 A **checkpoint** is a marked point that copies no thread state, journaled on
-its own aggregate (marked, forgotten, restored). Restoring one forks: Chat
-branches through the marked turn, and Code creates a thread on its own
-worktree at the recorded revision with a fresh delivery branch, leaving the
-origin untouched. A Code checkpoint is refused when the host caught no
-revision. Forgetting retires the marker and leaves it readable.
+its own aggregate (marked, forgotten, restored). Restoring a checkpoint in a thread without
+a folder branches through the marked turn. For a checkout, the host creates
+a thread on its own worktree at the recorded revision with a fresh delivery
+branch. The original thread stays intact. The host requires a recorded revision to mark a checkout.
+Forgetting retires the marker and leaves it readable.
 
 - **Fork from here** on a reply forks through that reply, and on a person's
   message through the reply before it; the first message of a thread offers
-  none, because nothing comes before it. A Code fork follows the fork rules
-  above. A Work fork is a new Work thread in the same Project that carries the
+  none, because nothing comes before it. A fork with a checkout follows the fork rules
+  above. A fork of a folder thread stays in the same Project. It carries the
   source's messages and finished replies through that point as text, starts at
   Ask first with no inherited profile, running turn, or session grant, is
   marked when its source is, and leaves the source untouched. The carried turns
@@ -605,9 +608,9 @@ revision. Forgetting retires the marker and leaves it readable.
   The files part is journaled as an
   ordinary `restore-checkpoint` result under its own operation, so Undo
   restore offers the way back from it, and it runs first: a restore that does
-  not complete leaves the conversation as it was. A Code thread in a Project on
+  not complete leaves the conversation as it was. A checkout thread in a Project on
   a registered server takes no checkpoints, a Plan thread writes nothing, and
-  Work takes no file checkpoints, so each rewinds the conversation only and
+  a folder thread has no file checkpoints, so each rewinds the conversation only and
   says why.
 - **Refusals.** A rewind is refused while a turn of the thread is starting,
   running, or waiting. Its files part is refused while another thread has a
@@ -615,8 +618,8 @@ revision. Forgetting retires the marker and leaves it readable.
   above. A conversation-only rewind touches no file, so another thread's
   writing turn cannot conflict with it and does not refuse it.
 - **The journal stays authoritative.** Removed turns are never deleted. The
-  rewind's own completed result (`thread-rewound` for Code,
-  `thread.folder-rewound@1` for Work) is the record that removes them: every
+  rewind's own completed result (`thread-rewound` for a checkout,
+  `thread.folder-rewound@1` for a folder) is the record that removes them: every
   conversation read, the transcript, a fork point, a handoff, the context plan,
   and export leave out each turn that started at or after the rewind's first
   removed turn and before the rewind was journaled. Replay folds the same
@@ -650,22 +653,21 @@ revision. Forgetting retires the marker and leaves it readable.
   kept turns. With no turn kept the thread starts again as it did at first,
   and a fork's first turn carries its source's conversation again.
 - **The composer.** The person's message from the first removed turn returns
-  to the composer for editing, which is how a sent message is changed in Chat,
-  Work and Code.
+  to the composer for editing in every thread.
 - **On the phone.** The Android and iOS client offers Fork from here and
-  Rewind to here on every message of a Chat, Work or Code thread it can open,
+  Rewind to here on every message of a thread it can open,
   through the same host routes and commands, and gains no authority from it.
-  A paired device's Code operation is the person's, as a local window's is
+  A paired device's checkout operation is the person's, as a local window's is
   (maintainer decision, 2026-11-12): a fork, a conversation-only rewind, and a
   rewind that puts files back are all offered, and the device answers the
   in-place restore approval the host asks under Ask first and Accept
-  edits. Chat and Work have no files and say so. Nothing is offered while a
-  turn starts, runs or waits, or while the host is stale; the host refuses the
-  same cases itself. The removed message returns to the phone's composer above
-  any draft. Not built yet: today a Code operation from a paired device is
+  edits. Without a checkout the phone explains that a rewind only changes
+  the conversation. The client hides these actions while a turn starts, runs
+  or waits, or while the host is stale. The host refuses the same cases. The removed message returns to the phone's composer above
+  any draft. Not built yet: today a checkout operation from a paired device is
   gated as an agent's and approvals are taken only at a window on the computer
   (`/api/desktop/*` never reaches a phone), so the phone offers files only for
-  a Full access Code thread whose preview says files can come back, and
+  a checkout thread with Full access whose preview says files can come back, and
   otherwise offers the conversation only and says why in the sheet.
 
   Rationale: the narrower choice keeps the existing boundary. Giving a phone
@@ -674,13 +676,13 @@ revision. Forgetting retires the marker and leaves it readable.
   it offers files only where the thread's own posture asks nothing and shows
   the host's refusal as it is when the host disagrees.
 
-- **Chat.** Chat follows these rules with the differences below. It has no
-  files and gains no filesystem or shell authority: the rewind dialog says so
+- **Without a folder.** The thread has no filesystem or shell authority.
+  The rewind dialog explains this
   and offers the conversation only, with no preview read and no checkpoint
-  restore, and the command (`rewind-chat-thread`) carries only the thread, its
+  restore, and the command (`thread.text.rewind`) carries only the thread, its
   expected version and the first turn to remove, so provider, model and
   Project scope stay the server's.
-  - **Fork from here** is the Chat branch (`branch-chat-thread`, above and
+  - **Fork from here** uses the branch command (`thread.text.branch`, above and
     below) and keeps its rules: it copies message text and completed replies,
     never the source's session, and starts a new session with a `branch`
     handoff when the provider keeps its conversation in one. On a reply it
@@ -702,12 +704,12 @@ revision. Forgetting retires the marker and leaves it readable.
     subagent context, export, search and the message queue read the kept
     conversation. Replay marks the same turns. A turn sent after a rewind is
     the thread's own again.
-  - **Old journals with edits.** Chat once edited a sent message by appending a
+  - **Old journals with edits.** An earlier host edited a sent message by appending a
     turn that names the one it replaced (`supersedes`). The command is gone and
     nothing writes that marker, but the field, the fold and the display stay: a
     journal that holds edits replays and shows the same conversation it always
     did, and a rewound edit does not bring back the turn it replaced.
-  - **Removed turns stop reaching the model.** Chat does not use
+  - **Removed turns stop reaching the model.** A thread without a folder does not use
     `sessionRollback`. A provider that keeps its conversation in a session of
     its own starts a new session with a disclosed `rewind` handoff of the kept
     turns, journaled with the attempt before the prompt is sent, and with no
@@ -719,12 +721,11 @@ revision. Forgetting retires the marker and leaves it readable.
     command returns no text: the person's message goes back to the composer
     above any draft already there once the host has journaled the rewind.
 
-  Rationale: Chat could copy the Work cut of a provider's own session only by
-  trusting a runtime to cut at exactly the kept turn, which no provider has
-  proven without a paid live turn, and its Octant Harness conversation is
-  rebuilt from the journal anyway. The handoff or the rebuild is the path whose
-  content the host chooses and journals, so Chat takes it for every provider
-  and leaves `sessionRollback` to Work and Code.
+  For a thread without a folder, the host rebuilds the conversation from
+  the journal or sends a bounded handoff. Both give the host control over
+  the retained turns. Verifying where a provider would trim its own session
+  requires a paid live turn.
+  Only threads with a folder or checkout use `sessionRollback`.
 
 Rationale: provider-owned runtimes (Claude Code, Codex, OpenCode, ACP agents)
 each have their own way back in a session, and a wrong cut would hand the
@@ -751,17 +752,17 @@ back is gated as the in-place restore it performs.
 ## Thread hierarchy, finish receipts, and Done
 
 Threads form one real hierarchy (Project → thread → linked or child thread).
-The host derives a thread's state separately for Work and Code, and every list
+The host derives each thread's state from its binding. Every list
 shows it as Needs you, Working, Finished, Waiting or Paused
 ([the state table](../../DESIGN.md#colour-roles-and-surfaces)). The optional
-[Board](workspace.md#boards-and-integrations) combines both. Chat stays in the
-shared list and Inbox and receives no synthetic card. The Agents page's
+[Board](workspace.md#boards-and-integrations) combines folder and checkout threads.
+Threads without a folder appear in the shared list and Inbox without a synthetic card. The Agents page's
 [Active work](workspace.md#active-work) lists what is not settled, in the same
 states. Work in progress, questions, interruptions and recovery take precedence
 over a historical Done mark, which an idle thread shows as Settled. An idle
 thread is ready for another message, even when Git or GitHub is unavailable.
 
-A Work or Code thread whose latest turn ran to its end is **Finished** on the
+A folder or checkout thread whose latest turn ran to its end is **Finished** on the
 Board, in the Inbox and in Active work until it is settled (maintainer
 decision, 2026-12-23; [what Finished means](workspace.md#what-finished-means)).
 The host derives it as `waiting` with the reason `delivery-waiting`. It says
@@ -782,16 +783,16 @@ authority checks and journal format, including any recorded evidence.
 A coordinator or workflow waiting for settlement reads the recorded time
 or a legacy mark. Require an explicit pull request condition for a merge.
 
-Code stores the branch, remote and base repository for Git operations.
+A checkout stores the branch, remote and base repository for Git operations.
 The host never interprets a prompt as permission to merge. It never treats a
 completed turn, clean checkout, commit or opened pull request as completion.
 Historical outcome fields remain decodable for replay and older clients.
 New clients supply a neutral compatibility value without asking the person
 for an outcome. Neither a historical outcome nor this value grants authority.
 
-A Work or Code lead outside Plan may call `octant_report_finished` to say a
+A lead with a folder or checkout outside Plan may call `octant_report_finished` to say a
 thread is finished with proof built by the host (maintainer decision,
-2026-11-19). The tool is never offered in Chat, in Plan, or to a child run.
+2026-11-19). The tool is unavailable without a folder, in Plan or on a child run.
 It accepts a summary (at most 1,000 characters) and up to 12 check commands
 (each at most 200 characters). The host runs each named check and any goal
 criterion check once in the thread's checkout or folder under the thread's
@@ -812,17 +813,17 @@ Earlier receipts remain readable. The agent can report an obstacle in an
 ordinary reply. The person can still **Settle** the thread under the usual
 activity checks.
 
-For Code changes the lead supplies `endToEnd` with a scenario (steps and
+For checkout changes the lead supplies `endToEnd` with a scenario (steps and
 expected result, up to 300 characters) and the exact command from the check or
 goal list. That command has ten minutes, other commands two. Known changes
 confined to documentation, fixtures or tests can use a focused check. An empty
-or incomplete Code comparison still needs a scenario. The host verifies the
+or incomplete checkout comparison still needs a scenario. The host verifies the
 exit status. The agent is responsible for choosing a relevant test.
 
 For UI work in either mode the lead sets `endToEnd.ui`, reproduces a reported
 failure first where possible, exercises the flow and inspects a fresh capture.
 The host also recognizes common view, component, layout and stylesheet paths
-from the available Git changes and Code turn comparison. A successful Browser,
+from the available Git changes and checkout turn comparison. A successful Browser,
 computer or device tool must have returned an image this turn. Git state must
 match before and after capture and before and after the checks in the working
 folder and every extra folder, including the checkout and individual files
@@ -847,11 +848,11 @@ report again; outside Strict Octant adds no retry cap and never starts a new
 turn on its own. When the evidence is complete, the host journals
 `thread.finished-receipt-recorded@1` (`thread-finished-receipt` aggregate).
 The receipt appears at the end of the turn, grouped with matching file changes
-for a complete, verified Code result as specified in [Thread view](thread-view.md).
+for a complete, verified checkout result as specified in [Thread view](thread-view.md).
 It retains the full "Finished, with proof" card above the last reply on the Review page (whose Send back prefills any
 failed or claimed items), and places a compact "Finished" mark with the proven
 check count on the board card without changing its column and without adding
-Work threads to To review. Any later file-change journal event marks the
+folder threads to **To review**. Any later file-change journal event marks the
 receipt `stale` (ordered strictly by journal sequence) and clears the board
 mark. Historical marks can still carry a receipt reference until reopened.
 Recording a report never settles the thread. The host can settle eligible
@@ -876,10 +877,10 @@ stored cases through the maintainer's own running host and provider account
 cases whose receipt was all `proven` (at least one item, every item `proven`,
 and not stale).
 
-A legacy Work Done mark locks the thread on the host until the person
+A saved Done mark on a folder thread locks the thread on the host until the person
 chooses **Reopen** or archives and restores it. A window-only lock let a
-queued message, routine or child result start a turn anyway. Work turn admission, the
-one path every Work turn takes, refuses a turn on a marked thread before it
+queued message, routine or child result start a turn anyway. The shared admission check for folder turns
+refuses a turn on a marked thread before it
 counts as the person re-engaging, whoever sends it: a window or phone, the
 message queue, a usage-limit continuation, a child run's result delivery, a
 goal round, or a routine. For a turn a workflow claimed, admission also refuses
@@ -899,7 +900,7 @@ thread is dropped silently:
   `invalidated` with a note on the thread. Held until the thread is reopened, it would
   run at a time the person never chose.
 
-Work artifacts belong to the Project, not the thread, so the mark does not
+Folder artifacts belong to the Project, not the thread, so the mark does not
 lock them; changes from the thread happen in turns, which it refuses. A turn
 already running when the mark lands finishes normally.
 
@@ -924,7 +925,7 @@ revision, and artifact digest — a standing grant never substitutes for one —
 and pushes directly without a shell or silent force-push using a bounded
 credential handle (`git:host-helper` or a brokered secret reference) that never
 leaks into events, logs, or UI. The dock offers Delivery once a destination is
-enabled (`hasActionableDelivery`), and Code Environment lets the person
+enabled (`hasActionableDelivery`), and the checkout’s Environment panel lets the person
 configure destinations on demand. Additional non-Git delivery targets remain
 absent until wired with their own artifact observer and per-act approval.
 
@@ -940,27 +941,29 @@ is the person's, server-enforced and journaled. Octant operates no hosted
 machines of its own; an Octant-operated hosted service stays out of scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).
 
-## Work fork
+<a id="work-fork"></a>
 
-**Work fork.** `fork-work-thread` creates a Work thread in the source's
+## Fork a folder thread
+
+`thread.folder.fork` creates a folder thread in the source's
 Project on the source's provider and model, with a `forkedFrom` origin naming
-the source thread and a finished Work turn, and copies the source's turns
+the source thread and a finished folder turn, and copies the source's turns
 through that point as carried turns in one journal unit with its creation,
 each with the messages the person sent into it while it ran.
-The host checks, as for a Code fork, that the source's Project is readable by
+The host checks, as for a checkout fork, that the source's Project is readable by
 the confirming window and that every carried turn exists and has settled. The
 fork's first own turn on a provider that keeps its own session starts a new
 one with the carried conversation as a text handoff (the turn's `handoff`,
 reason `fork`), built by the same selector and bounds as a provider switch's
-Work handoff and journaled with the turn's acceptance, before the provider is
+folder handoff and journaled with the turn's acceptance, before the provider is
 sent anything; a handoff that cannot be built refuses the turn with its
-reason. A Work fork shares the Project root, so it inherits no session grant,
+reason. A fork of a folder thread shares the Project root, so it inherits no session grant,
 running turn, or Done mark, and starts at Ask first. A thread forked from a
 marked source starts marked (label `work-fork`).
 
 ## Turns a workflow owns
 
-A Work thread a [workflow step](workflows.md#work-agent-steps) runs on stays an
+A folder thread a [workflow step](workflows.md#work-agent-steps) runs on stays an
 ordinary thread: the person can watch it and steer its running turn, and a
 message the person queues runs after that turn. The turn itself belongs to the
 step's run, and only the run continues it:
@@ -974,38 +977,39 @@ step's run, and only the run continues it:
   answers `output-busy` and starts nothing.
 - A step that continues a thread running someone else's turn waits for that turn
   to end.
-- The person's resume-at-reset command on a Code turn a run owns is refused as
+- The person's resume-at-reset command on a checkout turn a run owns is refused as
   `unauthorized`, naming the workflow. The run continues its own turn; a second
   continuation at reset would run the step twice.
-- A step's new Code thread whose creation did not finish (a crash, or a
+- A step's new checkout thread whose creation did not finish (a crash, or a
   rollback that could not remove its folder) is recovered by its thread id
   before the thread is created again under that id, so the new creation never
   meets the old checkout (see
-  [Code checkouts](code-worktrees.md#repository-identity)).
+  [Checkouts](code-worktrees.md#repository-identity)).
 
 ## Mode and capability invariants
 
-- **The host enforces bindings and availability.** Code remains available.
-  Disabling Chat or Work hides the corresponding routes and preserves the
-  data. Every client opens permitted threads from one list. The saved route
-  selects the compatible command and layout. The server checks that route
+- **The host enforces bindings and availability.** The general thread
+  route stays available. Disabling text conversations or folder threads
+  hides the corresponding routes and preserves the data. Every client opens
+  permitted threads from one list. The saved route selects the compatible
+  command and layout. The server checks that route
   against the record's bindings, including when the same ID occurs in two
   older histories. A folder and a checkout share the same
   [guardrail level](approvals.md#guardrail-levels-and-strict). The tools
   and panels each opens with can differ. Moving between bindings requires
   the person's choice.
 - **A private working folder belongs to one thread.** New tool-enabled
-  threads without a Project request a private Code checkout, including
-  when the first phone message has attachments. The phone retries as Work
-  only if an older host rejects the Code scratch command at decode time.
-  Existing Work threads keep their original binding
+  threads without a Project request a private checkout, including
+  when the first phone message has attachments. The phone retries with a folder
+  only if an older host cannot decode the scratch checkout command.
+  Existing folder threads keep their original binding
   ([Scratch folders](workspace.md#scratch-folders)). Access follows
   the thread's guardrail level, rooted at that folder: outside it asks below
   Full access, is allowed at Full access, and is refused in Plan; sibling
   scratch folders are outside like any other folder. **Turn into Project**
   drops the scratch mark in place and keeps the same thread and binding.
   A folderless conversation stays folderless.
-- **A bound root that became a link is refused.** A Work or Code turn, its
+- **A bound root that became a link is refused.** A folder or checkout turn, its
   agent shell, and a change of working directory start only while the bound
   root (the Project folder, checkout or extra folder the thread works in) is
   not itself a symbolic link. An agent can write inside its own folder, so it
@@ -1018,24 +1022,24 @@ step's run, and only the run continues it:
   replace a parent of its own root. When a Project's folder itself was moved and a
   link left at its old path, the person relinks the Project to the folder's
   new place.
-- **Work and Code share one capability set.** Chat Projects are virtual,
-  memory-scoped containers with no implicit filesystem or shell authority.
-  Work binds one project root and Code binds one directory (each with any extra
-  folders the person adds, granted the same access). Each binds its root:
-  commands run OS-confined to it by default, and reaching outside its folders
+- **The same access rules govern folders and checkouts.** A Project
+  that supplies only memory grants no filesystem or shell authority.
+  A folder thread binds a Project root. A checkout thread binds a checkout
+  directory. Any extra folders the person adds receive the same access. By default,
+  the OS confines commands to those roots. Access beyond those folders
   asks below Full access, is allowed at Full access, and is refused in Plan
   (maintainer decision, 2026-11-14; see
   [Approvals](approvals.md#approval-policies)). Both run under the same guardrail levels: shell, local
   command-line tools, SSH to the person's own machines, file reads and
   writes, Git, provider-native tools, subagents, routines, and Full access
-  are governed identically in both. Work is for documents,
-  artifacts and local tasks. Code shows checkouts and worktrees and tracks
-  the Git branch and remote. Both use the same optional Board.
-  Work hides developer surfaces (Git panels, pull request and review
+  are governed identically in both. Folder threads focus on documents,
+  artifacts and local tasks. Checkout threads show checkouts and worktrees
+  and track the Git branch and remote. Both use the same optional Board.
+  A folder Project hides developer surfaces (Git panels, pull request and review
   surfaces, issue-tracker integrations, worktrees and checkouts) until the
   person turns them on for that Project. Defaults may differ for people who
-  are not developers, such as plain-language approval prompts in Work; the
-  authority never does. New threads start at the level the person picked at
+  are not developers, such as plain-language approval prompts in folder
+  Projects. The authority stays the same. New threads start at the level the person picked at
   first run (or later set in Settings › Threads › Access), and Plan access is always
   read-only. Below Full access, Octant's
   own tool launches are OS-confined; one provider runtime is not yet
@@ -1044,7 +1048,7 @@ step's run, and only the run continues it:
   sandbox of its own is to run in it below Full access, with Octant's sandbox
   as the opt-in Strict setting and the fallback (the Strict setting is
   built; the provider's own sandbox outside Strict is designed, not built;
-  [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)). Every driver starts a
-  Work session with its shell and Git at the thread's level, as in Code, and
-  Work threads reach Full access
-  ([Modes](../architecture.md#modes-chat-work-and-code) lists what each driver does).
+  [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)). Every driver applies
+  the thread’s access level to shell and Git in folders and checkouts, including
+  Full access. See [One thread and its bindings](../architecture.md#one-thread-and-its-bindings)
+  for the driver requirements.

@@ -286,10 +286,12 @@ invocation and device transport.
 People start a conversation with **New thread** and find it in one list.
 The host uses one `Thread` record and one `ThreadId` for every conversation.
 Creation, lifecycle edits and the [stored snapshot](design/journal-and-replay.md#thread-snapshots)
-are shared. The host upgrades saved threads and their references before
-serving requests on the first start after an update. It checks the actual
-Project, folder, checkout and tool
-grants whenever a thread opens, moves or resumes.
+are shared. Application commands name the binding and action. The
+[thread protocol](packages/contracts/src/threadProtocol.ts) translates
+published command names when talking to installed clients. The host
+upgrades saved threads and references before serving requests on the first
+start after an update. It checks the actual Project, folder, checkout and
+tool grants whenever a thread opens, moves or resumes.
 
 A thread's resources determine what the host can offer.
 
