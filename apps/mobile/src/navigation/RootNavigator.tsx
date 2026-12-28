@@ -1805,7 +1805,7 @@ function MobileNavigator(
   const [role, setRole] = useState<ThreadRoleFilter>("all");
   // A Start pressed on To-dos, waiting for the New thread page to take it.
   const [todoStart, setTodoStart] = useState<Todo | undefined>();
-  const [quickActionNewChatKey, setQuickActionNewChatKey] = useState(0);
+  const [quickActionNewThreadKey, setQuickActionNewThreadKey] = useState(0);
   const [promptLinkStart, setPromptLinkStart] = useState<MobilePromptLinkTarget | undefined>();
   const [todoDraft, setTodoDraft] = useState<MobileTodoQuickAddDraft>(() => ({
     id: globalThis.crypto.randomUUID(),
@@ -2067,8 +2067,8 @@ function MobileNavigator(
     } else if (pendingQuickAction === "activity") {
       if (wide) openPadSubpage("activity");
       else navigation.navigate("threads", { screen: "activity", initial: false });
-    } else if (pendingQuickAction === "new-chat") {
-      setQuickActionNewChatKey((count) => count + 1);
+    } else if (pendingQuickAction === "new-thread") {
+      setQuickActionNewThreadKey((count) => count + 1);
     } else if (pendingQuickAction === "usage") {
       // The usage widget's tap: Settings' Usage page, as Settings opens it.
       if (wide) openPadSubpage("usage");
@@ -2241,7 +2241,7 @@ function MobileNavigator(
                 onTodoStartOpened={() => setTodoStart(undefined)}
                 onPromptLinkOpened={() => setPromptLinkStart(undefined)}
                 promptLinkStart={promptLinkStart}
-                quickActionNewChatKey={quickActionNewChatKey}
+                quickActionNewThreadKey={quickActionNewThreadKey}
                 todoStart={todoStart}
               >
                 <ThreadSheetProvider wide={wide}>

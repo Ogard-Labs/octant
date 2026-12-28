@@ -12911,7 +12911,6 @@ function LaunchedShell(
                   personMemoryClient={launchedClients.personMemoryClient}
                   ownGroups={ownGroups}
                   workStatus={workNavigation.status}
-                  workspace={controller.workspace}
                 />
               </SidebarPendingRequestsProvider>
             </FollowUpLineageProvider>

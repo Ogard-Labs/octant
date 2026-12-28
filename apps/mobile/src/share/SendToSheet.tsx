@@ -25,12 +25,12 @@ import {
   type ShareBotRow,
   type ShareDestination,
 } from "./shareDestinations";
-import { prepareShareForThread, sendSharedNewChat } from "./sendSharedNewChat";
+import { prepareShareForThread, sendSharedNewThread } from "./sendSharedNewThread";
 import type { PendingAttachment } from "../inbox/thread/pendingAttachments";
 import type { ValidatedStagedShare } from "./shareValidation";
 import { t, tShared } from "../language/translate";
 
-const SHARE_NEW_CHAT_SCOPE = "mobile-share-new-chat";
+const SHARE_NEW_THREAD_SCOPE = "mobile-share-new-thread";
 
 export interface SendToSheetProps {
   readonly share: ValidatedStagedShare | undefined;
@@ -39,7 +39,7 @@ export interface SendToSheetProps {
   readonly projectName: (row: MobileInboxRow) => string | undefined;
   readonly standingForHost: (hostId: string) => RemoteSessionStanding | undefined;
   readonly onDiscard: (shareId: string) => void;
-  readonly onNewChatSent: (shareId: string, row: MobileInboxRow) => void;
+  readonly onNewThreadSent: (shareId: string, row: MobileInboxRow) => void;
   readonly onPopulateThread: (handoff: {
     readonly shareId: string;
     readonly row: MobileInboxRow;
@@ -96,7 +96,7 @@ export function SendToSheet(props: SendToSheetProps) {
 
   const [selectedHostId, setSelectedHostId] = useState<string | undefined>(defaultHostId);
   const [query, setQuery] = useState("");
-  const [step, setStep] = useState<"pick" | "new-chat">("pick");
+  const [step, setStep] = useState<"pick" | "new-thread">("pick");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
@@ -104,7 +104,7 @@ export function SendToSheet(props: SendToSheetProps) {
   const shareId = props.share?.id;
   // Reset share-specific state only when a different staged share arrives.
   // Host availability changes reconcile separately so a momentary reconnect
-  // never wipes an edited New chat draft or clears an in-flight send.
+  // never wipes an edited New thread draft or clears an in-flight send.
   useEffect(() => {
     setStep("pick");
     setQuery("");
@@ -127,8 +127,8 @@ export function SendToSheet(props: SendToSheetProps) {
   }, [busy, defaultHostId, hostOptions, shareId, step]);
 
   useEffect(() => {
-    if (step === "new-chat") {
-      composerValueShown(SHARE_NEW_CHAT_SCOPE, draft);
+    if (step === "new-thread") {
+      composerValueShown(SHARE_NEW_THREAD_SCOPE, draft);
     }
   }, [draft, step]);
 
@@ -136,7 +136,7 @@ export function SendToSheet(props: SendToSheetProps) {
   const activeHostId = activeHost?.hostId;
   const activeTransport = activeHostId === undefined ? undefined : transportForHost(activeHostId);
   const models = usePlacementHostModels(activeTransport);
-  const defaultChatModel = models.options[0];
+  const defaultThreadModel = models.options[0];
 
   const destinations = useMemo<ReadonlyArray<ShareDestination>>(
     () =>
@@ -278,18 +278,18 @@ export function SendToSheet(props: SendToSheetProps) {
       setError(t("Sending to bots will be enabled once bots are available."));
       return;
     }
-    if (destination.kind === "new-chat") {
+    if (destination.kind === "new-thread") {
       const mapped = mapShareForDestination({
         share,
         mode: "chat",
-        model: defaultChatModel,
+        model: defaultThreadModel,
       });
       if (mapped.status === "refused") {
         setError(mapped.reason);
         return;
       }
       setDraft(mapped.text);
-      setStep("new-chat");
+      setStep("new-thread");
       return;
     }
 
@@ -337,22 +337,22 @@ export function SendToSheet(props: SendToSheetProps) {
     }
   };
 
-  const handleSendNewChat = async () => {
+  const handleSendNewThread = async () => {
     if (busy || activeHost === undefined) return;
     setError(undefined);
     const mapped = mapShareForDestination({
       share,
       mode: "chat",
-      model: defaultChatModel,
+      model: defaultThreadModel,
     });
     if (mapped.status === "refused") {
       setError(mapped.reason);
       return;
     }
-    const typedClaim = typedClaimFor(SHARE_NEW_CHAT_SCOPE, draft);
+    const typedClaim = typedClaimFor(SHARE_NEW_THREAD_SCOPE, draft);
     setBusy(true);
     try {
-      const outcome = await sendSharedNewChat({
+      const outcome = await sendSharedNewThread({
         hostId: activeHost.hostId,
         hostLabel: activeHost.label,
         health: health.find((entry) => entry.hostId === activeHost.hostId),
@@ -367,7 +367,7 @@ export function SendToSheet(props: SendToSheetProps) {
         setError(outcome.message);
         return;
       }
-      props.onNewChatSent(share.id, outcome.row);
+      props.onNewThreadSent(share.id, outcome.row);
     } finally {
       setBusy(false);
     }
@@ -462,16 +462,16 @@ export function SendToSheet(props: SendToSheetProps) {
                   ) : (
                     destinations.map((destination, index) => {
                       const last = index === destinations.length - 1;
-                      if (destination.kind === "new-chat") {
+                      if (destination.kind === "new-thread") {
                         return (
                           <ListRow
                             accessory="chevron"
                             icon="create-outline"
-                            key="new-chat"
+                            key="new-thread"
                             label={destination.title}
                             last={last}
                             onPress={() => void handleChooseDestination(destination)}
-                            testID="mobile-share-dest-new-chat"
+                            testID="mobile-share-dest-new-thread"
                           />
                         );
                       }
@@ -525,7 +525,7 @@ export function SendToSheet(props: SendToSheetProps) {
           </View>
         </>
       ) : (
-        <View style={styles.composerWrap} testID="mobile-share-new-chat-composer">
+        <View style={styles.composerWrap} testID="mobile-share-new-thread-composer">
           <View style={styles.footerBar}>
             <Pressable
               accessibilityRole="button"
@@ -541,7 +541,7 @@ export function SendToSheet(props: SendToSheetProps) {
             <Text style={styles.hintText}>
               {activeHost === undefined
                 ? ""
-                : MOBILE_COPY.shareNewChatTarget(formatScreenshotSafeLabel(activeHost.label))}
+                : MOBILE_COPY.shareNewThreadTarget(formatScreenshotSafeLabel(activeHost.label))}
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -558,13 +558,13 @@ export function SendToSheet(props: SendToSheetProps) {
               editable={!busy}
               multiline
               onChangeText={(next) => {
-                noteTypedComposerText(SHARE_NEW_CHAT_SCOPE, next);
+                noteTypedComposerText(SHARE_NEW_THREAD_SCOPE, next);
                 setDraft(next);
               }}
-              placeholder={MOBILE_COPY.shareNewChatPlaceholder}
+              placeholder={MOBILE_COPY.shareNewThreadPlaceholder}
               placeholderTextColor={colors.textTertiary}
               style={styles.composerInput}
-              testID="mobile-share-new-chat-input"
+              testID="mobile-share-new-thread-input"
               value={draft}
             />
           </ComposerSurface>
@@ -592,14 +592,14 @@ export function SendToSheet(props: SendToSheetProps) {
             disabled={
               busy || draft.trim().length === 0 || activeHost === undefined || !activeHost.enabled
             }
-            onPress={() => void handleSendNewChat()}
+            onPress={() => void handleSendNewThread()}
             style={[
               styles.sendButton,
               busy || draft.trim().length === 0 || activeHost === undefined || !activeHost.enabled
                 ? styles.sendButtonDisabled
                 : null,
             ]}
-            testID="mobile-share-new-chat-send"
+            testID="mobile-share-new-thread-send"
           >
             {busy ? (
               <ActivityIndicator color={colors.primaryForeground} />
@@ -607,7 +607,7 @@ export function SendToSheet(props: SendToSheetProps) {
               <Text style={styles.sendButtonText}>
                 {activeHost === undefined
                   ? t("Send")
-                  : MOBILE_COPY.shareNewChatSendTo(formatScreenshotSafeLabel(activeHost.label))}
+                  : MOBILE_COPY.shareNewThreadSendTo(formatScreenshotSafeLabel(activeHost.label))}
               </Text>
             )}
           </Pressable>

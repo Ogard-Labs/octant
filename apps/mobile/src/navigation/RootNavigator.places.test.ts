@@ -1599,7 +1599,7 @@ describe("the phone's navigation", () => {
   it("opens an unsent draft from a shortcut and creates the thread only on Send", async () => {
     context.placement = transport(studio);
     context.created = row("from shortcut", { mode: "chat" });
-    await render({ pendingQuickAction: "new-chat" });
+    await render({ pendingQuickAction: "new-thread" });
     expect(seen("new-thread-page")).toBeDefined();
     expect(seen("thread")).toBeUndefined();
     await press("new-thread-send");

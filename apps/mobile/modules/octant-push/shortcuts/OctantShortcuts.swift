@@ -20,7 +20,7 @@ struct StartDraft: AppIntent {
 
   @MainActor
   func perform() async throws -> some IntentResult {
-    ShortcutEntry.open("octant://new-chat")
+    ShortcutEntry.open("octant://new-thread")
     return .result()
   }
 }

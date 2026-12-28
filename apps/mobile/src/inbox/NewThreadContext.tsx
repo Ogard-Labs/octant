@@ -339,7 +339,7 @@ export function NewThreadProvider(props: {
   readonly todoStart?: Todo | undefined;
   readonly onTodoStartOpened?: (() => void) | undefined;
   /** Monotonic trigger from a Home Screen "New thread" quick action; opens the page without sending. */
-  readonly quickActionNewChatKey?: number | undefined;
+  readonly quickActionNewThreadKey?: number | undefined;
   /** Pre-fills the draft from an `octant://{mode}/new?...` link without auto-sending. */
   readonly promptLinkStart?: MobilePromptLinkTarget | undefined;
   readonly onPromptLinkOpened?: (() => void) | undefined;
@@ -1285,11 +1285,11 @@ export function NewThreadProvider(props: {
   );
   const handledQuickActionKey = useRef(0);
   useEffect(() => {
-    const key = props.quickActionNewChatKey ?? 0;
+    const key = props.quickActionNewThreadKey ?? 0;
     if (key === 0 || key === handledQuickActionKey.current) return;
     handledQuickActionKey.current = key;
     openNewThread();
-  }, [openNewThread, props.quickActionNewChatKey]);
+  }, [openNewThread, props.quickActionNewThreadKey]);
 
   const applyPromptLink = useCallback(
     (link: MobilePromptLinkTarget, retainCurrent: boolean) => {

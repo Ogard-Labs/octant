@@ -25,7 +25,7 @@ import {
  */
 export type ShareDestination =
   | {
-      readonly kind: "new-chat";
+      readonly kind: "new-thread";
       readonly hostId: string;
       readonly title: string;
     }
@@ -132,7 +132,7 @@ export function evaluateShareHosts(input: {
 }
 
 /**
- * Lists destinations on one paired computer: New chat first, then threads the
+ * Lists destinations on one paired computer: New thread first, then threads the
  * session may send to, then any bots. Search filters across loaded titles of
  * all kinds.
  */
@@ -144,7 +144,7 @@ export function listShareDestinations(input: {
   readonly query: string;
 }): ReadonlyArray<ShareDestination> {
   const all: ShareDestination[] = [
-    { kind: "new-chat", hostId: input.hostId, title: MOBILE_COPY.shareNewChat },
+    { kind: "new-thread", hostId: input.hostId, title: MOBILE_COPY.shareNewThread },
   ];
   for (const row of input.rows) {
     if (row.hostId !== input.hostId || row.toolsOff) continue;
@@ -200,7 +200,7 @@ export type ShareDestinationMapping =
   | { readonly status: "refused"; readonly reason: string };
 
 /**
- * Maps a validated staged share onto a target thread mode (or New chat) and
+ * Maps a validated staged share onto a target thread mode (or New thread) and
  * refuses items the target cannot accept (uncleanable image, >10 MiB, empty,
  * over turn attachment limit, or a model that takes no attachments).
  */
@@ -253,18 +253,18 @@ export function combineComposerWithSharedText(existingDraft: string, sharedText:
 
 /**
  * Reconciles the chosen computer when host availability changes without
- * dropping an edited New chat draft or unlocking an in-flight send.
+ * dropping an edited New thread draft or unlocking an in-flight send.
  */
 export function reconcileSelectedShareHost(input: {
   readonly currentHostId: string | undefined;
   readonly defaultHostId: string | undefined;
   readonly hostOptions: ReadonlyArray<{ readonly hostId: string; readonly enabled: boolean }>;
-  readonly step: "pick" | "new-chat";
+  readonly step: "pick" | "new-thread";
   readonly busy: boolean;
 }): string | undefined {
   if (input.currentHostId === undefined) return input.defaultHostId;
   const existing = input.hostOptions.find((host) => host.hostId === input.currentHostId);
-  if (existing !== undefined && (existing.enabled || input.step === "new-chat" || input.busy)) {
+  if (existing !== undefined && (existing.enabled || input.step === "new-thread" || input.busy)) {
     return input.currentHostId;
   }
   return input.defaultHostId;

@@ -22,20 +22,9 @@ import type {
 
 export type NavigationAvailability = "available" | "disabled" | "unavailable" | "unauthorized";
 
-/**
- * Destinations the sidebar can offer.
- *
- * Every id here renders somewhere. Three earlier ones did not: `search` is an
- * icon in the mode switcher rather than a list row, and `threads` and
- * `recent-chats` both described flat thread lists that `ProjectSidebarSection`
- * already renders nested under Projects — emitting either would have shown the
- * same threads twice. A model that describes rows the shell refuses to build
- * reads as a missing feature to whoever finds it next.
- */
+/** Thread creation has a single destination. Project rows carry their own resource bindings. */
 export type SidebarNavigationDescriptorId =
-  | "new-chat"
-  | "new-work-thread"
-  | "new-code-thread"
+  | "new-thread"
   | "agents"
   | "automations"
   | "artifact-library"
@@ -64,7 +53,6 @@ export interface SidebarNavigationDescriptor {
 }
 
 export interface SidebarNavigationInput {
-  readonly activeMode: OctantMode;
   readonly createThread: NavigationAvailability;
   /**
    * The Inbox converges what already waits on the user — blocked and finished
@@ -452,9 +440,7 @@ export function buildFolderlessThreadNavigation(
 }
 
 const descriptors = {
-  "new-chat": { id: "new-chat", label: "New thread" },
-  "new-work-thread": { id: "new-work-thread", label: "New thread" },
-  "new-code-thread": { id: "new-code-thread", label: "New thread" },
+  "new-thread": { id: "new-thread", label: "New thread" },
   inbox: { id: "inbox", label: "Inbox" },
   todos: { id: "todos", label: "To-dos" },
   automations: { id: "automations", label: "Automations" },
@@ -469,25 +455,12 @@ const descriptors = {
   projects: { id: "projects", label: "Projects" },
 } as const satisfies Record<SidebarNavigationDescriptorId, SidebarNavigationDescriptor>;
 
-/** The new-thread row of the mode in front: the one row that differs between modes. */
-function newThreadRowId(activeMode: OctantMode): SidebarNavigationDescriptorId {
-  return activeMode === "chat"
-    ? "new-chat"
-    : activeMode === "work"
-      ? "new-work-thread"
-      : "new-code-thread";
-}
-
-/**
- * The places are the same whichever kind of thread is in front, so opening a
- * Chat or Work thread moves nothing on the rail (maintainer decision,
- * 2026-12-23). The delivery pages read this host's Projects, never the thread.
- */
+/** The delivery pages read this host's Projects independently of the open thread. */
 export function buildSidebarNavigation(
   input: SidebarNavigationInput,
 ): ReadonlyArray<SidebarNavigationDescriptor> {
   return [
-    ...(input.createThread === "available" ? [descriptors[newThreadRowId(input.activeMode)]] : []),
+    ...(input.createThread === "available" ? [descriptors["new-thread"]] : []),
     ...(input.inbox === "available" ? [descriptors.inbox] : []),
     ...(input.githubIssues === "available" ? [descriptors["github-issues"]] : []),
     ...(input.pullRequests === "available" ? [descriptors["pull-requests"]] : []),
@@ -619,13 +592,10 @@ export interface SidebarDestinationLayout {
   >;
 }
 
-function destinationRowId(
-  id: SidebarDestinationId,
-  activeMode: OctantMode,
-): SidebarNavigationDescriptorId | undefined {
+function destinationRowId(id: SidebarDestinationId): SidebarNavigationDescriptorId | undefined {
   switch (id) {
     case "new-thread":
-      return newThreadRowId(activeMode);
+      return id;
     case "inbox":
       return "inbox";
     // The active thread's side panel and never a place of its own: on the rail
@@ -669,12 +639,10 @@ function destinationRowId(
  * rail under a More row, or in the account menu as they did before it shipped.
  */
 export function layoutSidebarDestinations({
-  activeMode,
   input,
   customization,
   moreEnabled,
 }: {
-  readonly activeMode: OctantMode;
   readonly input: SidebarNavigationInput;
   readonly customization: SidebarDestinationCustomization;
   readonly moreEnabled: boolean;
@@ -691,7 +659,7 @@ export function layoutSidebarDestinations({
   for (const destination of sidebarDestinationOrder(customization)) {
     const visibility = sidebarDestinationVisibility(customization, destination.id);
     if (visibility === "hidden") continue;
-    const rowId = destinationRowId(destination.id, activeMode);
+    const rowId = destinationRowId(destination.id);
     if (rowId === undefined) continue;
     const descriptor = availableMenu.get(rowId);
     if (descriptor !== undefined && visibility === "menu") menuDestinations.push(descriptor);

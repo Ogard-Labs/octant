@@ -283,7 +283,6 @@ export interface SidebarContainerProps {
   /** The host's archive, for the archived threads the person can show in the list. */
   readonly archiveReaders?: ArchiveReaders;
   readonly workStatus: ReturnType<typeof useFolderThreadNavigation>["status"];
-  readonly workspace: ShellSidebarProps["workspace"];
 }
 
 /**
@@ -360,7 +359,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     threadHandOffClient,
     personMemoryClient,
     workStatus,
-    workspace,
   } = props;
   const {
     enterZen,
@@ -422,9 +420,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   // The rail's places open the same pages whichever kind of thread is in front.
   const placeNavigation = {
     actions: {
-      "new-chat": actions.startNewThread,
-      "new-work-thread": actions.startNewThread,
-      "new-code-thread": actions.startNewThread,
+      "new-thread": actions.startNewThread,
       inbox: openInbox,
       todos: openTodos,
       agents: openAgentsCenter,
@@ -990,13 +986,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             })}
         {...(showLocal && textThreadsEnabled
           ? {
-              ...(chatErrorMessage === undefined ? {} : { chatErrorMessage }),
-              ...(chatStatus === "ready" ? {} : { chatStatus }),
+              ...(chatErrorMessage === undefined
+                ? {}
+                : { textThreadErrorMessage: chatErrorMessage }),
+              ...(chatStatus === "ready" ? {} : { textThreadStatus: chatStatus }),
             }
           : {})}
-        chatNavigation={placeNavigation}
-        codeNavigation={placeNavigation}
-        workNavigation={placeNavigation}
+        navigation={placeNavigation}
         home={{ onOpen: openHome, active: homeActive }}
         onAddFolder={() => openProjectCreate("code")}
         onOpenArchive={openArchive}
@@ -1005,7 +1001,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         onOpenNavigator={openNavigator}
         onOpenSettings={(deepLink) => void openSettings(deepLink)}
         {...(props.zenEnabled ? { onOpenZen: () => void enterZen() } : {})}
-        onRetryChat={retryChat}
+        onRetryTextThreads={retryChat}
         {...(githubIssuesReadAvailable ? { githubIssuesReadAvailable: true } : {})}
         inboxCount={inboxCount}
         todosCount={todosCount}
@@ -1053,7 +1049,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           : {})}
         threadSearch={threadSearch}
         settings={settings}
-        workspace={workspace}
         backgroundCoveredByWorkspace={shellBackdropCoversSidebar}
         resolvedSidebarBackground={resolvedSidebarBackground}
         backgroundFetcher={sidebarBackgroundFetcher}

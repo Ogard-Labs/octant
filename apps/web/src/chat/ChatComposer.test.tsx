@@ -986,7 +986,7 @@ function SlashHarness(props: {
 }
 
 describe("ChatComposer slash commands", () => {
-  const newChat = vi.fn();
+  const newThread = vi.fn();
   const skillReference = `$bundled:writing:sha256:${"a".repeat(64)}`;
 
   function hostCommands(): ReadonlyArray<OctantCommand> {
@@ -995,7 +995,7 @@ describe("ChatComposer slash commands", () => {
         id: "thread:new:chat",
         title: "New chat",
         group: "Threads",
-        action: { kind: "run", run: newChat },
+        action: { kind: "run", run: newThread },
       },
       {
         id: "skill:writing",
@@ -1046,7 +1046,7 @@ describe("ChatComposer slash commands", () => {
 
     await user.keyboard("{Enter}");
 
-    expect(newChat).toHaveBeenCalledOnce();
+    expect(newThread).toHaveBeenCalledOnce();
     expect(onDraftChange).toHaveBeenLastCalledWith("", 0);
     expect(onCaretIndexChange).toHaveBeenCalledWith(0);
     expect(screen.getByLabelText("Message")).toHaveValue("");
@@ -1089,7 +1089,7 @@ describe("ChatComposer slash commands", () => {
     await user.keyboard("{Escape}");
 
     expect(screen.queryByRole("listbox", { name: "Commands you can run" })).not.toBeInTheDocument();
-    expect(newChat).not.toHaveBeenCalled();
+    expect(newThread).not.toHaveBeenCalled();
     expect(draft).toHaveValue("/new");
   });
 

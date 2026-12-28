@@ -146,9 +146,7 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
  */
 export function navigationIcon(id: SidebarNavigationDescriptorId): IconComponent | undefined {
   switch (id) {
-    case "new-chat":
-    case "new-code-thread":
-    case "new-work-thread":
+    case "new-thread":
       return SquarePen;
     case "automations":
       return CalendarClock;

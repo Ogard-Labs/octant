@@ -25,7 +25,7 @@ import {
   mapShareForDestination,
   reconcileSelectedShareHost,
 } from "./shareDestinations";
-import { prepareShareForThread, sendSharedNewChat } from "./sendSharedNewChat";
+import { prepareShareForThread, sendSharedNewThread } from "./sendSharedNewThread";
 import { SHARE_REFUSAL_MESSAGES, type ValidatedStagedShare } from "./shareValidation";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
@@ -159,7 +159,7 @@ describe("Send to… destination list, host eligibility, and mapping", () => {
     expect(authenticatedFetch).not.toHaveBeenCalled();
   });
 
-  it("offers New chat, loaded threads, and bots in one union and searches across all loaded titles", () => {
+  it("offers New thread, loaded threads, and bots in one union and searches across all loaded titles", () => {
     const bots = [
       { hostId: HOST_READY.hostId, botId: "bot-1", title: "Release helper", subtitle: "Ops bot" },
     ];
@@ -170,7 +170,13 @@ describe("Send to… destination list, host eligibility, and mapping", () => {
       projectName: (row) => (row.projectId === "proj-1" ? "Finance" : undefined),
       query: "",
     });
-    expect(all.map((item) => item.kind)).toEqual(["new-chat", "thread", "thread", "thread", "bot"]);
+    expect(all.map((item) => item.kind)).toEqual([
+      "new-thread",
+      "thread",
+      "thread",
+      "thread",
+      "bot",
+    ]);
 
     expect(
       listShareDestinations({
@@ -271,7 +277,7 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
     });
 
     const transport = makeTransport(HOST_STALE.hostId, fetchSpy);
-    const result = await sendSharedNewChat({
+    const result = await sendSharedNewThread({
       hostId: HOST_STALE.hostId,
       hostLabel: HOST_STALE.label,
       health: {
@@ -312,7 +318,7 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("New chat creates its thread on Send, uploads through /api/chat/attachments, sends without typedByPerson, and deletes staged items", async () => {
+  it("New thread creates its thread on Send, uploads through /api/chat/attachments, sends without typedByPerson, and deletes staged items", async () => {
     const calls: Array<{
       readonly method: string;
       readonly path: string;
@@ -379,13 +385,13 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
     });
 
     const cleanupSpy = vi.fn(async () => undefined);
-    const scope = "mobile-share-new-chat";
+    const scope = "mobile-share-new-thread";
     // Shared text placed into composer without user typing must never claim typedByPerson.
     composerTextReplaced(scope, "https://octant.sh/docs");
     const claim = typedClaimFor(scope, "https://octant.sh/docs");
     expect(claim).toEqual({});
 
-    const outcome = await sendSharedNewChat({
+    const outcome = await sendSharedNewThread({
       hostId: HOST_READY.hostId,
       hostLabel: HOST_READY.label,
       health: {
@@ -491,7 +497,7 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
     expect(olderHostRefused.status).toBe("refused");
   });
 
-  it("preserves New chat send success when reloading the created thread fails after the turn was accepted", async () => {
+  it("preserves New thread send success when reloading the created thread fails after the turn was accepted", async () => {
     const threadId = "00000000-0000-4000-8000-000000000111";
     const cleanupSpy = vi.fn(async () => undefined);
     const transport = makeTransport(HOST_READY.hostId, (request) => {
@@ -523,7 +529,7 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
       return new Response("temporarily unavailable", { status: 503 });
     });
 
-    const result = await sendSharedNewChat({
+    const result = await sendSharedNewThread({
       hostId: HOST_READY.hostId,
       hostLabel: HOST_READY.label,
       health: {
@@ -547,7 +553,7 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
     expect(cleanupSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the chosen computer while editing a New chat draft or sending if its availability flaps", () => {
+  it("keeps the chosen computer while editing a New thread draft or sending if its availability flaps", () => {
     const hostsAfterDisconnect = [
       { hostId: "host-placement", enabled: false },
       { hostId: "host-backup", enabled: true },
@@ -557,7 +563,7 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
         currentHostId: "host-placement",
         defaultHostId: "host-backup",
         hostOptions: hostsAfterDisconnect,
-        step: "new-chat",
+        step: "new-thread",
         busy: false,
       }),
     ).toBe("host-placement");

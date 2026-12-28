@@ -51,8 +51,8 @@ import {
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { AutomationEventSourceChoice } from "@octant/contracts";
 import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
-import { decodePaneId, decodeWindowId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
-import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
+import { decodePaneId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChildResultCards } from "../agents/ChildResultCards";
 import { EnvironmentSubagents } from "../environment/EnvironmentSubagents";
@@ -205,8 +205,6 @@ const IDLE_SEARCH: SidebarThreadSearchModel = {
   onOpen: noop,
   onShowAll: noop,
 };
-
-const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
 
 const PROJECT_ENTRIES = [
   {
@@ -958,7 +956,7 @@ function RailUsageScene() {
  */
 function RailBesideScene() {
   const actions = {
-    "new-code-thread": noop,
+    "new-thread": noop,
     inbox: noop,
     "thread-board": noop,
     "pull-requests": noop,
@@ -975,7 +973,7 @@ function RailBesideScene() {
         onPreviewSidebarWidth={noop}
         sidebar={
           <ShellSidebar
-            codeNavigation={{ actions }}
+            navigation={{ actions }}
             inboxCount={3}
             onAddFolder={noop}
             onOpenArchive={noop}
@@ -1010,7 +1008,6 @@ function RailBesideScene() {
             }}
             settingsShortcut="⌘,"
             threadSearch={IDLE_SEARCH}
-            workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
           />
         }
         sidebarRailBeside

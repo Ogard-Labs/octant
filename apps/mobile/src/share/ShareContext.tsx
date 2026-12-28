@@ -194,7 +194,7 @@ export function ShareProvider(props: {
     [inspectStaging],
   );
 
-  const handleNewChatSent = useCallback(
+  const handleNewThreadSent = useCallback(
     (shareId: string, row: MobileInboxRow) => {
       completeStagedShare(shareId);
       void refresh();
@@ -279,7 +279,7 @@ export function ShareProvider(props: {
         <SendToSheet
           bots={props.bots}
           onDiscard={handleDiscard}
-          onNewChatSent={handleNewChatSent}
+          onNewThreadSent={handleNewThreadSent}
           onPopulateThread={handlePopulateThread}
           projectName={projectName}
           rows={rows}

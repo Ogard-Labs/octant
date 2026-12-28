@@ -1,5 +1,5 @@
-import { decodeWindowId, type ShellSettings } from "@octant/contracts/shell";
-import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
+import type { ShellSettings } from "@octant/contracts/shell";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { ALL_ENVIRONMENTS } from "@octant/client-runtime/environment-selection";
 import type { FederatedHostState } from "@octant/client-runtime";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -16,8 +16,6 @@ import {
 } from "./threadSearchViewModel";
 import { useSidebarSearchListing } from "./SidebarThreadSearch";
 import type { TranscriptSearchAnswer } from "./useTranscriptSearch";
-
-const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 
 /** The compose button in the sidebar's head. */
 function bandButton(name: string): HTMLElement {
@@ -38,7 +36,6 @@ describe("ShellSidebar", () => {
         projectSection={<nav aria-label="Project threads">Project threads</nav>}
         railBeside={railBeside}
         settings={defaultShellSettings()}
-        workspace={defaultWindowWorkspace(windowId)}
       />
     );
     const { container, rerender } = render(sidebar(true));
@@ -67,7 +64,6 @@ describe("ShellSidebar", () => {
       onOpenNavigator: vi.fn(),
       onOpenSettings: vi.fn(),
       settings: defaultShellSettings(),
-      workspace: defaultWindowWorkspace(windowId),
       backgroundFetcher: vi.fn(),
       resolvedSidebarBackground: {
         kind: "preset" as const,
@@ -96,7 +92,6 @@ describe("ShellSidebar", () => {
         projectSection={<nav aria-label="Project threads">Project threads</nav>}
         projectsDirectory={<nav aria-label="Projects">All Projects</nav>}
         settings={defaultShellSettings()}
-        workspace={defaultWindowWorkspace(windowId)}
       />,
     );
 
@@ -117,7 +112,6 @@ describe("ShellSidebar", () => {
         onOpenSettings={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
-        workspace={defaultWindowWorkspace(windowId)}
       />,
     );
 
@@ -137,30 +131,29 @@ describe("ShellSidebar", () => {
 
   it("keeps the shared Board and New thread available from an older conversation", async () => {
     const user = userEvent.setup();
-    const actions = { "new-chat": vi.fn(), "thread-board": vi.fn() };
+    const actions = { "new-thread": vi.fn(), "thread-board": vi.fn() };
     render(
       <ShellSidebar
-        chatNavigation={{ actions }}
+        navigation={{ actions }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "chat" }}
       />,
     );
     await user.click(bandButton("New thread"));
     expect(screen.queryByRole("button", { name: "Board" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "More destinations" }));
     await user.click(await screen.findByRole("menuitem", { name: "Board" }));
-    expect(actions["new-chat"]).toHaveBeenCalledOnce();
+    expect(actions["new-thread"]).toHaveBeenCalledOnce();
     expect(actions["thread-board"]).toHaveBeenCalledOnce();
   });
 
-  it("exposes Work destinations backed by exact actions, including the Board", async () => {
+  it("exposes destinations backed by exact actions, including the Board", async () => {
     const user = userEvent.setup();
     const actions = {
-      "new-work-thread": vi.fn(),
+      "new-thread": vi.fn(),
       automations: vi.fn(),
       plugins: vi.fn(),
       "thread-board": vi.fn(),
@@ -168,13 +161,12 @@ describe("ShellSidebar", () => {
     render(
       <ShellSidebar
         automationsEnabled={false}
-        workNavigation={{ actions }}
+        navigation={{ actions }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={{ ...defaultShellSettings(), sidebarMoreEnabled: false }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "work" }}
       />,
     );
 
@@ -186,16 +178,16 @@ describe("ShellSidebar", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Board" }));
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await user.click(await screen.findByRole("menuitem", { name: "Plugins" }));
-    expect(actions["new-work-thread"]).toHaveBeenCalledOnce();
+    expect(actions["new-thread"]).toHaveBeenCalledOnce();
     expect(actions.plugins).toHaveBeenCalledOnce();
     expect(actions["thread-board"]).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "Pull requests" })).not.toBeInTheDocument();
   });
 
-  it("exposes Code destinations backed by exact actions", async () => {
+  it("exposes repository destinations backed by exact actions", async () => {
     const user = userEvent.setup();
     const actions = {
-      "new-code-thread": vi.fn(),
+      "new-thread": vi.fn(),
       automations: vi.fn(),
       plugins: vi.fn(),
       "thread-board": vi.fn(),
@@ -204,13 +196,12 @@ describe("ShellSidebar", () => {
     render(
       <ShellSidebar
         automationsEnabled={false}
-        codeNavigation={{ actions }}
+        navigation={{ actions }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={{ ...defaultShellSettings(), sidebarMoreEnabled: false }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -220,7 +211,7 @@ describe("ShellSidebar", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Board" }));
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await user.click(await screen.findByRole("menuitem", { name: "Plugins" }));
-    expect(actions["new-code-thread"]).toHaveBeenCalledOnce();
+    expect(actions["new-thread"]).toHaveBeenCalledOnce();
     expect(actions.automations).not.toHaveBeenCalled();
     expect(actions.plugins).toHaveBeenCalledOnce();
     expect(actions["thread-board"]).toHaveBeenCalledOnce();
@@ -235,33 +226,31 @@ describe("ShellSidebar", () => {
     render(
       <ShellSidebar
         automationsEnabled={false}
-        codeNavigation={{ actions: { "linear-issues": vi.fn() } }}
+        navigation={{ actions: { "linear-issues": vi.fn() } }}
         firstPartyPluginsEffective={new Map([["linear-integration", false]])}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
     expect(screen.queryByRole("button", { name: "Linear" })).not.toBeInTheDocument();
   });
 
-  it("shows Linear in Code only when the plugin is effective and the action is wired", async () => {
+  it("shows Linear only when the plugin is effective and the action is wired", async () => {
     const user = userEvent.setup();
     const openLinear = vi.fn();
     render(
       <ShellSidebar
         automationsEnabled={false}
-        codeNavigation={{ actions: { "linear-issues": openLinear } }}
+        navigation={{ actions: { "linear-issues": openLinear } }}
         firstPartyPluginsEffective={new Map([["linear-integration", true]])}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
     await user.click(screen.getByRole("button", { name: "Linear" }));
@@ -274,9 +263,9 @@ describe("ShellSidebar", () => {
     render(
       <ShellSidebar
         automationsEnabled={false}
-        codeNavigation={{
+        navigation={{
           actions: {
-            "new-code-thread": vi.fn(),
+            "new-thread": vi.fn(),
             "github-issues": openIssues,
             "pull-requests": vi.fn(),
             "thread-board": vi.fn(),
@@ -288,7 +277,6 @@ describe("ShellSidebar", () => {
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -300,9 +288,9 @@ describe("ShellSidebar", () => {
     render(
       <ShellSidebar
         automationsEnabled={false}
-        codeNavigation={{
+        navigation={{
           actions: {
-            "new-code-thread": vi.fn(),
+            "new-thread": vi.fn(),
             "github-issues": vi.fn(),
             "pull-requests": vi.fn(),
             "thread-board": vi.fn(),
@@ -322,7 +310,6 @@ describe("ShellSidebar", () => {
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -334,9 +321,9 @@ describe("ShellSidebar", () => {
     render(
       <ShellSidebar
         automationsEnabled={false}
-        codeNavigation={{
+        navigation={{
           actions: {
-            "new-code-thread": vi.fn(),
+            "new-thread": vi.fn(),
             "github-issues": vi.fn(),
             "pull-requests": vi.fn(),
             "thread-board": vi.fn(),
@@ -348,7 +335,6 @@ describe("ShellSidebar", () => {
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -362,13 +348,12 @@ describe("ShellSidebar", () => {
     const sidebar = (automationsEnabled?: boolean) => (
       <ShellSidebar
         {...(automationsEnabled === undefined ? {} : { automationsEnabled })}
-        codeNavigation={{ actions: { "new-code-thread": vi.fn(), automations } }}
+        navigation={{ actions: { "new-thread": vi.fn(), automations } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={{ ...defaultShellSettings(), sidebarMoreEnabled: false }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />
     );
 
@@ -385,16 +370,15 @@ describe("ShellSidebar", () => {
     expect(automations).toHaveBeenCalledOnce();
   });
 
-  it("keeps Code threads under Projects rather than a dead Threads destination", () => {
+  it("keeps threads under Projects", () => {
     render(
       <ShellSidebar
-        codeNavigation={{ actions: { "new-code-thread": vi.fn() } }}
+        navigation={{ actions: { "new-thread": vi.fn() } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Nested project threads live here</nav>}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -404,28 +388,25 @@ describe("ShellSidebar", () => {
     expect(screen.getByRole("navigation", { name: "Projects" })).toBeInTheDocument();
   });
 
-  it.each(["chat", "work", "code"] as const)(
-    "keeps %s navigation compact, truthful, and keyboard operable",
-    async (mode) => {
+  it.each([
+    [true, true],
+    [false, true],
+    [true, false],
+    [false, false],
+  ] as const)(
+    "keeps one keyboard-accessible New thread button with text visibility %s and folder visibility %s",
+    async (textThreadsEnabled, folderThreadsEnabled) => {
       const user = userEvent.setup();
       const onAddFolder = vi.fn();
       const onOpenSettings = vi.fn();
-      const workspace = { ...defaultWindowWorkspace(windowId), activeMode: mode };
       const { container } = render(
         <ShellSidebar
-          {...(mode === "work"
-            ? { workNavigation: { actions: { "new-work-thread": vi.fn() } } }
-            : {})}
-          {...(mode === "code"
-            ? { codeNavigation: { actions: { "new-code-thread": vi.fn() } } }
-            : {})}
-          {...(mode === "chat" ? { chatNavigation: { actions: { "new-chat": vi.fn() } } } : {})}
+          navigation={{ actions: { "new-thread": vi.fn() } }}
           onAddFolder={onAddFolder}
           onOpenNavigator={vi.fn()}
           onOpenSettings={onOpenSettings}
           projectSection={<nav aria-label="Projects">Project navigation</nav>}
-          settings={defaultShellSettings()}
-          workspace={workspace}
+          settings={{ ...defaultShellSettings(), textThreadsEnabled, folderThreadsEnabled }}
         />,
       );
 
@@ -448,12 +429,12 @@ describe("ShellSidebar", () => {
     },
   );
 
-  it("starts every thread from one button when only Code is enabled", async () => {
+  it("starts every thread from one button when both optional lists are hidden", async () => {
     const user = userEvent.setup();
     const newThread = vi.fn();
     render(
       <ShellSidebar
-        codeNavigation={{ actions: { "new-code-thread": newThread } }}
+        navigation={{ actions: { "new-thread": newThread } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -470,7 +451,6 @@ describe("ShellSidebar", () => {
           textThreadsEnabled: false,
           folderThreadsEnabled: false,
         }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
     expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
@@ -488,7 +468,7 @@ describe("ShellSidebar", () => {
     const head = (railBeside: boolean) =>
       render(
         <ShellSidebar
-          codeNavigation={{ actions: { "new-code-thread": vi.fn() } }}
+          navigation={{ actions: { "new-thread": vi.fn() } }}
           home={{ active: false, onOpen: vi.fn() }}
           onAddFolder={vi.fn()}
           onOpenNavigator={vi.fn()}
@@ -503,7 +483,6 @@ describe("ShellSidebar", () => {
             onOpen: vi.fn(),
             onShowAll: vi.fn(),
           }}
-          workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
         />,
       );
     const folded = head(false);
@@ -528,7 +507,6 @@ describe("ShellSidebar", () => {
           textThreadsEnabled: false,
           folderThreadsEnabled: false,
         }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -541,44 +519,42 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("button", { name: "Work" })).not.toBeInTheDocument();
   });
 
-  it("keeps New thread available while Chat is reconnecting or unauthorized", () => {
-    const onNewChat = vi.fn();
+  it("keeps New thread available while the thread list is reconnecting or unauthorized", () => {
+    const onNewThread = vi.fn();
     render(
       <ShellSidebar
-        chatErrorMessage="Chat request is unauthorized."
-        chatNavigation={{ actions: { "new-chat": onNewChat } }}
-        chatStatus="disconnected"
+        textThreadErrorMessage="Thread request is unauthorized."
+        navigation={{ actions: { "new-thread": onNewThread } }}
+        textThreadStatus="disconnected"
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Projects</nav>}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "chat" }}
       />,
     );
 
     expect(bandButton("New thread")).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("Chat request is unauthorized.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Thread request is unauthorized.");
   });
 
-  it("surfaces Chat setup failures and offers a direct Settings path", async () => {
+  it("surfaces thread setup failures and offers a direct Settings path", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
     render(
       <ShellSidebar
-        chatErrorMessage="Configure a default Chat provider and model before creating a conversation."
-        chatNavigation={{ actions: { "new-chat": vi.fn() } }}
+        textThreadErrorMessage="Configure a default provider and model before creating a conversation."
+        navigation={{ actions: { "new-thread": vi.fn() } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={onOpenSettings}
         projectSection={null}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "chat" }}
       />,
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Configure a default Chat provider and model before creating a conversation.",
+      "Configure a default provider and model before creating a conversation.",
     );
     await user.click(screen.getByRole("button", { name: "Open Threads settings" }));
     expect(onOpenSettings).toHaveBeenCalledWith({
@@ -589,10 +565,10 @@ describe("ShellSidebar", () => {
 
   it("keeps Search and New thread together above the shared list controls", () => {
     window.localStorage.clear();
-    const newChat = vi.fn();
+    const newThread = vi.fn();
     const { container } = render(
       <ShellSidebar
-        chatNavigation={{ actions: { "new-chat": newChat } }}
+        navigation={{ actions: { "new-thread": newThread } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -618,7 +594,6 @@ describe("ShellSidebar", () => {
           onOpen: vi.fn(),
           onShowAll: vi.fn(),
         }}
-        workspace={defaultWindowWorkspace(windowId)}
       />,
     );
 
@@ -637,7 +612,7 @@ describe("ShellSidebar", () => {
     // The header's button is the list's one New thread control: no row repeats it.
     expect(screen.getAllByRole("button", { name: "New thread" })).toHaveLength(1);
     fireEvent.click(create);
-    expect(newChat).toHaveBeenCalledOnce();
+    expect(newThread).toHaveBeenCalledOnce();
     // With no Project views to filter, the arrangement choice sits behind its
     // own glyph. The list hands it up into the head's scope row, so the list
     // itself starts with its rows.
@@ -659,7 +634,7 @@ describe("ShellSidebar", () => {
     window.localStorage.clear();
     render(
       <ShellSidebar
-        chatNavigation={{ actions: { "new-chat": vi.fn() } }}
+        navigation={{ actions: { "new-thread": vi.fn() } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -678,7 +653,6 @@ describe("ShellSidebar", () => {
           />
         }
         settings={defaultShellSettings()}
-        workspace={defaultWindowWorkspace(windowId)}
       />,
     );
 
@@ -688,17 +662,16 @@ describe("ShellSidebar", () => {
   it("draws no tiles over the list, whatever an older store says, and keeps Inbox as a row", () => {
     // The default settings still carry the stored switch the tiles once read
     // (on), so this is the store of an install that had them.
-    const actions = { "new-code-thread": vi.fn(), inbox: vi.fn(), "thread-board": vi.fn() };
+    const actions = { "new-thread": vi.fn(), inbox: vi.fn(), "thread-board": vi.fn() };
     const { container } = render(
       <ShellSidebar
-        codeNavigation={{ actions }}
+        navigation={{ actions }}
         inboxCount={3}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1136,7 +1109,6 @@ describe("ShellSidebar", () => {
         onOpenSettings={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
-        workspace={defaultWindowWorkspace(windowId)}
       />,
     );
 
@@ -1166,7 +1138,6 @@ describe("ShellSidebar", () => {
         onOpenSettings={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
-        workspace={defaultWindowWorkspace(windowId)}
       />,
     );
 
@@ -1178,9 +1149,9 @@ describe("ShellSidebar", () => {
     const automations = vi.fn();
     render(
       <ShellSidebar
-        codeNavigation={{
+        navigation={{
           actions: {
-            "new-code-thread": vi.fn(),
+            "new-thread": vi.fn(),
             inbox: vi.fn(),
             "thread-board": vi.fn(),
             automations,
@@ -1202,7 +1173,6 @@ describe("ShellSidebar", () => {
             ],
           },
         }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1220,8 +1190,8 @@ describe("ShellSidebar", () => {
     const user = userEvent.setup();
     render(
       <ShellSidebar
-        codeNavigation={{
-          actions: { "new-code-thread": vi.fn(), "image-library": vi.fn() },
+        navigation={{
+          actions: { "new-thread": vi.fn(), "image-library": vi.fn() },
         }}
         imageLibraryAvailable
         onAddFolder={vi.fn()}
@@ -1235,7 +1205,6 @@ describe("ShellSidebar", () => {
             visibility: [{ id: "image-library", visibility: "shown" }],
           },
         }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1250,15 +1219,14 @@ describe("ShellSidebar", () => {
     const plugins = vi.fn();
     render(
       <ShellSidebar
-        codeNavigation={{
-          actions: { "new-code-thread": vi.fn(), automations: vi.fn(), plugins },
+        navigation={{
+          actions: { "new-thread": vi.fn(), automations: vi.fn(), plugins },
         }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1277,15 +1245,14 @@ describe("ShellSidebar", () => {
     render(
       <ShellSidebar
         activeDestination="plugins"
-        codeNavigation={{
-          actions: { "new-code-thread": vi.fn(), automations: vi.fn(), plugins: vi.fn() },
+        navigation={{
+          actions: { "new-thread": vi.fn(), automations: vi.fn(), plugins: vi.fn() },
         }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1305,8 +1272,8 @@ describe("ShellSidebar", () => {
     const user = userEvent.setup();
     render(
       <ShellSidebar
-        codeNavigation={{
-          actions: { "new-code-thread": vi.fn(), automations: vi.fn(), plugins: vi.fn() },
+        navigation={{
+          actions: { "new-thread": vi.fn(), automations: vi.fn(), plugins: vi.fn() },
         }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
@@ -1319,7 +1286,6 @@ describe("ShellSidebar", () => {
             visibility: [{ id: "automations", visibility: "shown" }],
           },
         }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1335,13 +1301,12 @@ describe("ShellSidebar", () => {
     const onOpenSettings = vi.fn();
     render(
       <ShellSidebar
-        codeNavigation={{ actions: { "new-code-thread": vi.fn(), plugins: vi.fn() } }}
+        navigation={{ actions: { "new-thread": vi.fn(), plugins: vi.fn() } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={onOpenSettings}
         projectSection={null}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1364,13 +1329,12 @@ describe("ShellSidebar", () => {
     const user = userEvent.setup();
     render(
       <ShellSidebar
-        codeNavigation={{ actions: { "new-code-thread": vi.fn(), plugins: vi.fn() } }}
+        navigation={{ actions: { "new-thread": vi.fn(), plugins: vi.fn() } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={null}
         settings={{ ...defaultShellSettings(), sidebarMoreEnabled: false }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1382,7 +1346,7 @@ describe("ShellSidebar", () => {
   it("omits the More row when nothing is left to reveal", () => {
     render(
       <ShellSidebar
-        codeNavigation={{ actions: { "new-code-thread": vi.fn() } }}
+        navigation={{ actions: { "new-thread": vi.fn() } }}
         automationsEnabled={false}
         agentsCenterEnabled={false}
         artifactLibraryAvailable={false}
@@ -1398,7 +1362,6 @@ describe("ShellSidebar", () => {
             visibility: [{ id: "plugins", visibility: "hidden" }],
           },
         }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1409,14 +1372,14 @@ describe("ShellSidebar", () => {
     const user = userEvent.setup();
     const openProject = vi.fn();
     const actions = {
-      "new-code-thread": vi.fn(),
+      "new-thread": vi.fn(),
       inbox: vi.fn(),
       "thread-board": vi.fn(),
       agents: vi.fn(),
     };
     render(
       <ShellSidebar
-        codeNavigation={{ actions }}
+        navigation={{ actions }}
         inboxCount={3}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
@@ -1426,7 +1389,6 @@ describe("ShellSidebar", () => {
           projects: [{ id: "p1", name: "octant", active: true, onOpen: openProject }],
         }}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1470,7 +1432,7 @@ describe("ShellSidebar", () => {
     const onDismiss = vi.fn();
     render(
       <ShellSidebar
-        codeNavigation={{ actions: { "new-code-thread": vi.fn(), inbox: vi.fn() } }}
+        navigation={{ actions: { "new-thread": vi.fn(), inbox: vi.fn() } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -1482,7 +1444,6 @@ describe("ShellSidebar", () => {
           onDismiss,
           onOpenNotes: vi.fn(),
         }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
     const accounts = screen.getAllByRole("button", { name: /^Account menu/ });
@@ -1498,7 +1459,7 @@ describe("ShellSidebar", () => {
   it("stands the rail beside the open sidebar, with Projects and More, and leaves the sidebar its header, Project list, and threads", async () => {
     const user = userEvent.setup();
     const actions = {
-      "new-code-thread": vi.fn(),
+      "new-thread": vi.fn(),
       inbox: vi.fn(),
       "thread-board": vi.fn(),
       "pull-requests": vi.fn(),
@@ -1507,7 +1468,7 @@ describe("ShellSidebar", () => {
     };
     render(
       <ShellSidebar
-        codeNavigation={{ actions }}
+        navigation={{ actions }}
         inboxCount={3}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
@@ -1515,7 +1476,6 @@ describe("ShellSidebar", () => {
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         railBeside
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1544,14 +1504,13 @@ describe("ShellSidebar", () => {
     render(
       <ShellSidebar
         activeDestination="projects"
-        codeNavigation={{ actions: { "new-code-thread": vi.fn(), projects: vi.fn() } }}
+        navigation={{ actions: { "new-thread": vi.fn(), projects: vi.fn() } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={null}
         rail={{ projects: [] }}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
     const rail = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
@@ -1570,9 +1529,9 @@ describe("ShellSidebar", () => {
       onUnpin,
     };
     const common = {
-      codeNavigation: {
+      navigation: {
         actions: {
-          "new-code-thread": vi.fn(),
+          "new-thread": vi.fn(),
           inbox: vi.fn(),
           "thread-board": vi.fn(),
           projects: vi.fn(),
@@ -1586,7 +1545,6 @@ describe("ShellSidebar", () => {
       projectSection: <nav aria-label="Projects">Project navigation</nav>,
       railPins,
       settings: defaultShellSettings(),
-      workspace: { ...defaultWindowWorkspace(windowId), activeMode: "code" as const },
     };
     const { unmount } = render(<ShellSidebar {...common} railBeside />);
     const beside = screen.getByRole("complementary", { name: "Destinations" });
@@ -1607,7 +1565,7 @@ describe("ShellSidebar", () => {
     expect(within(collapsed).getByRole("button", { name: "Harbor" })).toBeInTheDocument();
   });
 
-  it("keeps the rail's places where they are whichever kind of thread is in front", () => {
+  it("keeps the same rail destinations when thread visibility changes", () => {
     const actions = {
       inbox: vi.fn(),
       "thread-board": vi.fn(),
@@ -1630,20 +1588,17 @@ describe("ShellSidebar", () => {
         ],
       },
     };
-    const railIn = (mode: "chat" | "work" | "code") => {
+    const railWith = (textThreadsEnabled: boolean, folderThreadsEnabled: boolean) => {
       const { unmount } = render(
         <ShellSidebar
-          {...(mode === "chat" ? { chatNavigation: { actions } } : {})}
-          {...(mode === "work" ? { workNavigation: { actions } } : {})}
-          {...(mode === "code" ? { codeNavigation: { actions } } : {})}
+          navigation={{ actions }}
           githubIssuesReadAvailable
           onAddFolder={vi.fn()}
           onOpenNavigator={vi.fn()}
           onOpenSettings={vi.fn()}
           projectSection={null}
           railBeside
-          settings={settings}
-          workspace={{ ...defaultWindowWorkspace(windowId), activeMode: mode }}
+          settings={{ ...settings, textThreadsEnabled, folderThreadsEnabled }}
         />,
       );
       const places = within(screen.getByRole("complementary", { name: "Destinations" }))
@@ -1652,8 +1607,8 @@ describe("ShellSidebar", () => {
       unmount();
       return places;
     };
-    const onCode = railIn("code");
-    expect(onCode).toEqual(
+    const places = railWith(true, true);
+    expect(places).toEqual(
       expect.arrayContaining([
         "Pull requests",
         "Issues",
@@ -1663,16 +1618,17 @@ describe("ShellSidebar", () => {
         "Artifacts",
       ]),
     );
-    expect(railIn("chat")).toEqual(onCode);
-    expect(railIn("work")).toEqual(onCode);
+    expect(railWith(false, true)).toEqual(places);
+    expect(railWith(true, false)).toEqual(places);
+    expect(railWith(false, false)).toEqual(places);
   });
 
   it("renders the rows in the customized order", () => {
     render(
       <ShellSidebar
-        codeNavigation={{
+        navigation={{
           actions: {
-            "new-code-thread": vi.fn(),
+            "new-thread": vi.fn(),
             "thread-board": vi.fn(),
             "pull-requests": vi.fn(),
           },
@@ -1688,7 +1644,6 @@ describe("ShellSidebar", () => {
             visibility: [{ id: "board", visibility: "shown" }],
           },
         }}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
 
@@ -1708,7 +1663,6 @@ describe("ShellSidebar", () => {
         onDismiss: vi.fn(),
         onOpenNotes: vi.fn(),
       },
-      workspace: defaultWindowWorkspace(windowId),
     };
     const { unmount } = render(<ShellSidebar {...common} />);
     const card = screen.getByRole("region", { name: "What's new" });
@@ -1725,7 +1679,7 @@ describe("ShellSidebar", () => {
     const openHome = vi.fn();
     render(
       <ShellSidebar
-        codeNavigation={{ actions: { "new-code-thread": vi.fn(), projects: vi.fn() } }}
+        navigation={{ actions: { "new-thread": vi.fn(), projects: vi.fn() } }}
         home={{ onOpen: openHome, active: true }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
@@ -1739,7 +1693,6 @@ describe("ShellSidebar", () => {
         }
         rail={{ projects: [] }}
         settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
     const list = () => screen.queryByRole("complementary", { name: "Octant sidebar" });
@@ -1791,7 +1744,7 @@ describe("ShellSidebar", () => {
     render(
       <>
         <ShellSidebar
-          chatNavigation={{ actions: { "new-chat": vi.fn() } }}
+          navigation={{ actions: { "new-thread": vi.fn() } }}
           home={{ active: false, onOpen: vi.fn() }}
           onAddFolder={vi.fn()}
           onOpenNavigator={vi.fn()}
@@ -1807,7 +1760,6 @@ describe("ShellSidebar", () => {
             onOpen: vi.fn(),
             onShowAll: vi.fn(),
           }}
-          workspace={defaultWindowWorkspace(windowId)}
         />
         <textarea aria-label="Composer" />
       </>,
@@ -1903,7 +1855,7 @@ function SearchingSidebar(props: {
   });
   return (
     <ShellSidebar
-      chatNavigation={{ actions: { "new-chat": vi.fn() } }}
+      navigation={{ actions: { "new-thread": vi.fn() } }}
       onAddFolder={vi.fn()}
       onOpenNavigator={vi.fn()}
       onOpenSettings={vi.fn()}
@@ -1920,7 +1872,6 @@ function SearchingSidebar(props: {
               ...(props.focusRequest === undefined ? {} : { focusRequest: props.focusRequest }),
             },
           })}
-      workspace={defaultWindowWorkspace(windowId)}
     />
   );
 }

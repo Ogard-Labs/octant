@@ -652,7 +652,7 @@ const STORED_SETTINGS = {
 };
 
 const DESTINATIONS = {
-  "new-code-thread": noop,
+  "new-thread": noop,
   inbox: noop,
   todos: noop,
   agents: noop,
@@ -1139,7 +1139,7 @@ function ShellWindowScene(props: {
               accountCurrent={settingsOpen}
               {...(reader ? { activeDestination: "inbox" as const } : {})}
               {...(projectPage ? { activeDestination: "projects" as const } : {})}
-              codeNavigation={{ actions: DESTINATIONS }}
+              navigation={{ actions: DESTINATIONS }}
               home={{ onOpen: noop, active: false }}
               inboxCount={inboxItems.length}
               navigatorAvailable
@@ -1210,7 +1210,6 @@ function ShellWindowScene(props: {
                 : {})}
               threadSearch={shellSearch(props.window.search === true ? SHELL_SEARCH_QUERY : "")}
               todosCount={2}
-              workspace={SHELL_WORKSPACE}
             />
           }
           sidebarCollapsed={sidebarHidden}

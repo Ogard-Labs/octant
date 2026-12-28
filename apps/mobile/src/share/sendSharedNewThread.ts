@@ -14,7 +14,7 @@ import { evaluateShareHost } from "./shareDestinations";
 import type { ValidatedStagedAttachment } from "./shareValidation";
 import { t } from "../language/translate";
 
-export type SendSharedNewChatResult =
+export type SendSharedNewThreadResult =
   | { readonly status: "sent"; readonly row: MobileInboxRow }
   | { readonly status: "refused"; readonly message: string };
 
@@ -37,7 +37,7 @@ function titleForSharedChat(
 }
 
 /**
- * Executes New chat from the "Send to…" sheet when the person taps Send.
+ * Executes New thread from the "Send to…" sheet when the person taps Send.
  * The thread is created only on Send (so discarding never leaves an empty
  * thread), attachments upload through `uploadMobileChatAttachment`, and
  * unmodified shared text is never marked `typedByPerson`.
@@ -45,7 +45,7 @@ function titleForSharedChat(
  * Refuses stale, unreachable, or restricted computers without sending anything
  * or touching the offline outbox.
  */
-export async function sendSharedNewChat(input: {
+export async function sendSharedNewThread(input: {
   readonly hostId: string;
   readonly hostLabel: string;
   readonly health: MobileHostHealth | undefined;
@@ -55,7 +55,7 @@ export async function sendSharedNewChat(input: {
   readonly typedByPerson?: true;
   readonly attachments: ReadonlyArray<ValidatedStagedAttachment>;
   readonly onCleanupStaged: () => Promise<void>;
-}): Promise<SendSharedNewChatResult> {
+}): Promise<SendSharedNewThreadResult> {
   const eligibility = evaluateShareHost({
     host: { hostId: input.hostId, label: input.hostLabel },
     health: input.health,

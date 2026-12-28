@@ -43,7 +43,7 @@ export interface MobileComputersDeepLinkTarget {
  * always lands behind the normal vault and session gate.
  */
 export type MobileQuickActionTarget =
-  | "new-chat"
+  | "new-thread"
   | "inbox"
   | "threads"
   | "notifications"
@@ -285,7 +285,9 @@ export function parseMobileQuickActionDeepLink(url: string): MobileQuickActionTa
   const segments = octantLinkSegments(url)?.segments;
   if (segments === undefined || segments.length !== 1) return undefined;
   const target = segments[0];
-  return target === "new-chat" ||
+  // A previously pinned shortcut opens the same empty draft after upgrade.
+  if (target === "new-chat") return "new-thread";
+  return target === "new-thread" ||
     target === "inbox" ||
     target === "threads" ||
     target === "notifications" ||

@@ -4,8 +4,8 @@ import {
   type SidebarVibrancyMode,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import { decodeWindowId, type WorkspaceTab } from "@octant/contracts/shell";
-import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
+import type { WorkspaceTab } from "@octant/contracts/shell";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import {
   enforceSidebarBackgroundAccessibility,
   resolveAppBackground,
@@ -53,8 +53,6 @@ const IDLE_SEARCH: SidebarThreadSearchModel = {
   onOpen: noop,
   onShowAll: noop,
 };
-
-const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
 
 /**
  * The kinds SplitWorkspace writes on these panes, held to the contract: the
@@ -437,7 +435,7 @@ const PROFILE = { ...defaultShellSettings().userProfile, displayName: "Ada Lovel
 
 function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
   const actions = {
-    "new-code-thread": noop,
+    "new-thread": noop,
     inbox: noop,
     "thread-board": noop,
     "pull-requests": noop,
@@ -447,7 +445,7 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
   return (
     <ShellSidebar
       backgroundCoveredByWorkspace={props.coveredByWorkspace}
-      codeNavigation={{ actions }}
+      navigation={{ actions }}
       inboxCount={3}
       onAddFolder={noop}
       onOpenArchive={noop}
@@ -489,7 +487,6 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
       }}
       settingsShortcut="⌘,"
       threadSearch={IDLE_SEARCH}
-      workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
     />
   );
 }

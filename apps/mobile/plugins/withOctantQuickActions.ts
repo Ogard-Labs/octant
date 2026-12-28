@@ -39,15 +39,16 @@ export const ANDROID_SHORTCUTS_RESOURCE_NAME = "shortcuts";
 export function androidShortcutsXml(androidPackage: string): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Keep the published shortcut ID so Android can update pinned copies. -->
   <shortcut
     android:shortcutId="new_chat"
     android:enabled="true"
-    android:shortcutShortLabel="@string/octant_shortcut_new_chat"
-    android:shortcutLongLabel="@string/octant_shortcut_new_chat">
+    android:shortcutShortLabel="@string/octant_shortcut_new_thread"
+    android:shortcutLongLabel="@string/octant_shortcut_new_thread">
     <intent
       android:action="android.intent.action.VIEW"
       android:targetPackage="${androidPackage}"
-      android:data="octant://new-chat" />
+      android:data="octant://new-thread" />
   </shortcut>
   <shortcut
     android:shortcutId="inbox"
@@ -66,7 +67,7 @@ export function androidShortcutsXml(androidPackage: string): string {
 export function androidShortcutStringsXml(): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="octant_shortcut_new_chat">New thread</string>
+  <string name="octant_shortcut_new_thread">New thread</string>
   <string name="octant_shortcut_inbox">Inbox</string>
 </resources>
 `;
