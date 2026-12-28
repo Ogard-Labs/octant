@@ -515,7 +515,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     settingId="sandbox-policy-blocked-actions"
                     scope={rowScope}
                     label="Blocked actions"
-                    description="With Strict on, agents cannot write outside the allowed folders or manage Octant."
+                    description="With Strict on, what agents run cannot write outside the allowed folders."
                   >
                     <span className="oct-meta">
                       {snapshot.strict === true ? "Strict boundary" : "Saved for Strict"}

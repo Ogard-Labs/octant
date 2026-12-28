@@ -126,6 +126,18 @@ describe("sandbox restrictions settings", () => {
     },
   );
 
+  // The sandbox holds what an agent runs. Octant's own tools still make folders
+  // and change settings under Strict, after a card below Full access.
+  it("claims no more for Blocked actions than the sandbox holds", async () => {
+    render(<SandboxRestrictionsSettings client={fixture()} />);
+    const row = await screen.findByRole("group", { name: "Blocked actions setting" });
+    expect(
+      within(row).getByText(
+        "With Strict on, what agents run cannot write outside the allowed folders.",
+      ),
+    ).toBeVisible();
+  });
+
   it("says what Strict is for new threads and leads to where it is chosen", async () => {
     const user = userEvent.setup();
     const onOpenStrict = vi.fn();
