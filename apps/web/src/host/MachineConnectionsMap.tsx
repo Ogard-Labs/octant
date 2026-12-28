@@ -19,15 +19,7 @@ import {
   type MachineRoutesInput,
   type MachineRosterEntryInput,
 } from "@octant/domain";
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type FocusEvent,
-} from "react";
+import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { failureMessage } from "../lib/failureMessage";
 import { SettingsEmptyRow, SettingsSection, SettingsState } from "../settings/primitives";
 import type {
@@ -467,8 +459,9 @@ export function MachineConnectionsMap({
   const traceHandlers = (target: Traced | undefined) => ({
     onPointerEnter: () => setPointed(target),
     onPointerLeave: () => setPointed(undefined),
-    onFocus: (event: FocusEvent<HTMLElement>) =>
-      setFocused(event.target.matches(":focus-visible") ? target : undefined),
+    // With the ring a key draws, not with the focus a press leaves behind.
+    onFocus: () =>
+      setFocused(document.documentElement.dataset.octantInput === "keyboard" ? target : undefined),
     onBlur: () => setFocused(undefined),
   });
   const detailsId = useId();

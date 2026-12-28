@@ -893,7 +893,8 @@ describe("MachineConnectionsMap", () => {
     expect(list).toHaveTextContent("Both in the hub (from roster; not a measured connection)");
   });
 
-  it("draws one stop for each path, with a line to every computer it leads to", () => {
+  it("draws one stop for each path, with a line to every computer it leads to", async () => {
+    const user = userEvent.setup();
     const routes = {
       origins: ["https://192.168.1.40:8443", "https://100.101.102.105:8443"],
       connect: "standby",
@@ -958,7 +959,12 @@ describe("MachineConnectionsMap", () => {
     const tailscale = within(stops).getByRole("listitem", {
       name: "Tailscale: Home Mac standby, Away Mac offline",
     });
-    act(() => tailscale.focus());
+    act(() => screen.getByRole("checkbox", { name: "Select Laptop" }).focus());
+    document.documentElement.dataset.octantInput = "keyboard";
+    await user.tab();
+    await user.tab();
+    delete document.documentElement.dataset.octantInput;
+    expect(tailscale).toHaveFocus();
     expect(drawn()).toEqual(
       [...inUse, "tailscale away", "tailscale home", "tailscale trunk"].toSorted(),
     );
