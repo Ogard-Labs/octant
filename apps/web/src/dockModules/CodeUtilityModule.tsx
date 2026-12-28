@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { Suspense } from "react";
 import { autoReviewFor } from "../code/autoReview";
@@ -26,7 +27,7 @@ export function CodeUtilityModule(
   props: CodeUtilityProps & { readonly surface: "terminal" | "tests" | "ios-simulator" },
 ) {
   const label = surfaceLabel(props.surface);
-  if (props.subject.mode !== "code")
+  if (props.subject.mode !== THREAD_ROUTE.checkout)
     return unavailable(props.surface, "Open a thread with a checkout.");
   const controller = props.checkoutThreadController;
   const threadId = decodeThreadId(props.subject.threadId);
@@ -52,7 +53,8 @@ export function CodeUtilityModule(
   // own Project.
   const project = props.projects?.find(
     (candidate) =>
-      candidate.type === "code" && String(candidate.id) === String(view.thread.projectId),
+      candidate.type === THREAD_ROUTE.checkout &&
+      String(candidate.id) === String(view.thread.projectId),
   );
   const providerInstanceId = view.thread.providerInstanceId;
   const autoReview =
@@ -100,14 +102,14 @@ function codeUtilityTab(
   threadId: ReturnType<typeof decodeThreadId>,
   appleProjectPath?: string,
   utilityTabId?: string,
-): Extract<WorkspaceTab, { readonly mode: "code" }> {
+): Extract<WorkspaceTab, { readonly mode: typeof THREAD_ROUTE.checkout }> {
   const title = surfaceLabel(surface);
   if (surface === "terminal") {
     const terminalId = addedTerminalId(utilityTabId);
     return {
       kind: "code-terminal",
       id: workspaceDockTabId(utilityTabId, "terminal"),
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId,
       title,
       ...(terminalId === undefined ? {} : { terminalId }),
@@ -118,7 +120,7 @@ function codeUtilityTab(
     const tab = decodeWorkspaceTab({
       kind: "apple-workbench",
       id: dockTabIds["ios-simulator"],
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId,
       title,
       projectPath: appleProjectPath,
@@ -127,7 +129,7 @@ function codeUtilityTab(
     if (tab.kind !== "apple-workbench") throw new Error("Expected an Apple workbench tab.");
     return tab;
   }
-  return { kind: "code-test", id: dockTabIds.tests, mode: "code", threadId, title };
+  return { kind: "code-test", id: dockTabIds.tests, mode: THREAD_ROUTE.checkout, threadId, title };
 }
 
 function surfaceLabel(surface: "terminal" | "tests" | "ios-simulator"): string {

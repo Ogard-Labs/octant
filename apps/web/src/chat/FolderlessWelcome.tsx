@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   composerTextWasTyped,
   noteTypedComposerText,
@@ -169,12 +170,12 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
   const family = providerFamilyForThread(props.providerGroups, props.selectedProviderInstanceId);
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     projectId: null,
     ...(family === undefined ? {} : { providerFamily: family }),
   });
   const atMenu = useComposerAtMenu({
-    agentScope: { mode: "chat" },
+    agentScope: { mode: THREAD_ROUTE.text },
     modelGroups: props.providerGroups,
     provider: composerProviderMentions(props.providerGroups, props.selectedProviderInstanceId),
     draft: prompt,
@@ -191,7 +192,7 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
   );
   const textareaRef = useRef<ComposerInputElement>(null);
   const stash = useNewTaskComposerStash({
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     host: props.fixedHostId ?? props.selectedHostId,
     projectId: undefined,
     prompt,
@@ -301,7 +302,7 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
       const sentSelection = primaryModel;
       stayStarts.enqueue(
         {
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           prompt: sentPrompt,
           images: submitted,
           typedByPerson,
@@ -438,7 +439,7 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
                   : { lastSelectedHealthyHostId: props.lastSelectedHealthyHostId })}
                 {...(props.viewScope === undefined ? {} : { viewScope: props.viewScope })}
                 {...(props.onSelectHost === undefined ? {} : { onSelectHost: props.onSelectHost })}
-                requiredCapability="chat"
+                requiredCapability={THREAD_ROUTE.text}
               />
             }
             input={
@@ -474,7 +475,7 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
                   atMenu.sync(event.currentTarget.value, event.currentTarget.selectionStart);
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder={draftThreadModePresentation("chat").composerPlaceholder}
+                placeholder={draftThreadModePresentation(THREAD_ROUTE.text).composerPlaceholder}
                 ref={textareaRef}
                 value={prompt}
               />

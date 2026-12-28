@@ -910,7 +910,7 @@ export type AgentRunCenterSummary = typeof AgentRunCenterSummary.Type;
 
 export const AgentRunCenterQuery = Schema.Struct({
   status: AgentRunCenterStatusFilter,
-  mode: Schema.Literals(["all", "chat", "work", "code"]),
+  mode: Schema.Literals(["all", THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   projectId: Schema.optional(ProjectId),
   providerInstanceId: Schema.optional(ProviderInstanceId),
   parentThreadId: Schema.optional(AgentRunParentThreadId),

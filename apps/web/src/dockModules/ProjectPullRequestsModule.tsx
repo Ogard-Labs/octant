@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
@@ -20,7 +21,7 @@ type Props = Pick<
  * the Project scope and lets a row open the existing Review tool in this dock.
  */
 export default function ProjectPullRequestsModule(props: Props) {
-  if (props.subject.mode !== "code") {
+  if (props.subject.mode !== THREAD_ROUTE.checkout) {
     return unavailable("pull-requests", "Open a thread with a repository.");
   }
   if (props.subject.projectId === undefined) {

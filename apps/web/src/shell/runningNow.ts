@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { resolveSidebarThreadStatus } from "@octant/domain/sidebar-thread-status-policy";
 import {
@@ -41,7 +42,7 @@ export function sidebarFinishedThreads<
   const listed = new Set(codeSidebarThreads.map(({ threadId }) => threadId));
   return rows.filter(
     ({ mode, thread }) =>
-      isFinishedThread(thread) && (mode !== "code" || listed.has(thread.threadId)),
+      isFinishedThread(thread) && (mode !== THREAD_ROUTE.checkout || listed.has(thread.threadId)),
   );
 }
 

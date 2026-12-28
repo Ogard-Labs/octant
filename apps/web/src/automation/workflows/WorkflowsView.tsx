@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { AutomationClient } from "@octant/client-runtime";
 import "../../styles/surface-table.css";
 import "../../styles/workflows.css";
@@ -68,7 +69,7 @@ import { WorkflowStartDialog } from "./WorkflowStartDialog";
 export interface WorkflowsViewProject {
   readonly projectId: string;
   readonly name: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
 }
 
 export interface WorkflowsViewProps {
@@ -86,7 +87,7 @@ export interface WorkflowsViewProps {
   /** Opens a New thread draft in the Project with these words; absent where no thread can start. */
   readonly onStartThread?: (draft: {
     readonly projectId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly prompt: string;
   }) => void;
   readonly narrow?: boolean;

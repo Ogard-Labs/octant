@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useState } from "react";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ProjectRepositoryHook } from "@octant/contracts/project-repository-config";
@@ -20,7 +22,7 @@ import { Plus } from "../ui/icons";
 const emptyCommand = { kind: "command", command: "", timeoutSeconds: 60 } as const;
 
 export function ProjectHooksSection(props: {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly saved: ProjectHooks | undefined;
   readonly disabled: boolean;
   readonly onSave: (hooks: ProjectHooks) => Promise<boolean>;
@@ -38,7 +40,7 @@ export function ProjectHooksSection(props: {
   // whole save fail, so the repository's are offered to a Code Project only.
   const offeredHooks = suggestedHooks.filter(
     (hook) =>
-      (props.mode === "code" || hook.event !== "before-commit") &&
+      (props.mode === THREAD_ROUTE.checkout || hook.event !== "before-commit") &&
       !(savedHooks ?? []).some(
         (other) =>
           other.name === hook.name &&
@@ -88,7 +90,9 @@ export function ProjectHooksSection(props: {
   }
   const actions = [
     { id: "after-turn", label: "After a turn changes files" },
-    ...(props.mode === "code" ? [{ id: "before-commit", label: "Before an Octant commit" }] : []),
+    ...(props.mode === THREAD_ROUTE.checkout
+      ? [{ id: "before-commit", label: "Before an Octant commit" }]
+      : []),
     { id: "manual", label: "Manual" },
   ];
   async function save(draft: ProjectHooks) {
@@ -107,7 +111,7 @@ export function ProjectHooksSection(props: {
       <p>
         Checks run offline in the read-only Project folder or checkout. Turns with Plan access skip
         hooks.
-        {props.mode === "code"
+        {props.mode === THREAD_ROUTE.checkout
           ? " Before-commit hooks apply to the Commit action in Octant’s Git panel. Commits made in a shell are outside this check."
           : ""}
       </p>

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   decodeBrowserThreadId,
@@ -202,7 +203,7 @@ export function closeSecretCardsOnMessage(sources: {
   readonly hubActScope: () => HubActScopePort | undefined;
 }): (sent: ThreadMessageSentNow) => void {
   return ({ scope, hubIntroduced }) => {
-    if (scope.mode !== "code" && scope.mode !== "work") return;
+    if (scope.mode !== THREAD_ROUTE.checkout && scope.mode !== THREAD_ROUTE.folder) return;
     const threadId = String(scope.threadId);
     if (
       hubIntroduced &&
@@ -386,7 +387,7 @@ export function checkoutThreadSecrets(
           if (now === undefined || now.executionPolicy === "plan") return undefined;
           const taint = facts.readThreadTaint?.(threadId);
           return {
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             strict: facts.resolveStrict(threadId),
             commandsConfined: commandsConfined(facts, now, now.executionPolicy),
             fullAccess: now.executionPolicy === "full-access",
@@ -489,7 +490,7 @@ export function folderThreadSecrets(
           if (now === undefined || posture === "plan") return undefined;
           const taint = facts.readThreadTaint?.(threadId);
           return {
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             strict: facts.resolveStrict(threadId),
             commandsConfined: commandsConfined(facts, now, posture),
             fullAccess: posture === "full-access",
@@ -554,7 +555,7 @@ export function childThreadSecrets(
   const { host } = input;
   const windowId = host.window();
   if (
-    host.mode === "chat" ||
+    host.mode === THREAD_ROUTE.text ||
     !host.attended() ||
     windowId === undefined ||
     !facts.windowCurrent(windowId) ||
@@ -567,12 +568,12 @@ export function childThreadSecrets(
   const lifetime = new AbortController();
   const { composition } = facts;
   const shell =
-    mode === "code" && host.authority.shell
+    mode === THREAD_ROUTE.checkout && host.authority.shell
       ? composition?.shellForChild?.({ run: host.run, authority: host.authority })
       : undefined;
   const prepareChild = composition?.prepareChildCommand;
   const commands =
-    mode === "code" && shell !== undefined && prepareChild !== undefined
+    mode === THREAD_ROUTE.checkout && shell !== undefined && prepareChild !== undefined
       ? {
           prepare: ({
             command,

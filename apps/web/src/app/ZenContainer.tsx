@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type CodeOperationId,
@@ -100,8 +102,10 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
   // The Project a browser opens for: the one the active mode holds when that
   // is Work or Code, otherwise the window's Code Project, then its Work one.
   const zenProjectBrowserTarget = useMemo(() => {
-    const modes: ReadonlyArray<"work" | "code"> =
-      workspace.activeMode === "work" ? ["work", "code"] : ["code", "work"];
+    const modes: ReadonlyArray<FolderBoundRoute> =
+      workspace.activeMode === THREAD_ROUTE.folder
+        ? [THREAD_ROUTE.folder, THREAD_ROUTE.checkout]
+        : [THREAD_ROUTE.checkout, THREAD_ROUTE.folder];
     for (const mode of modes) {
       const projectId = workspace.contextByMode[mode].projectId ?? undefined;
       if (projectId === undefined) continue;
@@ -281,10 +285,13 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                           void zen.dockResearch({
                             thread: {
                               threadId:
-                                dock.sourceContext.threadKind === "code"
+                                dock.sourceContext.threadKind === THREAD_ROUTE.checkout
                                   ? decodeThreadId(String(dock.sourceContext.threadId))
                                   : decodeThreadId(String(dock.sourceContext.threadId)),
-                              mode: dock.sourceContext.threadKind === "code" ? "code" : "work",
+                              mode:
+                                dock.sourceContext.threadKind === THREAD_ROUTE.checkout
+                                  ? THREAD_ROUTE.checkout
+                                  : THREAD_ROUTE.folder,
                             },
                             width: dock.width,
                             collapsed,

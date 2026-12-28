@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { IntegrationAuthenticationSnapshot } from "@octant/contracts/integration";
 import { linearIssueBrowseAvailable } from "@octant/contracts/linear-issues";
@@ -41,7 +42,7 @@ export type LinearAgentReadDecision =
  * agents can never widen scope, switch teams, or act on stale capability facts.
  */
 export function decideLinearAgentRead(input: LinearAgentReadInput): LinearAgentReadDecision {
-  if (input.mode !== "code") return { decision: "deny", code: "mode" };
+  if (input.mode !== THREAD_ROUTE.checkout) return { decision: "deny", code: "mode" };
   if (input.threadLifecycle !== "active") return { decision: "deny", code: "thread-inactive" };
   if (input.threadAuthority !== "current") return { decision: "deny", code: "thread-stale" };
   if (input.providerToolPolicy !== "allowed") {

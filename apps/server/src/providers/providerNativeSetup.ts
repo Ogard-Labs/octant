@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   Project,
@@ -27,7 +28,7 @@ export interface ProviderNativeSetupSources {
 
 /** Whether the person listed this provider under the Project's Trusted providers. */
 export function projectListsProvider(
-  project: Exclude<Project, { readonly type: "chat" }>,
+  project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
   driverKind: ProviderInstance["driverKind"],
 ): boolean {
   return (project.nativeProviders ?? []).some((kind) => kind === driverKind);
@@ -44,7 +45,7 @@ export function projectListsProvider(
  * way.
  */
 export function projectTrustsProvider(
-  project: Exclude<Project, { readonly type: "chat" }>,
+  project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
   driverKind: ProviderInstance["driverKind"],
   strict: boolean,
 ): boolean {
@@ -82,10 +83,11 @@ export function sessionNativeSetup(
   const instance = sources.readProviderInstance(input.providerInstanceId);
   if (instance === undefined) return undefined;
   const project =
-    input.mode === "chat" || input.projectId === undefined
+    input.mode === THREAD_ROUTE.text || input.projectId === undefined
       ? undefined
       : sources.readProject(input.projectId);
-  const folderProject = project !== undefined && project.type !== "chat" ? project : undefined;
+  const folderProject =
+    project !== undefined && project.type !== THREAD_ROUTE.text ? project : undefined;
   const strict =
     input.threadId === undefined
       ? (sources.readDraftStrict?.() ?? true)
@@ -138,7 +140,7 @@ export function appToolLevelForThread(
       },
   strict: boolean,
 ): AppToolThreadLevel {
-  const mode = "executionPolicy" in thread ? "code" : "work";
+  const mode = "executionPolicy" in thread ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
   const base = appToolThreadLevel(thread, strict);
   const projectCodeTrusted = sessionProjectCodeTrusted(
     { ...sources, readStrict: () => strict },

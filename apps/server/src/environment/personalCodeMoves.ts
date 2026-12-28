@@ -1,4 +1,4 @@
-import { MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { movedThreadBranchIntent } from "../code/leftoverCreationSweep";
 import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
@@ -108,7 +108,7 @@ function currentCheckoutTarget(persistence: PersistenceService, move: PersonalMo
   const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
   const versions = move.code.project.versions;
   return (
-    project?.type === "code" &&
+    project?.type === THREAD_ROUTE.checkout &&
     project.lifecycle === "active" &&
     (!move[MOVE_FIELD.continueCheckout] ||
       (versions !== undefined && !project.actions?.some((action) => action.preparesWorktrees))) &&
@@ -246,7 +246,7 @@ export function personalCodeMoves(options: {
     let issue: { reason: MovePreflightIssue; rule?: MoveRuleFile } | undefined;
     for (const project of persistence.readProjects()) {
       if (
-        project.type !== "code" ||
+        project.type !== THREAD_ROUTE.checkout ||
         (choice && project.id !== choice.projectId) ||
         !shareableProjectName(project.name) ||
         project.lifecycle !== "active" ||
@@ -320,7 +320,7 @@ export function personalCodeMoves(options: {
       const destination = persistence.readProject(project.projectId);
       const canContinue =
         offerContinuation &&
-        destination?.type === "code" &&
+        destination?.type === THREAD_ROUTE.checkout &&
         !destination.actions?.some((action) => action.preparesWorktrees);
       return {
         ...configured,
@@ -358,7 +358,7 @@ export function personalCodeMoves(options: {
     async canReceiveFiles(move: PersonalMove, { files, commits }: MovedConversation) {
       if (!move.code || !current(move)) return false;
       const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
-      if (project?.type !== "code") return false;
+      if (project?.type !== THREAD_ROUTE.checkout) return false;
       const { checkout } = move.code;
       const root = project.binding.canonicalRoot;
       if (files && !(await fileWriter.canRestoreWorkingTree(root))) return false;
@@ -525,7 +525,7 @@ export function personalCodeMoves(options: {
       if (!move.code || !current(move) || !authorized())
         throw new Error("The thread move changed.");
       const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
-      if (project?.type !== "code") throw new Error("The thread move changed.");
+      if (project?.type !== THREAD_ROUTE.checkout) throw new Error("The thread move changed.");
       const expected = move.code.checkout;
       if (
         expected.commits &&

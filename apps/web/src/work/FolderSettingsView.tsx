@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   StrictPreferenceControl,
   strictPreferenceValue,
@@ -71,7 +72,7 @@ export function FolderSettingsView(props: {
         ),
         providerOrder: props.providerSnapshot?.defaults.providerOrder,
         hiddenModels: props.providerSnapshot?.defaults.hiddenModels,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         currentSelection:
           settings?.defaultProviderInstanceId === undefined || settings.defaultModelId === undefined
             ? undefined

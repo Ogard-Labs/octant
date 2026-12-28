@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/device.css";
 import "../styles/desktop.css";
 import type {
@@ -98,7 +99,7 @@ export function DesktopPane(props: {
   readonly onOpenProjectSettings?: () => void;
 }) {
   const { client, threadId, mode } = props;
-  const modeField = mode === "work" ? { mode: "work" as const } : {};
+  const modeField = mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {};
   const now = props.now ?? Date.now;
   const [overview, setOverview] = useState<DesktopOverview>();
   const [failure, setFailure] = useState<string>();
@@ -122,7 +123,9 @@ export function DesktopPane(props: {
     (request: DesktopPaneRequest) =>
       client.request(
         decodeDesktopPaneRequest(
-          mode === "work" && "threadId" in request ? { ...request, mode: "work" } : request,
+          mode === THREAD_ROUTE.folder && "threadId" in request
+            ? { ...request, mode: THREAD_ROUTE.folder }
+            : request,
         ),
       ),
     [client, mode],
@@ -348,7 +351,7 @@ export function DesktopPane(props: {
       <div className="desktop-pane__notices">
         {overview?.hostDisplay && (
           <HostDisplayPane
-            key={`${mode ?? "code"}:${threadId}`}
+            key={`${mode ?? THREAD_ROUTE.checkout}:${threadId}`}
             client={client}
             {...modeField}
             threadId={threadId}
@@ -363,7 +366,7 @@ export function DesktopPane(props: {
             }}
           />
         )}
-        {mode !== "work" && selected?.state === "ready" ? (
+        {mode !== THREAD_ROUTE.folder && selected?.state === "ready" ? (
           <DesktopPreview
             key={`${threadId}:${selected.leaseId}`}
             client={client}
@@ -970,7 +973,11 @@ function DesktopScreen(props: {
         let answer: DesktopFrameAnswer;
         try {
           answer = await client.frame(
-            { threadId, ...(mode === "work" ? { mode: "work" } : {}), ...view },
+            {
+              threadId,
+              ...(mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
+              ...view,
+            },
             controller.signal,
           );
         } catch {
@@ -1052,7 +1059,7 @@ function DesktopScreen(props: {
             decodeDesktopPaneRequest({
               kind: "input",
               threadId,
-              ...(mode === "work" ? { mode: "work" } : {}),
+              ...(mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
               ...view,
               event: outgoing,
             }),

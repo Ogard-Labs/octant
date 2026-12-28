@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { type ThreadRoute, BrowserToolApprovalList, decodeHostAnswer } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
@@ -15,13 +16,13 @@ import type { OpenedLocalControlSession } from "./localControl";
  */
 export type AgentSiteApproval =
   | {
-      readonly mode: "work";
+      readonly mode: typeof THREAD_ROUTE.folder;
       readonly id: string;
       readonly threadId: string;
       readonly origin: string;
     }
   | {
-      readonly mode: "code";
+      readonly mode: typeof THREAD_ROUTE.checkout;
       readonly id: string;
       readonly threadId: string;
       readonly origin: string;
@@ -46,7 +47,7 @@ export async function listAgentSiteApprovals(
   mode: ThreadRoute,
   threadId: string,
 ): Promise<ReadonlyArray<AgentSiteApproval>> {
-  if (mode === "work") {
+  if (mode === THREAD_ROUTE.folder) {
     const response = await session.send({
       path: "/api/browser/approvals",
       method: "POST",
@@ -56,23 +57,23 @@ export async function listAgentSiteApprovals(
     return decodeHostAnswer(BrowserToolApprovalList)(response.body)
       .filter((approval) => String(approval.threadId) === threadId)
       .map((approval) => ({
-        mode: "work" as const,
+        mode: THREAD_ROUTE.folder,
         id: String(approval.approvalId),
         threadId,
         origin: approval.origin,
       }));
   }
-  if (mode === "code") {
+  if (mode === THREAD_ROUTE.checkout) {
     const response = await session.send({ path: "/api/pending-requests", method: "GET" });
     if (response.status !== 200) return [];
     return pendingRequestRows(response.body).flatMap((request) =>
-      request.mode === "code" &&
+      request.mode === THREAD_ROUTE.checkout &&
       request.kind === "approval" &&
       request.browserOrigin !== undefined &&
       String(request.threadId) === threadId
         ? [
             {
-              mode: "code" as const,
+              mode: THREAD_ROUTE.checkout,
               id: String(request.answer.approvalId),
               threadId,
               origin: request.browserOrigin,
@@ -122,7 +123,7 @@ export async function askSiteApproval(input: {
   readonly stderr: { readonly write: (chunk: string) => unknown };
 }): Promise<SiteApprovalOutcome> {
   const { approval } = input;
-  const canRemember = approval.mode === "work";
+  const canRemember = approval.mode === THREAD_ROUTE.folder;
   if (input.json) {
     input.stdout.write(
       `${JSON.stringify({ kind: "site-approval", approval: { ...approval, canRemember } })}\n`,
@@ -152,7 +153,7 @@ export async function decideSiteApproval(
   decision: "approved" | "denied",
   remember = false,
 ): Promise<SiteApprovalOutcome> {
-  if (approval.mode === "work") {
+  if (approval.mode === THREAD_ROUTE.folder) {
     const response = await session.send({
       path: "/api/browser/approvals",
       method: "POST",

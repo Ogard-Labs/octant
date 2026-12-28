@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileModelOption } from "@octant/client-runtime";
 import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
 import type { WaitingMessage, WaitingStart } from "../outbox/outbox";
@@ -59,15 +60,19 @@ export function newThreadToWait(
     // Made as Code, as Send does; an older computer answers with Work.
     return {
       status: "ready",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId,
       start: { ...model, projectId: newId(), ownFolder: true },
     };
-  if (draft.mode === "chat") return { status: "ready", mode: "chat", threadId, start: model };
+  if (draft.mode === THREAD_ROUTE.text)
+    return { status: "ready", mode: THREAD_ROUTE.text, threadId, start: model };
   if (draft.project === undefined)
     return {
       status: "refused",
-      why: draft.mode === "code" ? MOBILE_COPY.codeNoProject : MOBILE_COPY.workNoProject,
+      why:
+        draft.mode === THREAD_ROUTE.checkout
+          ? MOBILE_COPY.codeNoProject
+          : MOBILE_COPY.workNoProject,
     };
   return {
     status: "ready",
@@ -77,7 +82,7 @@ export function newThreadToWait(
       ...model,
       projectId: draft.project.projectId,
       projectName: draft.project.name,
-      ...(draft.mode === "code" && draft.workspace !== undefined
+      ...(draft.mode === THREAD_ROUTE.checkout && draft.workspace !== undefined
         ? { workspace: draft.workspace }
         : {}),
     },

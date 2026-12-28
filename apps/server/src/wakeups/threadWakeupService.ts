@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadUpdated } from "@octant/contracts/thread";
 import { threadRoute } from "@octant/domain/thread-policy";
 /**
@@ -120,7 +121,7 @@ type MergeRequest = (
       readonly number: number;
       readonly baseBranch?: string;
     }
-  | (GitlabMergeAssignment & { readonly mode: "code" })
+  | (GitlabMergeAssignment & { readonly mode: typeof THREAD_ROUTE.checkout })
 ) & {
   readonly threadId: string;
   readonly prompt: string;
@@ -418,13 +419,13 @@ export class ThreadWakeupService {
       const { thread } = decodeThreadUpdated(event.payload);
       const mode = threadRoute(thread);
       if (
-        (mode === "work" && thread.lifecycle !== "active") ||
-        (mode === "code" && thread.lifecycle === "archived")
+        (mode === THREAD_ROUTE.folder && thread.lifecycle !== "active") ||
+        (mode === THREAD_ROUTE.checkout && thread.lifecycle === "archived")
       )
         this.#closeThread(mode, thread.id);
     } else if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       const purged = decodeThreadRetentionThreadPurged(event.payload);
-      if (purged.mode === "work" || purged.mode === "code") {
+      if (purged.mode === THREAD_ROUTE.folder || purged.mode === THREAD_ROUTE.checkout) {
         this.#forgetThread(purged.mode, String(purged.threadId));
       }
     }
@@ -508,7 +509,7 @@ export class ThreadWakeupService {
       id: decodeThreadWakeupId(this.#options.uuid()),
       mode,
       threadId,
-      providerToolName: mode === "code" ? "octant_pull_request" : "octant_routines",
+      providerToolName: mode === THREAD_ROUTE.checkout ? "octant_pull_request" : "octant_routines",
       prompt,
       schedule,
       humanSchedule: mergeDescription(schedule),
@@ -541,7 +542,7 @@ export class ThreadWakeupService {
   ) {
     try {
       if ("forge" in target) {
-        if (!this.#options.readGitlabMerge || mode !== "code")
+        if (!this.#options.readGitlabMerge || mode !== THREAD_ROUTE.checkout)
           return {
             status: "refused",
             reason: "GitLab merge waits are unavailable on this host.",
@@ -967,7 +968,7 @@ export class ThreadWakeupService {
   }
 
   #portFor(mode: ThreadWakeupMode): ThreadWakeupModePort {
-    return mode === "work" ? this.#options.ports.work : this.#options.ports.code;
+    return mode === THREAD_ROUTE.folder ? this.#options.ports.work : this.#options.ports.code;
   }
 }
 

@@ -1,5 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
-import { ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { decodeHostAnswer } from "./hostAnswer";
 import { PeerCapabilityTarget } from "./peerCapabilityTarget";
@@ -38,7 +37,7 @@ export const AgentMentionCatalog = Schema.Struct({
     Schema.Struct({
       projectId: GuidString,
       name: label,
-      mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+      mode: FolderBoundRoute,
     }),
   ).check(Schema.isMaxLength(256)),
   targets: Schema.Array(PeerCapabilityTarget).check(Schema.isMaxLength(256)),

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type ThreadStream } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import {
@@ -128,10 +129,10 @@ export function createVideoAgentTools(options: {
     turn: {
       mode:
         options.threadKind === "thread.text"
-          ? "chat"
+          ? THREAD_ROUTE.text
           : options.threadKind === "thread.folder"
-            ? "work"
-            : "code",
+            ? THREAD_ROUTE.folder
+            : THREAD_ROUTE.checkout,
       hasFolder: port.save !== undefined,
       unattended: port.unattended === true,
       inPlan: () => false,

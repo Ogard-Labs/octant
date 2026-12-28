@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { hasThreadCheckout, hasThreadFolder, threadRoute } from "@octant/domain/thread-policy";
 import { readAgentThread } from "../threadReadAuthority";
 import { projectConversationId } from "../code/projectConversationBinding";
@@ -209,7 +211,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     const projectRootOf = (projectId: string): string | undefined => {
       try {
         const project = persistence.readProject(decodeProjectId(projectId));
-        return project === undefined || project.type === "chat"
+        return project === undefined || project.type === THREAD_ROUTE.text
           ? undefined
           : project.binding.canonicalRoot;
       } catch {
@@ -225,7 +227,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
             executionPolicy: Parameters<
               typeof resolveDefaultThreadEgressPolicy
             >[0]["executionPolicy"],
-            mode: "work" | "code",
+            mode: FolderBoundRoute,
             fullAccessSandbox?: boolean,
           ) => {
             const instance = persistence.readProviderInstance(providerInstanceId);
@@ -246,7 +248,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
             commandsProxied: harnessCommandsProxied(
               thread.providerInstanceId,
               checkout ? thread.executionPolicy : folderAccessOf(thread.access).executionPolicy,
-              checkout ? "code" : "work",
+              checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
               thread.fullAccessSandbox,
             ),
           };
@@ -388,7 +390,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       // The admitting principal on a local host is the host user, whose Open
       // scope covers every mode. A remote window's narrower Open scope is a
       // federation concern and stays out of this seam.
-      openModes: ["chat", "work", "code"],
+      openModes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     });
     // The threads tool's host side for its reads. It appends only to the reader's
     // own records: its outside-content mark and its observation stream.
@@ -402,7 +404,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     });
     const projectProfile = (id: ProjectId) => {
       const project = persistence.readProject(id);
-      return project?.type === "code" ? project.githubProfile : undefined;
+      return project?.type === THREAD_ROUTE.checkout ? project.githubProfile : undefined;
     };
     const projectGithubSnapshot = async (signal: AbortSignal, profile?: GithubProfileRef) => {
       if (!profile) return githubCapabilityService.snapshot(signal);
@@ -483,8 +485,11 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       otherForgeHostsSettled: () => githubAdmittedHosts.firstRead(),
       projectRemotes: async (signal) => {
         const urls: string[] = [];
-        for (const project of persistence.readProjects({ type: "code", lifecycle: "active" })) {
-          if (project.type !== "code" || project.binding === undefined) continue;
+        for (const project of persistence.readProjects({
+          type: THREAD_ROUTE.checkout,
+          lifecycle: "active",
+        })) {
+          if (project.type !== THREAD_ROUTE.checkout || project.binding === undefined) continue;
           const remotes = await gitlabRemotes.observeRemotes(project.binding.canonicalRoot, signal);
           for (const remote of remotes ?? []) urls.push(remote.fetchUrl, remote.pushUrl);
         }
@@ -666,7 +671,9 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         if (thread === undefined) return undefined;
         const project = persistence.readProject(thread.projectId);
-        return project?.type === "code" ? project.linearTarget?.accountRef : undefined;
+        return project?.type === THREAD_ROUTE.checkout
+          ? project.linearTarget?.accountRef
+          : undefined;
       } catch {
         return undefined;
       }

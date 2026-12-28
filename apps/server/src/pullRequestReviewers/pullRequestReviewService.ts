@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   ActorId,
@@ -485,7 +486,7 @@ export async function runDriverReadOnlyTurn(input: {
     const connection = yield* input.driver.acquire({
       instanceId: input.route.providerInstanceId,
       projectRoot: input.scratchRoot,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
     });
     yield* Effect.addFinalizer(() =>
       connection.stop(sessionId).pipe(Effect.catch(() => Effect.void)),
@@ -1907,7 +1908,7 @@ export class PullRequestReviewService {
     try {
       this.#runtime.turnMetrics.record({
         threadId: String(input.thread.id),
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: input.thread.projectId,
         providerInstanceId: input.route.providerInstanceId,
         modelId: input.route.modelId,

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { FinishedReceiptClient } from "@octant/client-runtime/finished-receipt-client";
 import {
@@ -305,8 +306,8 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
       const facts = new Map<string, ReviewFacts>();
       const wanted = (mode: ReviewEntry["mode"]) =>
         new Set(entries.filter((entry) => entry.mode === mode).map((entry) => entry.threadId));
-      const codeIds = wanted("code");
-      const workIds = wanted("work");
+      const codeIds = wanted(THREAD_ROUTE.checkout);
+      const workIds = wanted(THREAD_ROUTE.folder);
       for (const known of turnEndedAt.keys()) {
         if (!codeIds.has(known)) turnEndedAt.delete(known);
       }
@@ -327,7 +328,7 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
           const threadId = String(card.threadId);
           if (codeIds.has(threadId)) {
             const ended = turnEndedAt.get(threadId);
-            facts.set(reviewEntryKey({ mode: "code", threadId }), {
+            facts.set(reviewEntryKey({ mode: THREAD_ROUTE.checkout, threadId }), {
               ...codeReviewFacts(card),
               ...(ended === undefined ? {} : { finishedAt: ended }),
             });
@@ -338,7 +339,7 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
         for (const card of work.value.cards) {
           if (workIds.has(String(card.threadId))) {
             facts.set(
-              reviewEntryKey({ mode: "work", threadId: String(card.threadId) }),
+              reviewEntryKey({ mode: THREAD_ROUTE.folder, threadId: String(card.threadId) }),
               workReviewFacts(card),
             );
           }
@@ -347,13 +348,14 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
       return facts;
     },
     async loadReply(entry, signal) {
-      if (entry.mode === "code") return await readCodeReply(clients.code, entry, signal);
-      if (entry.mode === "chat") return await readChatReply(clients.chat, entry);
+      if (entry.mode === THREAD_ROUTE.checkout)
+        return await readCodeReply(clients.code, entry, signal);
+      if (entry.mode === THREAD_ROUTE.text) return await readChatReply(clients.chat, entry);
       if (clients.folderTurns === undefined) return undefined;
       return await readWorkReply(clients.folderTurns, entry, signal);
     },
     async loadOctantCheck(entry, facts) {
-      if (entry.mode !== "code" || facts?.checkoutId === undefined) return undefined;
+      if (entry.mode !== THREAD_ROUTE.checkout || facts?.checkoutId === undefined) return undefined;
       const read = clients.code.readTestStatus?.bind(clients.code);
       if (read === undefined) return undefined;
       const status = await read(decodeThreadId(entry.threadId), facts.checkoutId);
@@ -368,7 +370,7 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
       return { verdict: result.state === "failed" ? "failed" : "inconclusive" };
     },
     async loadDiff(entry, facts, signal) {
-      if (entry.mode !== "code" || facts?.checkoutId === undefined) return undefined;
+      if (entry.mode !== THREAD_ROUTE.checkout || facts?.checkoutId === undefined) return undefined;
       const threadId = decodeThreadId(entry.threadId);
       const projection = await observeCheckoutThreadDiff(clients.code, nextUuid, {
         checkoutId: facts.checkoutId,
@@ -413,7 +415,8 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
       }
     },
     async loadFinishedReceipt(entry, signal) {
-      if (entry.mode === "chat" || clients.finishedReceipts === undefined) return undefined;
+      if (entry.mode === THREAD_ROUTE.text || clients.finishedReceipts === undefined)
+        return undefined;
       try {
         const receipts = await clients.finishedReceipts.receipts(entry.threadId, signal);
         return receipts.at(-1);

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { isAcpAgentKind } from "@octant/contracts/acp-agent-profiles";
 import { DEFAULT_WORK_ACCESS } from "@octant/contracts";
@@ -262,7 +263,7 @@ export function isWindowsStrictConfinedTurn(input: {
     input.platform === "win32" &&
     (input.strict || input.access.strict === true) &&
     input.access.executionPolicy === "full-access" &&
-    input.mode !== "chat" &&
+    input.mode !== THREAD_ROUTE.text &&
     input.driverKind === "codex"
   );
 }
@@ -315,7 +316,8 @@ export function windowsProviderLaunch(input: {
   readonly driverKind?: ProviderDriverKind | undefined;
 }): WindowsProviderLaunch {
   if (input.strict === true) {
-    if (input.mode === "chat") return { status: "refused", reason: WINDOWS_STRICT_CHAT_REFUSAL };
+    if (input.mode === THREAD_ROUTE.text)
+      return { status: "refused", reason: WINDOWS_STRICT_CHAT_REFUSAL };
     if (input.executionPolicy !== "full-access") {
       return { status: "refused", reason: WINDOWS_STRICT_REFUSAL };
     }
@@ -325,7 +327,7 @@ export function windowsProviderLaunch(input: {
   if (input.fullAccessSandbox === true) {
     return { status: "refused", reason: WINDOWS_KEPT_SANDBOX_REFUSAL };
   }
-  if (input.mode === "chat") {
+  if (input.mode === THREAD_ROUTE.text) {
     return input.strict === false
       ? { status: "unconfined", approvals: "provider" }
       : { status: "refused", reason: WINDOWS_STRICT_CHAT_REFUSAL };
@@ -360,7 +362,7 @@ export function providerHoldsLevelWithoutSandbox(input: {
     input.fullAccessSandbox !== true &&
     input.sandboxPolicySelected !== true &&
     input.purpose !== "probe" &&
-    (input.mode === "work" || input.mode === "code") &&
+    (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout) &&
     input.executionPolicy !== "plan"
   );
 }
@@ -713,7 +715,7 @@ export function resolveGuardrail(input: {
   /** The person's Auto reviewer choice: the Project's, else Settings'. */
   readonly reviewer?: AutoReviewer | undefined;
 }): GuardrailResolution {
-  const surfaceMode = input.mode ?? "code";
+  const surfaceMode = input.mode ?? THREAD_ROUTE.checkout;
   const mode = permissionModeOf(input.access);
   const level = guardrailLevelOf(input.access);
   const readOnly = input.access.executionPolicy === "plan";
@@ -843,7 +845,7 @@ function guardrailEgress(
   executionPolicy: ProviderExecutionPolicy,
   sandboxedFullAccess = false,
 ): ToolNetworkEgressPolicy {
-  if (mode === "chat") return "none";
+  if (mode === THREAD_ROUTE.text) return "none";
   if (executionPolicy === "plan") return "none";
   // Auto-accepting edits says nothing about the network, so it keeps exactly
   // the egress approval-gated Code already has.
@@ -896,7 +898,7 @@ export function outsideContentRecordedOnly(input: {
   readonly mode: ToolActionAuthority["mode"];
   readonly executionPolicy: ThreadAccess["executionPolicy"];
 }): boolean {
-  if (input.mode === "chat") return false;
+  if (input.mode === THREAD_ROUTE.text) return false;
   const guardrail = resolveGuardrail({
     access: { executionPolicy: input.executionPolicy },
     capabilities: { providerReview: true, providerSandbox: false },

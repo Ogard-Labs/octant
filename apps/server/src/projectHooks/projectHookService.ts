@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   MAX_PROJECT_HOOK_FOLLOW_UPS,
   MAX_PROJECT_HOOK_OUTPUT_BYTES,
@@ -14,7 +15,7 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 export interface ProjectHookScope {
   readonly threadId: string;
   readonly operationId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly root: string;
   /** The exact local folder binding and request authority still apply. */
   readonly current: () => boolean;

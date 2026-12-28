@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -61,16 +63,16 @@ export interface DesignSystemFolders {
 /** The folders a Work or Code Project lends; a Chat Project has none. */
 export function designSystemFolders(
   project:
-    | { readonly type: "chat" }
+    | { readonly type: typeof THREAD_ROUTE.text }
     | {
-        readonly type: "work" | "code";
+        readonly type: FolderBoundRoute;
         readonly name: string;
         readonly binding: { readonly canonicalRoot: string };
         readonly extraFolders?: ReadonlyArray<{ readonly canonicalRoot: string }> | undefined;
         readonly designSystem?: DesignSystemChoice | undefined;
       },
 ): DesignSystemFolders | undefined {
-  if (project.type === "chat") return undefined;
+  if (project.type === THREAD_ROUTE.text) return undefined;
   return {
     main: project.binding.canonicalRoot,
     extra: projectExtraFolderRoots(project),

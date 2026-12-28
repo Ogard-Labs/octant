@@ -3,6 +3,7 @@
 // read and answer the agent's request to link a computer.
 // Canonical: docs/design/hub-and-spokes.md "An agent asks to link a computer".
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type EventActor, type MovedThreadReference, type WindowId } from "@octant/contracts";
 import {
   MOVE_PHONE_PATH,
@@ -239,7 +240,7 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
       if (!options.authorizeThread({ thread, windowId })) {
         return respond({ status: "read" } satisfies ThreadMoveRequestsRead, 200, origin);
       }
-      const link = thread.mode === "chat" ? undefined : options.links?.shown(thread);
+      const link = thread.mode === THREAD_ROUTE.text ? undefined : options.links?.shown(thread);
       const move = localCurrent?.() ? options.proposals?.suggestion(thread) : undefined;
       const answer: ThreadMoveRequestsRead = {
         status: "read",
@@ -277,7 +278,7 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         ? respond({ status: "answered" } satisfies ThreadMoveRequestOutcome, 200, origin)
         : refused("no-such-request");
     }
-    if (command.thread.mode === "chat") return refused("refused");
+    if (command.thread.mode === THREAD_ROUTE.text) return refused("refused");
     const answered = options.links?.answer({
       thread: command.thread,
       requestId: String(command.requestId),

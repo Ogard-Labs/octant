@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
 import { couldNot, LazyPartBoundary } from "../shell/windowNotice";
 import { computerGroupId } from "../shell/sidebarFolds";
@@ -411,7 +411,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     // Every contributed place, whichever kind of thread is in front, so the
     // rail stays as it is when a thread without a checkout opens.
     for (const contribution of resolveSidebarDestinationContributions(
-      "code",
+      THREAD_ROUTE.checkout,
       firstPartyPluginsEffective,
     )) {
       if (contribution.entryPoint === undefined) continue;
@@ -498,7 +498,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       // before anything is written, as the thread's own menu does. A Code or
       // Work row is taken as filed; a refusal from the host reads in the dialog.
       return (threadId, _title, projectId) =>
-        setHandingOff({ mode, threadId, inProject: mode !== "chat" || projectId !== undefined });
+        setHandingOff({
+          mode,
+          threadId,
+          inProject: mode !== THREAD_ROUTE.text || projectId !== undefined,
+        });
     };
     // Settle, reopen, snooze, wake, pin and Archive are shared with the
     // command palette and with rows dragged within the sidebar.
@@ -548,12 +552,12 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         },
       };
     };
-    const exportCheckoutThread = exportThreadFromRow("code");
-    const exportFolderlessThread = exportThreadFromRow("chat");
-    const exportFolderThread = exportThreadFromRow("work");
-    const handOffCheckoutThread = handOffThreadFromRow("code");
-    const handOffFolderlessThread = handOffThreadFromRow("chat");
-    const handOffFolderThread = handOffThreadFromRow("work");
+    const exportCheckoutThread = exportThreadFromRow(THREAD_ROUTE.checkout);
+    const exportFolderlessThread = exportThreadFromRow(THREAD_ROUTE.text);
+    const exportFolderThread = exportThreadFromRow(THREAD_ROUTE.folder);
+    const handOffCheckoutThread = handOffThreadFromRow(THREAD_ROUTE.checkout);
+    const handOffFolderlessThread = handOffThreadFromRow(THREAD_ROUTE.text);
+    const handOffFolderThread = handOffThreadFromRow(THREAD_ROUTE.folder);
     const promotion: ThreadRowActions = {
       onTurnIntoProject: (_threadId, title, projectId) => {
         if (projectId === undefined) return;
@@ -575,8 +579,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     };
     const code: ThreadRowActions = {
       ...promotion,
-      ...shareThreadFromRow("code"),
-      ...leaveNoTraceFromRow("code"),
+      ...shareThreadFromRow(THREAD_ROUTE.checkout),
+      ...leaveNoTraceFromRow(THREAD_ROUTE.checkout),
       ...(exportCheckoutThread === undefined ? {} : { onExportThread: exportCheckoutThread }),
       ...(handOffCheckoutThread === undefined ? {} : { onHandOffThread: handOffCheckoutThread }),
       // Archive is a row change with Undo, as are pin, settle and snooze.
@@ -586,7 +590,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onMarkThreadRead: (threadId) => actions.markCheckoutThreadRead(decodeThreadId(threadId)),
       onMarkThreadUnread: (threadId) =>
         checkoutThreadReadCursorStore.unmark(decodeThreadId(threadId)),
-      onPinInPane: (id) => actions.pinThreadInPane("code", id),
+      onPinInPane: (id) => actions.pinThreadInPane(THREAD_ROUTE.checkout, id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
       },
@@ -600,15 +604,16 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         if (url !== undefined) openExternalUrl(hostBridge, url);
       },
       onMoveToProject: (threadId, title, projectId) => {
-        if (projectId !== undefined) setMoveRequest({ mode: "code", threadId, title, projectId });
+        if (projectId !== undefined)
+          setMoveRequest({ mode: THREAD_ROUTE.checkout, threadId, title, projectId });
       },
     };
     // Chat and Work rows pin and archive as Code rows do, each through its
     // own mode's command. A row has nowhere of its own to report a refusal,
     // so one the host refuses reads where thread notices appear.
     const chat: ThreadRowActions = {
-      ...shareThreadFromRow("chat"),
-      ...leaveNoTraceFromRow("chat"),
+      ...shareThreadFromRow(THREAD_ROUTE.text),
+      ...leaveNoTraceFromRow(THREAD_ROUTE.text),
       ...(exportFolderlessThread === undefined ? {} : { onExportThread: exportFolderlessThread }),
       ...(handOffFolderlessThread === undefined
         ? {}
@@ -625,7 +630,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onMarkThreadRead: (threadId) => actions.markFolderlessThreadRead(decodeThreadId(threadId)),
       onMarkThreadUnread: (threadId) =>
         folderlessThreadReadCursorStore.unmark(decodeThreadId(threadId)),
-      onPinInPane: (id) => actions.pinThreadInPane("chat", id),
+      onPinInPane: (id) => actions.pinThreadInPane(THREAD_ROUTE.text, id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
       },
@@ -634,8 +639,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     // goes straight to the client with the version the sidebar last saw.
     const work: ThreadRowActions = {
       ...promotion,
-      ...shareThreadFromRow("work"),
-      ...leaveNoTraceFromRow("work"),
+      ...shareThreadFromRow(THREAD_ROUTE.folder),
+      ...leaveNoTraceFromRow(THREAD_ROUTE.folder),
       ...(exportFolderThread === undefined ? {} : { onExportThread: exportFolderThread }),
       ...(handOffFolderThread === undefined ? {} : { onHandOffThread: handOffFolderThread }),
       ...rest.work,
@@ -669,12 +674,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         })),
       onMarkThreadRead: (threadId) => actions.markFolderThreadRead(threadId),
       onMarkThreadUnread: (threadId) => actions.markFolderThreadUnread(threadId),
-      onPinInPane: (id) => actions.pinThreadInPane("work", id),
+      onPinInPane: (id) => actions.pinThreadInPane(THREAD_ROUTE.folder, id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
       },
       onMoveToProject: (threadId, title, projectId) => {
-        if (projectId !== undefined) setMoveRequest({ mode: "work", threadId, title, projectId });
+        if (projectId !== undefined)
+          setMoveRequest({ mode: THREAD_ROUTE.folder, threadId, title, projectId });
       },
     };
     return { byMode: { chat, code, work } };
@@ -698,7 +704,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     federatedHostStates.length < 2 ||
     isEnvironmentSelected(environmentSelection, String(LOCAL_HOST_ID));
   const readyModes = useMemo(() => {
-    const status = { chat: chatStatus, work: workStatus, code: codeStatus };
+    const status = {
+      [THREAD_ROUTE.text]: chatStatus,
+      [THREAD_ROUTE.folder]: workStatus,
+      [THREAD_ROUTE.checkout]: codeStatus,
+    };
     return modes.filter((mode) => showLocal && status[mode] === "ready");
   }, [chatStatus, codeStatus, modes, showLocal, workStatus]);
   const pendingThreadSources: ProjectThreadSource[] = [];
@@ -743,9 +753,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     activeSidebarDestination !== undefined || threadsCovered || !readyModes.includes(activeMode)
       ? undefined
       : {
-          chat: activeFolderlessThreadId,
-          code: activeCheckoutThreadId,
-          work: activeFolderThreadId,
+          [THREAD_ROUTE.text]: activeFolderlessThreadId,
+          [THREAD_ROUTE.checkout]: activeCheckoutThreadId,
+          [THREAD_ROUTE.folder]: activeFolderThreadId,
         }[activeMode];
 
   // The host and the immediate title matches share the same authorized modes
@@ -1002,7 +1012,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           : {})}
         navigation={placeNavigation}
         home={{ onOpen: openHome, active: homeActive }}
-        onAddFolder={() => openProjectCreate("code")}
+        onAddFolder={() => openProjectCreate(THREAD_ROUTE.checkout)}
         onOpenArchive={openArchive}
         navigatorAvailable={navigatorAvailable}
         navigatorRail={navigatorRail}
@@ -1157,7 +1167,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       });
                     }}
                     {...(activeProjectId === undefined ? {} : { activeProjectId })}
-                    {...(activeMode === "chat" && chatProjectThreadListRequest !== undefined
+                    {...(activeMode === THREAD_ROUTE.text &&
+                    chatProjectThreadListRequest !== undefined
                       ? { expandProjectThreadsRequest: chatProjectThreadListRequest }
                       : {})}
                     {...(openThreadKey === undefined ? {} : { activeThreadId: openThreadKey })}
@@ -1169,7 +1180,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     availabilityByProject={availabilityByProject}
                     contextHealthByProject={contextHealthByProject}
                     onOpenContextHealth={(projectId) => void openProjectContextHealth(projectId)}
-                    onAddProject={() => openProjectCreate("code")}
+                    onAddProject={() => openProjectCreate(THREAD_ROUTE.checkout)}
                     unfiledLabel="No Project"
                     onArchive={(projectId) => void actions.setProjectArchived(projectId, true)}
                     onColorChange={(projectId, color) => {

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { constants, realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { access, mkdtemp, open, realpath, rm, stat } from "node:fs/promises";
@@ -1726,7 +1727,7 @@ export class AgentPluginMcpSessionManager {
         : undefined;
     const editor = googleEditorTools(service);
     const documentTurn =
-      (target.scope.mode === "work" || target.scope.mode === "code") &&
+      (target.scope.mode === THREAD_ROUTE.folder || target.scope.mode === THREAD_ROUTE.checkout) &&
       target.scope.projectId !== null &&
       target.scope.threadId !== null;
     if (editor && (!documentTurn || !target.userAdded)) {

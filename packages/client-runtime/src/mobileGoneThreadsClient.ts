@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CheckoutThreadNavigation,
   decodeHostAnswer,
@@ -36,7 +37,7 @@ export async function readMobileGoneThreads(
     transport.authenticatedFetch({ method: "GET", path, ...(query ? { query } : {}) });
   // The folderless route has no archive list. Ask for one turn from each thread.
   const folderless = asked
-    .filter((thread) => thread.mode === "chat")
+    .filter((thread) => thread.mode === THREAD_ROUTE.text)
     .map(async ({ threadId }) => {
       const path = `/api/chat/threads/${encodeURIComponent(threadId)}/window`;
       const response = await get(path, "?limit=1");
@@ -44,17 +45,18 @@ export async function readMobileGoneThreads(
       const body = (await response.json()) as { readonly message?: unknown };
       if (GONE_THREAD_REPLIES.has(body.message)) gone.add(`chat:${threadId}`);
     });
-  const listed = (["work", "code"] as const).map(async (mode) => {
+  const listed = ([THREAD_ROUTE.folder, THREAD_ROUTE.checkout] as const).map(async (mode) => {
     const wanted = asked.filter((thread) => thread.mode === mode);
     if (wanted.length === 0) return;
     let response = await get(
-      mode === "work" ? "/api/work/threads/bootstrap" : "/api/code/navigation",
+      mode === THREAD_ROUTE.folder ? "/api/work/threads/bootstrap" : "/api/code/navigation",
     );
     // A host that predates the navigation read answers 404.
-    if (mode === "code" && response.status === 404) response = await get("/api/code/bootstrap");
+    if (mode === THREAD_ROUTE.checkout && response.status === 404)
+      response = await get("/api/code/bootstrap");
     if (!response.ok) return;
     const body: unknown = await response.json();
-    const { threads } = mode === "work" ? decodeFolder(body) : decodeCheckout(body);
+    const { threads } = mode === THREAD_ROUTE.folder ? decodeFolder(body) : decodeCheckout(body);
     const lifecycles = new Map(threads.map((thread) => [String(thread.id), thread.lifecycle]));
     let hidden: boolean | undefined;
     for (const { threadId } of wanted) {

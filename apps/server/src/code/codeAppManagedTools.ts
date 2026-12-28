@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { askOneUsePageScriptPermission } from "../browser/browserPageScriptPermission";
 import { browserAgentAvailability, browserProfileFromChoice } from "@octant/domain";
 import { browserProfileKey, storedBrowserProfile } from "@octant/domain";
@@ -862,7 +863,7 @@ export interface CodeAppManagedToolsOptions {
     readonly runScript?: (input: BrowserPageScriptInput) => Promise<BrowserPageScriptReceipt>;
     readonly resolveAuthority: (
       threadId: BrowserThreadId,
-      mode: "code",
+      mode: typeof THREAD_ROUTE.checkout,
     ) => ToolActionAuthority | undefined;
     readonly inspectThread: (
       windowId: WindowId,
@@ -3299,7 +3300,7 @@ async function browserTool(
   };
   if (isBrowserToolFlowInput(input)) {
     if (flows === undefined) return failure("browser-flows-unavailable");
-    const flowAuthority = browser.resolveAuthority(threadId, "code");
+    const flowAuthority = browser.resolveAuthority(threadId, THREAD_ROUTE.checkout);
     if (flowAuthority === undefined) return failure("browser-authority-unavailable");
     const flowPosture = browserAuthorityFailure(options, input.operation);
     if (flowPosture !== undefined) return failure(flowPosture);
@@ -3337,7 +3338,7 @@ async function browserToolOne(
 ): Promise<BrowserToolAnswer> {
   if (options.browser === undefined) return failure("invalid-browser-input");
   const threadId = browserThreadIdOf(options);
-  const authority = options.browser.resolveAuthority(threadId, "code");
+  const authority = options.browser.resolveAuthority(threadId, THREAD_ROUTE.checkout);
   if (authority === undefined) return failure("browser-authority-unavailable");
   if (input.operation === "stop") {
     const context = options.browser.inspectThread(options.windowId, threadId).context;
@@ -3620,7 +3621,7 @@ async function browserToolOne(
       if (outcome !== "approved") return failure(`browser-approval-${outcome}`);
     }
     const changed = browserAuthorityFailure(options, input.operation);
-    const freshAuthority = options.browser.resolveAuthority(threadId, "code");
+    const freshAuthority = options.browser.resolveAuthority(threadId, THREAD_ROUTE.checkout);
     if (
       signal?.aborted ||
       changed !== undefined ||

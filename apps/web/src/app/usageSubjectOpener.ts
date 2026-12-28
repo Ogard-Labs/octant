@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeProjectId, decodeThreadId } from "@octant/contracts";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadPaneTarget } from "../shell/threadSurface";
@@ -21,16 +22,16 @@ export function openUsageSubject(
   openers: UsageSubjectOpeners,
 ): boolean {
   if (subjectType === "thread.folder") {
-    openers.selectThread("work", subjectId);
+    openers.selectThread(THREAD_ROUTE.folder, subjectId);
     return true;
   }
   if (subjectType === "thread.checkout") {
-    openers.selectThread("code", subjectId);
+    openers.selectThread(THREAD_ROUTE.checkout, subjectId);
     return true;
   }
   if (subjectType !== "thread.text") return false;
   if (openers.listedFolderlessThreadIds.has(subjectId)) {
-    openers.selectThread("chat", subjectId);
+    openers.selectThread(THREAD_ROUTE.text, subjectId);
     return true;
   }
   const row = openers.folderlessThreadRow(subjectId);

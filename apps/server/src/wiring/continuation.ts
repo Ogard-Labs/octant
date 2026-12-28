@@ -1,5 +1,5 @@
-import { MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { type ThreadStream } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
@@ -240,7 +240,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       journal: persistence.journal,
       clock: () => new Date(),
       uuid: randomUUID,
-      chat: {
+      [THREAD_ROUTE.text]: {
         readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
         readThreadView: (threadId) => readToolEnabledChatView(persistence, threadId),
         execute: (input, executionContext) =>
@@ -250,7 +250,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
             decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: threadId }),
           ),
       },
-      work: {
+      [THREAD_ROUTE.folder]: {
         compacting: (threadId) =>
           contextHarness.compactionRunning(
             decodeContextSubjectRef({ aggregateType: "thread.folder", aggregateId: threadId }),
@@ -258,7 +258,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
         isEnabled: () =>
           enabledModes(
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-          ).includes("work"),
+          ).includes(THREAD_ROUTE.folder),
         readThread: (threadId) => folderThreadProjection.read(threadId),
         listTurns: (threadId) => folderTurnProjection.listForThread(threadId),
         startFirstTurn: (windowId, input, options) =>
@@ -273,7 +273,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
           }
         },
       },
-      code: {
+      [THREAD_ROUTE.checkout]: {
         readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
         compacting: (threadId) =>
           contextHarness.compactionRunning(
@@ -316,7 +316,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       ownedTurn: (aggregateType, record) =>
         (aggregateType === "thread.folder" || aggregateType === "thread.checkout") &&
         scriptedWorkflowStopOwnership(persistence.scriptedWorkflowProjection, {
-          mode: aggregateType === "thread.folder" ? "work" : "code",
+          mode: aggregateType === "thread.folder" ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
           threadId: record.threadId,
           turnId: record.turnId,
         }) === "owned",
@@ -350,13 +350,13 @@ export function wireContinuation(deps: ContinuationDependencies) {
           persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId)),
         )?.refusesUnattendedRuns,
       record: (stop, continuation) => {
-        if (stop.mode === "chat") {
+        if (stop.mode === THREAD_ROUTE.text) {
           folderlessThreadService.recordUsageLimitContinuation(
             decodeThreadId(stop.threadId),
             stop.stopId,
             continuation,
           );
-        } else if (stop.mode === "work") {
+        } else if (stop.mode === THREAD_ROUTE.folder) {
           deps.folderThreadService.recordUsageLimitContinuation(
             decodeThreadId(stop.threadId),
             stop.stopId,
@@ -387,7 +387,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       // A turn a purge released from its run is the person's, with every
       // automatic action off: the stop is offered to the person, never armed.
       ownedTurn: (stop) =>
-        (stop.mode === "work" || stop.mode === "code") &&
+        (stop.mode === THREAD_ROUTE.folder || stop.mode === THREAD_ROUTE.checkout) &&
         scriptedWorkflowStopOwnership(persistence.scriptedWorkflowProjection, {
           mode: stop.mode,
           threadId: stop.threadId,
@@ -412,10 +412,10 @@ export function wireContinuation(deps: ContinuationDependencies) {
           "stale",
       providerInstanceOf: (mode, threadId) => {
         const providerInstanceId =
-          mode === "chat"
+          mode === THREAD_ROUTE.text
             ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId))
                 ?.providerInstanceId
-            : mode === "work"
+            : mode === THREAD_ROUTE.folder
               ? folderThreadProjection.read(decodeThreadId(threadId))?.providerInstanceId
               : persistence.readThreadWithCheckout(decodeThreadId(threadId))?.providerInstanceId;
         return providerInstanceId === undefined ? undefined : String(providerInstanceId);
@@ -425,9 +425,9 @@ export function wireContinuation(deps: ContinuationDependencies) {
       leftToAccountHandoff: (stop) => {
         const stopId = stop.attemptId ?? stop.turnId;
         const current =
-          stop.mode === "chat"
+          stop.mode === THREAD_ROUTE.text
             ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(stop.threadId))
-            : stop.mode === "work"
+            : stop.mode === THREAD_ROUTE.folder
               ? folderThreadProjection.read(decodeThreadId(stop.threadId))
               : persistence.readThreadWithCheckout(decodeThreadId(stop.threadId));
         if (current === undefined) return false;
@@ -450,12 +450,14 @@ export function wireContinuation(deps: ContinuationDependencies) {
         hostScope: ROUTINE_HOST_SCOPE_ID,
         readVersion: (aggregateType, threadId) =>
           readAggregateVersion(persistence.connection, aggregateType, threadId),
-        chat: { execute: (input, context) => folderlessThreadService.execute(input, context) },
-        work: {
+        [THREAD_ROUTE.text]: {
+          execute: (input, context) => folderlessThreadService.execute(input, context),
+        },
+        [THREAD_ROUTE.folder]: {
           execute: (windowId, input, context) =>
             deps.folderThreadService.execute(windowId, input, context),
         },
-        code: {
+        [THREAD_ROUTE.checkout]: {
           execute: (windowId, input, signal, context) =>
             deps.checkoutThreadService.execute(windowId, input, signal, context),
         },
@@ -470,11 +472,11 @@ export function wireContinuation(deps: ContinuationDependencies) {
     // id, a Work request id, or a Code operation id.
     const newestTurnKey = (mode: string, threadId: string): string | undefined => {
       const key =
-        mode === "chat"
+        mode === THREAD_ROUTE.text
           ? readToolEnabledChatView(persistence, decodeThreadId(threadId))?.turns.at(-1)?.id
-          : mode === "work"
+          : mode === THREAD_ROUTE.folder
             ? folderTurnProjection.latestForThread(decodeThreadId(threadId))?.requestId
-            : mode === "code"
+            : mode === THREAD_ROUTE.checkout
               ? persistence.journal.latestThreadEvents({
                   aggregateType: "code-operation",
                   threadId,
@@ -519,26 +521,27 @@ export function wireContinuation(deps: ContinuationDependencies) {
             actorId: OCTANT_LOCAL_ACTOR_ID,
           });
           // Work keeps its turns in memory; the journal rebuilds them at start.
-          if (run.workspaceReceipt.mode === "work") folderTurnProjection.applySteered(record);
+          if (run.workspaceReceipt.mode === THREAD_ROUTE.folder)
+            folderTurnProjection.applySteered(record);
         },
       }),
       ports: {
-        chat: createFolderlessAgentResultDeliveryPort({
+        [THREAD_ROUTE.text]: createFolderlessAgentResultDeliveryPort({
           readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
           chat: folderlessThreadService,
         }),
-        work: createFolderAgentResultDeliveryPort({
+        [THREAD_ROUTE.folder]: createFolderAgentResultDeliveryPort({
           uuid: randomUUID,
           resultText: (id) => agentRunPersistence.resultText(id),
           startedFromSideTask,
           isEnabled: () =>
             enabledModes(
               persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes("work"),
+            ).includes(THREAD_ROUTE.folder),
           readThread: (threadId) => folderThreadProjection.read(threadId),
           startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
         }),
-        code: createCheckoutAgentResultDeliveryPort({
+        [THREAD_ROUTE.checkout]: createCheckoutAgentResultDeliveryPort({
           uuid: randomUUID,
           resultText: (id) => agentRunPersistence.resultText(id),
           startedFromSideTask,
@@ -581,7 +584,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       const threadId = String(run.parentThreadId);
       const live = deps.liveTurns.connection(threadId);
       if (!turnTakesHelperQuestion(live)) return undefined;
-      return run.workspaceReceipt.mode === "work"
+      return run.workspaceReceipt.mode === THREAD_ROUTE.folder
         ? folderTurnProjection.latestForThread(decodeThreadId(threadId))?.turnId
         : newestTurnKey(run.workspaceReceipt.mode, threadId);
     };
@@ -616,7 +619,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
         const recordKey = steeredRecordTurnKey(
           entry.run.workspaceReceipt.mode,
           turnKey,
-          entry.run.workspaceReceipt.mode === "work"
+          entry.run.workspaceReceipt.mode === THREAD_ROUTE.folder
             ? folderTurnProjection.listForThread(decodeThreadId(threadId)).map((turn) => ({
                 turnId: String(turn.turnId),
                 requestId: String(turn.requestId),
@@ -635,7 +638,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
             actorId: OCTANT_LOCAL_ACTOR_ID,
           });
           // Work keeps its turns in memory; the journal rebuilds them at start.
-          if (entry.run.workspaceReceipt.mode === "work")
+          if (entry.run.workspaceReceipt.mode === THREAD_ROUTE.folder)
             folderTurnProjection.applySteeredQuestion(record);
         } catch (error) {
           // The runtime already took the note; only the transcript line is lost.
@@ -644,16 +647,16 @@ export function wireContinuation(deps: ContinuationDependencies) {
         return "steered";
       },
       ports: {
-        chat: createFolderlessHelperQuestionDeliveryPort({
+        [THREAD_ROUTE.text]: createFolderlessHelperQuestionDeliveryPort({
           readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
           chat: folderlessThreadService,
         }),
-        work: createWorkHelperQuestionDeliveryPort({
+        [THREAD_ROUTE.folder]: createWorkHelperQuestionDeliveryPort({
           uuid: randomUUID,
           isEnabled: () =>
             enabledModes(
               persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes("work"),
+            ).includes(THREAD_ROUTE.folder),
           readThread: (threadId) => folderThreadProjection.read(threadId),
           startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
           turnDeliveryMarks: (threadId) =>
@@ -661,12 +664,12 @@ export function wireContinuation(deps: ContinuationDependencies) {
               .listForThread(decodeThreadId(threadId))
               .flatMap((turn) => (turn.delivery === undefined ? [] : [turn.delivery])),
         }),
-        code: createCodeHelperQuestionDeliveryPort({
+        [THREAD_ROUTE.checkout]: createCodeHelperQuestionDeliveryPort({
           uuid: randomUUID,
           isEnabled: () =>
             enabledModes(
               persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes("code"),
+            ).includes(THREAD_ROUTE.checkout),
           readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
           turnDeliveryMarks: (threadId) => {
             const history = deps.codeBoardEventStore.historyForThread(decodeThreadId(threadId));
@@ -742,7 +745,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
         return lifecycle === "deleting" || lifecycle === "deleted";
       },
       ports: {
-        chat: noteRunningParent(
+        [THREAD_ROUTE.text]: noteRunningParent(
           createFolderlessSideTaskReportDeliveryPort({
             readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
             readThreadView: (threadId) => readToolEnabledChatView(persistence, threadId),
@@ -752,13 +755,13 @@ export function wireContinuation(deps: ContinuationDependencies) {
             folderlessThreadService.isTurnActive(decodeThreadId(threadId)) ||
             compacting("thread.text", threadId),
         ),
-        work: noteRunningParent(
+        [THREAD_ROUTE.folder]: noteRunningParent(
           createWorkSideTaskReportDeliveryPort({
             uuid: randomUUID,
             isEnabled: () =>
               enabledModes(
                 persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-              ).includes("work"),
+              ).includes(THREAD_ROUTE.folder),
             readThread: (threadId) => folderThreadProjection.read(threadId),
             listTurns: (threadId) => folderTurnProjection.listForThread(threadId),
             startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
@@ -772,7 +775,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
             );
           },
         ),
-        code: noteRunningParent(
+        [THREAD_ROUTE.checkout]: noteRunningParent(
           createCodeSideTaskReportDeliveryPort({
             uuid: randomUUID,
             readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
@@ -883,9 +886,9 @@ export function wireContinuation(deps: ContinuationDependencies) {
       restartRecovery: restart.summary,
       restartContinuationSettled: restart.settled,
       usageResetValid: (stop: Omit<UsageLimitStop, "mode">) =>
-        usageLimitDefaults.resetValid({ mode: "work", ...stop }),
+        usageLimitDefaults.resetValid({ mode: THREAD_ROUTE.folder, ...stop }),
       codeUsageResetValid: (stop: Omit<UsageLimitStop, "mode">) =>
-        usageLimitDefaults.resetValid({ mode: "code", ...stop }),
+        usageLimitDefaults.resetValid({ mode: THREAD_ROUTE.checkout, ...stop }),
       cutOffToolCallHold: cutOffToolCallHold(deps),
     };
   });
@@ -939,7 +942,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
           releaseQueueBehindRestartContinuation(deps.threadMessageQueue, {
             scopeId: ROUTINE_HOST_SCOPE_ID,
             threadId,
-            mode: "chat",
+            mode: THREAD_ROUTE.text,
           }),
       }),
       "Chat",
@@ -957,7 +960,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
           scriptedWorkflowTurnOwner(
             deps.persistence.scriptedWorkflowProjection,
             {
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               requestId: String(cut.requestId),
               turnId: String(cut.settlement.turnId),
             },
@@ -967,7 +970,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
         modeEnabled: () =>
           enabledModes(
             deps.persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-          ).includes("work"),
+          ).includes(THREAD_ROUTE.folder),
         connection: deps.persistence.connection,
         liftHarnessRecovery: (threadId) => deps.liftRestartRecovery(threadId),
         uncertainToolCall,
@@ -975,7 +978,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
           releaseQueueBehindRestartContinuation(deps.threadMessageQueue, {
             scopeId: ROUTINE_HOST_SCOPE_ID,
             threadId,
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
           }),
       }),
       "Work",
@@ -994,7 +997,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
         modeEnabled: () =>
           enabledModes(
             deps.persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-          ).includes("code"),
+          ).includes(THREAD_ROUTE.checkout),
         optedOut: (threadId) => {
           try {
             return (
@@ -1007,7 +1010,9 @@ function startRestartContinuation(deps: ContinuationDependencies): {
         },
         heldByCode: new Set(
           (code?.held ?? [])
-            .filter((entry: HostRestartRecovery["held"][number]) => entry.mode === "code")
+            .filter(
+              (entry: HostRestartRecovery["held"][number]) => entry.mode === THREAD_ROUTE.checkout,
+            )
             .map((entry: HostRestartRecovery["held"][number]) => entry.threadId),
         ),
         attempts: createCodeRestartContinuationAttempts(deps.persistence.connection),
@@ -1076,7 +1081,7 @@ export function continueFolderlessTurns(deps: ChatRestartContinuationDependencie
   const { chat, cutOff } = deps;
   const byAttempt = new Map(cutOff.map((cut) => [String(cut.attemptId), cut] as const));
   return continueThreadTurnsCutOffByRestart({
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     quitByPerson: deps.quitByPerson,
     cutOff: cutOff.map((cut) => ({
       threadId: String(cut.threadId),
@@ -1197,7 +1202,7 @@ export async function continueFolderTurns(deps: WorkRestartContinuationDependenc
   const holdReason = (threadId: string): HostRestartRecovery["held"][number] | undefined => {
     const thread = deps.readThread(decodeThreadId(threadId));
     const held = (reason: HostRestartRecoveryHold, detail: string) => ({
-      mode: "work" as const,
+      mode: THREAD_ROUTE.folder,
       threadId,
       reason,
       detail,
@@ -1239,7 +1244,8 @@ export async function continueFolderTurns(deps: WorkRestartContinuationDependenc
     // continued or held by the same rule, and the notice says which.
     const reason = holdReason(threadId);
     if (reason === undefined) {
-      if (goalLoops.continueAfterRestart(threadId)) continued.push({ mode: "work", threadId });
+      if (goalLoops.continueAfterRestart(threadId))
+        continued.push({ mode: THREAD_ROUTE.folder, threadId });
     } else if (goalLoops.holdAfterRestart(threadId)) held.push(reason);
   }
   return {
@@ -1255,7 +1261,7 @@ function continueCutOffFolderTurns(deps: WorkRestartContinuationDependencies) {
   const { cutOff, work } = deps;
   const byRequest = new Map(cutOff.map((cut) => [String(cut.requestId), cut] as const));
   return continueThreadTurnsCutOffByRestart({
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     quitByPerson: deps.quitByPerson,
     cutOff: cutOff.map((cut) => ({
       threadId: String(cut.threadId),
@@ -1331,26 +1337,26 @@ function continueAgentRuns(deps: ContinuationDependencies, quitByPerson: boolean
     cutOff: deps.agentRunsCutOffByRestart,
     readRun: (run) => agentRunPersistence.getById(run.id),
     enabled: (mode) =>
-      mode === "chat"
+      mode === THREAD_ROUTE.text
         ? persistence.readFolderlessSettings()?.settings.restartContinuation !== false
-        : mode === "work"
+        : mode === THREAD_ROUTE.folder
           ? deps.folderThreadProjection.settings()?.restartContinuation !== false
           : persistence.readCheckoutSettings()?.settings.restartContinuation !== false,
     parentOptedOut: (run) => {
       const threadId = String(run.parentThreadId);
       try {
         switch (run.workspaceReceipt.mode) {
-          case "chat":
+          case THREAD_ROUTE.text:
             return (
               persistence.readThreadWithoutFolder(decodeThreadId(threadId))
                 ?.restartContinuationOff === true
             );
-          case "work":
+          case THREAD_ROUTE.folder:
             return (
               deps.folderThreadProjection.read(decodeThreadId(threadId))?.restartContinuationOff ===
               true
             );
-          case "code":
+          case THREAD_ROUTE.checkout:
             return (
               persistence.readThreadWithCheckout(decodeThreadId(threadId))
                 ?.restartContinuationOff === true
@@ -1469,7 +1475,7 @@ export function continueCheckoutTurns(
     ownership: ({ threadId, operationId }) =>
       scriptedWorkflowTurnOwner(
         persistence.scriptedWorkflowProjection,
-        { mode: "code", operationId },
+        { mode: THREAD_ROUTE.checkout, operationId },
         threadId,
       ).status,
     settleCutOffOperation: (threadId, operationId) =>
@@ -1519,7 +1525,7 @@ export function continueCheckoutTurns(
       releaseQueueBehindRestartContinuation(threadMessageQueue, {
         scopeId: ROUTINE_HOST_SCOPE_ID,
         threadId: String(threadId),
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
       }),
     clock: () => new Date().toISOString(),
   });
@@ -1532,13 +1538,17 @@ export function continueCheckoutTurns(
  */
 export function scriptedWorkflowStopOwnership(
   projection: ScriptedWorkflowProjection,
-  stop: { readonly mode: "work" | "code"; readonly threadId: string; readonly turnId: string },
+  stop: {
+    readonly mode: FolderBoundRoute;
+    readonly threadId: string;
+    readonly turnId: string;
+  },
 ): ScriptedWorkflowTurnOwnership {
   return scriptedWorkflowTurnOwner(
     projection,
-    stop.mode === "code"
-      ? { mode: "code", operationId: stop.turnId }
-      : { mode: "work", turnId: stop.turnId },
+    stop.mode === THREAD_ROUTE.checkout
+      ? { mode: THREAD_ROUTE.checkout, operationId: stop.turnId }
+      : { mode: THREAD_ROUTE.folder, turnId: stop.turnId },
     stop.threadId,
   ).status;
 }

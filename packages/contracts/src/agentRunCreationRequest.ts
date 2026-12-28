@@ -146,13 +146,19 @@ export const AgentRunCreationRequest = Schema.Struct({
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
 }).check(
   Schema.makeFilter((request) => {
-    if (request.mode === "chat") {
-      return request.workspace.kind === "chat-virtual" && request.workspace.mode === "chat";
+    if (request.mode === THREAD_ROUTE.text) {
+      return (
+        request.workspace.kind === "chat-virtual" && request.workspace.mode === THREAD_ROUTE.text
+      );
     }
-    if (request.mode === "work") {
-      return request.workspace.kind === "work-root" && request.workspace.mode === "work";
+    if (request.mode === THREAD_ROUTE.folder) {
+      return (
+        request.workspace.kind === "work-root" && request.workspace.mode === THREAD_ROUTE.folder
+      );
     }
-    return request.workspace.kind === "code-worktree" && request.workspace.mode === "code";
+    return (
+      request.workspace.kind === "code-worktree" && request.workspace.mode === THREAD_ROUTE.checkout
+    );
   }),
 );
 export type AgentRunCreationRequest = typeof AgentRunCreationRequest.Type;

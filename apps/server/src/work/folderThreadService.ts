@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   archivedThreadRows,
   decodeArchivedThreadsCursor,
@@ -314,7 +314,7 @@ export interface FolderThreadServiceDependencies {
     ) => Promise<string>;
   };
   readonly onWorkingDirectoryChanged: (scope: {
-    readonly mode: "work";
+    readonly mode: typeof THREAD_ROUTE.folder;
     readonly projectId: ProjectId;
     readonly threadId: ThreadId;
   }) => Promise<void>;
@@ -568,7 +568,7 @@ export class FolderThreadService {
       );
     const project = this.#persistence.readProject(current.projectId);
     if (
-      project?.type !== "work" ||
+      project?.type !== THREAD_ROUTE.folder ||
       project.lifecycle !== "active" ||
       current.lifecycle !== "active"
     )
@@ -638,7 +638,7 @@ export class FolderThreadService {
     if (
       current === undefined ||
       current.lifecycle !== "active" ||
-      project?.type !== "work" ||
+      project?.type !== THREAD_ROUTE.folder ||
       project.lifecycle !== "active"
     )
       return refused;
@@ -737,7 +737,7 @@ export class FolderThreadService {
       this.#persistence.journal.append(
         nativeSessionHistoryAppend({
           threadId: String(latest.id),
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           providerInstanceId: adopted.providerInstanceId,
           nativeSessionId: adopted.nativeSessionId,
           history,
@@ -1132,7 +1132,7 @@ export class FolderThreadService {
     }
     const project = this.#persistence.readProject(thread.projectId);
     return thread.lifecycle === "active" &&
-      project?.type === "work" &&
+      project?.type === THREAD_ROUTE.folder &&
       project.lifecycle === "active"
       ? thread
       : undefined;
@@ -1172,7 +1172,7 @@ export class FolderThreadService {
       if (this.#serverProjects?.holdsThread(thread) === true) return true;
       if (projects.has(key)) return false;
       const project = this.#persistence.readProject(thread.projectId);
-      const active = project?.type === "work" && project.lifecycle === "active";
+      const active = project?.type === THREAD_ROUTE.folder && project.lifecycle === "active";
       projects.set(key, active ? project : undefined);
       return active;
     });
@@ -1258,7 +1258,7 @@ export class FolderThreadService {
         if (thread.lifecycle !== "active" && thread.lifecycle !== "archived") return false;
         if (this.#serverProjects?.holdsThread(thread) === true) return true;
         const project = this.#persistence.readProject(thread.projectId);
-        return project?.type === "work" && project.lifecycle === "active";
+        return project?.type === THREAD_ROUTE.folder && project.lifecycle === "active";
       })
       .sort(
         (left, right) =>
@@ -1584,7 +1584,7 @@ export class FolderThreadService {
             strict: command.strict,
             request: {
               kind: "draft-mentions",
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               projectId: project.id,
               providerInstanceId: command.providerInstanceId,
               modelsFor: command.providerInstanceId,
@@ -2251,7 +2251,7 @@ export class FolderThreadService {
         if (current.lifecycle !== "active") {
           throw this.#failure("invalid", "Only an active thread can change its access.");
         }
-        if (project?.type === "work") {
+        if (project?.type === THREAD_ROUTE.folder) {
           this.#requireWithinProjectLimit(project, command.access);
           if (command.planReturnAccess !== undefined)
             this.#requireWithinProjectLimit(project, command.planReturnAccess);
@@ -2268,7 +2268,7 @@ export class FolderThreadService {
           enabled: command.fullAccessRunFlag === true,
           access: command.access,
           strict: command.strict === undefined ? current.strict : command.strict,
-          project: project?.type === "work" ? project : undefined,
+          project: project?.type === THREAD_ROUTE.folder ? project : undefined,
           settings: this.#currentSettings(),
         });
         const {
@@ -2343,7 +2343,7 @@ export class FolderThreadService {
             modelId: command.modelId,
             request: {
               kind: "mentions",
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               threadId: String(current.id),
               modelsFor: command.providerInstanceId,
             },
@@ -2511,7 +2511,7 @@ export class FolderThreadService {
       this.#projection.apply({ kind: "thread-updated", thread: updated });
       if (command.kind === THREAD_COMMAND.folder.changeWorkingDirectory) {
         await this.#onWorkingDirectoryChanged({
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           projectId: current.projectId,
           threadId: current.id,
         }).catch(() => undefined);
@@ -2532,7 +2532,7 @@ export class FolderThreadService {
   async #moveThread(
     authenticatedWindowId: WindowId,
     current: ThreadWithFolderGrant,
-    source: Extract<Project, { readonly type: "work" }>,
+    source: Extract<Project, { readonly type: typeof THREAD_ROUTE.folder }>,
     command: Extract<FolderThreadCommand, { readonly kind: typeof THREAD_COMMAND.folder.move }>,
     actor: EventActor,
   ): Promise<FolderThreadCommandResult> {
@@ -2556,11 +2556,16 @@ export class FolderThreadService {
         "invalid",
         "This task's working folder is bound to its current Project. Start a new task in the destination Project.",
       );
-    const destinationFolder = destination.type === "chat" ? "" : destination.binding.canonicalRoot;
+    const destinationFolder =
+      destination.type === THREAD_ROUTE.text ? "" : destination.binding.canonicalRoot;
     const signals = await this.#restSignals(current.id);
     const decision = decideThreadMove({
       thread: { lifecycle: current.lifecycle, ...signals },
-      source: { id: String(source.id), mode: "work", folder: source.binding.canonicalRoot },
+      source: {
+        id: String(source.id),
+        mode: THREAD_ROUTE.folder,
+        folder: source.binding.canonicalRoot,
+      },
       destination: {
         id: String(destination.id),
         mode: destination.type,
@@ -2571,7 +2576,7 @@ export class FolderThreadService {
     if (decision.status === "refused") {
       throw this.#failure("invalid", THREAD_MOVE_REFUSALS[decision.reason]);
     }
-    if (destination.type !== "work") {
+    if (destination.type !== THREAD_ROUTE.folder) {
       throw this.#failure("invalid", THREAD_MOVE_REFUSALS["different-mode"]);
     }
     const destinationRevision = destination.bindingHistory.at(-1);
@@ -2641,7 +2646,7 @@ export class FolderThreadService {
    */
   #heldToProjectLimit(thread: ThreadWithFolderGrant): ThreadWithFolderGrant {
     const project = this.#persistence.readProject(thread.projectId);
-    if (project?.type !== "work") return thread;
+    if (project?.type !== THREAD_ROUTE.folder) return thread;
     const held = threadWithinProjectLimit(thread, project.accessLimit);
     return held === thread ? thread : decodeThreadWithFolderGrant(held);
   }
@@ -2683,7 +2688,7 @@ export class FolderThreadService {
    */
   lowerThreadsToProjectLimit(projectId: ProjectId, actor: EventActor | undefined): void {
     const project = this.#persistence.readProject(projectId);
-    if (project?.type !== "work" || project.accessLimit === undefined) return;
+    if (project?.type !== THREAD_ROUTE.folder || project.accessLimit === undefined) return;
     for (const current of this.#projection.listByProject(projectId)) {
       const held = threadWithinProjectLimit(current, project.accessLimit);
       if (held === current) continue;
@@ -2889,7 +2894,7 @@ export class FolderThreadService {
     if (
       resolveStrict({
         thread: { strict: input.strict ?? undefined },
-        project: input.project?.type === "work" ? input.project : undefined,
+        project: input.project?.type === THREAD_ROUTE.folder ? input.project : undefined,
         settings: input.settings,
       })
     ) {
@@ -2900,13 +2905,13 @@ export class FolderThreadService {
   async #requireAccessibleActiveWorkProject(
     authenticatedWindowId: WindowId,
     projectId: ProjectId,
-  ): Promise<Extract<Project, { readonly type: "work" }>> {
+  ): Promise<Extract<Project, { readonly type: typeof THREAD_ROUTE.folder }>> {
     const activeWorkProjects = await this.#activeWorkProjectIds(authenticatedWindowId);
     if (!activeWorkProjects.has(String(projectId))) {
       throw this.#failure("unauthorized", "Project is unavailable for this window.");
     }
     const project = this.#persistence.readProject(projectId);
-    if (project?.type !== "work" || project.lifecycle !== "active") {
+    if (project?.type !== THREAD_ROUTE.folder || project.lifecycle !== "active") {
       throw this.#failure("unauthorized", "Project is unavailable for this window.");
     }
     return project;
@@ -2916,7 +2921,7 @@ export class FolderThreadService {
     const bootstrap = await this.#projects.bootstrap(authenticatedWindowId);
     return new Set(
       bootstrap.active
-        .filter((project) => project.type === "work" && project.lifecycle === "active")
+        .filter((project) => project.type === THREAD_ROUTE.folder && project.lifecycle === "active")
         .map((project) => String(project.id)),
     );
   }
@@ -2949,7 +2954,7 @@ export class FolderThreadService {
         const project =
           projects?.get(String(thread.projectId)) ??
           this.#persistence.readProject(thread.projectId);
-        if (project?.type !== "work" || !workProjectKeepsStatusFile(project)) return;
+        if (project?.type !== THREAD_ROUTE.folder || !workProjectKeepsStatusFile(project)) return;
         try {
           const item = await port(project.id, project.binding.canonicalRoot);
           if (item !== undefined) reminders.set(String(thread.id), item);
@@ -3018,7 +3023,7 @@ export class FolderThreadService {
     if (provider === undefined || !provider.enabled) {
       throw this.#failure("unavailable", "Selected provider is unavailable.");
     }
-    if (project !== undefined && project.type !== "work") {
+    if (project !== undefined && project.type !== THREAD_ROUTE.folder) {
       throw this.#failure("unauthorized", "Project is unavailable for this window.");
     }
     try {
@@ -3076,14 +3081,14 @@ export class FolderThreadService {
       project === undefined ? undefined : this.#persistence.readProject(project.id);
     if (
       project !== undefined &&
-      (refreshedProject?.type !== "work" ||
+      (refreshedProject?.type !== THREAD_ROUTE.folder ||
         refreshedProject.lifecycle !== "active" ||
         refreshedProject.version !== project.version)
     ) {
       throw this.#failure("unauthorized", "Project is unavailable for this window.");
     }
     try {
-      if (refreshedProject?.type === "work") {
+      if (refreshedProject?.type === THREAD_ROUTE.folder) {
         assertProviderAllowedByProjectPolicy(
           refreshedProject,
           provider,
@@ -3434,7 +3439,7 @@ export class FolderThreadService {
         modelId: model.modelId,
         request: {
           kind: "draft-mentions",
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           projectId: project.id,
           providerInstanceId: model.providerInstanceId,
           modelsFor: model.providerInstanceId,
@@ -3636,7 +3641,7 @@ export class FolderThreadService {
               attachments: turn.attachments.map((attachment) => ({
                 ...attachment,
                 source: attachment.source ?? {
-                  mode: "work" as const,
+                  mode: THREAD_ROUTE.folder,
                   threadId: String(turn.threadId),
                   attachmentId: String(attachment.attachmentId),
                   projectId: String(turn.projectId),
@@ -3683,7 +3688,7 @@ export class FolderThreadService {
       steered = copies.flatMap((copy) =>
         copy.steeredMessages.map((message) =>
           journalThreadMessageSteered(this.#persistence.journal, {
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             threadId: String(fork.id),
             turnKey: String(copy.accepted.requestId),
             ...message,
@@ -3764,7 +3769,7 @@ export class FolderThreadService {
     actor: EventActor = { kind: "local-user", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
   ): void {
     if (change.from === change.to) return;
-    const payload = { surface: "work" as const, ...change };
+    const payload = { surface: THREAD_ROUTE.folder, ...change };
     const [eventName, body] = guardrailLowered(change.from, change.to)
       ? ([GUARDRAIL_LEVEL_LOWERED, decodeGuardrailLevelLowered(payload)] as const)
       : threadAccessRaised(change.from, change.to)

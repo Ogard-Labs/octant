@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   CodeProjectPullRequestRow,
   CodeProjectPullRequestView,
@@ -28,7 +29,7 @@ export function githubLoginsByProject(
 ): ReadonlyMap<string, string> {
   return new Map(
     projects.flatMap((project) =>
-      project.type === "code" && project.githubProfile
+      project.type === THREAD_ROUTE.checkout && project.githubProfile
         ? [[String(project.id), project.githubProfile.login] as const]
         : [],
     ),

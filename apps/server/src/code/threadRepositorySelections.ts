@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadRepositoriesSelected,
   decodeThreadRepositoryResult,
@@ -111,7 +111,7 @@ export function selectedThreadRepositories(
   return { version: event.aggregateVersion, repositories: matches ? stored.repositories : [] };
 }
 
-type CodeProject = Extract<Project, { type: "code" }>;
+type CodeProject = Extract<Project, { type: typeof THREAD_ROUTE.checkout }>;
 
 function grantAllowed(
   files: CodeSelectedRepository["fileAccess"],
@@ -422,7 +422,7 @@ export async function executeThreadRepositoryCommand(input: {
       canonicalRoot = ports.receipts.consume({
         receiptId: command.receiptId,
         authenticatedWindowId: input.windowId,
-        projectType: "code",
+        projectType: THREAD_ROUTE.checkout,
         now: input.now(),
       }).canonicalRoot;
     } catch (error) {

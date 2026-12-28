@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunWorkspaceReceiptId,
   decodeBindingRevisionId,
@@ -126,10 +127,10 @@ export class AgentRunWorkspaceService {
   }): Promise<AgentRunWorkspacePreparationResult> {
     const now = this.#now();
     await this.#receipts.forgetExpired(now);
-    if (input.parent.mode === "chat") {
+    if (input.parent.mode === THREAD_ROUTE.text) {
       const reused = await this.#receipts.findReusable({
         parentThreadId: input.parent.threadId,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         windowId: input.windowId,
         now,
       });
@@ -138,7 +139,7 @@ export class AgentRunWorkspaceService {
         (await this.#receipts.issue({
           parentThreadId: input.parent.threadId,
           windowId: input.windowId,
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           confirmed: true,
           now,
         }));
@@ -146,12 +147,12 @@ export class AgentRunWorkspaceService {
         status: "prepared",
         workspace: {
           kind: "chat-virtual",
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           receiptId: decodeAgentRunWorkspaceReceiptId(issued.receiptId),
         },
       };
     }
-    if (input.parent.mode === "work") {
+    if (input.parent.mode === THREAD_ROUTE.folder) {
       if (
         input.parent.projectId === undefined ||
         input.parent.bindingRevisionId === undefined ||
@@ -161,7 +162,7 @@ export class AgentRunWorkspaceService {
       }
       const reused = await this.#receipts.findReusable({
         parentThreadId: input.parent.threadId,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         windowId: input.windowId,
         now,
       });
@@ -174,7 +175,7 @@ export class AgentRunWorkspaceService {
           : await this.#receipts.issue({
               parentThreadId: input.parent.threadId,
               windowId: input.windowId,
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               confirmed: true,
               now,
               projectId: input.parent.projectId,
@@ -185,7 +186,7 @@ export class AgentRunWorkspaceService {
         status: "prepared",
         workspace: {
           kind: "work-root",
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           receiptId: decodeAgentRunWorkspaceReceiptId(issued.receiptId),
           projectId: decodeProjectId(input.parent.projectId),
           bindingRevisionId: decodeBindingRevisionId(input.parent.bindingRevisionId),
@@ -215,7 +216,7 @@ export class AgentRunWorkspaceService {
     readonly parent: AgentRunWorkspaceParentFacts;
     readonly worktreeReceiptId: string;
   }): Promise<AgentRunWorkspaceConfirmationResult> {
-    if (input.parent.mode !== "code") return refused("unsupported");
+    if (input.parent.mode !== THREAD_ROUTE.checkout) return refused("unsupported");
     const now = this.#now();
     const grant = await this.#loadGrant(input.worktreeReceiptId, now);
     if (grant === undefined) return refused("unavailable");
@@ -223,7 +224,7 @@ export class AgentRunWorkspaceService {
     if (grant.windowId !== input.windowId) return refused("unauthorized");
     if (grant.parentThreadId !== input.parent.threadId) return refused("foreign-thread");
     if (grant.requestId !== input.requestId) return refused("foreign-thread");
-    if (grant.mode !== "code") return refused("unsupported");
+    if (grant.mode !== THREAD_ROUTE.checkout) return refused("unsupported");
     if (grant.projectId !== input.parent.projectId) return refused("foreign-project");
     if (
       input.parent.bindingRevisionId !== undefined &&
@@ -340,7 +341,7 @@ export class AgentRunWorkspaceService {
     const reused = await this.#receipts.findReusable({
       requestId: input.requestId,
       parentThreadId: input.parent.threadId,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       windowId: input.windowId,
       now,
     });
@@ -382,7 +383,7 @@ export class AgentRunWorkspaceService {
       receiptId: prepared.worktreeReceiptId,
       parentThreadId: input.parent.threadId,
       windowId: input.windowId,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       confirmed: false,
       now,
       projectId: input.code.projectId,
@@ -411,17 +412,17 @@ function toHandle(grant: {
   readonly bindingRevisionId?: string;
   readonly worktreeReceiptId?: string;
 }): AgentRunWorkspaceHandle {
-  if (grant.mode === "chat") {
+  if (grant.mode === THREAD_ROUTE.text) {
     return {
       kind: "chat-virtual",
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       receiptId: decodeAgentRunWorkspaceReceiptId(grant.receiptId),
     };
   }
-  if (grant.mode === "work") {
+  if (grant.mode === THREAD_ROUTE.folder) {
     return {
       kind: "work-root",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       receiptId: decodeAgentRunWorkspaceReceiptId(grant.receiptId),
       projectId: decodeProjectId(grant.projectId ?? ""),
       bindingRevisionId: decodeBindingRevisionId(grant.bindingRevisionId ?? ""),
@@ -429,7 +430,7 @@ function toHandle(grant: {
   }
   return {
     kind: "code-worktree",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     worktreeReceiptId: decodeWorktreeReceiptId(grant.worktreeReceiptId ?? grant.receiptId),
     confirmation: grant.confirmed ? "confirmed" : "prepared",
   };

@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_DESIGN_ASSET_MAX_BYTES,
   CANVAS_DESIGN_ASSETS_MAX_BYTES,
@@ -87,7 +89,7 @@ export interface CanvasDesignAssetPorts {
    * thread is bound to. Never called for Chat.
    */
   readonly projectFile: (input: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly projectId: string;
     readonly threadId: string;
     readonly path: string;
@@ -128,7 +130,7 @@ async function readCanvasDesignAssetSource(
   }
   if (source.kind === "browser-capture") {
     // Chat keeps no captures for a design: the Browser is a Work and Code tool.
-    return provenance.mode === "chat"
+    return provenance.mode === THREAD_ROUTE.text
       ? { status: "unavailable", reason: "refused" }
       : ports.browserCapture({
           captureId: source.captureId,
@@ -136,7 +138,7 @@ async function readCanvasDesignAssetSource(
           maximumBytes,
         });
   }
-  if (provenance.mode === "chat" || provenance.projectId === null) {
+  if (provenance.mode === THREAD_ROUTE.text || provenance.projectId === null) {
     // A Chat Project is virtual: it has no folder for a path to name, and so
     // nothing was ever kept from one.
     return { status: "unavailable", reason: "refused" };

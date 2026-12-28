@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   MAX_THREAD_SEARCH_PROJECTS,
@@ -106,7 +107,11 @@ export async function searchThreadsInScope(
   if (projectIds !== undefined && projectIds.length === 0) return { hits: [], truncated: false };
   const narrowOnHost = projectIds !== undefined && projectIds.length <= MAX_THREAD_SEARCH_PROJECTS;
   const scopes: ReadonlyArray<ThreadSearchScope> =
-    modes.includes("chat") && modes.includes("work") && modes.includes("code") ? ["all"] : modes;
+    modes.includes(THREAD_ROUTE.text) &&
+    modes.includes(THREAD_ROUTE.folder) &&
+    modes.includes(THREAD_ROUTE.checkout)
+      ? ["all"]
+      : modes;
   const answers = await Promise.all(
     scopes.map(async (scope) =>
       threadSearchAnswer(
@@ -159,7 +164,7 @@ function threadSearchAnswer(
   return {
     truncated,
     hits: matches.map((hit): ThreadSearchContentHit => {
-      const turnId = hit.mode === "code" ? hit.operationId : hit.turnId;
+      const turnId = hit.mode === THREAD_ROUTE.checkout ? hit.operationId : hit.turnId;
       return {
         mode: hit.mode,
         threadId: String(hit.threadId),

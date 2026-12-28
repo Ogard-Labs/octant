@@ -11,6 +11,7 @@
  * `@octant/contracts/acp-agent-profiles`; the record below must hold a runtime
  * profile for every row there.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { providerRunsAsItself, supportsIsolatedAcpSignIn } from "@octant/domain";
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
@@ -556,7 +557,9 @@ export function acpSubagentsRun(
   setup: ProviderNativeSetup | undefined,
 ): boolean {
   return (
-    setup?.subagents === true && executionPolicy !== "plan" && (mode === "work" || mode === "code")
+    setup?.subagents === true &&
+    executionPolicy !== "plan" &&
+    (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout)
   );
 }
 
@@ -860,7 +863,7 @@ const devinProfile: AcpProviderProfile = {
   },
   reasoningOptionId: "thinking",
   sessionMode: (mode, policy) => {
-    if (mode === "chat") return "ask";
+    if (mode === THREAD_ROUTE.text) return "ask";
     if (policy === "plan") return "plan";
     if (policy === "full-access") return "bypass";
     return "ask";
@@ -979,10 +982,10 @@ const vibeProfile: AcpProviderProfile = {
   // inside the same confined launch as Guarded; the host withdraws it on a
   // thread marked by outside content.
   sessionMode: (mode, policy, autoReview) => {
-    if (mode === "chat") return "ask";
+    if (mode === THREAD_ROUTE.text) return "ask";
     if (policy === "plan") return "plan";
     if (policy === "full-access") return "auto-approve";
-    if (autoReview === true && mode === "code") return "auto-approve";
+    if (autoReview === true && mode === THREAD_ROUTE.checkout) return "auto-approve";
     if (policy === "auto-accept-edits") return "accept-edits";
     return "ask";
   },
@@ -1127,7 +1130,8 @@ const vibeProfile: AcpProviderProfile = {
     // opens and switches only on the modes Octant selects (maintainer
     // decisions, 2026-11-14).
     nativeSetup: (setup, launch) => {
-      const workOrCode = launch.mode === "work" || launch.mode === "code";
+      const workOrCode =
+        launch.mode === THREAD_ROUTE.folder || launch.mode === THREAD_ROUTE.checkout;
       // The person's own agents come with the subagents: a custom agent may
       // approve its own tools, as it does in Vibe itself (maintainer decision,
       // 2026-11-14), and each child run says so. Plan and Chat get none.
@@ -1223,7 +1227,7 @@ const grokProfile: AcpProviderProfile = {
   reasoningOptionId: "thinking",
   sessionMetaReasoning: grokSessionMetaReasoning,
   sessionMode: (mode, policy) => {
-    if (mode === "chat") return "default";
+    if (mode === THREAD_ROUTE.text) return "default";
     if (policy === "plan") return "plan";
     if (policy === "full-access") return "bypassPermissions";
     return "default";
@@ -1327,7 +1331,7 @@ const gooseProfile: AcpProviderProfile = {
   displayName: "Goose",
   reasoningOptionId: "thinking",
   sessionMode: (mode, policy) => {
-    if (mode === "chat") return "smart_approve";
+    if (mode === THREAD_ROUTE.text) return "smart_approve";
     if (policy === "plan") return "approve";
     if (policy === "full-access") return "auto";
     return "smart_approve";
@@ -1510,7 +1514,7 @@ const geminiProfile: AcpProviderProfile = {
   // `autoEdit` auto-approves edits inside the agent and would bypass Octant's
   // approval bridge, so it is never selected.
   sessionMode: (mode, policy) => {
-    if (mode === "chat") return "default";
+    if (mode === THREAD_ROUTE.text) return "default";
     if (policy === "plan") return "plan";
     if (policy === "full-access") return "yolo";
     return "default";
@@ -1740,7 +1744,7 @@ const qwenProfile: AcpProviderProfile = {
   // `auto-edit` and `auto` auto-approve edits inside the agent and would bypass
   // Octant's approval bridge, so they are never selected.
   sessionMode: (mode, policy) => {
-    if (mode === "chat") return "default";
+    if (mode === THREAD_ROUTE.text) return "default";
     if (policy === "plan") return "plan";
     if (policy === "full-access") return "yolo";
     return "default";
@@ -1814,7 +1818,7 @@ const fxProfile: AcpProviderProfile = {
   displayName: "fx",
   reasoningOptionId: "effort",
   refuses: (mode, policy) => {
-    if (mode === "chat" || policy === "plan") {
+    if (mode === THREAD_ROUTE.text || policy === "plan") {
       return "fx always advertises runtime tools and cannot run read-only. Choose a thread with folder access and Ask first or Full access.";
     }
     return undefined;

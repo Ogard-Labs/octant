@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -920,7 +921,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     row: threadRows.find(
       (entry) =>
         entry.hostId === hostId &&
-        entry.mode === "code" &&
+        entry.mode === THREAD_ROUTE.checkout &&
         entry.threadId === String(linked.threadId),
     ),
   }));
@@ -1235,7 +1236,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         void refreshThreads();
         props.onOpenThread({
           hostId,
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: String(outcome.threadId),
           title: outcome.title,
           status: "active",

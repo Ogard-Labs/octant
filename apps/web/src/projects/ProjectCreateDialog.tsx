@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/project-folder-fields.css";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
@@ -145,7 +146,7 @@ function createHeldReason(name: string): string | undefined {
 }
 
 export function ProjectCreateDialog(props: ProjectCreateDialogProps) {
-  if (props.mode === "chat") {
+  if (props.mode === THREAD_ROUTE.text) {
     return <ChatProjectCreateDialog {...props} />;
   }
   return <BoundProjectAddFolderDialog {...props} />;
@@ -181,10 +182,10 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
     setSubmitting(true);
     setFailure(undefined);
     try {
-      const projectId = await props.onCreate("chat", normalized, undefined);
+      const projectId = await props.onCreate(THREAD_ROUTE.text, normalized, undefined);
       if (!alive.current || operation !== operationGeneration.current) return;
       if (projectId !== undefined) {
-        props.onCreated(projectId, "chat", normalized);
+        props.onCreated(projectId, THREAD_ROUTE.text, normalized);
         props.onClose();
       } else {
         setFailure(ADD_FAILED);
@@ -259,7 +260,7 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
  * served by the same host folder browser that serves a paired browser.
  */
 function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
-  const mode = props.mode === "code" ? "code" : "work";
+  const mode = props.mode === THREAD_ROUTE.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
   const alive = useRef(true);
   const operationGeneration = useRef(0);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -268,7 +269,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   const [choosing, setChoosing] = useState(false);
   const [name, setName] = useState("");
   const [source, setSource] = useState<"folder" | "github">(
-    props.initialSource === "github" && mode === "code" && props.github !== undefined
+    props.initialSource === "github" && mode === THREAD_ROUTE.checkout && props.github !== undefined
       ? "github"
       : "folder",
   );
@@ -276,7 +277,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     props.initialSource === "github" &&
       props.initialGithubMode === "bulk" &&
       props.initialGithubRepository === undefined &&
-      mode === "code" &&
+      mode === THREAD_ROUTE.checkout &&
       props.github !== undefined,
   );
   /**
@@ -300,12 +301,12 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   }>();
   /** Code-only: initialize the chosen folder as a Git repository on create. */
   const [initializeGit, setInitializeGit] = useState(true);
-  const addCodeFolders = mode === "code" ? props.onAddCodeFolders : undefined;
+  const addCodeFolders = mode === THREAD_ROUTE.checkout ? props.onAddCodeFolders : undefined;
   const [addingSeveral, setAddingSeveral] = useState(
     props.initialSeveralFolders === true && addCodeFolders !== undefined,
   );
 
-  const github = mode === "code" ? props.github : undefined;
+  const github = mode === THREAD_ROUTE.checkout ? props.github : undefined;
   // The GitHub picker has its footer and Cancel; its later steps draw their
   // own answers, so there the dialog keeps its close mark.
   const [githubPicking, setGithubPicking] = useState(true);
@@ -338,7 +339,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         mode,
         projectName,
         receiptId,
-        ...(mode === "code" ? [initializeGitRepository] : []),
+        ...(mode === THREAD_ROUTE.checkout ? [initializeGitRepository] : []),
       );
       if (!alive.current || operation !== operationGeneration.current) return;
       if (projectId !== undefined) {
@@ -398,7 +399,11 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
       return;
     }
     if (projectNameProblem(name) !== undefined || submitting) return;
-    void createProject(chosen.receiptId, normalized, mode === "code" && initializeGit);
+    void createProject(
+      chosen.receiptId,
+      normalized,
+      mode === THREAD_ROUTE.checkout && initializeGit,
+    );
   }
 
   /**
@@ -415,7 +420,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
       setFailure(undefined);
       let selection: Awaited<ReturnType<OctantHostBridge["selectProjectRoot"]>>;
       try {
-        selection = await bridge.selectProjectRoot("code");
+        selection = await bridge.selectProjectRoot(THREAD_ROUTE.checkout);
       } catch (error) {
         // A failed native pick is host state the person can act on, not a
         // reason for the destination step to sit idle without a word.
@@ -456,7 +461,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     return createProject(
       receiptId,
       displayName,
-      mode === "code" && (selection?.initializeGit ?? true),
+      mode === THREAD_ROUTE.checkout && (selection?.initializeGit ?? true),
     );
   }
 
@@ -467,7 +472,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         addFolders={addCodeFolders}
         {...(selectProjectRoots === undefined
           ? {}
-          : { chooseNative: () => selectProjectRoots("code") })}
+          : { chooseNative: () => selectProjectRoots(THREAD_ROUTE.checkout) })}
         {...(props.folderBrowseClient === undefined || props.hostId === undefined
           ? {}
           : { folderBrowse: { client: props.folderBrowseClient, hostId: props.hostId } })}
@@ -523,7 +528,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             <span className="project-dialog__folder-change">Change</span>
           )}
         </OctantButton>
-        {mode === "code" ? (
+        {mode === THREAD_ROUTE.checkout ? (
           <label className="project-dialog__git-init" htmlFor="project-initialize-git">
             <OctantCheckbox
               checked={initializeGit}
@@ -698,7 +703,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
               cloneClient={github.cloneClient}
               client={github.client}
               createProject={(projectName, receiptId) =>
-                props.onCreate("code", projectName, receiptId)
+                props.onCreate(THREAD_ROUTE.checkout, projectName, receiptId)
               }
               hostName={github.hostName}
               {...(props.initialGithubMode === undefined
@@ -722,9 +727,14 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
                   })}
               onProjectCreated={(projectId, projectName, options) => {
                 if (options === undefined) {
-                  props.onCreated(decodeProjectId(projectId), "code", projectName);
+                  props.onCreated(decodeProjectId(projectId), THREAD_ROUTE.checkout, projectName);
                 } else {
-                  props.onCreated(decodeProjectId(projectId), "code", projectName, options);
+                  props.onCreated(
+                    decodeProjectId(projectId),
+                    THREAD_ROUTE.checkout,
+                    projectName,
+                    options,
+                  );
                 }
               }}
             />
@@ -744,7 +754,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
                 }
               : {})}
             hostId={props.hostId}
-            mode="code"
+            mode={THREAD_ROUTE.checkout}
             onCancel={() => {
               if (browsing === "destination") settleDestinationChoice(undefined);
               else setBrowsing(undefined);

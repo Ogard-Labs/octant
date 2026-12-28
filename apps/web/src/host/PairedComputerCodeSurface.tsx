@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/remote-shell.css";
 import "../styles/local-servers.css";
 import { BackToInbox, InboxNavigationContext } from "../inbox/inboxNavigation";
@@ -195,7 +196,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
         observedByInstance: providerController.observedByInstance,
         providerOrder: providerController.defaults.providerOrder,
         hiddenModels: providerController.defaults.hiddenModels,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
       }),
     [
       providerController.instances,
@@ -217,7 +218,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
             if (draftComputers && hostId !== LOCAL_HOST_ID) draftComputers.select(hostId);
             else props.onSelectHost(hostId);
           }}
-          requiredCapability="code"
+          requiredCapability={THREAD_ROUTE.checkout}
           {...(props.viewScope === undefined ? {} : { viewScope: props.viewScope })}
         />
       </div>

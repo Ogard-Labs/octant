@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
@@ -56,7 +57,7 @@ export async function listEscalationsForWindow(
     const worker = listed.get(escalation.workerThreadId);
     if (worker === undefined || !(await ports.admitsTurn(windowId, worker))) continue;
     rows.push({
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       kind: "question",
       projectId: worker.projectId,
       threadId: worker.id,
@@ -138,7 +139,10 @@ export async function answerEscalation(
   const answer = input.answer.trim();
   if (answer.length === 0) return refused("Write an answer first.");
   if (ports.answering.has(escalationId)) return refused(ON_THE_WAY);
-  const scope = decodeThreadMessageQueueScope({ mode: "code", threadId: workerThreadId });
+  const scope = decodeThreadMessageQueueScope({
+    mode: THREAD_ROUTE.checkout,
+    threadId: workerThreadId,
+  });
   const execute = (fields: Record<string, unknown>) =>
     ports.queue.execute(
       windowId,
@@ -176,7 +180,10 @@ export async function answerEscalation(
         kind: "enqueue",
         expectedVersion,
         messageId,
-        payload: { mode: "code", prompt: answerPrompt(escalation, answer, open.length > 1) },
+        payload: {
+          mode: THREAD_ROUTE.checkout,
+          prompt: answerPrompt(escalation, answer, open.length > 1),
+        },
       });
       if (sent.status === "conflict") continue;
       if (sent.status === "refused") return refused(sent.message ?? refusalText(sent.reason));

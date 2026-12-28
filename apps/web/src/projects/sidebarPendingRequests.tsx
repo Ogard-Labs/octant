@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts";
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import {
@@ -85,7 +86,11 @@ export const SidebarPendingRequestsContext = createContext<SidebarPendingRequest
   undefined,
 );
 
-const EVERY_MODE: ReadonlyArray<ThreadRoute> = ["chat", "work", "code"];
+const EVERY_MODE: ReadonlyArray<ThreadRoute> = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+];
 
 /**
  * Whether a row may answer this request in place. Only an approval the host

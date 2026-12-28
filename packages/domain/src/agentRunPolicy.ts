@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRun,
   AgentRunAuthority,
@@ -556,14 +557,14 @@ export function validateWorkspaceReceipt(
   if (workspace.mode !== mode) {
     reject("invalid-workspace", "Workspace receipt mode must match routing mode.");
   }
-  if (workspace.kind === "chat-virtual" && mode !== "chat") {
+  if (workspace.kind === "chat-virtual" && mode !== THREAD_ROUTE.text) {
     reject("invalid-workspace", "A virtual workspace requires a thread without a folder.");
   }
-  if (workspace.kind === "work-root" && mode !== "work") {
+  if (workspace.kind === "work-root" && mode !== THREAD_ROUTE.folder) {
     reject("invalid-workspace", "A root workspace requires a folder grant.");
   }
   if (workspace.kind === "code-worktree") {
-    if (mode !== "code") {
+    if (mode !== THREAD_ROUTE.checkout) {
       reject("invalid-workspace", "A worktree requires a checkout.");
     }
     if (!workspace.verified) {

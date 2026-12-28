@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { basename, resolve } from "node:path";
 import {
@@ -12,7 +14,7 @@ export type ProjectCliCommand =
   | {
       readonly action: "add";
       readonly path: string;
-      readonly projectType: "work" | "code";
+      readonly projectType: FolderBoundRoute;
       readonly name?: string;
     }
   | { readonly action: "remove"; readonly name: string }
@@ -42,8 +44,8 @@ export function resolveProjectCliCommand(
   if (action === "add") {
     const [path] = rest;
     if (path === undefined || rest.length !== 1) return undefined;
-    const type = flags.type ?? "code";
-    if (type !== "work" && type !== "code") return undefined;
+    const type = flags.type ?? THREAD_ROUTE.checkout;
+    if (type !== THREAD_ROUTE.folder && type !== THREAD_ROUTE.checkout) return undefined;
     const name = flags.name;
     if (name !== undefined && (typeof name !== "string" || name.trim() === "")) return undefined;
     return {
@@ -81,7 +83,7 @@ export async function addProject(
   input: {
     /** An absolute folder path. */
     readonly path: string;
-    readonly projectType: "work" | "code";
+    readonly projectType: FolderBoundRoute;
     readonly name?: string;
   },
 ): Promise<
@@ -108,7 +110,8 @@ export async function addProject(
     path: "/api/projects/commands",
     method: "POST",
     body: {
-      kind: input.projectType === "work" ? "create-work-project" : "create-code-project",
+      kind:
+        input.projectType === THREAD_ROUTE.folder ? "create-work-project" : "create-code-project",
       projectId: randomUUID(),
       expectedVersion: 0,
       name,
@@ -165,7 +168,7 @@ export async function runProjectCliCommand(input: RunProjectCliCommandInput): Pr
     return 1;
   }
   if (command.action === "access") {
-    if (project.type !== "code") {
+    if (project.type !== THREAD_ROUTE.checkout) {
       input.stderr.write(
         `Project ${project.name} cannot remember Full access. Set access for each thread instead.\n`,
       );

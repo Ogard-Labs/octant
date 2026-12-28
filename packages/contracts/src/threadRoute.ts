@@ -5,6 +5,11 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 /** Resource and wire routing for one thread. The route does not confer access. */
 export const ThreadRoute = Schema.Literals(THREAD_ROUTES);
 export type ThreadRoute = typeof ThreadRoute.Type;
+export const isThreadRoute = Schema.is(ThreadRoute);
+
+/** Routes that require a folder binding. Callers still verify each grant. */
+export const FolderBoundRoute = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
+export type FolderBoundRoute = typeof FolderBoundRoute.Type;
 
 export const ProductSurfaceSettings = Schema.Struct({
   textThreadsEnabled: Schema.Boolean,

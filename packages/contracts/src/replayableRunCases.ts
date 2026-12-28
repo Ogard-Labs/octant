@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -34,7 +34,7 @@ export type ReplayableRunCaseModel = typeof ReplayableRunCaseModel.Type;
 export const ReplayableRunCase = Schema.Struct({
   receiptId: FinishedReceiptId,
   threadId: GuidString,
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   request: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_REPLAYABLE_RUN_CASE_REQUEST_LENGTH),

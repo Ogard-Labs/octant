@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   MAX_ARTIFACT_LIBRARY_ENTRIES,
@@ -49,7 +50,7 @@ export interface ArtifactLibraryProjectRecord {
 const SCRATCH_PROJECT_LABEL = "No Project";
 
 function isScratchLibraryProject(project: ArtifactLibraryProjectRecord): boolean {
-  return project.type !== "chat" && project.origin === "scratch";
+  return project.type !== THREAD_ROUTE.text && project.origin === "scratch";
 }
 
 export interface ArtifactLibraryServiceDependencies {

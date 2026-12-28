@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   CodePlannerDesignation,
   CodePlannerDesignationRefusalReason,
@@ -61,7 +62,7 @@ function requireActiveCodeProject(
   if (project === undefined) {
     return refusal("project-unavailable", "The Project was not found.");
   }
-  if (project.type !== "code") {
+  if (project.type !== THREAD_ROUTE.checkout) {
     return refusal("project-unavailable", "Board coordinators are unavailable for this Project.");
   }
   if (project.lifecycle !== "active") {

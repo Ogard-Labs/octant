@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_CHAT_NAVIGATION_THREADS,
   type GlobalSequence,
@@ -175,13 +176,18 @@ export function decodeThreadListCursor(
     .toString("utf8")
     .split("\u0000");
   if (rest.length > 0 || timestamp === undefined || threadId === undefined) return undefined;
-  if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+  if (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+    return undefined;
   const time = decodeThreadPageTime(timestamp);
   if (threadId === "" || time === undefined) return undefined;
   return { ...time, mode, threadId };
 }
 
-const MODE_ORDER: Readonly<Record<ThreadListMode, number>> = { chat: 0, work: 1, code: 2 };
+const MODE_ORDER: Readonly<Record<ThreadListMode, number>> = {
+  [THREAD_ROUTE.text]: 0,
+  [THREAD_ROUTE.folder]: 1,
+  [THREAD_ROUTE.checkout]: 2,
+};
 
 function compareTiebreak(left: CursorPosition, right: CursorPosition): number {
   if (left.mode !== right.mode) return MODE_ORDER[left.mode] - MODE_ORDER[right.mode];
@@ -316,7 +322,7 @@ export class ThreadListService<
               count: ordered.length - take,
               before: encodeThreadListCursor(
                 last === undefined
-                  ? { timestamp: START_TIMESTAMP, mode: "chat", threadId: "start" }
+                  ? { timestamp: START_TIMESTAMP, mode: THREAD_ROUTE.text, threadId: "start" }
                   : threadPosition(last, "settled"),
               ),
             },
@@ -349,7 +355,7 @@ export class ThreadListService<
     const now = new Date(this.#sources.now()).toISOString();
     // Navigation reads omit archived folder and checkout threads. Use the same
     // authorized listing as Search only when the person requests Archive.
-    if (shelf === "archived" && mode !== "chat") {
+    if (shelf === "archived" && mode !== THREAD_ROUTE.text) {
       const source = this.#sources[mode];
       if (source.listSearchableThreads !== undefined) {
         const visible = await source.listSearchableThreads(windowId);
@@ -358,7 +364,7 @@ export class ThreadListService<
         );
       }
     }
-    if (mode === "chat") {
+    if (mode === THREAD_ROUTE.text) {
       const chat = this.#sources.chat;
       const visible = chat.listSearchableThreads();
       if (shelf === "archived") {
@@ -385,13 +391,13 @@ export class ThreadListService<
         return candidate(mode, thread, row, now, {});
       });
     }
-    if (mode === "work") {
+    if (mode === THREAD_ROUTE.folder) {
       const work = await this.#sources.work.navigation(windowId);
       const reports = new Map(work.runtime.map((row) => [String(row.threadId), row] as const));
       const coordinators = new Set((work.coordinatorThreadIds ?? []).map(String));
       return work.threads.flatMap((thread) =>
         candidate(
-          "work",
+          THREAD_ROUTE.folder,
           thread,
           reports.get(String(thread.id)),
           now,
@@ -409,7 +415,7 @@ export class ThreadListService<
       const moved = activity.get(String(thread.id));
       const lastSequence = moved?.lastSequence;
       return candidate(
-        "code",
+        THREAD_ROUTE.checkout,
         thread,
         report === undefined ? undefined : { ...report, lastSequence },
         now,
@@ -464,14 +470,14 @@ function candidate(
       ? {}
       : { providerInstanceId: String(thread.providerInstanceId) }),
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-    ...(mode === "chat" && thread.toolsOff === true ? { toolsOff: true as const } : {}),
+    ...(mode === THREAD_ROUTE.text && thread.toolsOff === true ? { toolsOff: true as const } : {}),
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
     ...(thread.autoSettle === undefined ? {} : { autoSettle: thread.autoSettle }),
     ...(thread.settledBy === undefined ? {} : { settledBy: thread.settledBy }),
     ...(!archived &&
     thread.completedAt === undefined &&
-    ((mode === "code" && thread.markedDoneAt !== undefined) ||
-      (mode === "work" && thread.completionConfirmed === true))
+    ((mode === THREAD_ROUTE.checkout && thread.markedDoneAt !== undefined) ||
+      (mode === THREAD_ROUTE.folder && thread.completionConfirmed === true))
       ? { legacyDone: true as const }
       : {}),
     ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),

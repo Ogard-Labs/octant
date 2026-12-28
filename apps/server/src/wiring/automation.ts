@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
@@ -247,7 +249,7 @@ export type AutomationDependencies = {
   readonly windowHoldsProject?: (
     windowId: WindowId,
     projectId: ProjectId,
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ) => boolean;
   readonly integrationEventSources: IntegrationEventSourceProvider;
   /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
@@ -622,7 +624,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         decodeThreadMessageQueueScope({ mode: input.mode, threadId: input.threadId }),
       ) === true;
     const harnessWaiting = deps.threadAwaitsHarnessApproval?.(input.threadId) === true;
-    if (input.mode === "chat") {
+    if (input.mode === THREAD_ROUTE.text) {
       let view;
       try {
         view = readToolEnabledChatView(
@@ -667,7 +669,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       return {
         kind: "present",
         threadId: String(thread.id),
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         projectId: String(thread.projectId),
         working: folderlessThreadService.isTurnActive(thread.id),
         hasOpenRequest: hasOpenQuestion || harnessWaiting,
@@ -678,7 +680,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         ...(latestCompletedTurn === undefined ? {} : { latestCompletedTurn }),
       };
     }
-    if (input.mode === "work") {
+    if (input.mode === THREAD_ROUTE.folder) {
       const thread = folderThreadProjection.read(decodeThreadId(input.threadId));
       if (thread === undefined) return { kind: "unavailable", reason: "missing" };
       if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") {
@@ -717,7 +719,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       return {
         kind: "present",
         threadId: String(thread.id),
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectId: String(thread.projectId),
         working:
           liveTurns.read(String(thread.id)) !== undefined ||
@@ -763,7 +765,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     return {
       kind: "present",
       threadId: String(thread.id),
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: String(thread.projectId),
       working: liveTurns.read(String(thread.id)) !== undefined,
       hasOpenRequest: deps.checkoutTurnAwaitsPerson?.(String(thread.id)) === true || harnessWaiting,
@@ -799,15 +801,15 @@ export function wireAutomation(deps: AutomationDependencies) {
     };
     for (const thread of persistence.readThreadsWithCheckout()) {
       if (thread.lifecycle === "archived") continue;
-      if (input.accessible.get(String(thread.projectId)) !== "code") continue;
+      if (input.accessible.get(String(thread.projectId)) !== THREAD_ROUTE.checkout) continue;
       const facts = readFinishWaitTarget({
         threadId: String(thread.id),
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: String(thread.projectId),
       });
       candidates.push({
         threadId: String(thread.id),
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: thread.projectId,
         projectName: projectName(String(thread.projectId)),
         title: thread.title,
@@ -819,15 +821,15 @@ export function wireAutomation(deps: AutomationDependencies) {
     }
     for (const thread of folderThreadProjection.list()) {
       if (thread.lifecycle !== "active") continue;
-      if (input.accessible.get(String(thread.projectId)) !== "work") continue;
+      if (input.accessible.get(String(thread.projectId)) !== THREAD_ROUTE.folder) continue;
       const facts = readFinishWaitTarget({
         threadId: String(thread.id),
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectId: String(thread.projectId),
       });
       candidates.push({
         threadId: String(thread.id),
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectId: thread.projectId,
         projectName: projectName(String(thread.projectId)),
         title: thread.title,
@@ -839,15 +841,15 @@ export function wireAutomation(deps: AutomationDependencies) {
     }
     for (const thread of persistence.readThreadsWithoutFolder()) {
       if (thread.lifecycle !== "active" || thread.projectId === undefined) continue;
-      if (input.accessible.get(String(thread.projectId)) !== "chat") continue;
+      if (input.accessible.get(String(thread.projectId)) !== THREAD_ROUTE.text) continue;
       const facts = readFinishWaitTarget({
         threadId: String(thread.id),
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         projectId: String(thread.projectId),
       });
       candidates.push({
         threadId: String(thread.id),
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         projectId: thread.projectId,
         projectName: projectName(String(thread.projectId)),
         title: thread.title,
@@ -946,7 +948,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     const project = persistence.readProject(projectId);
     const settings = persistence.readCheckoutSettings()?.settings;
     return defaultPermissionModeFor({
-      project: project?.type === "code" ? project : undefined,
+      project: project?.type === THREAD_ROUTE.checkout ? project : undefined,
       settings: {
         defaultExecutionPolicy: settings?.defaultExecutionPolicy ?? "approval-gated",
         defaultAutoApprove: settings?.defaultAutoApprove,
@@ -981,7 +983,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         kind: "unavailable",
         message: "The bound Project checkout has no available source branch.",
       } as const;
-      if (binding.kind !== "code") return none;
+      if (binding.kind !== THREAD_ROUTE.checkout) return none;
       // A server Project's branch is read on its server, which is also the
       // run's first contact with it: one that cannot be reached runs nothing.
       const onServer = await serverRoutineSourceBranch(
@@ -1177,7 +1179,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     },
     readCodeCheckoutAvailable: (input) => {
       const project = persistence.readProject(input.projectId as never);
-      if (project === undefined || project.type !== "code") return false;
+      if (project === undefined || project.type !== THREAD_ROUTE.checkout) return false;
       const latest =
         "bindingHistory" in project ? project.bindingHistory.at(-1)?.revisionId : undefined;
       if (String(latest) !== input.bindingRevisionId) {
@@ -1271,14 +1273,14 @@ export function wireAutomation(deps: AutomationDependencies) {
       )
         return "busy";
       if (run.firstTurnAcceptance === undefined) continue;
-      if (run.definitionSnapshot.mode === "work") {
+      if (run.definitionSnapshot.mode === THREAD_ROUTE.folder) {
         const turn = folderTurnProjection.lookup(
           decodeFolderTurnRequestId(String(run.firstTurnRequestId)),
         );
         if (turn === undefined) return "unknown";
         if (String(turn.threadId) !== String(run.threadId)) return "unknown";
         if (!["completed", "failed", "cancelled"].includes(turn.status)) return "busy";
-      } else if (run.definitionSnapshot.mode === "code") {
+      } else if (run.definitionSnapshot.mode === THREAD_ROUTE.checkout) {
         const observed = readCodeRoutineTurn(run);
         if (observed === undefined) return "unknown";
         if (String(observed.turn.sessionId) !== String(run.firstTurnRequestId)) return "unknown";
@@ -1327,7 +1329,8 @@ export function wireAutomation(deps: AutomationDependencies) {
       return false;
     const facts = resolveAutomationAuthorityLiveFacts(automationAuthorityDeps, { definition, run });
     if (
-      (facts.project?.type !== "work" && facts.project?.type !== "code") ||
+      (facts.project?.type !== THREAD_ROUTE.folder &&
+        facts.project?.type !== THREAD_ROUTE.checkout) ||
       revalidateAutomationAuthority({ definition, run, facts }).kind !== "ok"
     )
       return false;
@@ -1371,7 +1374,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     readonly threadId: string;
   }): FolderThreadAccess | undefined => {
     try {
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         const thread = folderThreadProjection.read(decodeThreadId(threadId));
         return thread === undefined ||
           thread.lifecycle === "deleting" ||
@@ -1379,7 +1382,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           ? undefined
           : thread.access;
       }
-      if (mode !== "code") return undefined;
+      if (mode !== THREAD_ROUTE.checkout) return undefined;
       const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
       return thread === undefined
         ? undefined
@@ -1397,13 +1400,13 @@ export function wireAutomation(deps: AutomationDependencies) {
     readonly projectId: string;
   }): FolderThreadAccess | undefined => {
     try {
-      if (mode === "code")
+      if (mode === THREAD_ROUTE.checkout)
         return folderThreadAccessOfPermissionMode(
           codeProjectNewThreadMode(decodeProjectId(projectId)),
         );
-      if (mode !== "work") return undefined;
+      if (mode !== THREAD_ROUTE.folder) return undefined;
       const project = persistence.readProject(decodeProjectId(projectId));
-      return project?.type === "work"
+      return project?.type === THREAD_ROUTE.folder
         ? workProjectNewThreadAccess(project, folderThreadProjection.settings()?.defaultAccess)
         : undefined;
     } catch {
@@ -1418,7 +1421,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     readonly mode: AutomationMode;
     readonly threadId: AutomationThreadId;
   }): AutomationFollowUpThreadFacts => {
-    if (mode === "chat") {
+    if (mode === THREAD_ROUTE.text) {
       const folderlessThreadId = decodeThreadId(String(threadId));
       let thread;
       try {
@@ -1443,7 +1446,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         modelId: String(thread.modelId),
       };
     }
-    if (mode === "work") {
+    if (mode === THREAD_ROUTE.folder) {
       const thread = folderThreadProjection.read(decodeThreadId(String(threadId)));
       if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
         return { kind: "missing" };
@@ -1481,7 +1484,8 @@ export function wireAutomation(deps: AutomationDependencies) {
     mode,
     threadId,
   }: Parameters<typeof readRoutineThread>[0]) => {
-    if (mode !== "code" || !(checkoutThreadService instanceof CheckoutThreadService)) return;
+    if (mode !== THREAD_ROUTE.checkout || !(checkoutThreadService instanceof CheckoutThreadService))
+      return;
     await checkoutThreadService.recheckUnavailableCheckout(
       ROUTINE_HOST_SCOPE_ID,
       decodeThreadId(String(threadId)),
@@ -1603,7 +1607,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         )
           return refused("binding-mismatch", "The workflow's event source changed.");
         if (
-          definition.mode === "code" &&
+          definition.mode === THREAD_ROUTE.checkout &&
           trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID
         ) {
           triggerPullRequest = source.approvedPullRequest?.(receipt.event);
@@ -1754,7 +1758,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     },
     settleQuietRun: (run) => {
       const { mode, projectId } = run.definitionSnapshot;
-      if (run.threadId === undefined || mode === "chat") return false;
+      if (run.threadId === undefined || mode === THREAD_ROUTE.text) return false;
       const threadId = String(run.threadId);
       // Missing request readers are unknown, never permission to hide an ask.
       if (
@@ -1767,10 +1771,11 @@ export function wireAutomation(deps: AutomationDependencies) {
       )
         return false;
       const facts = readFinishWaitTarget({ threadId, mode, projectId: String(projectId) }, true);
-      const turnId = mode === "work" ? automationFolderTurnId(run) : automationCodeOperationId(run);
+      const turnId =
+        mode === THREAD_ROUTE.folder ? automationFolderTurnId(run) : automationCodeOperationId(run);
       const wakeups = threadWakeups.service?.list(mode, threadId);
       if (!quietRoutineTargetIsClear(facts, turnId, wakeups?.length)) return false;
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         const id = decodeThreadId(threadId);
         if (deps.workRequestService === undefined) return false;
         const activity = deps.observeFolderThreadRuntime?.(id);
@@ -1887,7 +1892,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     sources: [
       codeCompletedThreadSource,
       {
-        mode: "chat" as const,
+        mode: THREAD_ROUTE.text,
         threads: () =>
           readThreadsWithoutFolder(persistence.connection, { settledOnly: true }).filter(
             (thread) => thread.toolsOff !== true,
@@ -1896,7 +1901,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           folderlessThreadService.archiveCompletedThread(decodeThreadId(threadId), input),
       },
       {
-        mode: "work" as const,
+        mode: THREAD_ROUTE.folder,
         threads: () =>
           folderThreadProjection
             .list()
@@ -1926,17 +1931,17 @@ export function wireAutomation(deps: AutomationDependencies) {
       deps.threadMessageQueue?.hasQueued(decodeThreadMessageQueueScope({ mode, threadId })) ===
       true,
     hasWakeup: (mode, threadId) =>
-      mode !== "chat" && (threadWakeups.service?.list(mode, threadId).length ?? 0) > 0,
+      mode !== THREAD_ROUTE.text && (threadWakeups.service?.list(mode, threadId).length ?? 0) > 0,
     hasRoutine: (threadId) =>
       persistence.automationProjection
         .listDefinitions()
         .some((definition) => routineHoldsThread(definition, threadId)),
     hasPendingDecision: (mode, threadId) => {
-      if (mode === "code") {
+      if (mode === THREAD_ROUTE.checkout) {
         const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         return thread !== undefined && deps.checkoutTurnDecisions?.forThread(thread) !== undefined;
       }
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         const id = decodeThreadId(threadId);
         const thread = folderThreadProjection.read(id);
         return (
@@ -1952,20 +1957,20 @@ export function wireAutomation(deps: AutomationDependencies) {
     sources: [
       codeInactiveThreadSource === undefined
         ? undefined
-        : { ...codeInactiveThreadSource, held: quietThreadHeld("code") },
+        : { ...codeInactiveThreadSource, held: quietThreadHeld(THREAD_ROUTE.checkout) },
       {
-        mode: "chat" as const,
+        mode: THREAD_ROUTE.text,
         threads: () =>
           persistence.readThreadsWithoutFolder().filter((thread) => thread.toolsOff !== true),
         lastActivity: () => readFolderlessThreadActivityTimes(persistence.connection),
         lastActivityOf: (threadId: string) =>
           readFolderlessThreadActivityTime(persistence.connection, threadId),
-        held: quietThreadHeld("chat"),
+        held: quietThreadHeld(THREAD_ROUTE.text),
         settle: (threadId: string, input: InactiveSettleInput) =>
           folderlessThreadService.settleInactiveThread(decodeThreadId(threadId), input),
       },
       {
-        mode: "work" as const,
+        mode: THREAD_ROUTE.folder,
         threads: () =>
           folderThreadProjection
             .list()
@@ -1983,7 +1988,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         },
         lastActivityOf: (threadId: string) =>
           folderTurnProjection.latestForThread(decodeThreadId(threadId))?.updatedAt,
-        held: quietThreadHeld("work"),
+        held: quietThreadHeld(THREAD_ROUTE.folder),
         settle: (threadId: string, input: InactiveSettleInput) =>
           folderThreadService.settleInactiveThread(decodeThreadId(threadId), input),
       },
@@ -2089,7 +2094,7 @@ export function wireAutomation(deps: AutomationDependencies) {
                 return undefined;
               if (
                 principal.kind === "local-window" &&
-                project.type !== "chat" &&
+                project.type !== THREAD_ROUTE.text &&
                 deps.windowHoldsProject?.(
                   decodeWindowId(String(principal.windowId)),
                   project.id,
@@ -2097,7 +2102,7 @@ export function wireAutomation(deps: AutomationDependencies) {
                 ) !== true
               )
                 return undefined;
-              if (principal.kind === "local-window" && project.type === "chat") {
+              if (principal.kind === "local-window" && project.type === THREAD_ROUTE.text) {
                 const projects = await projectService.bootstrap(
                   decodeWindowId(String(principal.windowId)),
                 );
@@ -2146,7 +2151,7 @@ export function wireAutomation(deps: AutomationDependencies) {
             const project = persistence.readProject(decodeProjectId(projectId));
             if (
               project?.lifecycle !== "active" ||
-              (project.type !== "work" && project.type !== "code")
+              (project.type !== THREAD_ROUTE.folder && project.type !== THREAD_ROUTE.checkout)
             )
               return undefined;
             const revision = project.bindingHistory.at(-1);
@@ -2156,13 +2161,13 @@ export function wireAutomation(deps: AutomationDependencies) {
               projectId: project.id,
               projectVersion: project.version,
             };
-            if (project.type === "work")
+            if (project.type === THREAD_ROUTE.folder)
               return {
                 ...base,
-                mode: "work",
+                mode: THREAD_ROUTE.folder,
                 binding: Schema.decodeUnknownSync(AutomationBindingReceipt)({
                   ...base,
-                  kind: "work",
+                  kind: THREAD_ROUTE.folder,
                   bindingRevisionId: revision.revisionId,
                   bindingReceiptId: workBindingReceiptId(projectId, revision.revisionId),
                 }),
@@ -2195,11 +2200,11 @@ export function wireAutomation(deps: AutomationDependencies) {
               return undefined;
             return {
               ...base,
-              mode: "code",
+              mode: THREAD_ROUTE.checkout,
               binding: Schema.decodeUnknownSync(AutomationBindingReceipt)({
                 ...base,
                 ...checkout,
-                kind: "code",
+                kind: THREAD_ROUTE.checkout,
                 bindingRevisionId: revision.revisionId,
                 worktreeReceiptId: codeWorktreeReceiptId({ ...identity, ...checkout }),
               }),
@@ -2247,7 +2252,11 @@ export function wireAutomation(deps: AutomationDependencies) {
   }) => {
     const turn = {
       windowId,
-      thread: { id: String(thread.id), mode: "code" as const, projectId: String(thread.projectId) },
+      thread: {
+        id: String(thread.id),
+        mode: THREAD_ROUTE.checkout,
+        projectId: String(thread.projectId),
+      },
       isAutomationOrigin: routineRun !== undefined || isRoutineHostScope(windowId),
       now: Date.now,
     };
@@ -2280,7 +2289,7 @@ export function wireAutomation(deps: AutomationDependencies) {
                 !secretFacts.windowCurrent(windowId)
                 ? undefined
                 : {
-                    mode: "code",
+                    mode: THREAD_ROUTE.checkout,
                     strict: resolveThreadStrict(String(thread.id)),
                     commandsConfined: false,
                     fullAccess: now.executionPolicy === "full-access",
@@ -2366,7 +2375,11 @@ export function wireAutomation(deps: AutomationDependencies) {
         ? undefined
         : createRoutineProposalTools({
             windowId,
-            thread: { id: String(thread.id), mode: "chat", projectId: String(thread.projectId) },
+            thread: {
+              id: String(thread.id),
+              mode: THREAD_ROUTE.text,
+              projectId: String(thread.projectId),
+            },
             isAutomationOrigin: isRoutineHostScope(windowId),
             proposals: routineProposalService,
             inThreadWaitsForCard: () =>
@@ -2386,7 +2399,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           deps.coordinatorService?.isCoordinator(threadId) === true &&
           deps.playbookService?.hasPlaybook(projectId, name) === true,
         readThread: (mode, threadId) => {
-          if (mode === "chat") {
+          if (mode === THREAD_ROUTE.text) {
             let thread;
             try {
               thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId));
@@ -2402,7 +2415,7 @@ export function wireAutomation(deps: AutomationDependencies) {
                   modelId: String(thread.modelId),
                 };
           }
-          if (mode === "work") {
+          if (mode === THREAD_ROUTE.folder) {
             const thread = folderThreadProjection.read(decodeThreadId(threadId));
             return thread === undefined
               ? undefined
@@ -2450,26 +2463,29 @@ export function wireAutomation(deps: AutomationDependencies) {
           if (serverProject !== undefined) {
             return {
               name: serverProject.name,
-              mode: serverProject.mode ?? "code",
+              mode: serverProject.mode ?? THREAD_ROUTE.checkout,
               active: true,
               version: 1,
               bindingRevisionId: String(
-                serverProject.mode === "work"
+                serverProject.mode === THREAD_ROUTE.folder
                   ? serverWorkBindingRevisionId(serverProject)
                   : serverCodeCheckout(serverProject).bindingRevisionId,
               ),
             };
           }
-          if (project?.type === "chat") {
+          if (project?.type === THREAD_ROUTE.text) {
             return {
               name: project.name,
-              mode: "chat",
+              mode: THREAD_ROUTE.text,
               active: project.lifecycle === "active",
               version: project.version,
               bindingRevisionId: undefined,
             };
           }
-          if (project === undefined || (project.type !== "work" && project.type !== "code")) {
+          if (
+            project === undefined ||
+            (project.type !== THREAD_ROUTE.folder && project.type !== THREAD_ROUTE.checkout)
+          ) {
             return undefined;
           }
           return {
@@ -2485,7 +2501,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         },
         checkoutAvailable: (checkoutId, repositoryId) => {
           const onServer = serverProjectStore.projects().some((project) => {
-            if (project.mode === "work") return false;
+            if (project.mode === THREAD_ROUTE.folder) return false;
             const derived = serverCodeCheckout(project).checkout;
             return (
               String(derived.id) === checkoutId && String(derived.repositoryId) === repositoryId
@@ -2544,9 +2560,10 @@ export function wireAutomation(deps: AutomationDependencies) {
     windowAuthorityStore,
     projects: projectService,
     serverProjects: () =>
-      serverProjectStore
-        .projects()
-        .map((project) => ({ id: String(project.id), mode: project.mode ?? "code" })),
+      serverProjectStore.projects().map((project) => ({
+        id: String(project.id),
+        mode: project.mode ?? THREAD_ROUTE.checkout,
+      })),
     ...automationHost,
     historyAvailable: () => automationHistoryAvailable,
     readRoutineThread,

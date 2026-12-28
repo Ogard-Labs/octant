@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import {
@@ -129,13 +130,13 @@ export function mobileTodoStartDraft(
     if (String(link.hostId) !== placement.hostId) continue;
     const projectId = String(link.projectId);
     if (placement.codeProjects.some((project) => project.projectId === projectId)) {
-      return { prompt, mode: "code", projectId };
+      return { prompt, mode: THREAD_ROUTE.checkout, projectId };
     }
     if (placement.workProjects.some((project) => project.projectId === projectId)) {
-      return { prompt, mode: "work", projectId };
+      return { prompt, mode: THREAD_ROUTE.folder, projectId };
     }
   }
-  return { prompt, mode: "chat" };
+  return { prompt, mode: THREAD_ROUTE.text };
 }
 
 /** The thread a Start made, named by the computer that owns it. */

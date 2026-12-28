@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import {
   LOCAL_HOST_ID,
@@ -1234,7 +1235,7 @@ export interface AgentRunTargetAvailabilityInput {
     instanceId: ProviderInstance["id"],
   ) => Parameters<typeof modelCanTakeDelegatedWork>[1] | undefined;
   readonly isTargetAllowed: (
-    project: Exclude<Project, { readonly type: "chat" }>,
+    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
     providerInstanceId: ProviderInstance["id"],
     modelId: ProviderModel["id"],
   ) => boolean;
@@ -1300,7 +1301,7 @@ export function agentRunTargetAvailability(input: AgentRunTargetAvailabilityInpu
       continue;
     }
     const models =
-      project === undefined || project.type === "chat"
+      project === undefined || project.type === THREAD_ROUTE.text
         ? serving
         : serving.filter((model) => input.isTargetAllowed(project, instance.id, model.id));
     if (models.length === 0) {

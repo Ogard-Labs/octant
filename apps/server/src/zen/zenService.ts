@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ZenError,
   type ZenCommand,
@@ -126,7 +128,7 @@ export interface ZenProjectBrowserPort {
   readonly resolve: (
     windowId: WindowId,
     projectId: ProjectId,
-  ) => { readonly mode: "work" | "code" } | undefined;
+  ) => { readonly mode: FolderBoundRoute } | undefined;
 }
 
 function focusZoneReason(code: ZenFocusZoneRejectionCode): ZenFailureReason {
@@ -458,7 +460,7 @@ export class ZenService {
       windowId,
       decodeZenThreadCatalogRef(`code:${String(request.threadId)}`),
     );
-    if (entry === undefined || entry.sourceContext.threadKind !== "code") {
+    if (entry === undefined || entry.sourceContext.threadKind !== THREAD_ROUTE.checkout) {
       throw new ZenError({ reason: "unavailable-source", spaceId: space.spaceId });
     }
     try {

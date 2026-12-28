@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
@@ -119,7 +120,7 @@ export function wireChildTools(deps: ChildToolsDependencies): {
   const tainted = (threadId: string) =>
     readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested;
   const parentThread = (host: AgentRunChildToolHost): ThreadWithCheckout | undefined => {
-    if (host.mode !== "code") return undefined;
+    if (host.mode !== THREAD_ROUTE.checkout) return undefined;
     return persistence.readThreadWithCheckout(decodeThreadId(host.parentThreadId));
   };
   const codeInput = (host: AgentRunChildToolHost): ChildCodeToolInput => ({

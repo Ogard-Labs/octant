@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { WaitingAskListener } from "../waitingAsk";
 import {
   decodeRoutineChangeRequest,
@@ -86,7 +87,7 @@ export type FinishWaitArmer = (input: {
 export interface WebhookRoutineCreateInput {
   readonly windowId: WindowId;
   readonly threadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: string;
   readonly name: string;
   readonly prompt: string;
@@ -162,7 +163,7 @@ export type WebhookSecretSetter = (
 export interface EventRoutineCreateInput {
   readonly windowId: WindowId;
   readonly threadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: string;
   readonly name: string;
   readonly prompt: string;

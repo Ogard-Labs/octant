@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   decodeHostAnswer,
@@ -271,7 +271,12 @@ export async function forkMobileFolderlessThread(input: {
       "The thread could not be forked. This thread is unchanged.",
     );
   }
-  return inboxRow(input.transport.hostId, "chat", result.thread, result.thread.updatedAt);
+  return inboxRow(
+    input.transport.hostId,
+    THREAD_ROUTE.text,
+    result.thread,
+    result.thread.updatedAt,
+  );
 }
 
 /** Rewinds a text thread in place. The caller already holds the removed message. */
@@ -324,7 +329,12 @@ export async function forkMobileFolderThread(input: {
         : "The thread could not be forked. This thread is unchanged.",
     );
   }
-  return inboxRow(input.transport.hostId, "work", result.thread, result.thread.updatedAt);
+  return inboxRow(
+    input.transport.hostId,
+    THREAD_ROUTE.folder,
+    result.thread,
+    result.thread.updatedAt,
+  );
 }
 
 /** Rewinds a folder thread's conversation; the host returns the removed prompt. */
@@ -450,7 +460,12 @@ export async function forkMobileCheckoutThread(input: {
       "The thread could not be forked. This thread is unchanged.",
     );
   }
-  return inboxRow(input.transport.hostId, "code", result.thread, result.thread.updatedAt);
+  return inboxRow(
+    input.transport.hostId,
+    THREAD_ROUTE.checkout,
+    result.thread,
+    result.thread.updatedAt,
+  );
 }
 
 export interface MobileCodeRewindPreview {

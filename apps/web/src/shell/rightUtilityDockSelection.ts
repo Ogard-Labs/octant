@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeBrowserContextId,
@@ -1119,5 +1120,10 @@ function isThreadUtilityDockKey(value: string): value is ThreadUtilityDockKey {
   const separator = value.indexOf(":");
   if (separator <= 0) return false;
   const mode = value.slice(0, separator);
-  return (mode === "chat" || mode === "work" || mode === "code") && value.length > separator + 1;
+  return (
+    (mode === THREAD_ROUTE.text ||
+      mode === THREAD_ROUTE.folder ||
+      mode === THREAD_ROUTE.checkout) &&
+    value.length > separator + 1
+  );
 }

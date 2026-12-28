@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { Schema } from "effect";
 import {
@@ -313,7 +314,7 @@ export class WorkRequestService {
    */
   record(input: WorkRequestRecordInput): WorkRequestServiceResult {
     const projectType = this.#projects.projectType(input.projectId);
-    if (projectType === "unknown" || projectType !== "work") {
+    if (projectType === "unknown" || projectType !== THREAD_ROUTE.folder) {
       return failure("not-found", "This request’s Project could not be found.");
     }
     if (!this.#projects.isActiveWorkProject(input.projectId)) {

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   noteTypedComposerText,
   threadDraftScope,
@@ -168,7 +169,8 @@ export function createCheckoutThreadControllers(): CheckoutThreadControllerRegis
     },
     restoreDraft: (threadId, prompt, refusal, typedByPerson, refusedTurn) => {
       const key = String(threadId);
-      if (typedByPerson === true) noteTypedComposerText(threadDraftScope("code", key), prompt);
+      if (typedByPerson === true)
+        noteTypedComposerText(threadDraftScope(THREAD_ROUTE.checkout, key), prompt);
       const controller = byThread.get(key);
       if (controller === undefined || controller.status !== "ready")
         draftWhenPublished.set(key, { prompt, refusal, refusedTurn });

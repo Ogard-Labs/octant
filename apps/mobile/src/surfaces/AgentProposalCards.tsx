@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { Text } from "../ui/Text";
@@ -368,7 +369,7 @@ function routineWords(request: RoutineAgentRequest): {
           : t`thread ${id} on another computer`;
       const effectText =
         request.action === "same-thread"
-          ? request.mode === "chat"
+          ? request.mode === THREAD_ROUTE.text
             ? t("It sends this prompt as a new turn in this thread.")
             : t(
                 "It sends this prompt as a new turn in this thread, at this thread's level when it runs.",
@@ -426,7 +427,7 @@ function routineWords(request: RoutineAgentRequest): {
   // The proposing turn's level, stored on the proposal; a text thread has none.
   // Without one, a run in this thread takes the thread's level and a new thread asks first.
   const levelClause =
-    request.mode === "chat"
+    request.mode === THREAD_ROUTE.text
       ? ""
       : request.runLevel !== undefined
         ? `, ${accessLevelPhrase(request.runLevel)}`

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadPendingRequest,
   type NativeHarnessApproval,
@@ -260,16 +261,16 @@ export async function listLeadQuestionRequests(
 ): Promise<ReadonlyArray<ThreadPendingRequest>> {
   const requests: ThreadPendingRequest[] = [];
   for (const lead of leadQuestions(sources)) {
-    if (lead.mode !== "work") continue;
+    if (lead.mode !== THREAD_ROUTE.folder) continue;
     const thread = await findableThread(sources, lead, windowId);
     if (thread === undefined) continue;
-    const text = modeText("work", "question", lead.question.prompt);
+    const text = modeText(THREAD_ROUTE.folder, "question", lead.question.prompt);
     if (text === undefined) continue;
-    const questionnaire = modeQuestionnaire("work", lead.question.questionnaire);
+    const questionnaire = modeQuestionnaire(THREAD_ROUTE.folder, lead.question.questionnaire);
     try {
       requests.push(
         decodeThreadPendingRequest({
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           kind: "lead-question",
           projectId: thread.projectId,
           threadId: lead.threadId,
@@ -292,7 +293,7 @@ export async function listLeadQuestionRequests(
  * summary as written.
  */
 function approvalText(mode: ThreadRoute, value: string): string | undefined {
-  if (mode !== "chat") return modeText(mode, "approval", value);
+  if (mode !== THREAD_ROUTE.text) return modeText(mode, "approval", value);
   const text = value.trim();
   return text.length === 0 ? undefined : text;
 }

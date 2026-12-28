@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   decodeThreadId,
@@ -220,7 +221,7 @@ export function wireShip(deps: ShipDependenciesWiring) {
       const workspace = readWindowReach(windowId);
       if (workspace === undefined) return false;
       try {
-        return windowAdmitsProject(workspace, "code", decodeProjectId(projectId));
+        return windowAdmitsProject(workspace, THREAD_ROUTE.checkout, decodeProjectId(projectId));
       } catch {
         return false;
       }

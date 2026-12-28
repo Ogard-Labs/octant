@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "./pull-request-reference.css";
 import type {
   CodeProjectPullRequestRow,
@@ -90,7 +91,7 @@ export function buildPullRequestCatalog(input: {
 
   for (const project of input.projects) {
     if (
-      project.type === "code" &&
+      project.type === THREAD_ROUTE.checkout &&
       project.lifecycle === "active" &&
       project.connectedRepository !== undefined
     ) {

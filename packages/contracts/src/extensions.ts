@@ -1,4 +1,3 @@
-import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CanvasExportContribution } from "./canvasExportContribution";
@@ -11,7 +10,7 @@ import {
 } from "./legacyExtensionDeclarations";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ToolExtensionId } from "./toolActions";
 import { MAX_VIDEO_REFERENCES, VideoModelCapabilities, type VideoPrice } from "./videoGeneration";
@@ -689,7 +688,7 @@ export const ExtensionPreviewViewerKind = Schema.Literals([
 ]);
 export type ExtensionPreviewViewerKind = typeof ExtensionPreviewViewerKind.Type;
 
-export const ExtensionBoardMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
+export const ExtensionBoardMode = FolderBoundRoute;
 export type ExtensionBoardMode = typeof ExtensionBoardMode.Type;
 
 export const ExtensionSidebarDestinationContribution = Schema.Struct({
@@ -996,7 +995,7 @@ export const ExtensionSkillCollision = Schema.Struct({
 export type ExtensionSkillCollision = typeof ExtensionSkillCollision.Type;
 
 export const StandaloneSkillScope = Schema.Struct({
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   projectId: ProjectId,
   threadRef: opaqueReference,
 });
@@ -1010,7 +1009,7 @@ export type StandaloneSkillScope = typeof StandaloneSkillScope.Type;
  * snapshot, while it drops an unknown field.
  */
 export const StandaloneSkillProjectScope = Schema.Struct({
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   projectId: ProjectId,
 });
 export type StandaloneSkillProjectScope = typeof StandaloneSkillProjectScope.Type;

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeProjectId,
   decodeProviderInstanceId,
@@ -110,8 +111,8 @@ function workspaceKindFor(
   mode: ThreadRoute,
   role: AgentRunRole,
 ): AgentRunControlResolvedFacts["workspaceKind"] {
-  if (mode === "chat") return "chat-virtual";
-  if (mode === "work") return "work-root";
+  if (mode === THREAD_ROUTE.text) return "chat-virtual";
+  if (mode === THREAD_ROUTE.folder) return "work-root";
   if (role !== "implementation" && role !== "review") {
     throw new AgentRunControlRefused(
       "unsupported",
@@ -123,14 +124,14 @@ function workspaceKindFor(
 
 function handleToRequestedWorkspace(handle: AgentRunWorkspaceHandle): AgentRunCreationWorkspace {
   if (handle.kind === "chat-virtual") {
-    return { kind: "chat-virtual", mode: "chat", receiptId: handle.receiptId };
+    return { kind: "chat-virtual", mode: THREAD_ROUTE.text, receiptId: handle.receiptId };
   }
   if (handle.kind === "work-root") {
-    return { kind: "work-root", mode: "work", receiptId: handle.receiptId };
+    return { kind: "work-root", mode: THREAD_ROUTE.folder, receiptId: handle.receiptId };
   }
   return {
     kind: "code-worktree",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     worktreeReceiptId: handle.worktreeReceiptId,
   };
 }
@@ -234,18 +235,18 @@ const PLACEHOLDER_RECEIPT_ID = "00000000-0000-4000-8000-000000000000";
 
 export function requestWorkspaceFor(admitted: AgentRunWorkspaceReceipt): AgentRunCreationWorkspace {
   if (admitted.kind === "chat-virtual") {
-    return { kind: "chat-virtual", mode: "chat" };
+    return { kind: "chat-virtual", mode: THREAD_ROUTE.text };
   }
   if (admitted.kind === "work-root") {
     return {
       kind: "work-root",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       receiptId: PLACEHOLDER_RECEIPT_ID as never,
     };
   }
   return {
     kind: "code-worktree",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     worktreeReceiptId: PLACEHOLDER_RECEIPT_ID as never,
   };
 }

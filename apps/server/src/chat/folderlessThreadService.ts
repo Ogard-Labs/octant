@@ -1,4 +1,8 @@
-import { THREAD_NAVIGATION_TOPIC, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_ROUTE,
+  THREAD_NAVIGATION_TOPIC,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { StalledTurnScope } from "../providers/turnBudget";
@@ -1767,7 +1771,7 @@ export class FolderlessThreadService {
     if (pool === undefined) return undefined;
 
     const activeHostId = LOCAL_HOST_ID;
-    const mode: ThreadRoute = "chat";
+    const mode: ThreadRoute = THREAD_ROUTE.text;
     // A disabled mixed-vendor pool remains bound to the thread's persisted
     // route.  Do not let the pool's arbitrary first candidate silently
     // become that route: a pool which omits it is invalid rather than an
@@ -1935,7 +1939,7 @@ export class FolderlessThreadService {
         configured: true,
         readiness: probe.readiness,
         modelAvailable: probedModel !== undefined,
-        compatibleModes: ["chat"],
+        compatibleModes: [THREAD_ROUTE.text],
         projectAllowed: true,
         profileAllowed: true,
         supportedCapabilities: [],
@@ -2479,7 +2483,7 @@ export class FolderlessThreadService {
       seenAttempts.add(String(attempt.id));
       const expectedVersion = this.#withAggregateHeadVersion(thread).version;
       pending.push({
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         kind: "question",
         ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
         threadId: thread.id,
@@ -3944,7 +3948,7 @@ export class FolderlessThreadService {
   #admitHarnessTurn(thread: ThreadWithoutFolder): void {
     const admission = this.#nativeHarness?.admitTurn?.({
       threadId: String(thread.id),
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       providerInstanceId: decodeProviderInstanceId(thread.providerInstanceId),
       modelId: decodeProviderModelId(thread.modelId),
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
@@ -3976,7 +3980,7 @@ export class FolderlessThreadService {
   ): Promise<() => void> {
     const acceptance = this.#nativeHarness?.acceptTurn?.({
       threadId: String(thread.id),
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       providerInstanceId: decodeProviderInstanceId(thread.providerInstanceId),
       modelId: decodeProviderModelId(thread.modelId),
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
@@ -4003,7 +4007,7 @@ export class FolderlessThreadService {
     // of a turn admitted before the thread held the artifact keeps the
     // request it was admitted as.
     const admitted = this.#admitPrompt?.({
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       threadId: String(sent.threadId),
       prompt: sent.prompt,
     });
@@ -4324,7 +4328,7 @@ export class FolderlessThreadService {
       const validation = validateAgentResultDelivery({
         delivery: requested,
         threadId: String(thread.id),
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         getById: (id) => this.#agentRuns?.getById(id),
       });
       if (validation.kind === "invalid")
@@ -4398,7 +4402,7 @@ export class FolderlessThreadService {
       const beforeAdmission = validateAgentResultDelivery({
         delivery: requested,
         threadId: String(thread.id),
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         getById: (id) => this.#agentRuns?.getById(id),
       });
       if (
@@ -4822,7 +4826,7 @@ export class FolderlessThreadService {
       }
       seen.add(key);
       const entry = byId.get(key);
-      if (entry === undefined || entry.report.parentMode !== "chat") {
+      if (entry === undefined || entry.report.parentMode !== THREAD_ROUTE.text) {
         throw new FolderlessThreadServiceError(
           decodeFolderlessThreadFailure({
             category: "invalid",
@@ -4986,7 +4990,7 @@ export class FolderlessThreadService {
             });
           return decodeConversationInputReference({
             source: {
-              mode: "chat",
+              mode: THREAD_ROUTE.text,
               threadId: String(source.id),
               attachmentId: String(id),
               projectId: source.projectId === undefined ? null : String(source.projectId),
@@ -5142,7 +5146,7 @@ export class FolderlessThreadService {
             beforeEvents: (connection) => {
               for (const content of copiedContent) this.#writePreparedContent(connection, content);
               copyThreadConnectorApps(connection, {
-                mode: "chat",
+                mode: THREAD_ROUTE.text,
                 fromThreadId: String(source.id),
                 toThreadId: String(branch.id),
                 turns: carriedAttempts,
@@ -5156,7 +5160,7 @@ export class FolderlessThreadService {
         for (const { turnKey, messages } of carriedSteered) {
           for (const message of messages) {
             journalThreadMessageSteered(this.#persistence.journal, {
-              mode: "chat",
+              mode: THREAD_ROUTE.text,
               threadId: String(branch.id),
               turnKey,
               ...message,
@@ -5447,7 +5451,7 @@ export class FolderlessThreadService {
     if (reason === "provider-switch" && source.from === undefined)
       return refuse("source-point-unavailable");
     const owned = selectionBelongsToThread(selection, {
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       id: String(thread.id),
       projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
     });
@@ -5527,7 +5531,7 @@ export class FolderlessThreadService {
         resumeCursor: previous.resumeCursor,
         sessionId: previous.providerSessionId,
         projectRoot: await this.#scratchStore.acquire(thread.id, { preserveContents: true }),
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         modelId: decodeProviderModelId(thread.modelId),
       })
       .catch(() => ({ status: "text", cause: "session-not-copied" }) as const);
@@ -7189,7 +7193,7 @@ export class FolderlessThreadService {
           });
         const prepared = await transfer?.prepare({
           owner: {
-            mode: "chat",
+            mode: THREAD_ROUTE.text,
             threadId: String(thread.id),
             projectId: thread.projectId === undefined ? null : String(thread.projectId),
           },
@@ -7222,7 +7226,7 @@ export class FolderlessThreadService {
                 .filter(
                   (item) =>
                     item.status === "included" &&
-                    item.input.source.mode === "chat" &&
+                    item.input.source.mode === THREAD_ROUTE.text &&
                     item.input.source.threadId === String(thread.id),
                 )
                 .map((item) => item.input.source.attachmentId),
@@ -7280,7 +7284,7 @@ export class FolderlessThreadService {
           returnedProvenance = await this.#resolveSideChatReturns({
             references: sideChatReturns ?? [],
             readerThreadId: String(thread.id),
-            mode: "chat",
+            mode: THREAD_ROUTE.text,
             ...(executionContext?.windowId === undefined
               ? {}
               : { windowId: executionContext.windowId }),
@@ -7820,7 +7824,7 @@ export class FolderlessThreadService {
           providerInstanceId,
           scratchRoot,
           sessionId: decodeProviderSessionId(this.#uuid()),
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           observeUsage: (usage) => {
             maintenanceTokens = usage.inputTokens + usage.outputTokens;
           },
@@ -9392,14 +9396,14 @@ export class FolderlessThreadService {
         preserveContents: driver.conversationOwnership === "provider",
       });
       const runtimeScratch = await this.#runtimeScratch?.forLaunch({
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         threadId: String(input.thread.id),
       });
       const reservationId = decodeCapacityReservationId(this.#uuid());
 
       const harnessScope: NativeHarnessTurnScope = {
         threadId: String(input.thread.id),
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         providerInstanceId,
         modelId: decodeProviderModelId(input.attempt.modelId),
         ...(input.thread.projectId === undefined ? {} : { projectId: input.thread.projectId }),
@@ -9439,7 +9443,8 @@ export class FolderlessThreadService {
               ...(titleFirstTurn === undefined
                 ? {}
                 : {
-                    onPromptSent: () => void titleFirstTurn("chat", input.thread.id, input.prompt),
+                    onPromptSent: () =>
+                      void titleFirstTurn(THREAD_ROUTE.text, input.thread.id, input.prompt),
                   }),
               ...(this.#outsideContentMarks === undefined
                 ? {}
@@ -9473,7 +9478,7 @@ export class FolderlessThreadService {
                 ? {}
                 : {
                     toolCallRecords: this.#toolCallRecorders({
-                      mode: "chat",
+                      mode: THREAD_ROUTE.text,
                       threadId: String(input.thread.id),
                       turnId: String(input.attempt.id),
                       callLimit: toolStepLimit,
@@ -9514,7 +9519,7 @@ export class FolderlessThreadService {
                 sessionNativeSetup(this.#persistence, {
                   providerInstanceId,
                   threadId: String(input.thread.id),
-                  mode: "chat",
+                  mode: THREAD_ROUTE.text,
                   executionPolicy: "approval-gated",
                 }),
               ),
@@ -10630,7 +10635,9 @@ export class FolderlessThreadService {
 
   #isActiveChatProject(projectId: Parameters<PersistenceService["readProject"]>[0]): boolean {
     const project = this.#persistence.readProject(projectId);
-    return project !== undefined && project.lifecycle === "active" && project.type === "chat";
+    return (
+      project !== undefined && project.lifecycle === "active" && project.type === THREAD_ROUTE.text
+    );
   }
 
   #assertActiveChatProject(projectId: Parameters<PersistenceService["readProject"]>[0]): void {

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { hostReadsProviderCatalogUnconfined } from "@octant/domain/guardrail-policy";
 import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
@@ -1084,7 +1085,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       readExtraSkillRoots,
       readProjects: () =>
         persistence.readProjects({ lifecycle: "active" }).flatMap((project) => {
-          if (project.type === "chat") return [];
+          if (project.type === THREAD_ROUTE.text) return [];
           const revision = project.bindingHistory.at(-1);
           return revision === undefined
             ? []
@@ -1100,9 +1101,11 @@ export function wireProviders(deps: ProvidersDependencies) {
       readThreads: () => [
         ...readCheckoutThreadsWithOwnWorkingDirectory(persistence.connection).map((thread) => ({
           ...thread,
-          mode: "code" as const,
+          mode: THREAD_ROUTE.checkout,
         })),
-        ...folderThreadProjection.list().map((thread) => ({ ...thread, mode: "work" as const })),
+        ...folderThreadProjection
+          .list()
+          .map((thread) => ({ ...thread, mode: THREAD_ROUTE.folder })),
       ],
       resolveWorkingDirectory: resolveBoundThreadWorkingDirectory,
       userGlobalSkillsRoot,
@@ -1298,7 +1301,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       persistence
         .readProjects({ lifecycle: "active" })
         .flatMap((project) =>
-          (project.type === "work" || project.type === "code") &&
+          (project.type === THREAD_ROUTE.folder || project.type === THREAD_ROUTE.checkout) &&
           "binding" in project &&
           typeof project.binding === "object" &&
           project.binding !== null &&
@@ -1425,9 +1428,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       readAncestor: (threadId) =>
         connectorHistoryAncestor(
           {
-            chat: (id) => persistence.readThreadWithoutFolder(id),
-            code: (id) => persistence.readThreadWithCheckout(id),
-            work: (id) => folderThreadProjection.read(id),
+            [THREAD_ROUTE.text]: (id) => persistence.readThreadWithoutFolder(id),
+            [THREAD_ROUTE.checkout]: (id) => persistence.readThreadWithCheckout(id),
+            [THREAD_ROUTE.folder]: (id) => folderThreadProjection.read(id),
           },
           threadId,
         ),
@@ -1805,7 +1808,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           projects: persistence
             .readProjects({ lifecycle: "active" })
             .flatMap((project) =>
-              project.type === "work" || project.type === "code"
+              project.type === THREAD_ROUTE.folder || project.type === THREAD_ROUTE.checkout
                 ? [{ projectId: project.id, name: project.name, type: project.type }]
                 : [],
             ),
@@ -1817,7 +1820,11 @@ export function wireProviders(deps: ProvidersDependencies) {
         }),
         set: (projectId, extensionId, pinned, actor) => {
           const project = persistence.readProject(decodeProjectId(projectId));
-          if (project === undefined || project.lifecycle !== "active" || project.type === "chat") {
+          if (
+            project === undefined ||
+            project.lifecycle !== "active" ||
+            project.type === THREAD_ROUTE.text
+          ) {
             return "refused";
           }
           return extensionProjectPinStore.set(projectId, extensionId, pinned, actor);
@@ -1976,7 +1983,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       uuid: randomUUID,
       readRecipe: (projectId) => {
         const project = persistence.readProject(decodeProjectId(projectId));
-        return project?.type === "code"
+        return project?.type === THREAD_ROUTE.checkout
           ? project.actions?.find((action) => action.preparesWorktrees === true)
           : undefined;
       },
@@ -2034,7 +2041,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const managedRootGrants = new ManagedRootGrantStore(randomUUID, processAuthorityNow);
     const setupRecipeForProject = (projectId: Parameters<typeof persistence.readProject>[0]) => {
       const project = persistence.readProject(projectId);
-      return project?.type === "code"
+      return project?.type === THREAD_ROUTE.checkout
         ? project.actions?.find((action) => action.preparesWorktrees === true)
         : undefined;
     };
@@ -2145,7 +2152,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const managedWorktreeRefsList: CodeWorktreeRefsPort["list"] = async (input, signal) => {
       const project = persistence.readProject(input.projectId);
-      if (project?.type !== "code") return [];
+      if (project?.type !== THREAD_ROUTE.checkout) return [];
       const entries = await listWorktreeRefs(project.binding.canonicalRoot, signal);
       return entries.map((entry) => decodeCodeWorktreeRef(entry));
     };
@@ -2154,7 +2161,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       signal,
     ) => {
       const project = persistence.readProject(input.projectId);
-      if (project?.type !== "code") return { names: [], truncated: true };
+      if (project?.type !== THREAD_ROUTE.checkout) return { names: [], truncated: true };
       const listed = await listBranchNames(project.binding.canonicalRoot, signal);
       return listed.status === "observed"
         ? { names: listed.names, truncated: listed.truncated }
@@ -2165,7 +2172,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       signal,
     ) => {
       const project = persistence.readProject(input.projectId);
-      if (project?.type !== "code") return { kind: "failed", reason: "unavailable" };
+      if (project?.type !== THREAD_ROUTE.checkout) return { kind: "failed", reason: "unavailable" };
       const revision = project.bindingHistory.at(-1);
       if (revision === undefined || revision.revisionId !== input.bindingRevisionId) {
         return { kind: "failed", reason: "unavailable" };

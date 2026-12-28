@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   EventActor,
   EventEnvelope,
@@ -277,7 +278,7 @@ class ReplayableRunCaseAccumulator {
       } catch {
         return;
       }
-      if (mark.mode !== "work" && mark.mode !== "code") return;
+      if (mark.mode !== THREAD_ROUTE.folder && mark.mode !== THREAD_ROUTE.checkout) return;
       const key = `${mark.mode}:${String(mark.threadId)}`;
       if (mark.leavesNoTrace) {
         this.#untraced.set(key, { mode: mark.mode, threadId: String(mark.threadId) });
@@ -290,7 +291,7 @@ class ReplayableRunCaseAccumulator {
     if (envelope.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       try {
         const purged = decodeThreadRetentionThreadPurged(envelope.payload);
-        if (purged.mode === "work" || purged.mode === "code") {
+        if (purged.mode === THREAD_ROUTE.folder || purged.mode === THREAD_ROUTE.checkout) {
           const ref: ReplayableRunCaseThreadRef = {
             mode: purged.mode,
             threadId: String(purged.threadId),
@@ -380,7 +381,7 @@ class ReplayableRunCaseAccumulator {
   }
 
   #snapshotInitialRequest(receipt: FinishedReceiptRecorded): InitialRequestSnapshot | undefined {
-    if (receipt.mode === "work") {
+    if (receipt.mode === THREAD_ROUTE.folder) {
       const turns = this.#folderTurns.get(receipt.threadId);
       if (turns === undefined || turns.length === 0) return undefined;
       const firstUserTurn = turns.find((turn) => !turn.isDelivery) ?? turns[0];
@@ -404,7 +405,7 @@ class ReplayableRunCaseAccumulator {
     receipt: FinishedReceiptRecorded,
     receiptSequence: number,
   ): ReplayableRunCaseModel | undefined {
-    if (receipt.mode === "work") {
+    if (receipt.mode === THREAD_ROUTE.folder) {
       const turns = this.#folderTurns.get(receipt.threadId) ?? [];
       if (receipt.turnId !== undefined) {
         const matched = turns.find(

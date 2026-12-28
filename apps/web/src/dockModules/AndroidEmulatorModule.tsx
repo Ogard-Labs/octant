@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts";
 import { AndroidEmulatorPane } from "../android/AndroidEmulatorPane";
 import { nativeCodeWorkspaceApprovals } from "../code/codeWorkspaceApprovals";
@@ -10,7 +11,7 @@ export type AndroidEmulatorModuleProps = Pick<
 >;
 
 export default function AndroidEmulatorModule(props: AndroidEmulatorModuleProps) {
-  if (props.subject.mode !== "code")
+  if (props.subject.mode !== THREAD_ROUTE.checkout)
     return unavailable("android-emulator", "Open a thread with a checkout.");
   const view = props.checkoutThreadView;
   const threadId = decodeThreadId(props.subject.threadId);

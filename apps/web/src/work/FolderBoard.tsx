@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import type {
   WorkBoardCard,
@@ -133,7 +134,7 @@ export function FolderBoard(props: FolderBoardProps) {
 
   const query = useMemo(() => buildQuery(filters), [filters]);
   const queryKey = JSON.stringify(query);
-  const pending = useBoardPendingRequests(props.pendingRequests, "work", () =>
+  const pending = useBoardPendingRequests(props.pendingRequests, THREAD_ROUTE.folder, () =>
     setRefreshNonce((nonce) => nonce + 1),
   );
 

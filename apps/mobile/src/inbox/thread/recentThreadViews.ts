@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   MobileCodeConversation,
   MobileHostRead,
@@ -16,10 +17,18 @@ import type { KeptPairing } from "../keptThreads";
 import type { FolderTurnRun } from "./folderTurnRun";
 
 export type RecentThreadView =
-  | { readonly mode: "chat"; readonly view: FolderlessThreadView; readonly hasEarlier: boolean }
-  | { readonly mode: "work"; readonly thread: ThreadWithFolderGrant; readonly run: FolderTurnRun }
   | {
-      readonly mode: "code";
+      readonly mode: typeof THREAD_ROUTE.text;
+      readonly view: FolderlessThreadView;
+      readonly hasEarlier: boolean;
+    }
+  | {
+      readonly mode: typeof THREAD_ROUTE.folder;
+      readonly thread: ThreadWithFolderGrant;
+      readonly run: FolderTurnRun;
+    }
+  | {
+      readonly mode: typeof THREAD_ROUTE.checkout;
       readonly thread: ThreadWithCheckout;
       readonly checkoutKind: CheckoutThreadView["checkout"]["kind"];
       readonly conversation: MobileCodeConversation;
@@ -38,7 +47,7 @@ interface Entry {
 function fits(entry: Entry): boolean {
   const { view } = entry;
   const candidate =
-    view.mode === "code"
+    view.mode === THREAD_ROUTE.checkout
       ? {
           ...entry,
           view: {

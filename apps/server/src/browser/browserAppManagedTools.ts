@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { BrowserDownloadPermissions } from "./browserDownloadPermissions";
 import type {
@@ -385,7 +386,8 @@ export function createBrowserAppManagedTools(
     if (input.operation === "run-script") {
       if (planNow()) return failure("plan-mode-read-only");
       const script = options.pageScript;
-      if (script === undefined || options.mode !== "work") return failure("script-unavailable");
+      if (script === undefined || options.mode !== THREAD_ROUTE.folder)
+        return failure("script-unavailable");
       if (signInRefusal(options) !== undefined) return failure("script-needs-a-local-person");
       const level = script.level();
       if (level === undefined) return failure("browser-authority-stale");

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeProjectId,
   decodeThreadFind,
@@ -198,7 +199,9 @@ async function searchAcrossModes(
   request: SearchRequest,
 ): Promise<unknown> {
   const modes: ReadonlyArray<ThreadSearchMode> =
-    request.scope === "all" ? ["chat", "work", "code"] : [request.scope];
+    request.scope === "all"
+      ? [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout]
+      : [request.scope];
   if (request.query.length === 0) {
     return { query: "", scope: request.scope, hits: [], truncated: false, unavailable: [] };
   }
@@ -211,7 +214,11 @@ async function searchAcrossModes(
       continue;
     }
     for (const thread of threads) {
-      if (thread.lifecycle !== "active" && thread.lifecycle !== "archived" && mode !== "code") {
+      if (
+        thread.lifecycle !== "active" &&
+        thread.lifecycle !== "archived" &&
+        mode !== THREAD_ROUTE.checkout
+      ) {
         continue;
       }
       if (
@@ -282,7 +289,11 @@ async function findInThread(
 function hitOf(match: ThreadSearchRows["matches"][number], thread: SearchableThread | undefined) {
   if (thread === undefined) return [];
   const anchorKey =
-    match.field === "canvas" ? "canvasId" : match.mode === "code" ? "operationId" : "turnId";
+    match.field === "canvas"
+      ? "canvasId"
+      : match.mode === THREAD_ROUTE.checkout
+        ? "operationId"
+        : "turnId";
   return [
     {
       mode: match.mode,
@@ -290,7 +301,9 @@ function hitOf(match: ThreadSearchRows["matches"][number], thread: SearchableThr
       ...(match.anchorId === "" ? {} : { [anchorKey]: match.anchorId }),
       ...(match.visualTurnId === undefined
         ? {}
-        : { [match.mode === "code" ? "operationId" : "turnId"]: match.visualTurnId }),
+        : {
+            [match.mode === THREAD_ROUTE.checkout ? "operationId" : "turnId"]: match.visualTurnId,
+          }),
       field: match.field,
       ...(match.canvasTitle === undefined || match.canvasTitle.trim() === ""
         ? {}
@@ -313,8 +326,8 @@ async function listMode(
   windowId: WindowId,
 ): Promise<ReadonlyArray<SearchableThread> | undefined> {
   try {
-    if (mode === "chat") return sources.chat?.(windowId);
-    if (mode === "work") return sources.work?.(windowId);
+    if (mode === THREAD_ROUTE.text) return sources.chat?.(windowId);
+    if (mode === THREAD_ROUTE.folder) return sources.work?.(windowId);
     return await sources.code?.(windowId);
   } catch {
     // A mode that cannot list for this caller (not ready, or refused) is

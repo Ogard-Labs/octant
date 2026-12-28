@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   buildModelPickerGroups,
   isMediaProfileDriverKind,
@@ -43,7 +44,7 @@ export function modelRolePickerGroups(
     observedByInstance: controller.observedByInstance,
     providerOrder: controller.defaults.providerOrder,
     hiddenModels: controller.defaults.hiddenModels,
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
   });
 }
 

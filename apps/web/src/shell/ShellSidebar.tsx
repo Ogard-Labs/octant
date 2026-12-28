@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { BotActivity } from "../bots/botStatus";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { FederatedHostState } from "@octant/client-runtime";
@@ -214,7 +215,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
   const navigationActions = props.navigation?.actions ?? {};
   // Every place the plugins contribute, whichever kind of thread is in front.
   const sidebarContributions = resolveSidebarContributions(
-    "code",
+    THREAD_ROUTE.checkout,
     props.firstPartyPluginsEffective ?? hostFirstPartyPluginsEffective,
   );
   const textThreadStatusMessage = !props.settings.textThreadsEnabled

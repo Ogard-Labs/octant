@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/artifacts.css";
 import "../styles/canvas-bar.css";
 import {
@@ -186,7 +187,8 @@ export default function ArtifactsModule(props: Props) {
   const [createError, setCreateError] = useState<string>();
 
   const canCreateDesign =
-    canvasClient?.create !== undefined && (subject.mode === "chat" || projectId !== undefined);
+    canvasClient?.create !== undefined &&
+    (subject.mode === THREAD_ROUTE.text || projectId !== undefined);
   const handleCreateDesign = async () => {
     const createCanvas = canvasClient?.create;
     if (createCanvas === undefined || creatingDesign) return;
@@ -391,9 +393,9 @@ export default function ArtifactsModule(props: Props) {
     const opening = renderArtifactHeader(resolvedOpen.title, null);
     // The Canvas's mode is its owning thread's, so its picker is that mode's.
     const providerGroups = {
-      chat: props.chatProviderGroups,
-      work: props.workProviderGroups,
-      code: props.codeProviderGroups,
+      [THREAD_ROUTE.text]: props.chatProviderGroups,
+      [THREAD_ROUTE.folder]: props.workProviderGroups,
+      [THREAD_ROUTE.checkout]: props.codeProviderGroups,
     }[resolvedOpen.mode];
     return (
       <div className="dock-canvas-tool">

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { createMobileDesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
@@ -94,7 +95,7 @@ export function useMobileDesktopDestination(input: {
       const answer = await client.request({
         kind: "overview",
         threadId,
-        ...(mode === "work" ? { mode: "work" } : {}),
+        ...(mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
       });
       if (activeKeyRef.current !== expectedKey) return;
       if (answer.status !== "overview") {

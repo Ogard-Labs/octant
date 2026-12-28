@@ -5,11 +5,22 @@ import {
   ProductSurfaceSettings,
   THREAD_STREAM_BY_ROUTE,
   ThreadRoute,
+  FolderBoundRoute,
+  isThreadRoute,
   ThreadStream,
   decodeThreadStream,
 } from "./threadRoute";
 
 describe("thread routing", () => {
+  it("accepts only the published routes and keeps text threads out of folder operations", () => {
+    expect(ThreadRoute.literals).toEqual(["chat", "work", "code"]);
+    expect(FolderBoundRoute.literals).toEqual(["work", "code"]);
+    for (const route of ThreadRoute.literals) expect(isThreadRoute(route)).toBe(true);
+    for (const invalid of ["", "thread.text", "thread.folder", "checkout", null, 0, {}]) {
+      expect(isThreadRoute(invalid)).toBe(false);
+    }
+  });
+
   it("gives each route a distinct journal stream and rejects routes as storage keys", () => {
     const streams = ThreadRoute.literals.map((route) => THREAD_STREAM_BY_ROUTE[route]);
     expect(streams).toEqual(["thread.text", "thread.folder", "thread.checkout"]);

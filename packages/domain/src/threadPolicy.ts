@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadWithoutFolder } from "@octant/contracts/folderless-threads";
 import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
@@ -22,6 +23,6 @@ export function isFolderlessThread(thread: Thread): thread is ThreadWithoutFolde
 
 /** Only for existing journal namespaces, transports, and saved references. */
 export function threadRoute(thread: Pick<Thread, "id" | "checkoutId" | "access">): ThreadRoute {
-  if (thread.checkoutId !== undefined) return "code";
-  return thread.access !== undefined ? "work" : "chat";
+  if (thread.checkoutId !== undefined) return THREAD_ROUTE.checkout;
+  return thread.access !== undefined ? THREAD_ROUTE.folder : THREAD_ROUTE.text;
 }

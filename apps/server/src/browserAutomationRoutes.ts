@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { EventActor } from "@octant/contracts";
 import { Schema } from "effect";
 import {
@@ -134,7 +136,7 @@ import type { BrowserSessionGrants } from "./browser/browserSessionGrants";
 const PREFIX = "/api/browser/";
 const METHODS = "POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
-const BROWSER_MODES = ["chat", "work", "code"] as const;
+const BROWSER_MODES = THREAD_ROUTES;
 
 export interface BrowserAutomationRouteDependencies {
   readonly downloadPermissions?: Pick<BrowserDownloadPermissions, "execute">;
@@ -168,7 +170,7 @@ export interface BrowserAutomationRouteDependencies {
    */
   readonly projectAgentPages?: {
     readonly windowCanOpenProject: (windowId: WindowId, projectId: string) => Promise<boolean>;
-    readonly threadTitle: (threadId: BrowserThreadId, mode: "work" | "code") => string | undefined;
+    readonly threadTitle: (threadId: BrowserThreadId, mode: FolderBoundRoute) => string | undefined;
   };
   /** The page a restart took, offered back; absent on a host that records none. */
   readonly pageOffers?: Pick<
@@ -193,7 +195,7 @@ export interface BrowserAutomationRouteDependencies {
   readonly taskProfiles?: {
     read(
       threadId: BrowserThreadId,
-      mode: "work" | "code",
+      mode: FolderBoundRoute,
     ):
       | {
           readonly version: BrowserTaskProfileState["version"];
@@ -1035,7 +1037,7 @@ export function createBrowserAutomationRouteHandler(
           .find((listed) => String(listed.approvalId) === String(decision.approvalId));
         if (hubIntroduced) {
           const refusal =
-            prompt === undefined || prompt.mode === "chat"
+            prompt === undefined || prompt.mode === THREAD_ROUTE.text
               ? undefined
               : hubActRefusal(
                   dependencies.hubActScope?.(),
@@ -1090,7 +1092,10 @@ export function createBrowserAutomationRouteHandler(
           input.reopenPageId !== undefined && actsAsHostPerson
             ? dependencies.pageOffers?.holdForOpen(windowId, {
                 threadId: input.threadId,
-                mode: input.action.authority.mode === "code" ? "code" : "work",
+                mode:
+                  input.action.authority.mode === THREAD_ROUTE.checkout
+                    ? THREAD_ROUTE.checkout
+                    : THREAD_ROUTE.folder,
                 pageId: input.reopenPageId,
               })
             : undefined;

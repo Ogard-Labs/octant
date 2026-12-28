@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   type CodeCheckoutIdentity,
   decodeCodeEnvironmentObservation,
@@ -101,7 +102,7 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
         category: "not-found",
         message: "Project was not found.",
       });
-    if (project.type !== "code" || project.lifecycle !== "active")
+    if (project.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active")
       throw new ProjectServiceError({
         category: "invalid",
         message: "Choose an active Project to inspect its environment.",
@@ -179,7 +180,7 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
         category: "not-found",
         message: "Project was not found.",
       });
-    if (project.type !== "code" || project.lifecycle !== "active")
+    if (project.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active")
       throw new ProjectServiceError({
         category: "invalid",
         message: "Choose an active Project to inspect its environment.",

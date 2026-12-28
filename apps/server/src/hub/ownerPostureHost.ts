@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { Schema } from "effect";
 import { FolderThreadAccess, ProviderExecutionPolicy, type ThreadId } from "@octant/contracts";
@@ -64,7 +65,7 @@ export function createOwnerPostureHost(options: {
       const project = thread === undefined ? undefined : options.readProject(thread.projectId);
       if (
         thread?.lifecycle !== "active" ||
-        project?.type !== "work" ||
+        project?.type !== THREAD_ROUTE.folder ||
         project.lifecycle !== "active"
       )
         return { status: "refused", kind: "not-found" };
@@ -95,7 +96,7 @@ export function createOwnerPostureHost(options: {
     if (projectId === undefined) return { status: "refused", kind: "not-found" };
     const project = options.readProject(projectId);
     if (
-      project?.type !== "code" ||
+      project?.type !== THREAD_ROUTE.checkout ||
       project.lifecycle !== "active" ||
       (thread !== undefined && thread.lifecycle !== "active")
     )
@@ -131,7 +132,7 @@ export function createOwnerPostureHost(options: {
     list: async () => {
       const targets: Array<OwnerPostureTarget> = [];
       for (const project of options.readProjects()) {
-        if (project.type !== "code") continue;
+        if (project.type !== THREAD_ROUTE.checkout) continue;
         const result = snapshot({ kind: "project", projectId: project.id });
         if (result.status === "read")
           targets.push({ title: project.name, posture: result.posture });

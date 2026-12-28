@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   MobileInboxFailure,
@@ -178,13 +179,13 @@ export function useNewThreadAttachments(input: {
     const items = [];
     const sending = snapshot ?? latest.current;
     if (
-      destination === "code" &&
+      destination === THREAD_ROUTE.checkout &&
       (staged.current?.transport !== transport || staged.current.threadId !== threadId)
     ) {
       // A new connection can mean the host restarted and lost its staged bytes.
       staged.current = { transport, threadId, ids: new Map() };
     }
-    const accepted = destination === "code" ? staged.current?.ids : undefined;
+    const accepted = destination === THREAD_ROUTE.checkout ? staged.current?.ids : undefined;
     const pending = sending.filter((one) => !accepted?.has(one.id));
     for (const one of pending) {
       const read =

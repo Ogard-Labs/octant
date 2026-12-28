@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_CODE_PLANNER_PROPOSAL_INTENT_LENGTH,
   MAX_CODE_PLANNER_PROPOSAL_RATIONALE_LENGTH,
@@ -42,9 +43,9 @@ const BOARD_PROMPT_LENGTH = Math.min(
  * model writes the brief for that reach, not for a thread of its own.
  */
 const AGENT_REACH: Readonly<Record<ThreadRoute, string>> = {
-  chat: "An agent here only reads and researches; it changes nothing.",
-  work: "An agent here works in this thread's Project folder.",
-  code: "An agent here works in its own worktree from the last commit.",
+  [THREAD_ROUTE.text]: "An agent here only reads and researches; it changes nothing.",
+  [THREAD_ROUTE.folder]: "An agent here works in this thread's Project folder.",
+  [THREAD_ROUTE.checkout]: "An agent here works in its own worktree from the last commit.",
 };
 
 export function sideTaskDefinition(mode: ThreadRoute, board: boolean): ProviderToolDefinition {
@@ -54,7 +55,7 @@ export function sideTaskDefinition(mode: ThreadRoute, board: boolean): ProviderT
       "Offer the person a task that should run on its own: out-of-scope work you noticed (a real bug, stale docs, missing tests, dead code, or a security problem that would bloat this change), a piece the person asked to split off, run separately, or run in the background, or a real next step your reply recommends.",
       "The person sees a card after your reply and chooses whether an agent of this thread runs it or this thread does it. Do not wait for that answer, and do not also do the work yourself here; continue with your current task. If an agent runs it, its result comes back to this thread as a child result.",
       "Do not offer vague style notes, one-line tweaks you can make now, or hunches you have not checked.",
-      mode === "code"
+      mode === THREAD_ROUTE.checkout
         ? "The prompt must stand alone for a reader with none of this conversation: name the files, what you saw, and what done looks like."
         : "The prompt must stand alone for a reader with none of this conversation: name what you saw and what done looks like.",
       AGENT_REACH[mode],
@@ -134,7 +135,7 @@ export function createSideTaskTools(input: {
 }): AppManagedToolSet {
   const allowlist = input.toolConstraints ?? [];
   const plannerThread = () =>
-    input.mode === "code" &&
+    input.mode === THREAD_ROUTE.checkout &&
     input.planner !== undefined &&
     input.planner.port.isPlannerThread(decodeThreadId(input.threadId));
   const board =

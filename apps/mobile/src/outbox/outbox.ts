@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileInboxMode, MobileWaitingThread } from "@octant/client-runtime";
 import {
   SideChatDraftReturnReferences,
@@ -264,7 +265,9 @@ function isMessage(value: unknown): value is WaitingMessage {
     ["id", "hostId", "threadId", "text", "writtenAt"].every(
       (key) => typeof entry[key] === "string",
     ) &&
-    (entry.mode === "chat" || entry.mode === "work" || entry.mode === "code") &&
+    (entry.mode === THREAD_ROUTE.text ||
+      entry.mode === THREAD_ROUTE.folder ||
+      entry.mode === THREAD_ROUTE.checkout) &&
     (entry.refused === undefined || typeof entry.refused === "string") &&
     (entry.attempted === undefined || typeof entry.attempted === "boolean") &&
     (entry.typedByPerson === undefined || typeof entry.typedByPerson === "boolean") &&

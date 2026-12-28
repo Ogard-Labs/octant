@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -219,7 +220,7 @@ export const SiblingThreadMemberMayDo = Schema.Struct({
         Schema.Struct({
           projectId: ProjectId,
           name: SiblingThreadTitle,
-          mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+          mode: FolderBoundRoute,
         }),
       ).check(Schema.isMaxLength(256)),
       truncated: Schema.optional(Schema.Literal(true)),

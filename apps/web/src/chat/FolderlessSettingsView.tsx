@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   FolderlessThreadCommand,
   FolderlessSettings,
@@ -110,7 +110,7 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
         ),
         providerOrder: props.providerSnapshot?.defaults.providerOrder,
         hiddenModels: props.providerSnapshot?.defaults.hiddenModels,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         currentSelection:
           draft.defaultProviderInstanceId === "" || draft.defaultModelId === ""
             ? undefined
@@ -138,7 +138,7 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
         ),
         providerOrder: props.providerSnapshot?.defaults.providerOrder,
         hiddenModels: props.providerSnapshot?.defaults.hiddenModels,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         currentSelection:
           draft.fallbackProviderInstanceId === "" || draft.fallbackModelId === ""
             ? undefined

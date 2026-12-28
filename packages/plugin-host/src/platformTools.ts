@@ -10,7 +10,9 @@
  * persistence, filesystem confinement, git cloning, secret redaction,
  * confirmation prompts, and journaled conversation delivery remain host-owned.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
+  isThreadRoute,
   decodeProviderProposedPlan,
   MAX_THREAD_PLAN_STEPS,
   type ThreadRoute,
@@ -76,7 +78,11 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
   SELECTED_DOCUMENT_TOOL_NAME,
 ] as const;
 
-const ALL_MODES: ReadonlyArray<ThreadRoute> = ["chat", "work", "code"];
+const ALL_MODES: ReadonlyArray<ThreadRoute> = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+];
 /** The most bytes one workflows answer may carry, measured on its whole encoded JSON. */
 export const MAX_WORKFLOWS_TOOL_ANSWER_BYTES = 32 * 1024;
 const MAX_PLAN_SUMMARY_CHARACTERS = 2_048;
@@ -108,7 +114,10 @@ export const PROJECTS_TOOL_DEFINITION: ProviderToolDefinition = {
       },
       projectId: { type: "string" },
       title: { type: "string", maxLength: 160 },
-      type: { type: "string", enum: ["code", "work", "chat"] },
+      type: {
+        type: "string",
+        enum: [THREAD_ROUTE.checkout, THREAD_ROUTE.folder, THREAD_ROUTE.text],
+      },
       workspaceRoot: { type: "string", maxLength: 1_024 },
       createWorkspaceRootIfMissing: { type: "boolean" },
       archived: { type: "boolean" },
@@ -445,7 +454,7 @@ export const ORGANIZE_THREADS_TOOL_DEFINITION: ProviderToolDefinition = {
     properties: {
       mode: {
         type: "string",
-        enum: ["chat", "work", "code"],
+        enum: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
         description: "Sidebar mode to inspect. Defaults to the current sidebar mode.",
       },
     },
@@ -462,7 +471,7 @@ export const FILE_THREADS_TOOL_DEFINITION: ProviderToolDefinition = {
     properties: {
       mode: {
         type: "string",
-        enum: ["chat", "work", "code"],
+        enum: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
         description: "Sidebar mode to organize. Defaults to the current sidebar mode.",
       },
       summary: {
@@ -879,7 +888,9 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
           }
           const title = fields.title.trim();
           const type =
-            fields.type === "work" || fields.type === "chat" ? fields.type : ("code" as const);
+            fields.type === THREAD_ROUTE.folder || fields.type === THREAD_ROUTE.text
+              ? fields.type
+              : THREAD_ROUTE.checkout;
           const workspaceRoot =
             typeof fields.workspaceRoot === "string" && fields.workspaceRoot.trim().length > 0
               ? fields.workspaceRoot.trim()
@@ -1595,7 +1606,7 @@ function playbookAnswer(outcome: PlatformPlaybookOutcome): PlatformToolResult {
 export const builtinPlaybooksToolPlugin: PlatformToolPluginDefinition = {
   kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
   id: "builtin-playbooks",
-  modes: ["code"],
+  modes: [THREAD_ROUTE.checkout],
   createTools(port) {
     const playbooks = port.playbooks;
     if (playbooks === undefined) return undefined;
@@ -1854,7 +1865,7 @@ function workflowsAnswer(outcome: PlatformWorkflowsOutcome): PlatformToolResult 
 export const builtinWorkflowsToolPlugin: PlatformToolPluginDefinition = {
   kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
   id: "builtin-workflows",
-  modes: ["work", "code"],
+  modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
   createTools(port) {
     const workflows = port.workflows;
     if (workflows === undefined) return undefined;
@@ -2011,7 +2022,7 @@ function parsePlanProposalInput(
 export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
   kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
   id: "builtin-plan-proposal",
-  modes: ["code", "work"],
+  modes: [THREAD_ROUTE.checkout, THREAD_ROUTE.folder],
   createTools(port) {
     const planProposal = port.planProposal;
     if (planProposal === undefined) return undefined;
@@ -2105,10 +2116,6 @@ export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
   },
 };
 
-function isOctantMode(value: unknown): value is ThreadRoute {
-  return value === "chat" || value === "work" || value === "code";
-}
-
 function isPlainJsonRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -2149,7 +2156,7 @@ export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
 
         const record = isPlainJsonRecord(parsed) ? parsed : {};
         const requestedMode = record.mode;
-        if (requestedMode !== undefined && !isOctantMode(requestedMode)) {
+        if (requestedMode !== undefined && !isThreadRoute(requestedMode)) {
           return {
             isError: true,
             result: { status: "invalid", message: "mode must be chat, work, or code." },

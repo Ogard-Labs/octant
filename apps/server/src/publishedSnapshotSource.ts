@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -35,7 +36,7 @@ export function makePublishedSnapshotSource(dependencies: PublishedSnapshotSourc
     windowId: WindowId,
     request: PublishedSnapshotRunRequest,
   ): Promise<ThreadPublishedSnapshot | undefined> => {
-    if (request.mode === "work") {
+    if (request.mode === THREAD_ROUTE.folder) {
       const turns = await dependencies.folderTurns(windowId, decodeThreadId(request.threadId));
       for (const turn of turns) {
         const step = turn.toolSteps?.find(

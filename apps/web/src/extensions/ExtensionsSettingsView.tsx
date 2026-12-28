@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import { Box, ChevronDown, ChevronUp, Monitor, Search, X } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -237,7 +238,7 @@ export interface ExtensionsSettingsViewProps {
 
 const DEFAULT_EXTENSION_SETTINGS_SCOPE: ExtensionActivationScope = {
   hostId: LOCAL_HOST_ID,
-  mode: "code",
+  mode: THREAD_ROUTE.checkout,
   projectId: null,
   threadId: null,
   providerFamily: "openai-compatible" as never,

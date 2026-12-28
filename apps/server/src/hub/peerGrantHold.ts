@@ -1,13 +1,14 @@
 // Holding the threads another member's agents started here to that member's
 // grant as it now stands, once the person lowers it.
 
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ProjectId, FolderThreadAccess } from "@octant/contracts";
 import { folderThreadAccessWithin } from "@octant/domain";
 
 /** A folder or checkout thread here, as the hold reads it. */
 export interface HeldThread {
   readonly threadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: ProjectId;
   readonly level: FolderThreadAccess;
 }

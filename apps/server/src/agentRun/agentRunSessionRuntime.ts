@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   acquireGithubLaunch,
   githubLaunchFailure,
@@ -1968,7 +1969,7 @@ function runSessionTurn(
         : undefined);
     const sandboxMode = input.run.routingReceipt.mode;
     if (
-      (sandboxMode === "chat" || sandboxProjectId === undefined) &&
+      (sandboxMode === THREAD_ROUTE.text || sandboxProjectId === undefined) &&
       activeSandboxPolicy(String(input.run.parentThreadId)) !== undefined
     )
       return yield* Effect.fail({
@@ -1977,7 +1978,7 @@ function runSessionTurn(
           "This helper cannot inherit the parent's sandbox boundary. Delegate to a helper with folder access in the same Project.",
       } satisfies ProviderFailure);
     const sandboxAdmission =
-      sandboxProjectId === undefined || sandboxMode === "chat"
+      sandboxProjectId === undefined || sandboxMode === THREAD_ROUTE.text
         ? undefined
         : beginSandboxTurn({
             threadId: String(input.run.id),
@@ -2004,7 +2005,7 @@ function runSessionTurn(
     // Child runs have their own process scope, including on a continuation.
     // Native commands select at shell launch instead of widening the model's environment.
     const github =
-      sandboxMode === "code" &&
+      sandboxMode === THREAD_ROUTE.checkout &&
       input.run.workspaceReceipt.kind === "code-worktree" &&
       !input.strict &&
       !sandboxPolicy &&

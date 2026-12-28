@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
 import type {
   CodeEnvironmentObservation,
@@ -61,7 +62,11 @@ export function useCodeEnvironmentController(
   const load = useCallback(
     async (fresh = false, keepObservation = false): Promise<void> => {
       const project = options.project;
-      if (!options.enabled || project?.type !== "code" || fallbackClient === undefined) {
+      if (
+        !options.enabled ||
+        project?.type !== THREAD_ROUTE.checkout ||
+        fallbackClient === undefined
+      ) {
         activeRequest.current?.abort();
         activeRequest.current = undefined;
         generation.current += 1;
@@ -115,7 +120,7 @@ export function useCodeEnvironmentController(
   );
 
   useLayoutEffect(() => {
-    if (!options.enabled || options.project?.type !== "code") {
+    if (!options.enabled || options.project?.type !== THREAD_ROUTE.checkout) {
       activeRequest.current?.abort();
       activeRequest.current = undefined;
       generation.current += 1;
@@ -141,7 +146,7 @@ export function useCodeEnvironmentController(
   // keeps the last facts on screen until it lands: dropping them would pull the
   // bar out from under the composer and put it back after every turn.
   useEffect(() => {
-    if (!options.enabled || options.project?.type !== "code") return;
+    if (!options.enabled || options.project?.type !== THREAD_ROUTE.checkout) return;
     if (readCoversTurn.current === options.latestSettledTurn) return;
     readCoversTurn.current = options.latestSettledTurn;
     void load(true, true);

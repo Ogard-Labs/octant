@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { RemoteSessionBridge } from "@octant/client-runtime";
 import type { CheckoutThreadNavigation } from "@octant/contracts/checkout-threads";
@@ -73,7 +74,7 @@ async function linkedRows(
   const ids = links[mode];
   if (ids.size === 0) return [];
   switch (mode) {
-    case "chat": {
+    case THREAD_ROUTE.text: {
       const { threads } = await clients.chat.navigation(signal);
       return buildFolderlessThreadNavigation(
         threads
@@ -88,9 +89,9 @@ async function linkedRows(
           })),
       );
     }
-    case "code":
+    case THREAD_ROUTE.checkout:
       return codeTodoThreadRows(await clients.forTodos(), ids);
-    case "work": {
+    case THREAD_ROUTE.folder: {
       const { threads, runtime } = await clients.folderThread.navigation();
       return buildFolderThreadNavigation(
         threads.filter((thread) => ids.has(thread.id)),
@@ -163,7 +164,11 @@ function watchComputers(
     computer.navigation = controller;
     const read = (mode: TodoThreadLink["mode"]) =>
       linkedRows(clients, mode, links, controller.signal).catch(() => []);
-    const [chat, code, work] = await Promise.all([read("chat"), read("code"), read("work")]);
+    const [chat, code, work] = await Promise.all([
+      read(THREAD_ROUTE.text),
+      read(THREAD_ROUTE.checkout),
+      read(THREAD_ROUTE.folder),
+    ]);
     if (controller.signal.aborted || !current(computer)) return;
     computer.navigation = undefined;
     const rows = { hostId, bridge, chat, code, work };
@@ -261,9 +266,9 @@ export function useRemoteTodoProjects(
       const link = newestTodoThread(todo);
       if (link === undefined) continue;
       const host = needed.get(link.hostId) ?? {
-        chat: new Set<string>(),
-        code: new Set<string>(),
-        work: new Set<string>(),
+        [THREAD_ROUTE.text]: new Set<string>(),
+        [THREAD_ROUTE.checkout]: new Set<string>(),
+        [THREAD_ROUTE.folder]: new Set<string>(),
       };
       host[link.mode].add(link.threadId);
       needed.set(link.hostId, host);

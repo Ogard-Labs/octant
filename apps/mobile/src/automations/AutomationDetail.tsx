@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AutomationClientCommand, MobileInboxRow } from "@octant/client-runtime";
 import type { AutomationRun, AutomationThreadDefinition } from "@octant/contracts";
 import {
@@ -471,7 +472,7 @@ function settingsFacts(
 ): ReadonlyArray<{ readonly label: string; readonly value: string }> {
   return [
     { label: AUTOMATIONS_COPY.model, value: String(automation.executionProfile.modelId) },
-    ...(automation.mode === "chat"
+    ...(automation.mode === THREAD_ROUTE.text
       ? []
       : [{ label: AUTOMATIONS_COPY.access, value: automationAccessLabel(automation) }]),
     {

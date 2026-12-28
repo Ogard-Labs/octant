@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_CONVERSATION_INPUTS,
   MAX_CONVERSATION_INPUT_SELECTIONS,
@@ -264,21 +265,21 @@ export function buildAgentRunRequestCommand(
   const { request } = input;
   const workspaceReceipt = resolveWorkspaceReceipt(input);
 
-  if (request.mode === "chat") {
+  if (request.mode === THREAD_ROUTE.text) {
     if (request.role !== "research") {
       throw new AgentRunCreationRejected(
         "chat-role-unsupported",
         "Subagents in this thread are limited to the research role.",
       );
     }
-  } else if (request.mode === "code") {
+  } else if (request.mode === THREAD_ROUTE.checkout) {
     if (request.role !== "implementation" && request.role !== "review") {
       throw new AgentRunCreationRejected(
         "code-role-unsupported",
         "Subagents in this thread are limited to implementation or review roles.",
       );
     }
-  } else if (request.mode !== "work") {
+  } else if (request.mode !== THREAD_ROUTE.folder) {
     throw new AgentRunCreationRejected(
       "workspace-unsupported",
       "Subagents require a conversation without a folder, a Project folder or a verified worktree.",
@@ -505,11 +506,11 @@ function resolveWorkspaceReceipt(
     return input.admittedWorkspace;
   }
   const { request } = input;
-  if (request.mode === "chat" && request.workspace.kind === "chat-virtual") {
-    return { kind: "chat-virtual", mode: "chat" };
+  if (request.mode === THREAD_ROUTE.text && request.workspace.kind === "chat-virtual") {
+    return { kind: "chat-virtual", mode: THREAD_ROUTE.text };
   }
 
-  if (request.mode === "code" && request.workspace.kind === "code-worktree") {
+  if (request.mode === THREAD_ROUTE.checkout && request.workspace.kind === "code-worktree") {
     if (input.worktreeReceipts === undefined) {
       throw new AgentRunCreationRejected(
         "code-worktree-unsupported",
@@ -528,7 +529,7 @@ function resolveWorkspaceReceipt(
     }
     const workspaceReceipt: AgentRunWorkspaceReceipt = {
       kind: "code-worktree",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: decodeProjectId(resolved.projectId),
       checkoutRoot: resolved.checkoutRoot,
       worktreeRoot: resolved.worktreeRoot,

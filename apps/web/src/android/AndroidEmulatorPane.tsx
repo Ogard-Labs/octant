@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AndroidToolchainClient } from "@octant/client-runtime/android-toolchain-client";
 import type {
   AndroidEmulatorId,
@@ -85,7 +86,7 @@ export function AndroidEmulatorPane(props: {
   const authority = useMemo(
     () => ({
       hostId: LOCAL_TOOL_HOST_ID,
-      mode: "code" as const,
+      mode: THREAD_ROUTE.checkout,
       projectId: props.thread.projectId,
       providerInstanceId: props.thread.providerInstanceId,
       extension: { kind: "core" as const },

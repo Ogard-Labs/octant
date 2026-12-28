@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ArtifactSyncedDetail,
   ArtifactPublicationPreview,
@@ -161,7 +162,7 @@ export function SyncedArtifactDialog(props: SyncedArtifactDialogProps) {
                   onAct={(id) => props.onMerge(id)}
                   onChange={setChosenThread}
                   mode={detail.mode}
-                  {...(props.onCreate === undefined || detail.mode !== "chat"
+                  {...(props.onCreate === undefined || detail.mode !== THREAD_ROUTE.text
                     ? {}
                     : { onCreate: props.onCreate })}
                   onClose={props.onClose}
@@ -206,7 +207,7 @@ export function SyncedArtifactDialog(props: SyncedArtifactDialogProps) {
                 onAct={props.onOpenIn}
                 onChange={setChosenThread}
                 mode={detail.mode}
-                {...(props.onCreate === undefined || detail.mode !== "chat"
+                {...(props.onCreate === undefined || detail.mode !== THREAD_ROUTE.text
                   ? {}
                   : { onCreate: props.onCreate })}
                 onClose={props.onClose}

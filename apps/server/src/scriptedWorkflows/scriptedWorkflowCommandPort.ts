@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -50,7 +52,7 @@ import type {
 import { redactScriptedWorkflowText } from "./scriptedWorkflowRedaction";
 
 interface Location {
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly root: string;
   readonly extraRoots: ReadonlyArray<string>;
   readonly checkoutId?: string;
@@ -256,7 +258,9 @@ function admit(host: CommandHost, input: ScriptedWorkflowCommandInput) {
   if (
     !location ||
     (input.threadId !== undefined &&
-      (location.mode !== "code" || location.checkoutId === undefined || !location.verifyCheckout))
+      (location.mode !== THREAD_ROUTE.checkout ||
+        location.checkoutId === undefined ||
+        !location.verifyCheckout))
   )
     return;
   const admission = beginSandboxTurn({

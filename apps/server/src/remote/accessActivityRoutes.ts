@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import type { EventActor, PermissionMode, WindowId } from "@octant/contracts";
 import {
@@ -54,10 +55,10 @@ export interface AccessActivityRouteDependencies {
   readonly desktopBridgeSecret: string | undefined;
   readonly names?: ChangeNoticeNames;
   /** A thread's level now, or undefined when the thread is gone. */
-  readonly threadLevel: (surface: "code" | "work", threadId: string) => PermissionMode | undefined;
+  readonly threadLevel: (surface: FolderBoundRoute, threadId: string) => PermissionMode | undefined;
   /** Sets a thread's level through its mode's own level command, as `actor`. */
   readonly setThreadLevel: (input: {
-    readonly surface: "code" | "work";
+    readonly surface: FolderBoundRoute;
     readonly threadId: string;
     readonly level: PermissionMode;
     readonly scopeId: WindowId;

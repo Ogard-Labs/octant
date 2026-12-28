@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectSummary, WorkspaceTab } from "@octant/contracts";
 import { deriveChatEnvironmentProjection } from "@octant/domain/shell-policy";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -21,9 +22,9 @@ import { useRoutineAdds } from "./useRoutineAdds";
 
 type FolderlessWorkspaceTab = Extract<
   WorkspaceTab,
-  { readonly kind: "thread"; readonly mode: "chat" }
+  { readonly kind: "thread"; readonly mode: typeof THREAD_ROUTE.text }
 >;
-type ChatProject = Extract<ProjectSummary, { readonly type: "chat" }>;
+type ChatProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.text }>;
 
 export interface FolderlessEnvironmentProps {
   /** Where the thread runs and how it moves to another computer; absent, no computer row. */
@@ -59,7 +60,7 @@ export function FolderlessEnvironment(props: FolderlessEnvironmentProps) {
   const projectId = view?.thread.projectId;
   const project = props.projects.find(
     (candidate): candidate is ChatProject =>
-      candidate.type === "chat" && candidate.id === projectId,
+      candidate.type === THREAD_ROUTE.text && candidate.id === projectId,
   );
   const projection = deriveChatEnvironmentProjection({
     controllerStatus: props.controller.status,
@@ -88,7 +89,7 @@ export function FolderlessEnvironment(props: FolderlessEnvironmentProps) {
             unavailableMessage={projection.identity.detail}
           />
         }
-        mode="chat"
+        mode={THREAD_ROUTE.text}
         open={environmentOpen}
         running={
           <>
@@ -102,7 +103,7 @@ export function FolderlessEnvironment(props: FolderlessEnvironmentProps) {
             {props.automationClient === undefined || project === undefined ? null : (
               <EnvironmentRoutines
                 client={props.automationClient}
-                mode="chat"
+                mode={THREAD_ROUTE.text}
                 {...(props.onOpenRoutine === undefined
                   ? {}
                   : { onOpenRoutine: props.onOpenRoutine })}

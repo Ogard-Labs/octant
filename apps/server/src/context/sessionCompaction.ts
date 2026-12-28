@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   type ThreadRoute,
   THREAD_STREAM_BY_ROUTE,
@@ -228,7 +229,7 @@ export interface SessionCompactionOptions {
   readonly harness: ContextHarnessService;
   readonly threads: Partial<Record<ThreadStream, SessionCompactionThreads>>;
   /** Code is always available; only Chat and Work can be turned off. */
-  readonly modeEnabled: (mode: "chat" | "work") => boolean;
+  readonly modeEnabled: (mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder) => boolean;
   /**
    * Who keeps the instance's Chat and Work conversation, read from its driver
    * kind; undefined for an instance that no longer exists. It must not depend
@@ -590,7 +591,11 @@ export class SessionCompactionService {
     if (run.owner !== "host") return { kind: "runtime-kept" };
     const { thread, threads } = run;
     const planned = this.#planned(subject);
-    if (planned === undefined || threads.scratchRoot === undefined || thread.mode === "code") {
+    if (
+      planned === undefined ||
+      threads.scratchRoot === undefined ||
+      thread.mode === THREAD_ROUTE.checkout
+    ) {
       return refused("no-session");
     }
     if (harness.preparationWentUnused(subject)) return { kind: "unused-since-compaction" };
@@ -882,7 +887,7 @@ export class SessionCompactionService {
     const threadId = String(command.subject.aggregateId);
     let usage: ReportedCompactionUsage | undefined;
     try {
-      if (threads.scratchRoot === undefined || thread.mode === "code") {
+      if (threads.scratchRoot === undefined || thread.mode === THREAD_ROUTE.checkout) {
         throw new Error("The host plans no conversation for this thread.");
       }
       const scratchRoot = await threads.scratchRoot(threadId);
@@ -1348,7 +1353,7 @@ export class SessionCompactionService {
       owner === "host" &&
       thread !== undefined &&
       threads?.conversation !== undefined &&
-      thread.mode !== "code"
+      thread.mode !== THREAD_ROUTE.checkout
         ? harness.previewSessionCompaction({
             subject,
             providerInstanceId: thread.providerInstanceId,
@@ -1437,7 +1442,7 @@ export class SessionCompactionService {
   ): "host" | "runtime" {
     if (threads === undefined) return "runtime";
     if (thread === undefined) return "host";
-    if (thread.mode === "code") return "runtime";
+    if (thread.mode === THREAD_ROUTE.checkout) return "runtime";
     return this.#options.conversationOwner(thread.providerInstanceId) === "runtime"
       ? "runtime"
       : "host";
@@ -1522,7 +1527,7 @@ export class SessionCompactionService {
   }
 
   #modeEnabled(thread: SessionCompactionThread): boolean {
-    return thread.mode === "code" || this.#options.modeEnabled(thread.mode);
+    return thread.mode === THREAD_ROUTE.checkout || this.#options.modeEnabled(thread.mode);
   }
 
   /**

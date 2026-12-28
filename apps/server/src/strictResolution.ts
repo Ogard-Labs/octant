@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ProviderDriverKind,
   ProviderExecutionPolicy,
@@ -20,7 +22,9 @@ export interface StrictReads {
   ) => { readonly strict?: boolean | undefined; readonly projectId: string } | undefined;
   readonly project: (
     projectId: string,
-  ) => { readonly type: "code" | "work"; readonly defaultStrict?: boolean | undefined } | undefined;
+  ) =>
+    | { readonly type: FolderBoundRoute; readonly defaultStrict?: boolean | undefined }
+    | undefined;
   readonly checkoutSettings: () => { readonly defaultStrict?: boolean | undefined } | undefined;
   readonly folderSettings: () => { readonly defaultStrict?: boolean | undefined } | undefined;
 }
@@ -89,7 +93,8 @@ export function createProjectStrictResolver(reads: StrictReads): ProjectStrictRe
     if (project === undefined) return true;
     return resolveStrict({
       project,
-      settings: project.type === "code" ? reads.checkoutSettings() : reads.folderSettings(),
+      settings:
+        project.type === THREAD_ROUTE.checkout ? reads.checkoutSettings() : reads.folderSettings(),
     });
   };
 }

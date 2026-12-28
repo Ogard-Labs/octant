@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   ExtensionAppearancePresetContribution,
@@ -178,7 +179,7 @@ export function resolveBoardViewContributions(
   mode: ThreadRoute,
   effective: ReadonlyMap<FirstPartyPluginComponentId, boolean>,
 ): ReadonlySet<string> {
-  if (mode !== "work" && mode !== "code") return new Set();
+  if (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout) return new Set();
   return new Set(
     contributionsOf<ExtensionBoardViewContribution>("board.view", effective)
       .filter((contribution) => contribution.modes.includes(mode))

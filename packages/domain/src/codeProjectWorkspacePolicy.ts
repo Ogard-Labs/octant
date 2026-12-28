@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import {
   DEFAULT_CODE_NEW_THREAD_WORKSPACE,
@@ -33,7 +34,7 @@ type CodeWorkspaceHabitCarrier = Pick<CodeProject, "type" | "newThreadWorkspace"
 export function resolveCodeNewThreadWorkspace(
   project: Project | ProjectSummary | CodeWorkspaceHabitCarrier | undefined,
 ): CodeNewThreadWorkspace {
-  if (project === undefined || project.type !== "code") {
+  if (project === undefined || project.type !== THREAD_ROUTE.checkout) {
     return DEFAULT_CODE_NEW_THREAD_WORKSPACE;
   }
   return project.newThreadWorkspace ?? DEFAULT_CODE_NEW_THREAD_WORKSPACE;
@@ -50,7 +51,7 @@ export function changeCodeProjectNewThreadWorkspace(
   newThreadWorkspace: CodeNewThreadWorkspace,
   updatedAt: UtcTimestamp,
 ): CodeProject {
-  if (project.type !== "code") {
+  if (project.type !== THREAD_ROUTE.checkout) {
     throw new ProjectPolicyRejected(
       "binding-not-allowed",
       "This Project does not support a default workspace for new threads",

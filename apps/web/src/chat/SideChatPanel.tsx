@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadMentionClient } from "@octant/client-runtime";
 import type {
   ThreadId,
@@ -127,11 +128,12 @@ export function SideChatPanel(props: SideChatPanelProps) {
  */
 function sideChatReach(sourceMode: SideChatSidecar["sourceMode"]): string {
   const limits = "but can\u2019t change, steer, or approve anything.";
-  if (sourceMode === "code")
+  if (sourceMode === THREAD_ROUTE.checkout)
     return `It can read the conversation, changes, files, and agent results, ${limits}`;
-  if (sourceMode === "work")
+  if (sourceMode === THREAD_ROUTE.folder)
     return `It can read the conversation, folder, files, and agent results, ${limits}`;
-  if (sourceMode === "chat") return `It can read the conversation and agent results, ${limits}`;
+  if (sourceMode === THREAD_ROUTE.text)
+    return `It can read the conversation and agent results, ${limits}`;
   return `It can read the thread, ${limits}`;
 }
 

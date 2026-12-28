@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { threadRouteForStream } from "../persistence/threadIdentity";
 import { wireBotFoundation } from "../bots/botFoundation";
 import { serverWorkProjectOf } from "../serverProjects/serverFolderThreads";
@@ -324,7 +325,8 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
         if (mode === undefined) continue;
         const threadId = String(event.aggregateId);
         queueMicrotask(() => {
-          if (mode === "chat") threadFolderService.autoFileNewThreads("work", [threadId]);
+          if (mode === THREAD_ROUTE.text)
+            threadFolderService.autoFileNewThreads(THREAD_ROUTE.folder, [threadId]);
           threadFolderService.autoFileNewThreads(mode, [threadId]);
         });
       }
@@ -357,7 +359,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       const workspace = readWindowReach(windowId);
       if (workspace === undefined) return false;
       const context = workspace.contextByMode.work;
-      if (context.mode !== "work") return false;
+      if (context.mode !== THREAD_ROUTE.folder) return false;
       let thread;
       try {
         thread = folderThreadProjection.read(threadId as never);
@@ -365,7 +367,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
         return false;
       }
       if (thread === undefined || thread.lifecycle !== "active") return false;
-      return windowAdmitsProject(workspace, "work", thread.projectId);
+      return windowAdmitsProject(workspace, THREAD_ROUTE.folder, thread.projectId);
     };
     const goalStore = new JournalGoalStore({ journal: persistence.journal, uuid: randomUUID });
     const stopGoalChanges = persistence.journal.subscribeCommitted(({ events }) =>
@@ -380,8 +382,8 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const windowHoldsCodeProject = (windowId: WindowId, projectId: ProjectId): boolean => {
       const workspace = readWindowReach(windowId);
       if (workspace === undefined) return false;
-      if (workspace.contextByMode.code.mode !== "code") return false;
-      return windowAdmitsProject(workspace, "code", projectId);
+      if (workspace.contextByMode.code.mode !== THREAD_ROUTE.checkout) return false;
+      return windowAdmitsProject(workspace, THREAD_ROUTE.checkout, projectId);
     };
     const authorizeCheckoutThreadForWindow = ({
       threadId,
@@ -440,7 +442,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       authorizeThread: (input) =>
         authorizeGoalThread(input, {
           lookup: threadPlanLookup,
-          modes: ["work", "code"],
+          modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
           windowReaches: (request) =>
             authorizeFolderThreadForWindow(request) || authorizeCheckoutThreadForWindow(request),
         }),
@@ -449,7 +451,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const authorizeGoalLoopThread = (input: GoalThreadRequest): boolean =>
       authorizeGoalThread(input, {
         lookup: threadPlanLookup,
-        modes: ["work"],
+        modes: [THREAD_ROUTE.folder],
         windowReaches: authorizeFolderThreadForWindow,
       });
     // Hoisted so the Code board can read the same durable state instead
@@ -503,7 +505,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const windowHoldsWorkProject = (windowId: WindowId, projectId: ProjectId): boolean => {
       const workspace = readWindowReach(windowId);
       if (workspace === undefined) return false;
-      return windowAdmitsProject(workspace, "work", projectId);
+      return windowAdmitsProject(workspace, THREAD_ROUTE.folder, projectId);
     };
     const planRoutes = createPlanRouteHandler({
       service: planService,

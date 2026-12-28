@@ -1,3 +1,5 @@
+import { THREAD_ROUTES } from "./threadProtocol";
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import {
   GuidString,
@@ -43,8 +45,8 @@ export type AgentScopeId = typeof AgentScopeId.Type;
 export const AgentTicketId = uuid("AgentTicketId");
 export type AgentTicketId = typeof AgentTicketId.Type;
 
-export const AGENT_GRANT_MODES = ["chat", "work", "code"] as const;
-export const AgentGrantMode = Schema.Literals(AGENT_GRANT_MODES);
+export const AGENT_GRANT_MODES = THREAD_ROUTES;
+export const AgentGrantMode = ThreadRoute;
 export type AgentGrantMode = typeof AgentGrantMode.Type;
 
 /**

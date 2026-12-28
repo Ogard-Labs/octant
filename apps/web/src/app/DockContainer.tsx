@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CloudDocuments } from "../cloudDocuments/cloudDocuments";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
@@ -397,12 +398,13 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
   // the Agents tool lists them and asks the host only for their runs.
   const codeProjectThreads = navigation.codeProjectThreads;
   const threadRows =
-    activeMode === "code"
+    activeMode === THREAD_ROUTE.checkout
       ? codeProjectThreads
-      : activeMode === "work"
+      : activeMode === THREAD_ROUTE.folder
         ? navigation.workPaneThreads
         : navigation.markedFolderlessThreadNavigation;
-  const coordinatorThreadId = dockThread?.mode === "code" ? dockThread.threadId : undefined;
+  const coordinatorThreadId =
+    dockThread?.mode === THREAD_ROUTE.checkout ? dockThread.threadId : undefined;
   const openCitedFileForThread = actions.openCitedFileForThread;
   // A checkout thread's terminal in the dock opens a printed path in the
   // thread's Files tab, as a reply's cited file does.
@@ -451,7 +453,10 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
               dockThread.threadId,
               reason === "no-tool-transport" ? "provider" : "access",
             );
-            if (dockThread.mode === "work" || dockThread.mode === "code")
+            if (
+              dockThread.mode === THREAD_ROUTE.folder ||
+              dockThread.mode === THREAD_ROUTE.checkout
+            )
               actions.selectThread(dockThread.mode, dockThread.threadId);
           }}
           {...(surface === "decisions" && props.decisionAccess
@@ -468,7 +473,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                   // from the thread id for a thread on another computer.
                   const row = codeProjectThreads.find((thread) => thread.threadId === threadId);
                   if (row !== undefined)
-                    actions.selectThread("code", row.navigationId ?? row.threadId);
+                    actions.selectThread(THREAD_ROUTE.checkout, row.navigationId ?? row.threadId);
                 },
               })}
           onReviewAgentChanges={(request) => {
@@ -550,7 +555,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             : {})}
           onOpenWorkFile={(request) => {
             void actions.openPreview({
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               title: request.displayName,
               targetId: request.targetId,
               projectId: request.projectId,
@@ -560,10 +565,11 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
               displayName: request.displayName,
             });
           }}
-          {...(dockThread.mode === "code" && resolvedCheckoutThreadController !== undefined
+          {...(dockThread.mode === THREAD_ROUTE.checkout &&
+          resolvedCheckoutThreadController !== undefined
             ? { checkoutThreadController: resolvedCheckoutThreadController }
             : {})}
-          {...(dockThread.mode === "code" && checkoutThreadView !== undefined
+          {...(dockThread.mode === THREAD_ROUTE.checkout && checkoutThreadView !== undefined
             ? { checkoutThreadView }
             : {})}
           {...(codeDiffLayout === undefined ? {} : { codeDiffLayout })}
@@ -580,7 +586,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           {...(canvasRevision === undefined ? {} : { canvasRevision })}
           threadRunning={threadRunning}
           onOpenFile={(relativePath) => {
-            if (dockThread.mode !== "code") return;
+            if (dockThread.mode !== THREAD_ROUTE.checkout) return;
             void actions.openCodeSurface({
               kind: "code-file",
               threadId: decodeThreadId(dockThread.threadId),
@@ -588,7 +594,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
               relativePath,
             });
           }}
-          {...(dockThread.mode !== "code"
+          {...(dockThread.mode !== THREAD_ROUTE.checkout
             ? {}
             : {
                 onOpenGit: () => {
@@ -857,7 +863,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           if (utilityTab.surface === "pull-request" && utilityTab.pullRequest !== undefined) {
             const pullRequest = utilityTab.pullRequest;
             const linkedToActiveCheckoutThread =
-              dockThread?.mode === "code" &&
+              dockThread?.mode === THREAD_ROUTE.checkout &&
               pullRequestLinkedToThread(
                 navigation.codeProjectThreads,
                 dockThread.threadId,
@@ -875,7 +881,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                 onOpenLinkedThread={(thread) =>
                   actions.openLinkedProjectPullRequestThread(thread, pullRequest.projectId)
                 }
-                {...(linkedToActiveCheckoutThread && dockThread?.mode === "code"
+                {...(linkedToActiveCheckoutThread && dockThread?.mode === THREAD_ROUTE.checkout
                   ? {
                       onUnlinkFromThread: () =>
                         actions.unlinkThreadPullRequest(
@@ -956,7 +962,8 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                 thread: {
                   threadId: dockThread.threadId,
                   row: threadRows.find((row) => row.threadId === dockThread.threadId),
-                  loadBoard: activeMode === "code" ? actions.loadCodeBoard : undefined,
+                  loadBoard:
+                    activeMode === THREAD_ROUTE.checkout ? actions.loadCodeBoard : undefined,
                   changeRevision: checkoutThreadNavigationRevision,
                   onOpenPullRequest: actions.selectProjectPullRequestIdentity,
                 },

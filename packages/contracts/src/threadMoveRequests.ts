@@ -1,4 +1,4 @@
-import { MOVE_FIELD, THREAD_ROUTE } from "./threadProtocol";
+import { MOVE_FIELD } from "./threadProtocol";
 import { CanvasVersion } from "./canvas";
 /**
  * A thread's cards about the person's linked computers: the agent's request
@@ -10,7 +10,7 @@ import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
-import { ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { FolderThreadAccess } from "./folderThreads";
 import { AnyAttachmentMediaType } from "./attachmentMediaType";
 
@@ -341,7 +341,7 @@ const movedAttachment = Schema.Union([
   Schema.Struct({ ...attachmentMetadata, imageBase64: attachmentBody }),
 ]);
 export type MovedAttachment = typeof movedAttachment.Type;
-const checkpointMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
+const checkpointMode = FolderBoundRoute;
 const checkpointOutcome = Schema.Literals(["source-read-only", "both-continue"]);
 export const PersonalMoveResult = Schema.Union([
   Schema.Struct({

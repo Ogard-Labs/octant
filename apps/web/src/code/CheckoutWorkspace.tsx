@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
@@ -557,7 +557,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const worktreeLaunch = useContext(WorktreeLaunchContext)?.launches.get(props.threadId);
   // The pane header's place for the thread's own menu, as a text thread has.
   const headerActionsPlace = useContext(ThreadHeaderActionsContext);
-  const continuation = useContinuationInputPolicy("code", String(props.threadId), props.serverUrl);
+  const continuation = useContinuationInputPolicy(
+    THREAD_ROUTE.checkout,
+    String(props.threadId),
+    props.serverUrl,
+  );
   const view =
     props.controller.activeView?.thread.id === props.threadId
       ? props.controller.activeView
@@ -793,7 +797,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
     ...(serverReach === undefined ? {} : { serverReach }),
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: view?.thread.projectId ?? null,
     threadId: view === undefined ? props.threadId : view.thread.id,
     ...(providerFamily === undefined ? {} : { providerFamily }),
@@ -841,10 +845,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const [accessChanging, setAccessChanging] = useState(false);
   const textareaRef = useRef<ComposerInputElement>(null);
   const stashSubmission = useRef<ComposerStashSubmission>(undefined);
-  const typedScope = threadDraftScope("code", String(props.threadId));
+  const typedScope = threadDraftScope(THREAD_ROUTE.checkout, String(props.threadId));
   const artifactStep = useArtifactCommandStep(
     {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId: props.threadId,
       projectId: view?.thread.projectId ?? null,
     },
@@ -1019,7 +1023,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   );
   const sendKeys = useComposerSendKeys();
   const messageQueue = useThreadMessageQueue({
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     hostId: props.hostId,
     draft: {
       text: draft,
@@ -1030,7 +1034,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       },
     },
     onRecoveredRefused: async (command) => {
-      if (command.kind !== "enqueue" || command.payload.mode !== "code") return;
+      if (command.kind !== "enqueue" || command.payload.mode !== THREAD_ROUTE.checkout) return;
       await Promise.allSettled(
         (command.payload.attachmentIds ?? []).map((attachmentId) =>
           props.attachmentClient?.discardAttachment(props.threadId, attachmentId),
@@ -1051,7 +1055,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     if (outcome === "not-delivered")
       await sendDeclineReasonAsMessage({
         queue: messageQueue,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         reason,
         keepInComposer: (text) => {
           if (!mountedRef.current || activeThreadKeyRef.current !== threadKey) return;
@@ -1140,14 +1144,16 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const pathMentionOpen = pathMentions.open && !mention.open;
   const providerMentions = useThreadProviderMentions(props.providerGroups, {
     kind: "thread",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: String(props.threadId),
     projectId: view?.thread.projectId,
     providerInstanceId: view?.thread.providerInstanceId,
     executionPolicy: view?.thread.executionPolicy,
   });
   const atMenu = useComposerAtMenu({
-    agentScope: serverCheckout ? undefined : { mode: "code", threadId: String(props.threadId) },
+    agentScope: serverCheckout
+      ? undefined
+      : { mode: THREAD_ROUTE.checkout, threadId: String(props.threadId) },
     modelGroups: serverCheckout ? undefined : props.providerGroups,
     provider: providerMentions,
     textarea: () => textareaRef.current,
@@ -1186,7 +1192,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   // Read before the early returns below, which would otherwise change the hook
   // order. The transcript draws the inline Canvases and the card list the rest.
   const projectTrustNotice = useProjectTrustNotice({
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: String(props.threadId),
     projectId: view?.thread.projectId,
     providerInstanceId: view?.thread.providerInstanceId,
@@ -1198,7 +1204,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   });
   const threadCanvases = useThreadCanvasCards({
     client: view === undefined ? undefined : props.canvasClient,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: props.threadId,
     projectId: view?.thread.projectId ?? null,
     // A settled reply may have authored a Canvas; re-read the cards so the
@@ -1244,7 +1250,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     scope:
       view === undefined
         ? undefined
-        : { mode: "code", threadId: props.threadId, checkoutId: view.checkout.id },
+        : { mode: THREAD_ROUTE.checkout, threadId: props.threadId, checkoutId: view.checkout.id },
     draft,
     onDraftChange: (text, caret) => {
       setDraft(text);
@@ -1265,7 +1271,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   useThreadImageOffers(
     view === undefined || seesImages.pending === true
       ? undefined
-      : threadImageOfferKey("code", String(props.threadId)),
+      : threadImageOfferKey(THREAD_ROUTE.checkout, String(props.threadId)),
     async (file, arrival): Promise<ThreadImageVerdict> => {
       let reason: string | undefined;
       if (props.attachmentClient === undefined) {
@@ -1377,7 +1383,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     stoppedOperationId === undefined
       ? undefined
       : {
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: String(props.threadId),
           operationId: String(stoppedOperationId),
         },
@@ -1400,7 +1406,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const access = useDismissibleMessage(props.controller.accessNotice);
   const [signInNotices, setSignInNotices] = useState<ReadonlyArray<ComposerNoticeItem>>([]);
   useDocumentComposer({
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: String(props.threadId),
     typedScope,
     input: textareaRef,
@@ -1486,7 +1492,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const restoreThread =
     readOnly || onAnotherComputer(props.hostId) || restoreArchived === undefined
       ? undefined
-      : () => restoreArchived({ mode: "code", threadId: String(thread.id), title: thread.title });
+      : () =>
+          restoreArchived({
+            mode: THREAD_ROUTE.checkout,
+            threadId: String(thread.id),
+            title: thread.title,
+          });
   // The host stated that this thread's saved provider session cannot be
   // resumed — the observed case is Mistral Vibe's "resume identity does not
   // match this Project" — and the refused turn's operation has already ended.
@@ -1651,7 +1662,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     thread.lifecycle !== "archived" &&
     props.readOnly !== true &&
     (props.pairedDevice !== true || props.actsAsHostPerson === true) &&
-    threadMayChooseArtifacts(providerGroups, thread.providerInstanceId, "code");
+    threadMayChooseArtifacts(providerGroups, thread.providerInstanceId, THREAD_ROUTE.checkout);
   const changeDocumentDelivery = async (documentDelivery: ThreadDocumentDelivery) => {
     if (deliveryChanging) return;
     setDeliveryChanging(true);
@@ -1779,7 +1790,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           ? {}
           : {
               thread: {
-                mode: "code",
+                mode: THREAD_ROUTE.checkout,
                 threadId: String(props.threadId),
                 queueClient: messageQueue.client,
               },
@@ -1908,7 +1919,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       location: {
         host: props.hostId ?? "local",
         extensionScope: extensionDraft.scopeKey,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: thread.projectId ?? null,
         composerId: props.threadId,
         threadId: props.threadId,
@@ -2063,7 +2074,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
         const computerUseDestination = desktopDestination.selectionForSend;
         await messageQueue.enqueue(
           {
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             ...(continuation.policy === "text-only"
               ? { contextInputPolicy: continuation.policy }
               : {}),
@@ -2689,7 +2700,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   });
 
   return (
-    <ThreadTranscriptScope thread={{ mode: "code", threadId: String(props.threadId) }}>
+    <ThreadTranscriptScope
+      thread={{ mode: THREAD_ROUTE.checkout, threadId: String(props.threadId) }}
+    >
       <ThreadConnectionLostContext value={connectionLost}>
         <section
           aria-label="Thread conversation"
@@ -2702,7 +2715,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           {readOnly ? null : (
             <div className="chat-workspace__thread-actions thread-column">
               <ThreadHeaderActionsMenu
-                mode="code"
+                mode={THREAD_ROUTE.checkout}
                 threadId={String(props.threadId)}
                 title={view.thread.title}
                 {...(headerActionsPlace === undefined ? {} : { triggerPlace: headerActionsPlace })}
@@ -2864,7 +2877,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             </div>
           ) : (
             <SelectionThreadScope
-              mode="code"
+              mode={THREAD_ROUTE.checkout}
               {...(readOnly
                 ? {}
                 : {
@@ -2904,7 +2917,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     {!serverCheckout ? (
                       <ProjectHookResultsPanel
                         key={`hooks-${String(props.threadId)}`}
-                        mode="code"
+                        mode={THREAD_ROUTE.checkout}
                         threadId={String(props.threadId)}
                         client={checkoutThreadClient}
                         readOnly={readOnly}
@@ -2951,7 +2964,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 key={String(props.threadId)}
                 {...(revealKey === undefined ? {} : { revealKey })}
                 hostFind={{
-                  mode: "code",
+                  mode: THREAD_ROUTE.checkout,
                   threadId: String(props.threadId),
                   loadedTurns: loadedOperationIds,
                 }}
@@ -3163,7 +3176,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       "inputReceipt" in message.handoff &&
                       message.handoff.inputReceipt !== undefined ? (
                         <ConversationInputs
-                          mode="code"
+                          mode={THREAD_ROUTE.checkout}
                           threadId={String(message.sourceThreadId ?? props.threadId)}
                           admissionId={String(message.operationId)}
                           receipt={message.handoff.inputReceipt}
@@ -3189,7 +3202,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                               {mergeBack.inputReceipt === undefined ||
                               message.operationId === undefined ? null : (
                                 <ConversationInputs
-                                  mode="code"
+                                  mode={THREAD_ROUTE.checkout}
                                   threadId={String(message.sourceThreadId ?? props.threadId)}
                                   admissionId={String(message.operationId)}
                                   receipt={mergeBack.inputReceipt}
@@ -3223,7 +3236,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                             message.sourceThreadId !== undefined
                               ? undefined
                               : {
-                                  mode: "code",
+                                  mode: THREAD_ROUTE.checkout,
                                   threadId: String(props.threadId),
                                   turnId: String(message.operationId),
                                   message: { role: message.role },
@@ -3358,7 +3371,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                 <TurnTime
                                   at={message.at}
                                   copyValue={message.text}
-                                  linkMode="code"
+                                  linkMode={THREAD_ROUTE.checkout}
                                 />
                               )}
                             </>
@@ -3414,7 +3427,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                 liveCommand={liveCommand}
                                 publishedSnapshotRuntime={(toolCallId) =>
                                   publishedSnapshotRunRuntimeFor(props.canvasClient, {
-                                    mode: "code",
+                                    mode: THREAD_ROUTE.checkout,
                                     threadId: String(thread.id),
                                     toolCallId,
                                   })
@@ -3432,7 +3445,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                 // activity, so no row asks under this turn id.
                                 connectorApps={{
                                   client: canvasClient,
-                                  mode: "code",
+                                  mode: THREAD_ROUTE.checkout,
                                   threadId: String(thread.id),
                                   turnId: String(message.operationId),
                                 }}
@@ -3662,7 +3675,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   const operationId = message.operationId;
                                   if (operationId === undefined || view === undefined) return;
                                   void checkpoints.mark(
-                                    { mode: "code", threadId: view.thread.id, operationId },
+                                    {
+                                      mode: THREAD_ROUTE.checkout,
+                                      threadId: view.thread.id,
+                                      operationId,
+                                    },
                                     label,
                                   );
                                   setCheckpointDraft(undefined);
@@ -3680,7 +3697,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                     // The new thread runs on its own worktree at the
                                     // marked revision; opening it is what makes that
                                     // visible, and this thread is untouched either way.
-                                    if (restored?.mode === "code") {
+                                    if (restored?.mode === THREAD_ROUTE.checkout) {
                                       props.onOpenCheckoutThread?.(
                                         restored.threadId,
                                         title,
@@ -3858,7 +3875,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               the host nothing. */}
           <McpSignInNotice
             client={readOnly ? undefined : props.extensionClient}
-            mode="code"
+            mode={THREAD_ROUTE.checkout}
             onNotices={setSignInNotices}
             onResolveReference={extensionDraft.resolveReference}
             receipts={extensionDraft.receipts}
@@ -4038,7 +4055,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       }
                     : {
                         unified: {
-                          mode: "code",
+                          mode: THREAD_ROUTE.checkout,
                           client: unifiedWaitsClient,
                           turnRunning: busy,
                           resting:
@@ -4100,7 +4117,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   }
                   mode={permissionModeOf(thread)}
                   projectId={String(thread.projectId)}
-                  surface="code"
+                  surface={THREAD_ROUTE.checkout}
                 />
                 <ThreadReplyDetailMenu labelled />
                 {thread.documentDelivery === "native-artifacts" || artifactsChoosable ? (
@@ -4172,7 +4189,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   />
                 )}
                 <ContinueElsewhere
-                  mode="code"
+                  mode={THREAD_ROUTE.checkout}
                   threadId={String(thread.id)}
                   groups={threadModelGroups}
                   selected={thread}
@@ -4474,7 +4491,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               model: (
                 <ComposerModelPicker
                   threadId={String(thread.id)}
-                  projectScope={{ mode: "code", projectId: thread.projectId }}
+                  projectScope={{ mode: THREAD_ROUTE.checkout, projectId: thread.projectId }}
                   ariaLabel="Provider and model"
                   disabled={busy}
                   groups={threadModelGroups}

@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   MOVE_FIELD,
   THREAD_ROUTE,
@@ -319,7 +320,7 @@ type MoveComplete = Extract<PersonalMoveResult, { status: "complete" }>;
 
 /** The reviewed resource binding determines where the first message can run. */
 export const movedThreadRoute = (
-  preview: Pick<MovePreview, typeof THREAD_ROUTE.checkout | typeof THREAD_ROUTE.folder>,
+  preview: Pick<MovePreview, FolderBoundRoute>,
 ): MovedThreadReference["mode"] =>
   preview[THREAD_ROUTE.checkout]
     ? THREAD_ROUTE.checkout

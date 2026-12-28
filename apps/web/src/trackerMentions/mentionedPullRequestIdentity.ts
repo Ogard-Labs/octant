@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadBoardPullRequestIdentity } from "@octant/contracts";
 import type { ConnectedGitHubRepository, ThreadBoardPullRequestIdentity } from "@octant/contracts";
 
@@ -23,7 +24,7 @@ export function mentionedPullRequestIdentity(
   if (owner === undefined || name === undefined || number === undefined) return undefined;
   const project = projects.find(
     (candidate) =>
-      candidate.type === "code" &&
+      candidate.type === THREAD_ROUTE.checkout &&
       candidate.lifecycle === "active" &&
       candidate.connectedRepository?.owner.toLowerCase() === owner.toLowerCase() &&
       candidate.connectedRepository.repository.toLowerCase() === name.toLowerCase(),

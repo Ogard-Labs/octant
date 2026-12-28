@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   LOCAL_HOST_ID,
   ProjectCommandResult,
@@ -12,10 +13,10 @@ export const MOBILE_PROJECT_NAME_MAX = 120;
 
 /** What a Project is made from: a Chat Project from a name, the others from a folder's receipt. */
 export type MobileProjectDraft =
-  | { readonly kind: "chat"; readonly name: string }
-  | { readonly kind: "work"; readonly name: string; readonly receiptId: string }
+  | { readonly kind: typeof THREAD_ROUTE.text; readonly name: string }
+  | { readonly kind: typeof THREAD_ROUTE.folder; readonly name: string; readonly receiptId: string }
   | {
-      readonly kind: "code";
+      readonly kind: typeof THREAD_ROUTE.checkout;
       readonly name: string;
       readonly receiptId: string;
       /** Makes the folder a Git repository first where it is not one. */
@@ -52,9 +53,9 @@ export async function addMobileProject(
     };
     body = JSON.stringify(
       decodeProjectCommand(
-        draft.kind === "chat"
+        draft.kind === THREAD_ROUTE.text
           ? { kind: "create-chat-project", ...common }
-          : draft.kind === "work"
+          : draft.kind === THREAD_ROUTE.folder
             ? { kind: "create-work-project", ...common, receiptId: draft.receiptId }
             : {
                 kind: "create-code-project",
@@ -82,7 +83,7 @@ export async function addMobileProject(
   }
   if (outcome.status !== "ready") return outcome;
   const result = outcome.value;
-  if (result.kind === "code-project-already-added" && draft.kind === "code") {
+  if (result.kind === "code-project-already-added" && draft.kind === THREAD_ROUTE.checkout) {
     return {
       status: "already-added",
       projectId: String(result.project.id),

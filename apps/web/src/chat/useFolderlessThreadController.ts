@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ThreadRestOutcome } from "../app/threadRestRowActions";
 import type { ThreadUsageLimited, AggregateVersion } from "@octant/contracts";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
@@ -286,7 +286,7 @@ export function createFolderlessThreadReadCursorStore(
     storageKey: CHAT_READ_CURSOR_STORAGE_KEY,
     legacyStorageKey: CHAT_LEGACY_READ_CURSOR_STORAGE_KEY,
     ...(storage === undefined ? {} : { storage }),
-    ...(readSync === undefined ? {} : { sync: readSync.forMode("chat") }),
+    ...(readSync === undefined ? {} : { sync: readSync.forMode(THREAD_ROUTE.text) }),
   });
 }
 
@@ -410,7 +410,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
   const [toolCatalogHandoffRequired, setToolCatalogHandoffRequired] = useState(false);
   const [settingsMessage, setSettingsMessage] = useState<string | undefined>(undefined);
   const composerDraft = useComposerThreadDraft({
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     threadId: options.activeThreadId === undefined ? undefined : String(options.activeThreadId),
     ...(options.draftStore === undefined ? {} : { store: options.draftStore }),
   });
@@ -1339,8 +1339,10 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
             localReadThrough: readThrough(readBaseline, readCursors, String(thread.id)),
             localMarkedUnread: markedUnreadThreads.has(String(thread.id)),
             host: hostReadByThread,
-            pendingMarkedUnread: readSync?.pendingMarkedUnread("chat", String(thread.id)) === true,
-            readSinceHostMark: readSync?.readSinceHostMark("chat", String(thread.id)) === true,
+            pendingMarkedUnread:
+              readSync?.pendingMarkedUnread(THREAD_ROUTE.text, String(thread.id)) === true,
+            readSinceHostMark:
+              readSync?.readSinceHostMark(THREAD_ROUTE.text, String(thread.id)) === true,
           }).readSequence,
           threadId: String(thread.id),
           title: thread.title,
@@ -1367,8 +1369,9 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
         localReadThrough: 0,
         localMarkedUnread: markedUnreadThreads.has(item.threadId),
         host: hostReadByThread,
-        pendingMarkedUnread: readSync?.pendingMarkedUnread("chat", item.threadId) === true,
-        readSinceHostMark: readSync?.readSinceHostMark("chat", item.threadId) === true,
+        pendingMarkedUnread:
+          readSync?.pendingMarkedUnread(THREAD_ROUTE.text, item.threadId) === true,
+        readSinceHostMark: readSync?.readSinceHostMark(THREAD_ROUTE.text, item.threadId) === true,
       }).markedUnread
         ? { ...item, unread: true }
         : item,
@@ -1450,7 +1453,9 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
           if (result.kind === "deleted" && localWindow && result.threadId === command.threadId) {
             void import("../composer/composerStashStore")
               .then(({ removePurgedComposerDrafts }) =>
-                removePurgedComposerDrafts("local", [{ mode: "chat", threadId: result.threadId }]),
+                removePurgedComposerDrafts("local", [
+                  { mode: THREAD_ROUTE.text, threadId: result.threadId },
+                ]),
               )
               .catch(() => undefined);
           }
@@ -2186,8 +2191,8 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
         ),
         localMarkedUnread: readCursorStore.getMarkedUnread().has(key),
         host: hostReadRef.current,
-        pendingMarkedUnread: readSync?.pendingMarkedUnread("chat", key) === true,
-        readSinceHostMark: readSync?.readSinceHostMark("chat", key) === true,
+        pendingMarkedUnread: readSync?.pendingMarkedUnread(THREAD_ROUTE.text, key) === true,
+        readSinceHostMark: readSync?.readSinceHostMark(THREAD_ROUTE.text, key) === true,
       });
       const wasRead = !read.markedUnread && current.lastSequence <= read.readSequence;
       const result = await execute({

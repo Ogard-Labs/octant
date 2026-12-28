@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
   type CheckoutConversationTurn,
@@ -104,7 +105,7 @@ export function selectCodeForkHandoff(
   }
   if (selection.status === "unavailable") return { status: "refused", reason: selection.reason };
   if (
-    selection.source.mode !== "code" ||
+    selection.source.mode !== THREAD_ROUTE.checkout ||
     selection.source.threadId !== String(input.origin.threadId)
   )
     return { status: "refused", reason: "foreign-thread" };

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts";
 import type { OpenedLocalControlSession } from "./localControl";
 
@@ -64,7 +65,12 @@ export function followAgentThread(
   signal: AbortSignal,
 ): void {
   if (session.stream === undefined) return;
-  const follow = mode === "chat" ? followChat : mode === "work" ? followWork : followCode;
+  const follow =
+    mode === THREAD_ROUTE.text
+      ? followChat
+      : mode === THREAD_ROUTE.folder
+        ? followWork
+        : followCode;
   void follow(session, threadId, wake, signal).catch(() => undefined);
 }
 

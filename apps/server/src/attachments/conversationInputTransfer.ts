@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
@@ -81,7 +82,11 @@ export class ConversationInputTransfer {
         empty: () => new Error("Continuation input manifest is empty."),
         invalidDisplayName: (message) => new Error(message),
       });
-    this.#stores = { chat: store("chat"), work: store("work"), code: store("code") };
+    this.#stores = {
+      [THREAD_ROUTE.text]: store(THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: store(THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: store(THREAD_ROUTE.checkout),
+    };
   }
 
   async read(

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectBrowserClient } from "@octant/client-runtime/project-browser-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/checkout-threads";
@@ -321,7 +322,11 @@ export function StartQuickTools(props: {
             <ZenProjectResearchDock
               client={services.projectBrowserClient}
               dock={{
-                project: { hostId: services.hostId, projectId: props.projectId, mode: "code" },
+                project: {
+                  hostId: services.hostId,
+                  projectId: props.projectId,
+                  mode: THREAD_ROUTE.checkout,
+                },
                 width: MIN_ZEN_RESEARCH_DOCK_WIDTH,
                 collapsed: false,
               }}

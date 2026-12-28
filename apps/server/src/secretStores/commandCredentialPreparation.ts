@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { realpath } from "node:fs/promises";
 import {
   AggregateId,
@@ -70,7 +71,7 @@ export function createCommandCredentialPreparation(options: {
               threadId: context.threadId,
               projectId: context.projectId,
               root: context.root,
-              mode: "code",
+              mode: THREAD_ROUTE.checkout,
               provider,
             });
     } catch {

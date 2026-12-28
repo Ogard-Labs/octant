@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useProjectDeveloperControls } from "../projects/projectDeveloperControls";
 import { useArtifactCommandRequest } from "../composer/artifactCommands";
 import {
@@ -36,7 +37,7 @@ import {
   type TerminalSessionImportRequest,
 } from "@octant/contracts";
 import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeProjectId,
   type CodeNewThreadWorkspace,
@@ -274,7 +275,7 @@ export interface DraftThreadWorkspaceProps {
    */
   readonly codeDefaultFolderThreads?: boolean;
   readonly onEnsureDefaultProject?: (
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ) => Promise<{ readonly projectId: ProjectId; readonly name: string } | undefined>;
   readonly onCancel: () => void;
   readonly serverUrl?: string;
@@ -336,7 +337,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     }
   };
   const coordinator =
-    props.mode === "code" &&
+    props.mode === THREAD_ROUTE.checkout &&
     props.coordinator !== undefined &&
     String(props.coordinator.projectId) === String(selectedProjectId)
       ? props.coordinator
@@ -345,7 +346,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // does. A coordinator's draft keeps none: its agents follow model roles.
   const agentsChoice = useDraftAgentsChoice(
     coordinator === undefined &&
-      (props.mode === "chat" || props.mode === "work" || props.mode === "code")
+      (props.mode === THREAD_ROUTE.text ||
+        props.mode === THREAD_ROUTE.folder ||
+        props.mode === THREAD_ROUTE.checkout)
       ? props.mode
       : undefined,
   );
@@ -442,7 +445,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const terminalSessions =
     terminalSessionClient !== undefined &&
     selectedProjectId !== undefined &&
-    (props.mode === "work" || props.mode === "code")
+    (props.mode === THREAD_ROUTE.folder || props.mode === THREAD_ROUTE.checkout)
       ? { client: terminalSessionClient, projectId: selectedProjectId }
       : undefined;
   const selectedProjectSummary = props.projects?.find(
@@ -450,7 +453,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       selectedProjectId !== undefined && String(project.id) === String(selectedProjectId),
   );
   const selectedProjectLinearTarget =
-    selectedProjectSummary !== undefined && selectedProjectSummary.type !== "chat"
+    selectedProjectSummary !== undefined && selectedProjectSummary.type !== THREAD_ROUTE.text
       ? selectedProjectSummary.linearTarget
       : undefined;
   const createFromControl =
@@ -616,7 +619,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     () =>
       (props.projects ?? []).filter(
         (project) =>
-          (props.mode === "chat" || props.mode === "code" || props.mode === "work") &&
+          (props.mode === THREAD_ROUTE.text ||
+            props.mode === THREAD_ROUTE.checkout ||
+            props.mode === THREAD_ROUTE.folder) &&
           project.type === props.mode &&
           project.lifecycle === "active" &&
           !isScratchProject(project) &&
@@ -631,9 +636,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // and Work each offer their own.
   const serverProjects = useServerCodeProjects();
   const offeredServerProjects =
-    props.mode === "code"
+    props.mode === THREAD_ROUTE.checkout
       ? serverProjects.projects
-      : props.mode === "work"
+      : props.mode === THREAD_ROUTE.folder
         ? serverProjects.workProjects
         : [];
   const selectedServerProject =
@@ -652,12 +657,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             "Selected Project",
         };
   const codeScratchFolders =
-    props.mode === "code" &&
+    props.mode === THREAD_ROUTE.checkout &&
     props.codeScratchFolders === true &&
     props.codeDefaultFolderThreads !== false &&
     props.onCreateCheckoutThread !== undefined;
   const scratchFolderEntry: ComposerProjectEntry | undefined =
-    codeScratchFolders || (props.mode === "work" && props.workScratchFolders === true)
+    codeScratchFolders || (props.mode === THREAD_ROUTE.folder && props.workScratchFolders === true)
       ? { kind: "scratch-folder" }
       : undefined;
   const defaultFolderEntry =
@@ -668,9 +673,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           kind: "default-folder" as const,
           rootPath: joinDefaultFolderDisplayPath(
             props.defaultFolder,
-            props.mode === "work" ? "Work" : "Code",
+            props.mode === THREAD_ROUTE.folder ? "Work" : "Code",
           ),
-          ...(props.mode === "code" && props.codeDefaultFolderThreads !== true
+          ...(props.mode === THREAD_ROUTE.checkout && props.codeDefaultFolderThreads !== true
             ? {
                 disabled: true,
                 disabledReason: "A Git repository is required. Change this in Settings › Threads.",
@@ -683,16 +688,17 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const canClearProject =
     selectedProjectId !== undefined &&
     scratchFolderEntry === undefined &&
-    (props.mode === "work" || (props.mode === "code" && props.codeDefaultFolderThreads === true));
+    (props.mode === THREAD_ROUTE.folder ||
+      (props.mode === THREAD_ROUTE.checkout && props.codeDefaultFolderThreads === true));
   const projectEntries: ReadonlyArray<ComposerProjectEntry> = [
     ...serverProjectEntries(offeredServerProjects),
     ...compatibleProjects.map((project): ComposerProjectEntry => ({
       kind: "saved-project",
       projectId: project.id,
       displayName: project.name,
-      rootPath: project.type === "chat" ? "" : project.binding.canonicalRoot,
+      rootPath: project.type === THREAD_ROUTE.text ? "" : project.binding.canonicalRoot,
     })),
-    ...(props.mode === "chat"
+    ...(props.mode === THREAD_ROUTE.text
       ? [{ kind: "unfiled" as const }]
       : [
           ...(scratchFolderEntry === undefined ? [] : [scratchFolderEntry]),
@@ -705,7 +711,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         ]),
   ];
   const workingFolders =
-    selectedProject !== undefined && selectedProject.type !== "chat"
+    selectedProject !== undefined && selectedProject.type !== THREAD_ROUTE.text
       ? (selectedProject.workingFolders ?? [])
       : [];
   const selectedFolder =
@@ -728,11 +734,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       ? undefined
       : selectedServerProject !== undefined
         ? selectedServerProject.location
-        : selectedProject === undefined || selectedProject.type === "chat"
+        : selectedProject === undefined || selectedProject.type === THREAD_ROUTE.text
           ? props.projectRoot
           : selectedProject.binding.canonicalRoot;
   const connectedBaseRepository =
-    selectedProject?.type === "code" && selectedProject.connectedRepository !== undefined
+    selectedProject?.type === THREAD_ROUTE.checkout &&
+    selectedProject.connectedRepository !== undefined
       ? `${selectedProject.connectedRepository.owner}/${selectedProject.connectedRepository.repository}`
       : undefined;
 
@@ -745,7 +752,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     ...(props.codeExecute === undefined ? {} : { execute: props.codeExecute }),
     ...(selectedProjectId === undefined ? {} : { projectId: selectedProjectId }),
     enabled:
-      props.mode === "code" &&
+      props.mode === THREAD_ROUTE.checkout &&
       selectedProjectId !== undefined &&
       selectedServerProject === undefined &&
       props.codeExecute !== undefined,
@@ -780,7 +787,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               folder: selectedServerProject?.folder ?? selectedProjectRoot,
             },
           })}
-      {...(props.mode === "code" &&
+      {...(props.mode === THREAD_ROUTE.checkout &&
       selectedProjectId !== undefined &&
       worktreeRemoteFacts?.plainFolder !== true &&
       (developerControls ||
@@ -814,7 +821,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       ?.displayName ?? localHostDisplayName();
   const onCreateProjectForGithub = props.onCreateProject;
   const githubProjectSource: ComposerProjectGithubSource | undefined =
-    props.mode === "code" &&
+    props.mode === THREAD_ROUTE.checkout &&
     props.githubClient !== undefined &&
     props.githubCloneClient !== undefined &&
     props.githubPluginEnabled !== false &&
@@ -822,7 +829,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       ? {
           client: props.githubClient,
           cloneClient: props.githubCloneClient,
-          createProject: (name, receiptId) => onCreateProjectForGithub("code", name, receiptId),
+          createProject: (name, receiptId) =>
+            onCreateProjectForGithub(THREAD_ROUTE.checkout, name, receiptId),
           hostName: githubHostName,
           onProjectCreated: (projectId, name) => {
             selectProject(decodeProjectId(projectId));
@@ -847,16 +855,16 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           setFolderChoice({ projectId: String(selectedProjectId), choice: workingFolder, rejected })
         }
         onChange={(choice) => setFolderChoice({ projectId: String(selectedProjectId), choice })}
-        code={props.mode === "code"}
+        code={props.mode === THREAD_ROUTE.checkout}
         inline={inline}
       />
     );
   const codeGroups =
-    props.mode === "code" && selectedServerProject !== undefined
+    props.mode === THREAD_ROUTE.checkout && selectedServerProject !== undefined
       ? serverCheckoutThreadProviderGroups(props.providerGroups)
       : props.providerGroups;
   const hasCodeModel =
-    props.mode === "code" &&
+    props.mode === THREAD_ROUTE.checkout &&
     codeGroups.some((group) =>
       group.sections.some((section) =>
         section.models.some((model) => model.unavailableReason === undefined),
@@ -885,7 +893,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         } else if (
           entry.kind === "default-folder" &&
           props.onEnsureDefaultProject !== undefined &&
-          (props.mode === "work" || props.mode === "code")
+          (props.mode === THREAD_ROUTE.folder || props.mode === THREAD_ROUTE.checkout)
         ) {
           void props.onEnsureDefaultProject(props.mode).then((ensured) => {
             if (ensured === undefined) return;
@@ -903,7 +911,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const folderControl = (
     <>
       {pickerPlace === "line" ? projectPicker : null}
-      {props.mode === "code" ? null : renderWorkingFolder(false)}
+      {props.mode === THREAD_ROUTE.checkout ? null : renderWorkingFolder(false)}
     </>
   );
   const addFolderDialog = (
@@ -916,7 +924,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               : { folderBrowseClient: props.folderBrowseClient })}
             {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
             {...(props.hostId === undefined ? {} : { hostId: props.hostId })}
-            {...(props.mode === "code" &&
+            {...(props.mode === THREAD_ROUTE.checkout &&
             props.githubClient !== undefined &&
             props.githubCloneClient !== undefined &&
             props.githubPluginEnabled !== false
@@ -942,7 +950,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   );
 
   const toolsOff = useToolsOffDraft(
-    props.mode === "code" &&
+    props.mode === THREAD_ROUTE.checkout &&
       selectedProjectId === undefined &&
       props.todoSource === undefined &&
       createFromSelection === undefined &&
@@ -952,7 +960,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       ? { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId }
       : undefined,
   );
-  if (props.mode === "code") {
+  if (props.mode === THREAD_ROUTE.checkout) {
     if (toolsOff.restricted) {
       return (
         <ToolsOffDraftComposer
@@ -968,7 +976,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     // A coordinator is a Code Project's thread on this host, so the choice
     // stands only where the window can start one there.
     const startOptions =
-      selectedProject?.type !== "code" ||
+      selectedProject?.type !== THREAD_ROUTE.checkout ||
       props.onCreateCheckoutThread === undefined ||
       (coordinator === undefined && onCoordinate === undefined) ? null : (
         <CoordinatorOption
@@ -988,7 +996,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       (selectedProjectId !== undefined && accessProject === undefined && !projectAvailable)
         ? undefined
         : defaultPermissionModeFor({
-            project: accessProject?.type === "code" ? accessProject : undefined,
+            project: accessProject?.type === THREAD_ROUTE.checkout ? accessProject : undefined,
             settings: props.checkoutSettings ?? { defaultExecutionPolicy: "approval-gated" },
           });
     const nextStep = !hasCodeModel
@@ -1023,8 +1031,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {...hostSelectorBinding}
         {...(coordinator === undefined &&
         selectedServerProject === undefined &&
-        (selectedProject?.type === "code" || selectedProjectId === undefined)
-          ? { draftProject: selectedProject?.type === "code" ? selectedProject : null }
+        (selectedProject?.type === THREAD_ROUTE.checkout || selectedProjectId === undefined)
+          ? {
+              draftProject:
+                selectedProject?.type === THREAD_ROUTE.checkout ? selectedProject : null,
+            }
           : {})}
         {...(selectedProjectId === undefined ? {} : { projectId: selectedProjectId })}
         projectAvailable={projectAvailable}
@@ -1059,7 +1070,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             })}
         {...(props.onChangeCodeNewThreadWorkspace === undefined ||
         selectedProjectId === undefined ||
-        selectedProject?.type !== "code"
+        selectedProject?.type !== THREAD_ROUTE.checkout
           ? {}
           : {
               rememberedWorkspace: {
@@ -1144,7 +1155,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     );
   }
 
-  if (props.mode === "work") {
+  if (props.mode === THREAD_ROUTE.folder) {
     // A folder thread on a server runs on the Octant Harness with only
     // connectors reached over an address from this host, and no issue or
     // terminal session to start from.
@@ -1173,7 +1184,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           {...(todoSource === undefined || onServer ? {} : { stashTodo: todoSource })}
           providerGroups={
             onServer
-              ? serverCheckoutThreadProviderGroups(props.providerGroups, "work")
+              ? serverCheckoutThreadProviderGroups(props.providerGroups, THREAD_ROUTE.folder)
               : props.providerGroups
           }
           {...(props.selectedProviderInstanceId === undefined
@@ -1313,7 +1324,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   );
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     projectId: null,
     ...(draftProviderFamily === undefined ? {} : { providerFamily: draftProviderFamily }),
   });
@@ -1326,7 +1337,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     hasNextDraft: () => extensionDraft.stagedReceipts.length > 0,
   });
   const atMenu = useComposerAtMenu({
-    agentScope: { mode: "chat", projectId: selectedProjectId },
+    agentScope: { mode: THREAD_ROUTE.text, projectId: selectedProjectId },
     modelGroups: props.providerGroups,
     provider: composerProviderMentions(props.providerGroups, props.selectedProviderInstanceId),
     draft: prompt,
@@ -1352,7 +1363,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const canSubmit =
     !stayStarts.reserving && trimmed.length > 0 && !props.creating && !atMenu.resolving;
   const stash = useNewTaskComposerStash({
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
     host: props.fixedHostId ?? props.selectedHostId ?? props.hostId,
     projectId: selectedProjectId,
@@ -1442,7 +1453,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       const sentSelection = primaryModel;
       stayStarts.enqueue(
         {
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           projectId: sentProjectId,
           prompt: sentPrompt,
           typedByPerson,

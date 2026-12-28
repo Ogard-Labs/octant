@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadReadSync } from "../threads/threadReadSync";
 import type { ThreadId } from "@octant/contracts/thread-id";
@@ -350,7 +350,7 @@ export function createCheckoutThreadReadCursorStore(
     storageKey: CODE_READ_CURSOR_STORAGE_KEY,
     legacyStorageKey: CODE_LEGACY_READ_CURSOR_STORAGE_KEY,
     ...(storage === undefined ? {} : { storage }),
-    ...(readSync === undefined ? {} : { sync: readSync.forMode("code") }),
+    ...(readSync === undefined ? {} : { sync: readSync.forMode(THREAD_ROUTE.checkout) }),
   });
 }
 

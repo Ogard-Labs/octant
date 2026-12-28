@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import { sandboxAuthorityDirectory, trackSandboxChild } from "../process/sandboxRuntimePolicy";
@@ -363,7 +364,7 @@ export function openCodeRunsOnOwnConfiguration(
     (input.ownToolServers !== undefined || input.ownToolServersOff === true) &&
     input.purpose !== "probe" &&
     !launchIsStrict(input) &&
-    (input.mode === "work" || input.mode === "code") &&
+    (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout) &&
     input.executionPolicy !== undefined &&
     input.executionPolicy !== "plan" &&
     openCodeStartsUnconfined(input)
@@ -422,7 +423,7 @@ function launchLoadsProjectConfig(input: OpenCodeProcessStartInput): boolean {
     input.projectConfig === true &&
     input.executionPolicy !== undefined &&
     input.executionPolicy !== "plan" &&
-    (input.mode === "work" || input.mode === "code")
+    (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout)
   );
 }
 
@@ -494,7 +495,7 @@ export function openCodeRefusesTurnHere(input: {
 }): boolean {
   return (
     !openCodeChatPlanJailStartsProcesses(input.platform) &&
-    (input.mode === "chat" || input.executionPolicy === "plan")
+    (input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan")
   );
 }
 
@@ -1531,7 +1532,7 @@ function openCodeStartsUnconfined(input: OpenCodeProcessStartInput): boolean {
   return (
     input.executionPolicy === "full-access" ||
     providerHoldsLevelWithoutSandbox({
-      mode: input.mode ?? "code",
+      mode: input.mode ?? THREAD_ROUTE.checkout,
       executionPolicy: input.executionPolicy ?? "approval-gated",
       strict: input.strict,
       purpose: input.purpose,
@@ -1554,7 +1555,7 @@ function openCodeWindowsLaunch(
       : { status: "refused", reason: WINDOWS_SANDBOX_MISSING_REASON };
   }
   return windowsProviderLaunch({
-    mode: input.mode ?? "code",
+    mode: input.mode ?? THREAD_ROUTE.checkout,
     executionPolicy: input.executionPolicy ?? "approval-gated",
     fullAccessSandbox: input.fullAccessSandbox,
     strict: input.sandboxPolicy === undefined ? input.strict : true,
@@ -1604,7 +1605,7 @@ function prepareOpenCodeLaunch(
   globalAgentsInstructions: string | undefined,
   controlSocket?: string,
 ): Effect.Effect<OpenCodeLaunch, ProviderFailure> {
-  const mode = input.mode ?? "code";
+  const mode = input.mode ?? THREAD_ROUTE.checkout;
   const executionPolicy = openCodeWallPolicy(input);
   const args = openCodeServerArgs(port);
   if (platform === "win32") return prepareWindowsOpenCodeLaunch(input, profile, args);
@@ -1685,7 +1686,7 @@ function prepareOpenCodeLaunch(
       // Chat and Plan have no shell; an in-process provider shell emits no
       // permission request, so the jail itself must refuse to spawn it. Work
       // launches exactly as Code does at the same level.
-      const chatOrPlan = executionPolicy === "plan" || mode === "chat";
+      const chatOrPlan = executionPolicy === "plan" || mode === THREAD_ROUTE.text;
       // OpenCode 2 runs `git rev-parse` at startup to resolve its project.
       // Under a jail that starts nothing that spawn fails with EPERM and the
       // server answers 500 for every route in a work tree, so a Chat or
@@ -1737,7 +1738,7 @@ function prepareOpenCodeLaunch(
         boundRoot: root,
         sandboxProviderChannel: true,
         ...(input.sandboxPolicy === undefined ? {} : { sandboxPolicy: input.sandboxPolicy }),
-        ...(mode === "chat" || input.extraFolders === undefined
+        ...(mode === THREAD_ROUTE.text || input.extraFolders === undefined
           ? {}
           : { extraBoundRoots: input.extraFolders }),
         temporaryDirectory,
@@ -1981,7 +1982,9 @@ function acquireOpenCodeServer(
     });
     return yield* Effect.callback<ManagedOpenCodeServer, ProviderFailure>((resume) => {
       const windowsChatDenyAll =
-        options.platform === "win32" && input.mode === "chat" && input.purpose !== "probe";
+        options.platform === "win32" &&
+        input.mode === THREAD_ROUTE.text &&
+        input.purpose !== "probe";
       // Outside Strict the launch takes the host environment less every
       // variable of Octant's own, not only the broker variables: the rest
       // name the host's ports and switches, which no provider should read.
@@ -2229,7 +2232,7 @@ function acquireOpenCodeServer(
                   ...(ownConfiguration ? { ownConfiguration: true as const } : {}),
                   ...(input.purpose !== "probe" &&
                   !launchIsStrict(input) &&
-                  (input.mode === "work" || input.mode === "code") &&
+                  (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout) &&
                   input.executionPolicy !== undefined &&
                   input.executionPolicy !== "plan" &&
                   openCodeStartsUnconfined(input)

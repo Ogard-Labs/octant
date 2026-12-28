@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   THREAD_SECRET_ENVIRONMENT_PREFIX,
@@ -56,7 +57,7 @@ function kindKeeps(kind: ThreadSecretKind, lifetime: ThreadSecretLifetime): bool
 
 /** Chat runs no commands, so a secret there has nothing to reach. */
 function runsCommands(mode: ThreadSecretSetting["mode"]): boolean {
-  return mode === "work" || mode === "code";
+  return mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout;
 }
 
 /** The lifetimes a card shows, and the one it starts on. */

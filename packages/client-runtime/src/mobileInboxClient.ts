@@ -1,5 +1,5 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { threadRoute } from "@octant/domain/thread-policy";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import { postWithTypedClaim } from "./typedClaim";
@@ -406,7 +406,7 @@ function threadRow(hostId: string, source: ThreadListRow | BootstrapThread): Mob
       ? {}
       : { providerInstanceId: thread.providerInstanceId }),
     ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
-    ...(source.mode === "chat" && thread.toolsOff === true ? { toolsOff: true } : {}),
+    ...(source.mode === THREAD_ROUTE.text && thread.toolsOff === true ? { toolsOff: true } : {}),
     ...(live === undefined ? {} : { live }),
     ...(source.lastSequence === undefined ? {} : { lastSequence: source.lastSequence }),
     ...hostReadFields("thread" in source ? source.readState : source),
@@ -463,9 +463,9 @@ export function normalizeMobileInbox(
   const byId = (reports: ReadonlyArray<MobileThreadRuntimeReport> = []) =>
     new Map(reports.map((report) => [report.threadId, report]));
   const reports = {
-    chat: byId(input.chatRuntime),
-    work: byId(input.workRuntime),
-    code: byId(input.codeRuntime),
+    [THREAD_ROUTE.text]: byId(input.chatRuntime),
+    [THREAD_ROUTE.folder]: byId(input.workRuntime),
+    [THREAD_ROUTE.checkout]: byId(input.codeRuntime),
   };
   for (const thread of input.threads) {
     // A waiting or interrupted checkout can still have a pending approval.
@@ -479,14 +479,14 @@ export function normalizeMobileInbox(
     const mode = threadRoute(thread);
     const activity = input[`${mode}Activity`];
     const readState = input[`${mode}ReadState`];
-    const lastTurns = mode === "chat" ? undefined : input[`${mode}LastTurns`];
+    const lastTurns = mode === THREAD_ROUTE.text ? undefined : input[`${mode}LastTurns`];
     const coordinators =
-      mode === "work"
+      mode === THREAD_ROUTE.folder
         ? input.workCoordinatorThreadIds
-        : mode === "code"
+        : mode === THREAD_ROUTE.checkout
           ? input.codePlannerThreadIds
           : undefined;
-    const reviewStates = mode === "code" ? input.codeReviewStates : undefined;
+    const reviewStates = mode === THREAD_ROUTE.checkout ? input.codeReviewStates : undefined;
     rows.push(
       threadRow(input.hostId, {
         mode,
@@ -659,7 +659,7 @@ function rowsFromMobileInboxBootstrap(
   if (board === undefined) return rows;
   const cards = new Map(board.cards.map((card) => [String(card.threadId), card] as const));
   return rows.map((row) => {
-    const card = row.mode === "code" ? cards.get(row.threadId) : undefined;
+    const card = row.mode === THREAD_ROUTE.checkout ? cards.get(row.threadId) : undefined;
     if (card === undefined) return row;
     const pullRequests = cardPullRequests(card);
     // A detached head or a checkout the host could not read names no branch.
@@ -797,7 +797,7 @@ export function mobileRowsFromThreadList(
 ): ReadonlyArray<MobileInboxRow> {
   return page.rows.map((row: ThreadListRow): MobileInboxRow => {
     const pullRequests =
-      row.mode === "code" &&
+      row.mode === THREAD_ROUTE.checkout &&
       (row.pullRequestSummaries !== undefined || row.linkedPullRequest !== undefined)
         ? cardPullRequests({
             pullRequestSummaries: row.pullRequestSummaries ?? { items: [], hiddenCount: 0 },
@@ -920,7 +920,8 @@ function unknownAsk(item: unknown): MobileListedAsk | undefined {
   const fields = item as Readonly<Record<string, unknown>>;
   const mode = fields["mode"];
   const threadId = fields["threadId"];
-  if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+  if (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+    return undefined;
   if (typeof threadId !== "string" || threadId.trim().length === 0) return undefined;
   const text = fields["text"];
   const title = fields["threadTitle"];
@@ -948,7 +949,9 @@ function pendingRequestAsk(item: unknown): MobileListedAsk | undefined {
     // for it until it can answer one.
     if (request.kind === "workflow-question") return undefined;
     const label =
-      request.mode === "code" && request.kind === "approval" && request.browserOrigin !== undefined
+      request.mode === THREAD_ROUTE.checkout &&
+      request.kind === "approval" &&
+      request.browserOrigin !== undefined
         ? WAITING_ASK_LABELS["browser-approval"]
         : PENDING_REQUEST_LABELS[request.kind];
     return listedAsk(request, {
@@ -1483,7 +1486,7 @@ export async function createMobileChatWithFirstTurn(input: {
     transport: input.transport,
     title: titleFromPrompt(trimmed),
   });
-  input.onCreated?.(threadRow(input.transport.hostId, { mode: "chat", thread }));
+  input.onCreated?.(threadRow(input.transport.hostId, { mode: THREAD_ROUTE.text, thread }));
   if (
     input.providerInstanceId !== undefined &&
     input.modelId !== undefined &&
@@ -1519,7 +1522,7 @@ export async function createMobileChatWithFirstTurn(input: {
     ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
   });
   const view = await loadMobileFolderlessThread(input.transport, thread.id);
-  return threadRow(input.transport.hostId, { mode: "chat", thread: view.thread });
+  return threadRow(input.transport.hostId, { mode: THREAD_ROUTE.text, thread: view.thread });
 }
 
 export async function sendMobileFolderlessTurn(input: {

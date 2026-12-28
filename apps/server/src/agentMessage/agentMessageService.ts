@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AGENT_MESSAGE_AGGREGATE,
   AGENT_MESSAGE_EVENT_NAMES,
@@ -406,7 +407,7 @@ export class AgentMessageService {
     // Code and Work turns carry messages; a text thread neither sends nor receives.
     return (
       endpoint !== undefined &&
-      (endpoint.mode === "code" || endpoint.mode === "work") &&
+      (endpoint.mode === THREAD_ROUTE.checkout || endpoint.mode === THREAD_ROUTE.folder) &&
       this.#openModes.has(endpoint.mode) &&
       !endpoint.terminal
     );

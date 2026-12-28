@@ -1,5 +1,5 @@
 import { THREAD_ROUTE } from "./threadProtocol";
-import { ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import {
   AutomationId,
   AutomationLocalTime,
@@ -333,7 +333,7 @@ export type AutomationMode = typeof AutomationMode.Type;
  * return to a thread of any mode, Chat included (maintainer decision,
  * 2026-11-21), so it takes {@link AutomationMode}.
  */
-export const AutomationThreadRoute = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
+export const AutomationThreadRoute = FolderBoundRoute;
 export type AutomationThreadRoute = typeof AutomationThreadRoute.Type;
 
 const AutomationLocalUserPrincipal = Schema.Struct({
@@ -778,7 +778,7 @@ const AutomationWorkflowBinding = Schema.Struct({
 
 const AutomationWorkflowDefinitionFields = {
   ...AutomationDefinitionSharedFields,
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   targetPolicy: Schema.Literal("workflow-run"),
   workflow: AutomationWorkflowBinding,
   taskPrompt: Schema.optionalKey(Schema.Never),
@@ -830,10 +830,10 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
     // Chat has no file or event routines, in a thread or not.
     ((definition.trigger.kind === "file-arrival" ||
       definition.trigger.kind === "integration-event") &&
-      definition.mode === "chat") ||
+      definition.mode === THREAD_ROUTE.text) ||
     (definition.trigger.kind === "thread-finished" &&
       definition.targetPolicy === "new-thread" &&
-      definition.mode === "chat") ||
+      definition.mode === THREAD_ROUTE.text) ||
     definition.executionProfile.hostId !== definition.hostId ||
     definition.executionProfile.mode !== definition.mode ||
     definition.executionProfile.projectId !== definition.projectId ||
@@ -854,12 +854,12 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
     (definition.sessionPolicy !== undefined && !automationRunsInThread(definition)) ||
     // A playbook runs in the coordinator thread that keeps it.
     (definition.playbookName !== undefined &&
-      (definition.targetPolicy !== "same-thread" || definition.mode !== "code")) ||
+      (definition.targetPolicy !== "same-thread" || definition.mode !== THREAD_ROUTE.checkout)) ||
     // One level choice at most: follow the Project's, or name one.
     (definition.projectLevel !== undefined && definition.runLevel !== undefined) ||
     // Chat has no level to pick, and its routine, a follow-up included,
     // keeps Chat's authority: no folder, shell, or Git, and no subagents.
-    (definition.mode === "chat" &&
+    (definition.mode === THREAD_ROUTE.text &&
       (definition.projectLevel !== undefined ||
         definition.runLevel !== undefined ||
         definition.quietWhenNothingToDo !== undefined ||
@@ -1921,7 +1921,7 @@ export const AutomationThreadRoutineRequest = Schema.Struct({
 }).check(
   Schema.makeFilter(
     (request) =>
-      request.mode !== "chat" ||
+      request.mode !== THREAD_ROUTE.text ||
       (request.targetPolicy === "same-thread" && request.quietWhenNothingToDo === undefined),
     { message: "A routine from a text conversation runs in that same thread." },
   ),
@@ -1932,7 +1932,7 @@ export const AutomationQuery = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("list-automations"),
     hostId: HostId,
-    mode: Schema.Literals(["all", "chat", "work", "code"]),
+    mode: Schema.Literals(["all", THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
     projectId: Schema.optional(ProjectId),
     search: Schema.optional(boundedText(128)),
     limit: Schema.Int.check(

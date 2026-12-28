@@ -101,7 +101,7 @@ export const ThreadMessageQueuePayload = Schema.Union([
   Schema.makeFilter(
     (value) =>
       value.prompt.trim().length > 0 ||
-      (value.mode === "chat" && (value.attachmentIds?.length ?? 0) > 0),
+      (value.mode === THREAD_ROUTE.text && (value.attachmentIds?.length ?? 0) > 0),
   ),
   Schema.makeFilter(
     (value) =>

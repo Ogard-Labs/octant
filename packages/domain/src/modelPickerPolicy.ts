@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   acpAgentProfile,
@@ -508,7 +509,7 @@ function sectionModels(
   verifiedToolModelIds: ReadonlyArray<ProviderModelId>,
   providerCarriesTools: boolean,
 ): ReadonlyArray<PickerSection> {
-  if (mode === "chat") {
+  if (mode === THREAD_ROUTE.text) {
     // A Chat turn on a provider that already carries Octant tools needs no
     // per-model proof, so only the others are offered one.
     const allModels = models.map((model) =>

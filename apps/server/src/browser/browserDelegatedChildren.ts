@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { BrowserDownloadPermissions } from "./browserDownloadPermissions";
 import type { BrowserDownloadRecorder } from "./browserDownloadJournal";
 import type { BrowserUploadPermissions } from "./browserUploadPermissions";
@@ -667,7 +668,7 @@ export function currentManagedChildBrowserTarget(
     readonly canReview: (run: AgentRun) => boolean;
     readonly resolveParent: (
       threadId: BrowserThreadId,
-      mode: "work" | "code",
+      mode: FolderBoundRoute,
     ) => ToolActionAuthority | undefined;
     /** Asked at the level the child's own session runs at. */
     readonly supportsTools: (

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { posix } from "node:path";
 import {
   decodeFileMentionCommand,
@@ -375,7 +376,7 @@ export class FileMentionService {
     windowId: WindowId,
     scope: FileMentionScope,
   ): Promise<FileMentionRootResolution> {
-    if (scope.mode === "code") {
+    if (scope.mode === THREAD_ROUTE.checkout) {
       return this.#authority.resolveCodeRoot(
         windowId,
         String(scope.threadId),

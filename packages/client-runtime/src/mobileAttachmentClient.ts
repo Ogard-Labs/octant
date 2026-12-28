@@ -1,5 +1,9 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_HEADERS, THREAD_HEADERS_BY_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
+import {
+  THREAD_ROUTE,
+  THREAD_HEADERS,
+  THREAD_HEADERS_BY_ROUTE,
+} from "@octant/contracts/thread-protocol";
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
   CHAT_ATTACHMENT_MEDIA_TYPES,
@@ -38,9 +42,9 @@ export interface MobileAttachmentOffer {
 }
 
 const MODE_MEDIA_TYPES: Readonly<Record<MobileAttachmentMode, ReadonlyArray<string>>> = {
-  chat: CHAT_ATTACHMENT_MEDIA_TYPES,
-  work: WORK_ATTACHMENT_MEDIA_TYPES,
-  code: CODE_ATTACHMENT_MEDIA_TYPES,
+  [THREAD_ROUTE.text]: CHAT_ATTACHMENT_MEDIA_TYPES,
+  [THREAD_ROUTE.folder]: WORK_ATTACHMENT_MEDIA_TYPES,
+  [THREAD_ROUTE.checkout]: CODE_ATTACHMENT_MEDIA_TYPES,
 };
 
 function attachmentModality(mediaType: string): ProviderInputModality {
@@ -116,7 +120,7 @@ export function refuseUnsendableAttachment(
 }
 
 async function putThreadAttachment<T>(
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
   upload: MobileAttachmentUpload,
   decode: (value: unknown) => T,
 ): Promise<T> {
@@ -166,7 +170,7 @@ async function answeredAttachment<T>(
 export async function uploadMobileFolderlessAttachment(
   upload: MobileAttachmentUpload,
 ): Promise<FolderlessAttachment> {
-  refuseUnsendableAttachment("chat", upload);
+  refuseUnsendableAttachment(THREAD_ROUTE.text, upload);
   const response = await upload.transport.authenticatedFetch({
     method: "POST",
     path: "/api/chat/attachments",
@@ -185,14 +189,22 @@ export async function uploadMobileFolderlessAttachment(
 export function uploadMobileFolderAttachment(
   upload: MobileAttachmentUpload,
 ): Promise<FolderAttachmentReference> {
-  return putThreadAttachment("work", upload, decodeHostAnswer(FolderAttachmentReference));
+  return putThreadAttachment(
+    THREAD_ROUTE.folder,
+    upload,
+    decodeHostAnswer(FolderAttachmentReference),
+  );
 }
 
 /** Stage an image for a checkout thread's next turn, under that thread's authority. */
 export function uploadMobileCheckoutAttachment(
   upload: MobileAttachmentUpload,
 ): Promise<CheckoutAttachmentReference> {
-  return putThreadAttachment("code", upload, decodeHostAnswer(CheckoutAttachmentReference));
+  return putThreadAttachment(
+    THREAD_ROUTE.checkout,
+    upload,
+    decodeHostAnswer(CheckoutAttachmentReference),
+  );
 }
 
 export type MobileAttachmentHold =
@@ -221,7 +233,8 @@ export async function holdMobileThreadAttachment(
     },
   };
   try {
-    if (mode === "chat") await uploadMobileFolderlessAttachment({ ...upload, transport });
+    if (mode === THREAD_ROUTE.text)
+      await uploadMobileFolderlessAttachment({ ...upload, transport });
     else await putThreadAttachment(mode, { ...upload, transport }, () => undefined);
     return { status: "held" };
   } catch (cause) {

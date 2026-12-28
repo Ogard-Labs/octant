@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
@@ -77,7 +78,7 @@ export function sendLineNotesAsFollowUp(
 }
 
 export default function ReviewModule(props: Props) {
-  if (props.subject.mode !== "code") {
+  if (props.subject.mode !== THREAD_ROUTE.checkout) {
     return unavailable("review", "Open a thread with a checkout.");
   }
   const threadId = decodeThreadId(props.subject.threadId);

@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -96,7 +97,7 @@ export const HubGrant = Schema.Struct({
 export type HubGrant = typeof HubGrant.Type;
 
 /** The modes delegated work can run in. Chat has no folder and takes none. */
-export const PeerDelegationMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
+export const PeerDelegationMode = FolderBoundRoute;
 export type PeerDelegationMode = typeof PeerDelegationMode.Type;
 
 /**

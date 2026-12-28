@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import { appendToResultQuoteDraft } from "../composer/resultQuoteDraft";
 import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
@@ -112,7 +113,7 @@ const CodeTerminalPane = lazy(() =>
   import("./CodeTerminalPane").then((module) => ({ default: module.CodeTerminalPane })),
 );
 
-type CodeTab = Extract<WorkspaceTab, { readonly mode: "code" }>;
+type CodeTab = Extract<WorkspaceTab, { readonly mode: typeof THREAD_ROUTE.checkout }>;
 type GitObservation = Extract<CodeOperationResult, { readonly kind: "git-observed" }>;
 
 /** The tabs a thread in a server Project opens; each reads or runs on its server. */
@@ -281,10 +282,10 @@ export interface CodeWorkspaceProps {
 
 /** Adds a request to the thread's unsent message, after what is already written there. */
 function addToCodeDraft(threadId: string, request: string): void {
-  const current = composerThreadDrafts.read("code", threadId);
+  const current = composerThreadDrafts.read(THREAD_ROUTE.checkout, threadId);
   const text =
     current === undefined || current.text.length === 0 ? request : `${current.text}\n\n${request}`;
-  composerThreadDrafts.write("code", threadId, {
+  composerThreadDrafts.write(THREAD_ROUTE.checkout, threadId, {
     ...(current ?? { stagedDropped: false }),
     text,
     caretIndex: text.length,
@@ -522,7 +523,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           onAddSelectionToChat={(prompt) =>
             props.controller.setPendingDraft(
               appendToResultQuoteDraft(
-                threadDraftScope("code", String(props.tab.threadId)),
+                threadDraftScope(THREAD_ROUTE.checkout, String(props.tab.threadId)),
                 props.controller.pendingDraft,
                 props.controller.pendingDraft === ""
                   ? prompt
@@ -765,7 +766,7 @@ export function AppleWorkbenchSurface(props: {
   const authority = useMemo(
     () => ({
       hostId: LOCAL_TOOL_HOST_ID,
-      mode: "code" as const,
+      mode: THREAD_ROUTE.checkout,
       projectId: props.thread.projectId,
       providerInstanceId: props.thread.providerInstanceId,
       extension: { kind: "core" as const },
@@ -1750,7 +1751,9 @@ export function appendTerminalSelection(
       text: selection,
       comment: "",
     },
-    threadId === undefined ? undefined : { threadId: threadDraftScope("code", threadId) },
+    threadId === undefined
+      ? undefined
+      : { threadId: threadDraftScope(THREAD_ROUTE.checkout, threadId) },
   );
 }
 

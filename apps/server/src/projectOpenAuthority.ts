@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts";
 
@@ -25,11 +26,11 @@ export function windowCanOpenProject(input: {
   const { project, chatAdmits } = input;
   if (project === undefined) return false;
   switch (project.type) {
-    case "chat":
+    case THREAD_ROUTE.text:
       return chatAdmits !== undefined && chatAdmits(project.id);
-    case "work":
+    case THREAD_ROUTE.folder:
       return project.lifecycle === "active";
-    case "code":
+    case THREAD_ROUTE.checkout:
       return input.canAccessCodeProject(project.id);
   }
 }

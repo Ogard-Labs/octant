@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   BROWSER_ROUTINE_SESSION_DEFAULT_MINUTES,
@@ -187,7 +188,7 @@ export class BrowserSessionGrants {
         String(command.profile.projectId) !== String(current.target.authority.projectId)
       )
         return refused("invalid", "Choose this task's own Project profile.");
-      if (current.target.authority.mode === "chat")
+      if (current.target.authority.mode === THREAD_ROUTE.text)
         return refused("invalid", "This thread cannot access Browser sessions.");
       const label = await this.#options.profileLabel(command.profile);
       if (label === undefined)

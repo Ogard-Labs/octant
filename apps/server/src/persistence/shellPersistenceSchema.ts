@@ -1,4 +1,5 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { isThreadRoute, type ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeWorkspaceTab,
   DEFAULT_OPEN_IN_APPLICATIONS,
@@ -189,20 +190,23 @@ function sanitizePersistedWorkspaceEvent(value: unknown): unknown {
 function sanitizePersistedWorkspace(value: unknown): unknown {
   if (!isRecord(value) || !isRecord(value.layouts)) return value;
   const layouts = {
-    chat: sanitizeLayout(value.layouts.chat, "chat"),
-    work: sanitizeLayout(value.layouts.work, "work"),
-    code: sanitizeLayout(value.layouts.code, "code"),
+    [THREAD_ROUTE.text]: sanitizeLayout(value.layouts.chat, THREAD_ROUTE.text),
+    [THREAD_ROUTE.folder]: sanitizeLayout(value.layouts.work, THREAD_ROUTE.folder),
+    [THREAD_ROUTE.checkout]: sanitizeLayout(value.layouts.code, THREAD_ROUTE.checkout),
   };
   const contextByMode = isRecord(value.contextByMode)
     ? {
-        chat: sanitizeContextKey(value.contextByMode.chat, "chat"),
-        work: sanitizeContextKey(value.contextByMode.work, "work"),
-        code: sanitizeContextKey(value.contextByMode.code, "code"),
+        [THREAD_ROUTE.text]: sanitizeContextKey(value.contextByMode.chat, THREAD_ROUTE.text),
+        [THREAD_ROUTE.folder]: sanitizeContextKey(value.contextByMode.work, THREAD_ROUTE.folder),
+        [THREAD_ROUTE.checkout]: sanitizeContextKey(
+          value.contextByMode.code,
+          THREAD_ROUTE.checkout,
+        ),
       }
     : {
-        chat: defaultContextKey("chat"),
-        work: defaultContextKey("work"),
-        code: defaultContextKey("code"),
+        [THREAD_ROUTE.text]: defaultContextKey(THREAD_ROUTE.text),
+        [THREAD_ROUTE.folder]: defaultContextKey(THREAD_ROUTE.folder),
+        [THREAD_ROUTE.checkout]: defaultContextKey(THREAD_ROUTE.checkout),
       };
   // The result is built explicitly rather than spread from the input: the wire
   // schema rejects excess properties, so the legacy tab-group field names must
@@ -214,9 +218,9 @@ function sanitizePersistedWorkspace(value: unknown): unknown {
     contextByMode,
     activePaneIds: value.activePaneIds ??
       value.activeGroupIds ?? {
-        chat: firstPersistedPaneId(layouts.chat),
-        work: firstPersistedPaneId(layouts.work),
-        code: firstPersistedPaneId(layouts.code),
+        [THREAD_ROUTE.text]: firstPersistedPaneId(layouts.chat),
+        [THREAD_ROUTE.folder]: firstPersistedPaneId(layouts.work),
+        [THREAD_ROUTE.checkout]: firstPersistedPaneId(layouts.code),
       },
     version: value.version,
   };
@@ -231,7 +235,7 @@ function sanitizePersistedWorkspace(value: unknown): unknown {
 function sanitizeStowedLayout(value: unknown): unknown {
   if (!isRecord(value)) return value;
   const mode =
-    isRecord(value.context) && isPersistedMode(value.context.mode) ? value.context.mode : undefined;
+    isRecord(value.context) && isThreadRoute(value.context.mode) ? value.context.mode : undefined;
   if (mode === undefined) return value;
   const layout = sanitizeLayout(value.layout, mode);
   return {
@@ -239,10 +243,6 @@ function sanitizeStowedLayout(value: unknown): unknown {
     layout,
     activePaneId: value.activePaneId ?? value.activeGroupId ?? firstPersistedPaneId(layout),
   };
-}
-
-function isPersistedMode(value: unknown): value is ThreadRoute {
-  return value === "chat" || value === "work" || value === "code";
 }
 
 function defaultContextKey(mode: ThreadRoute): unknown {
@@ -313,7 +313,7 @@ function sanitizeSurface(value: unknown, mode: ThreadRoute): unknown {
     return decodeOrWelcome(value, welcomeInPlace);
   }
   if (value.kind.startsWith("code-")) {
-    if (mode !== "code") return welcomeInPlace();
+    if (mode !== THREAD_ROUTE.checkout) return welcomeInPlace();
     // Review now lives in the dock. A restored full-window diff becomes the
     // thread itself so the transcript stays in the pane.
     if (value.kind === "code-diff") {
@@ -323,11 +323,11 @@ function sanitizeSurface(value: unknown, mode: ThreadRoute): unknown {
     return decodeOrWelcome(value, welcomeInPlace);
   }
   if (value.kind === "apple-workbench") {
-    if (mode !== "code") return welcomeInPlace();
+    if (mode !== THREAD_ROUTE.checkout) return welcomeInPlace();
     return decodeOrWelcome(value, welcomeInPlace);
   }
   if (value.kind === "browser" || value.kind === "files") {
-    if (mode === "chat") return welcomeInPlace();
+    if (mode === THREAD_ROUTE.text) return welcomeInPlace();
     return decodeOrWelcome(value, welcomeInPlace);
   }
   if (value.kind === "side-chat" || value.kind === "preview" || value.kind === "agent-run") {

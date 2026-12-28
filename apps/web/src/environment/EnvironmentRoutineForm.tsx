@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import "../styles/environment.css";
 import {
@@ -59,7 +60,7 @@ export function EnvironmentRoutineForm(props: {
     playbook: useId(),
   };
   const [targetPolicy, setTargetPolicy] = useState<AutomationThreadTargetPolicy>(
-    props.mode === "chat" ? "same-thread" : "new-thread",
+    props.mode === THREAD_ROUTE.text ? "same-thread" : "new-thread",
   );
   const [quietWhenNothingToDo, setQuietWhenNothingToDo] = useState(false);
   const [freshEachRun, setFreshEachRun] = useState(false);
@@ -68,7 +69,9 @@ export function EnvironmentRoutineForm(props: {
   // A coordinator's playbook runs in its own thread; the host refuses the name
   // unless this thread coordinates and its Project keeps that playbook.
   const offersPlaybook =
-    props.mode === "code" && targetPolicy === "same-thread" && props.coordinator === true;
+    props.mode === THREAD_ROUTE.checkout &&
+    targetPolicy === "same-thread" &&
+    props.coordinator === true;
   const [playbookName, setPlaybookName] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [taskPrompt, setTaskPrompt] = useState("");
@@ -114,7 +117,9 @@ export function EnvironmentRoutineForm(props: {
             : schedule,
         missedRunPolicy,
         ...(targetPolicy === "same-thread" ? { targetPolicy } : {}),
-        ...(quietWhenNothingToDo && props.mode !== "chat" ? { quietWhenNothingToDo: true } : {}),
+        ...(quietWhenNothingToDo && props.mode !== THREAD_ROUTE.text
+          ? { quietWhenNothingToDo: true }
+          : {}),
         ...(offersFreshSession && freshEachRun ? { sessionPolicy: "fresh-each-run" } : {}),
         ...(offersPlaybook && playbookName.trim().length > 0
           ? { playbookName: playbookName.trim() }
@@ -173,7 +178,7 @@ export function EnvironmentRoutineForm(props: {
             }
           }}
           options={[
-            props.mode === "chat"
+            props.mode === THREAD_ROUTE.text
               ? {
                   id: "new-thread",
                   label: "Starts a new thread",
@@ -196,7 +201,7 @@ export function EnvironmentRoutineForm(props: {
           <label htmlFor={ids.fresh}>Start a fresh session each run</label>
         </div>
       ) : null}
-      {props.mode !== "chat" ? (
+      {props.mode !== THREAD_ROUTE.text ? (
         <QuietRoutineSetting checked={quietWhenNothingToDo} onChange={setQuietWhenNothingToDo} />
       ) : null}
       {offersPlaybook ? (
@@ -233,10 +238,10 @@ export function EnvironmentRoutineForm(props: {
       <p className="environment-follow-up-picker__note">
         {targetPolicy === "same-thread"
           ? freshEachRun
-            ? props.mode === "chat"
+            ? props.mode === THREAD_ROUTE.text
               ? "Each run is a new turn in this thread on a fresh session. Your next message continues from the latest run."
               : "Each run is a new turn in this thread on a fresh session, at this thread's level when it runs. Your next message continues from the latest run."
-            : props.mode === "chat"
+            : props.mode === THREAD_ROUTE.text
               ? "Each run is a new turn in this thread with this task."
               : "Each run is a new turn in this thread with this task, at this thread's level when it runs."
           : "Each run starts a new thread in this Project with this task, asking first."}

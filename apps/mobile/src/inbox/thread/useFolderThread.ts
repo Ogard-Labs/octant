@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
@@ -80,7 +81,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
   const { transport, target, guard, ui, gate, prompt, setPrompt } = input;
   const identity = target?.identity;
   const threadId = target?.threadId;
-  const enabled = target?.mode === "work";
+  const enabled = target?.mode === THREAD_ROUTE.folder;
   const [record, setRecord] = useState<{
     readonly identity: string;
     readonly thread: ThreadWithFolderGrant;
@@ -90,9 +91,9 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
   const liveRun = liveThread && loadedRun;
   const recent = useRecentThread(
     input,
-    liveThread && liveRun && { mode: "work", thread: liveThread, run: liveRun },
+    liveThread && liveRun && { mode: THREAD_ROUTE.folder, thread: liveThread, run: liveRun },
   );
-  const held = recent?.mode === "work" ? recent : undefined;
+  const held = recent?.mode === THREAD_ROUTE.folder ? recent : undefined;
   const thread = liveThread ?? held?.thread;
   const run = liveRun ?? held?.run;
   const threadRef = useRef<ThreadWithFolderGrant | undefined>(undefined);
@@ -129,7 +130,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
   const turns = run?.turns;
   const [earlier, setEarlier] = useState<LoadEarlierState>("idle");
   const [toolsChanged, setToolsChanged] = useState(false);
-  const attachments = useThreadAttachments("work", input);
+  const attachments = useThreadAttachments(THREAD_ROUTE.folder, input);
 
   useEffect(() => {
     threadRef.current = held?.thread;

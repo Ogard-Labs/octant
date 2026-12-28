@@ -1,5 +1,5 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import {
   CodeFileOpenResultEnvelope,
   decodeThreadId,
@@ -389,7 +389,7 @@ export async function loadMobileSentAttachmentPreview(input: {
       message: "This attachment is too large to preview on this phone.",
     };
   }
-  if (input.mode === "code") {
+  if (input.mode === THREAD_ROUTE.checkout) {
     return {
       status: "unavailable",
       message: "Open this attachment on your computer.",
@@ -398,7 +398,7 @@ export async function loadMobileSentAttachmentPreview(input: {
   try {
     const response = await input.transport.authenticatedFetch({
       method: "GET",
-      ...(input.mode === "chat"
+      ...(input.mode === THREAD_ROUTE.text
         ? {
             path: `/api/chat/attachments/${encodeURIComponent(input.attachmentId)}`,
             headers: { [THREAD_HEADERS.text.threadId]: input.threadId },

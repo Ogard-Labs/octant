@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
   AggregateId,
@@ -255,7 +256,7 @@ export class ThreadCheckpointService {
     // came from. Recording the restore first would leave the opposite: a
     // checkpoint claiming a thread nobody can open.
     let restore: ThreadCheckpointRestoreValue;
-    if (current.anchor.mode === "chat") {
+    if (current.anchor.mode === THREAD_ROUTE.text) {
       const outcome = await this.#options.chat.branch({
         authenticatedWindowId,
         threadId: current.anchor.threadId,
@@ -264,7 +265,7 @@ export class ThreadCheckpointService {
       });
       if (outcome.status === "refused")
         return { kind: "checkpoint-refused", reason: outcome.reason };
-      restore = { mode: "chat", threadId: outcome.threadId };
+      restore = { mode: THREAD_ROUTE.text, threadId: outcome.threadId };
     } else {
       const code = this.#options.code;
       if (code === undefined) return { kind: "checkpoint-refused", reason: "restore-unavailable" };
@@ -277,7 +278,7 @@ export class ThreadCheckpointService {
       });
       if (outcome.status === "refused")
         return { kind: "checkpoint-refused", reason: outcome.reason };
-      restore = { mode: "code", threadId: outcome.threadId };
+      restore = { mode: THREAD_ROUTE.checkout, threadId: outcome.threadId };
     }
 
     const restoredAt = decodeTimestamp(this.#options.clock());
@@ -297,7 +298,8 @@ export class ThreadCheckpointService {
   }
 
   #facts(anchor: ThreadCheckpointAnchorLike): CheckpointThreadFacts | undefined {
-    if (anchor.mode === "chat") return this.#options.chat.facts(anchor.threadId, anchor.turnId);
+    if (anchor.mode === THREAD_ROUTE.text)
+      return this.#options.chat.facts(anchor.threadId, anchor.turnId);
     return this.#options.code?.facts(anchor.threadId, anchor.operationId);
   }
 
@@ -340,9 +342,13 @@ export class ThreadCheckpointService {
 }
 
 type ThreadCheckpointRestoreValue =
-  | Readonly<{ mode: "chat"; threadId: ThreadId }>
-  | Readonly<{ mode: "code"; threadId: ThreadId }>;
+  | Readonly<{ mode: typeof THREAD_ROUTE.text; threadId: ThreadId }>
+  | Readonly<{ mode: typeof THREAD_ROUTE.checkout; threadId: ThreadId }>;
 
 type ThreadCheckpointAnchorLike =
-  | Readonly<{ mode: "chat"; threadId: ThreadId; turnId: FolderlessTurnId }>
-  | Readonly<{ mode: "code"; threadId: ThreadId; operationId: CodeOperationId }>;
+  | Readonly<{ mode: typeof THREAD_ROUTE.text; threadId: ThreadId; turnId: FolderlessTurnId }>
+  | Readonly<{
+      mode: typeof THREAD_ROUTE.checkout;
+      threadId: ThreadId;
+      operationId: CodeOperationId;
+    }>;

@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import type {
   AutomationBlockReason,
@@ -35,7 +37,11 @@ export interface AutomationAuthorityLiveFacts {
 }
 
 export type AutomationServerProjectFacts =
-  | { readonly kind: "bound"; readonly mode: "code" | "work"; readonly serverRegistered: boolean }
+  | {
+      readonly kind: "bound";
+      readonly mode: FolderBoundRoute;
+      readonly serverRegistered: boolean;
+    }
   | { readonly kind: "removed" };
 
 export type AutomationAuthorityRevalidationResult =
@@ -83,7 +89,7 @@ export function revalidateAutomationAuthority(input: {
       "Automation Project is missing, inactive, or no longer matches the definition.",
     );
   }
-  if (snapshot.mode === "code" && !input.facts.codeBindingMatches) {
+  if (snapshot.mode === THREAD_ROUTE.checkout && !input.facts.codeBindingMatches) {
     return blocked(
       "binding-mismatch",
       "The Project folder, checkout or worktree no longer matches the automation.",
@@ -95,7 +101,7 @@ export function revalidateAutomationAuthority(input: {
   // authority it was never given, so it does not run until a person saves it
   // again under a profile that grants them, which journals that choice.
   if (
-    snapshot.mode === "work" &&
+    snapshot.mode === THREAD_ROUTE.folder &&
     !(
       snapshot.authorityProfile.effective.shell &&
       snapshot.authorityProfile.effective.git &&
@@ -108,7 +114,7 @@ export function revalidateAutomationAuthority(input: {
       "This automation needs shell and Git access. Edit it and choose a profile that grants both to run it again.",
     );
   }
-  if (snapshot.mode === "work" && !input.facts.workBindingMatches) {
+  if (snapshot.mode === THREAD_ROUTE.folder && !input.facts.workBindingMatches) {
     return blocked("binding-mismatch", "The Project folder no longer matches the automation.");
   }
   if (!input.facts.executionProfileMatches) {

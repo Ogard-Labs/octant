@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
   CorrelationId,
@@ -219,7 +219,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   readView(authenticatedWindowId: WindowId, projectIdInput: unknown): WorkCoordinatorView {
     const projectId = this.#decodeProjectId(projectIdInput);
     const project = this.#options.readProject(projectId);
-    if (project === undefined || project.type !== "work") {
+    if (project === undefined || project.type !== THREAD_ROUTE.folder) {
       throw new WorkCoordinatorServiceError(
         decodeFolderThreadFailure({ category: "invalid", message: "Project was not found." }),
       );
@@ -427,7 +427,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     }
 
     const project = this.#options.readProject(decision.proposal.projectId);
-    if (project?.type !== "work" || project.lifecycle !== "active") {
+    if (project?.type !== THREAD_ROUTE.folder || project.lifecycle !== "active") {
       return {
         status: "refused",
         reason: "creation-not-started",
@@ -690,7 +690,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       caller !== undefined &&
       isDesignated &&
       input.profileAllowsStart &&
-      project?.type === "work" &&
+      project?.type === THREAD_ROUTE.folder &&
       project.lifecycle === "active"
     ) {
       const linked = this.#options
@@ -741,7 +741,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     });
     if (decision.status === "refused") return refusedAnswer(decision.reason, decision.message);
     if (caller === undefined) return refusedAnswer("unauthorized", "The caller is unavailable.");
-    if (project?.type !== "work" || project.lifecycle !== "active") {
+    if (project?.type !== THREAD_ROUTE.folder || project.lifecycle !== "active") {
       return refusedAnswer("unavailable", "The coordinator's Project is not active.");
     }
     if (input.linked !== undefined) {
@@ -793,7 +793,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
             );
           },
         },
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         title: call.title,
         prompt: call.prompt,
         level: decision.level,

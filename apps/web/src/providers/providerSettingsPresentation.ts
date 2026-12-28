@@ -1,3 +1,4 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import {
   acpAgentProfile,
   isAcpAgentKind,
@@ -78,9 +79,9 @@ export function turnModesLabel(
 ): string | undefined {
   const modes = capabilities.turnModes;
   if (modes === undefined) return undefined;
-  const offered = (["chat", "work", "code"] as const)
-    .filter((mode) => modes[mode] === "supported")
-    .map((mode) => THREAD_SCOPE_LABELS[mode]);
+  const offered = THREAD_ROUTES.filter((mode) => modes[mode] === "supported").map(
+    (mode) => THREAD_SCOPE_LABELS[mode],
+  );
   const scope =
     offered.length === 3
       ? "All threads"

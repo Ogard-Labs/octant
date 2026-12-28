@@ -101,7 +101,7 @@ import {
 import { AggregateVersion, EventActor, UtcTimestamp } from "./events";
 import { DEFAULT_PAIRED_DEVICE_LIFETIME, PairedDeviceLifetime } from "./remoteAccess";
 import { HostId, LOCAL_HOST_ID } from "./host";
-import { ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ProjectId } from "./projects";
 import { ThreadBoardPullRequestIdentity } from "./threadBoardPullRequests";
@@ -238,9 +238,9 @@ export const WorkspaceSurfaceDescriptor = Schema.Struct({
 export type WorkspaceSurfaceDescriptor = typeof WorkspaceSurfaceDescriptor.Type;
 
 export const WorkspaceSurfaceCatalog = Schema.Struct({
-  chat: Schema.Array(WorkspaceSurfaceDescriptor),
-  work: Schema.Array(WorkspaceSurfaceDescriptor),
-  code: Schema.Array(WorkspaceSurfaceDescriptor),
+  [THREAD_ROUTE.text]: Schema.Array(WorkspaceSurfaceDescriptor),
+  [THREAD_ROUTE.folder]: Schema.Array(WorkspaceSurfaceDescriptor),
+  [THREAD_ROUTE.checkout]: Schema.Array(WorkspaceSurfaceDescriptor),
 });
 export type WorkspaceSurfaceCatalog = typeof WorkspaceSurfaceCatalog.Type;
 
@@ -695,7 +695,13 @@ const MobileProjectFilter = Schema.Struct({
       Schema.makeFilter(isExportCredentialFreeText),
     ),
   ).check(Schema.makeFilter((ids) => new Set(ids).size === ids.length)),
-  mode: Schema.Literals(["all", "work", "code", "chat", "coordinators"]),
+  mode: Schema.Literals([
+    "all",
+    THREAD_ROUTE.folder,
+    THREAD_ROUTE.checkout,
+    THREAD_ROUTE.text,
+    "coordinators",
+  ]),
 });
 
 /**
@@ -789,9 +795,9 @@ export const EnvironmentTabPresentation = Schema.Struct({
 export type EnvironmentTabPresentation = typeof EnvironmentTabPresentation.Type;
 
 export const EnvironmentPresentationByMode = Schema.Struct({
-  chat: EnvironmentPresentation,
-  work: EnvironmentPresentation,
-  code: EnvironmentPresentation,
+  [THREAD_ROUTE.text]: EnvironmentPresentation,
+  [THREAD_ROUTE.folder]: EnvironmentPresentation,
+  [THREAD_ROUTE.checkout]: EnvironmentPresentation,
 });
 export type EnvironmentPresentationByMode = typeof EnvironmentPresentationByMode.Type;
 
@@ -806,9 +812,9 @@ export const EnvironmentPresentationState = Schema.Struct({
 export type EnvironmentPresentationState = typeof EnvironmentPresentationState.Type;
 
 export const DEFAULT_ENVIRONMENT_PRESENTATION_BY_MODE: EnvironmentPresentationByMode = {
-  chat: "hidden",
-  work: "floating",
-  code: "floating",
+  [THREAD_ROUTE.text]: "hidden",
+  [THREAD_ROUTE.folder]: "floating",
+  [THREAD_ROUTE.checkout]: "floating",
 };
 
 export const EnvironmentCompactStatus = Schema.Literals([
@@ -2159,7 +2165,7 @@ const AppleWorkbenchWorkspaceTab = Schema.Struct({
   pane: Schema.optional(Schema.Literal("device")),
 });
 
-const BoundMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
+const BoundMode = FolderBoundRoute;
 
 const BrowserWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("browser"),
@@ -2380,19 +2386,19 @@ export const WindowWorkspace = Schema.Struct({
   windowId: WindowId,
   activeMode: ThreadRoute,
   layouts: Schema.Struct({
-    chat: WorkspaceLayoutNode,
-    work: WorkspaceLayoutNode,
-    code: WorkspaceLayoutNode,
+    [THREAD_ROUTE.text]: WorkspaceLayoutNode,
+    [THREAD_ROUTE.folder]: WorkspaceLayoutNode,
+    [THREAD_ROUTE.checkout]: WorkspaceLayoutNode,
   }),
   activePaneIds: Schema.Struct({
-    chat: PaneId,
-    work: PaneId,
-    code: PaneId,
+    [THREAD_ROUTE.text]: PaneId,
+    [THREAD_ROUTE.folder]: PaneId,
+    [THREAD_ROUTE.checkout]: PaneId,
   }),
   contextByMode: Schema.Struct({
-    chat: WorkspaceContextKey,
-    work: WorkspaceContextKey,
-    code: WorkspaceContextKey,
+    [THREAD_ROUTE.text]: WorkspaceContextKey,
+    [THREAD_ROUTE.folder]: WorkspaceContextKey,
+    [THREAD_ROUTE.checkout]: WorkspaceContextKey,
   }),
   stowedLayouts: Schema.Array(StowedWorkspaceLayout).pipe(
     Schema.check(Schema.isMaxLength(MAX_STOWED_WORKSPACE_LAYOUTS)),

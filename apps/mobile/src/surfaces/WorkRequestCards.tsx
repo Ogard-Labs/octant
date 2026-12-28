@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Text } from "../ui/Text";
 import {
@@ -84,7 +85,7 @@ export function WorkRequestCards(props: WorkRequestCardsProps) {
   // unless the computer's change stream says when to.
   const resource = usePolledResource(load, {
     intervalMs: props.refreshIntervalMs ?? 2_000,
-    follow: useAskFollow(props.transport.hostId, { mode: "work" }),
+    follow: useAskFollow(props.transport.hostId, { mode: THREAD_ROUTE.folder }),
   });
   const requests = pendingWorkRequestsInOrder(resource.value ?? []);
   const loaded = resource.value !== undefined;

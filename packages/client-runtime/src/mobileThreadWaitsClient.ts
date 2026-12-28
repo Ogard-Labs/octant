@@ -1,4 +1,4 @@
-import { THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { decodeHostAnswer, type ThreadWakeupMode } from "@octant/contracts";
 import {
   ThreadPullRequestWaits,
@@ -62,7 +62,7 @@ async function readLegacyWaits(input: {
       query: `?mode=${encodeURIComponent(input.mode)}&threadId=${encodeURIComponent(input.threadId)}`,
       ...signalOpt,
     }),
-    input.mode === "code"
+    input.mode === THREAD_ROUTE.checkout
       ? input.transport.authenticatedFetch({
           method: "GET",
           path: THREAD_PROTOCOL.waits,

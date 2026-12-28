@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeSiblingThreadId,
   HubMemberId,
@@ -33,7 +35,7 @@ interface LinkedStart {
   readonly callerThreadId: string;
   readonly assignmentId: string;
   readonly linked: LinkedPlacement;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly title: string;
   readonly prompt: string;
   readonly level: FolderThreadAccess;
@@ -210,7 +212,7 @@ export class LinkedWorkers {
           ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
           ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
           ...(input.options === undefined ? {} : { options: input.options }),
-          ...(mode === "code" ? { workspaceStrategy: { type: "worktree" } } : {}),
+          ...(mode === THREAD_ROUTE.checkout ? { workspaceStrategy: { type: "worktree" } } : {}),
         },
       },
       linked.signal === undefined ? undefined : { signal: linked.signal },

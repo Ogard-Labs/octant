@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { PlanClient } from "@octant/client-runtime/plan-client";
@@ -45,7 +46,7 @@ export function useDockToolCapabilities(
   const { agentRunClient, canvasClient, mode, planClient, projectId, threadId } = options;
   // Only folder and checkout threads carry a plan; the host refuses the read for a
   // Text thread, which showed as a 403 in the console on every Chat open.
-  const planless = mode === "chat";
+  const planless = mode === THREAD_ROUTE.text;
 
   useEffect(() => {
     let alive = true;
@@ -83,7 +84,9 @@ export function useDockToolCapabilities(
   // Delivery belongs to existing checkout threads. Its destinations belong to
   // the host client, so switching between those threads needs no second read.
   const shipClient =
-    enabled && mode === "code" && threadId !== undefined ? options.shipClient : undefined;
+    enabled && mode === THREAD_ROUTE.checkout && threadId !== undefined
+      ? options.shipClient
+      : undefined;
   const [delivery, setDelivery] = useState<{
     readonly client: ShipClient;
     readonly value: boolean;

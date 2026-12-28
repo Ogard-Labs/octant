@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadExportClient } from "@octant/client-runtime/thread-export-client";
 import type { ThreadHandOffClient } from "@octant/client-runtime/thread-hand-off-client";
 import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
@@ -206,7 +207,7 @@ export function FolderlessThreadActionsMenu(props: FolderlessThreadActionsMenuPr
     void (async () => {
       try {
         const result = await exportThreadBundle(exportClient, {
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           threadId: String(props.view.thread.id),
           title: props.view.thread.title,
         });
@@ -229,7 +230,7 @@ export function FolderlessThreadActionsMenu(props: FolderlessThreadActionsMenuPr
     if (prepare === undefined || open === undefined || preparing) return;
     setPreparing(true);
     setRefusal(undefined);
-    void prepareThreadSnapshot(prepare, "chat", String(props.view.thread.id), open)
+    void prepareThreadSnapshot(prepare, THREAD_ROUTE.text, String(props.view.thread.id), open)
       .then((outcome) => {
         if (outcome.kind === "prepared") {
           closeConfirmation();
@@ -241,7 +242,7 @@ export function FolderlessThreadActionsMenu(props: FolderlessThreadActionsMenuPr
 
   const inProject = props.view.thread.projectId !== undefined;
 
-  const rest = useThreadRestMenu("chat", String(props.view.thread.id));
+  const rest = useThreadRestMenu(THREAD_ROUTE.text, String(props.view.thread.id));
   const own: ReadonlyArray<OctantMenuItem> = [
     {
       icon: <Copy aria-hidden="true" size={16} />,
@@ -388,7 +389,7 @@ export function FolderlessThreadActionsMenu(props: FolderlessThreadActionsMenuPr
         <ThreadHandOffDialog
           client={handOffClient}
           inProject={inProject}
-          mode="chat"
+          mode={THREAD_ROUTE.text}
           threadId={String(props.view.thread.id)}
           {...(props.moveToProject === undefined
             ? {}

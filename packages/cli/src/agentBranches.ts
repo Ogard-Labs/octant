@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   type ThreadRoute,
@@ -41,7 +41,7 @@ export async function forkAgentThread(
     return { kind: "refused", message: "There is no finished reply to fork from yet." };
   const title = `${snapshot.title} (fork)`;
   const threadId = randomUUID();
-  if (snapshot.mode === "code") {
+  if (snapshot.mode === THREAD_ROUTE.checkout) {
     const response = await session.send({
       path: "/api/code/commands",
       method: "POST",
@@ -54,10 +54,10 @@ export async function forkAgentThread(
       },
     });
     return response.status === 200
-      ? { kind: "created", threadId, mode: "code" }
+      ? { kind: "created", threadId, mode: THREAD_ROUTE.checkout }
       : { kind: "refused", message: refusalMessage(response, "The thread could not be forked.") };
   }
-  if (snapshot.mode === "chat") {
+  if (snapshot.mode === THREAD_ROUTE.text) {
     const response = await session.send({
       path: "/api/chat/commands",
       method: "POST",
@@ -71,7 +71,7 @@ export async function forkAgentThread(
       },
     });
     return response.status === 200
-      ? { kind: "created", threadId, mode: "chat" }
+      ? { kind: "created", threadId, mode: THREAD_ROUTE.text }
       : { kind: "refused", message: refusalMessage(response, "The thread could not be forked.") };
   }
   return { kind: "refused", message: "This thread cannot be forked yet." };
@@ -86,7 +86,7 @@ export async function markAgentCheckpoint(
   const turn = latestFinishedTurn(snapshot);
   if (turn === undefined)
     return { kind: "refused", message: "There is no finished reply to mark yet." };
-  if (snapshot.mode === "work")
+  if (snapshot.mode === THREAD_ROUTE.folder)
     return { kind: "refused", message: "Checkpoints are unavailable for this thread." };
   const response = await session.send({
     path: "/api/checkpoints/commands",
@@ -94,9 +94,9 @@ export async function markAgentCheckpoint(
     body: {
       kind: "mark-thread-checkpoint",
       anchor:
-        snapshot.mode === "code"
-          ? { mode: "code", threadId: snapshot.id, operationId: turn.id }
-          : { mode: "chat", threadId: snapshot.id, turnId: turn.id },
+        snapshot.mode === THREAD_ROUTE.checkout
+          ? { mode: THREAD_ROUTE.checkout, threadId: snapshot.id, operationId: turn.id }
+          : { mode: THREAD_ROUTE.text, threadId: snapshot.id, turnId: turn.id },
       label,
     },
   });

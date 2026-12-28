@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { Bot, Clock } from "../ui/icons";
 import type {
@@ -255,13 +256,13 @@ export function ThreadBackgroundWork<Id extends string>(props: {
   };
 
   const stopWait = (wait: ThreadPullRequestWait) => {
-    if (unifiedClient !== undefined && unifiedMode === "code") {
+    if (unifiedClient !== undefined && unifiedMode === THREAD_ROUTE.checkout) {
       void act(
         waitKey(wait),
         async () => {
           return await executeUnified({
             kind: "stop-pull-request-wait",
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             threadId: decodeThreadId(String(threadId)),
             wait: wait.kind === "watch" ? "watch" : "auto-fix",
             target: wait.target,

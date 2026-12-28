@@ -1,4 +1,5 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   CheckoutThreadUpdated,
   FolderThreadUpdated,
@@ -20,7 +21,7 @@ const UNCONFIRMED: MobileThreadModelChange = {
 /** A model and its settings are one edit against the version the picker opened on. */
 export async function changeMobileThreadModel(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly thread: { readonly id: string; readonly version: number };
   readonly model: Pick<MobileModelOption, "providerInstanceId" | "modelId" | "settings">;
   readonly values: ProviderModelOptionValues;
@@ -30,11 +31,11 @@ export async function changeMobileThreadModel(input: {
   try {
     const response = await transport.authenticatedFetch({
       method: "POST",
-      path: mode === "work" ? "/api/work/threads/commands" : "/api/code/commands",
+      path: mode === THREAD_ROUTE.folder ? "/api/work/threads/commands" : "/api/code/commands",
       contentType: "application/json",
       body: JSON.stringify({
         kind:
-          mode === "work"
+          mode === THREAD_ROUTE.folder
             ? THREAD_COMMAND.folder.changeProvider
             : THREAD_COMMAND.checkout.changeProvider,
         threadId: thread.id,
@@ -64,7 +65,7 @@ export async function changeMobileThreadModel(input: {
       };
     if (!response.ok) return UNCONFIRMED;
     const updated =
-      mode === "work"
+      mode === THREAD_ROUTE.folder
         ? decodeHostAnswer(FolderThreadUpdated)(body).thread
         : decodeHostAnswer(CheckoutThreadUpdated)(body).thread;
     const confirmed = updated.modelOptionValues ?? {};

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -2617,7 +2618,7 @@ function authorizedDiscovery(
 ): boolean {
   return (
     request.authority.extension.kind === "core" &&
-    request.authority.mode === "code" &&
+    request.authority.mode === THREAD_ROUTE.checkout &&
     sameToolActionAuthority(request.authority, context.authority) &&
     request.threadId === context.threadId &&
     request.checkoutId === context.checkoutId

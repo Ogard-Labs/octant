@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadRow,
   listedThread,
@@ -152,7 +153,7 @@ const chatEventNames = new Set([
 ]);
 
 export class FolderlessThreadProjection implements Projection {
-  readonly name = "chat";
+  readonly name = THREAD_ROUTE.text;
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
 
   reset(connection: SqliteConnection): void {
@@ -306,7 +307,7 @@ export class FolderlessThreadProjection implements Projection {
   #applyThreadMessageSteered(connection: SqliteConnection, event: EventEnvelope): void {
     assertEnvelope(event.aggregateType === THREAD_MESSAGE_STEERING_AGGREGATE_TYPE);
     const record = threadMessageSteeredFrom(event);
-    if (record === undefined || record.mode !== "chat") return;
+    if (record === undefined || record.mode !== THREAD_ROUTE.text) return;
     const row = connection
       .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ? AND thread_id = ?")
       .get(record.turnKey, String(record.threadId)) as { readonly turn_json: string } | undefined;
@@ -914,9 +915,9 @@ export function purgeThreadContent(connection: SqliteConnection, threadId: strin
   // it produced about this conversation.
   purgeAgentRunSubjectContent(connection, subject);
   // And what the thread's tool calls were given and returned.
-  purgeThreadToolCallRecords(connection, "chat", threadId);
+  purgeThreadToolCallRecords(connection, THREAD_ROUTE.text, threadId);
   // And the apps its connector calls named, with their pages.
-  purgeThreadConnectorApps(connection, "chat", threadId);
+  purgeThreadConnectorApps(connection, THREAD_ROUTE.text, threadId);
   connection.prepare("DELETE FROM chat_attachment_projection WHERE thread_id = ?").run(threadId);
   connection.prepare("DELETE FROM chat_citation_projection WHERE thread_id = ?").run(threadId);
   connection
@@ -1025,7 +1026,7 @@ export function readThreadsWithoutFolder(
   options?: { readonly settledOnly: boolean },
 ): ReadonlyArray<ThreadWithoutFolder> {
   if (!options?.settledOnly)
-    return listThreadSnapshots(connection, "chat").map(requireConversation);
+    return listThreadSnapshots(connection, THREAD_ROUTE.text).map(requireConversation);
   const rows = connection
     .prepare(`
       SELECT t.*,
@@ -2110,7 +2111,7 @@ function readRawThread(
   connection: SqliteConnection,
   threadId: string,
 ): ThreadWithoutFolder | undefined {
-  const thread = readThreadSnapshot(connection, threadId, "chat");
+  const thread = readThreadSnapshot(connection, threadId, THREAD_ROUTE.text);
   return thread === undefined ? undefined : requireConversation(thread);
 }
 
@@ -2118,7 +2119,7 @@ function readStoredThread(
   connection: SqliteConnection,
   threadId: string,
 ): ThreadWithoutFolder | undefined {
-  const thread = readThreadSnapshot(connection, threadId, "chat", { storedOnly: true });
+  const thread = readThreadSnapshot(connection, threadId, THREAD_ROUTE.text, { storedOnly: true });
   return thread === undefined ? undefined : requireConversation(thread);
 }
 

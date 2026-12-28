@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   NEEDS_YOU_PRESENTATION,
@@ -758,12 +759,13 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   // Environment stood at the draft's corner until a Project was picked.
   const showDraftTools =
     active &&
-    (surface.kind === "draft-thread" || (surface.kind === "welcome" && surface.mode !== "chat"));
+    (surface.kind === "draft-thread" ||
+      (surface.kind === "welcome" && surface.mode !== THREAD_ROUTE.text));
   const [draftTools, setDraftTools] = useState<HTMLElement | null>(null);
   // A text or checkout thread's menu stands in its header, before the panel
   // toggles. The place is offered only while the header's lead is drawn.
   const offersThreadActions =
-    surface.kind === "thread" && surface.mode !== "work" && (showHeader || showTabs);
+    surface.kind === "thread" && surface.mode !== THREAD_ROUTE.folder && (showHeader || showTabs);
   const [threadActions, setThreadActions] = useState<HTMLElement | null>(null);
   const title = titleOf(surface);
   // A Project's own views (its page, its conversation) are named by the
@@ -808,7 +810,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   let codePaneThreadId: ThreadId | undefined;
   if (
     "mode" in surface &&
-    surface.mode === "code" &&
+    surface.mode === THREAD_ROUTE.checkout &&
     "threadId" in surface &&
     surface.threadId !== undefined
   ) {

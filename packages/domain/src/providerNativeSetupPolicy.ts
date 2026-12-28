@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   KEY_PROVIDER_DRIVER_KINDS,
@@ -93,13 +94,13 @@ export function resolveProviderNativeSetup(
   if (!isKeyProviderDriverKind(input.driverKind)) return undefined;
   if (input.threadChoice === "off") return undefined;
   const accountAllows = input.accountAllows || input.threadChoice === "on";
-  const projectTrusts = input.mode !== "chat" && input.projectTrusts;
+  const projectTrusts = input.mode !== THREAD_ROUTE.text && input.projectTrusts;
   const projectCodeTrusted =
-    projectTrusts || (input.mode !== "chat" && input.projectAddedTrusts === true);
-  const fullAccess = input.mode !== "chat" && input.executionPolicy === "full-access";
+    projectTrusts || (input.mode !== THREAD_ROUTE.text && input.projectAddedTrusts === true);
+  const fullAccess = input.mode !== THREAD_ROUTE.text && input.executionPolicy === "full-access";
   const plan = input.executionPolicy === "plan";
   if (!accountAllows && !projectTrusts && !fullAccess) return undefined;
-  const chat = input.mode === "chat";
+  const chat = input.mode === THREAD_ROUTE.text;
   return {
     subagents: true,
     webTools: input.accountAllows,
@@ -177,7 +178,7 @@ export function providerOwnMemoryLaunches(input: {
 }): boolean {
   if (!input.accountAllows || input.mode === undefined) return false;
   if (input.strict === false) return true;
-  const readOnlyLaunch = input.mode === "chat" || input.executionPolicy === "plan";
+  const readOnlyLaunch = input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan";
   return !readOnlyLaunch || input.memoryWrites === "session-tools";
 }
 

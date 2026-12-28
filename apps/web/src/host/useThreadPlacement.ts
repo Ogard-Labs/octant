@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   readRemoteSessionStanding,
   type HostResourceClient,
@@ -21,7 +22,7 @@ import {
   type PlacementTarget,
 } from "./threadPlacement";
 
-type CodeProject = Extract<ProjectSummary, { readonly type: "code" }>;
+type CodeProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
 interface Reading {
   readonly snapshot?: HostResourceSnapshot | undefined;
   readonly connection?: RemoteConnection | undefined;
@@ -47,7 +48,7 @@ function availability(): Record<string, number> {
 }
 
 function isCode(project: ProjectSummary): project is CodeProject {
-  return project.type === "code" && project.lifecycle === "active";
+  return project.type === THREAD_ROUTE.checkout && project.lifecycle === "active";
 }
 
 export function canLinkProjects(local: CodeProject, remote: CodeProject) {

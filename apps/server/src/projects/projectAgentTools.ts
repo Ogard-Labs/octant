@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -49,7 +51,7 @@ export interface ProjectAgentToolDeps {
   ) => Promise<ProjectCommandResult>;
   readonly prepareFolderBinding?: (input: {
     readonly windowId: WindowId;
-    readonly projectType: "work" | "code";
+    readonly projectType: FolderBoundRoute;
     readonly path: string;
   }) => Promise<BindingReceiptId>;
   readonly countProjectThreads?: (projectId: ProjectId) => number;
@@ -119,7 +121,7 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
       const projectId = decodeProjectId((deps.uuid ?? randomUUID)());
       const expectedVersion = decodeAggregateVersion(0);
       const hostId = deps.hostId ?? LOCAL_HOST_ID;
-      if (type === "chat") {
+      if (type === THREAD_ROUTE.text) {
         if (resolvedRoot !== undefined) {
           return {
             status: "refused",
@@ -168,7 +170,7 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
           path: resolvedRoot,
         });
         const command: ProjectCommand =
-          type === "work"
+          type === THREAD_ROUTE.folder
             ? {
                 kind: "create-work-project",
                 projectId,
@@ -208,7 +210,7 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
       }
       const project = deps.readProject(id);
       if (project === undefined) return { status: "refused", error: "project-not-found" };
-      if (defaultThreadEnvMode !== undefined && project.type !== "code") {
+      if (defaultThreadEnvMode !== undefined && project.type !== THREAD_ROUTE.checkout) {
         return {
           status: "refused",
           error: "invalid-input",
@@ -218,13 +220,15 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
       const trimmedTitle = title?.trim();
       const hasTitle = trimmedTitle !== undefined && trimmedTitle.length > 0;
       const requestedWorkspace =
-        project.type === "code" && defaultThreadEnvMode !== undefined
+        project.type === THREAD_ROUTE.checkout && defaultThreadEnvMode !== undefined
           ? defaultThreadEnvMode === "worktree"
             ? "managed-worktree"
             : "current-checkout"
           : undefined;
       const currentWorkspace =
-        project.type === "code" ? (project.newThreadWorkspace ?? "current-checkout") : undefined;
+        project.type === THREAD_ROUTE.checkout
+          ? (project.newThreadWorkspace ?? "current-checkout")
+          : undefined;
       const needsEnvMode =
         requestedWorkspace !== undefined && requestedWorkspace !== currentWorkspace;
       const hasOtherChanges = hasTitle || requestedWorkspace !== undefined;
@@ -392,7 +396,7 @@ export function createProjectAgentTools(deps: ProjectAgentToolDeps): AppManagedT
   const allowlist = deps.toolConstraints ?? [];
   const port: PlatformToolHostPort = {
     turn: {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       inPlan: () => deps.readPosture?.() === "plan",
       fullAccess: () => deps.readPosture?.() === "full-access",
       ...(deps.readStrict === undefined ? {} : { strict: deps.readStrict }),
@@ -451,7 +455,9 @@ function summarizeProject(
           version: project.version,
           createdAt: project.createdAt,
           updatedAt: project.updatedAt,
-          ...(project.type === "code" && "actions" in project ? { actions: project.actions } : {}),
+          ...(project.type === THREAD_ROUTE.checkout && "actions" in project
+            ? { actions: project.actions }
+            : {}),
         }
       : {}),
   };

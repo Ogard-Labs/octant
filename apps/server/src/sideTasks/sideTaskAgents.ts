@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunId,
   decodeAgentRunParentThreadId,
@@ -171,7 +172,7 @@ function threadStanding(
     // person. A folder or checkout thread in Plan has no ask, so its agent is
     // refused there and a click is too.
     personAnswersOutsideContent:
-      parent.parentMode === "chat" || parent.liveAuthority.executionPolicy !== "plan",
+      parent.parentMode === THREAD_ROUTE.text || parent.liveAuthority.executionPolicy !== "plan",
   };
 }
 

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { CodeBranchesToPushService } from "../code/codeBranchesToPushService";
 import { projectConversationId } from "../code/projectConversationBinding";
@@ -332,9 +333,12 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       projectId: Parameters<typeof persistence.readProject>[0],
     ): boolean => {
       const local = persistence.readProject(projectId);
-      if (local !== undefined) return local.type === "code" && local.lifecycle === "active";
+      if (local !== undefined)
+        return local.type === THREAD_ROUTE.checkout && local.lifecycle === "active";
       const onServer = serverProjectStore.project(String(projectId));
-      return onServer !== undefined && (onServer.mode ?? "code") === "code";
+      return (
+        onServer !== undefined && (onServer.mode ?? THREAD_ROUTE.checkout) === THREAD_ROUTE.checkout
+      );
     };
     const canAccessTerminalCodeProject = (
       scopeId: WindowId,
@@ -349,14 +353,15 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     ): boolean => {
       if (
         !enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
-          "work",
+          THREAD_ROUTE.folder,
         )
       )
         return false;
       const project = persistence.readProject(projectId);
       const serverWork = serverProjectStore.workProject(String(projectId));
       const activeWork =
-        (project?.type === "work" && project.lifecycle === "active") || serverWork !== undefined;
+        (project?.type === THREAD_ROUTE.folder && project.lifecycle === "active") ||
+        serverWork !== undefined;
       if (!activeWork) return false;
       if (personPairedDevice(scopeId)) return true;
       return (
@@ -380,7 +385,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         folderThreadsEnabled: () =>
           enabledModes(
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-          ).includes("work"),
+          ).includes(THREAD_ROUTE.folder),
       }),
       task: async (windowId, projectId, requested) => {
         const view = await routeCheckoutThreadService.read(windowId, requested.threadId);
@@ -459,7 +464,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                 platform: process.platform,
                 shell,
                 strict,
-                mode: "work",
+                mode: THREAD_ROUTE.folder,
                 ...(access === undefined ? {} : { executionPolicy: access.executionPolicy }),
                 fullAccessSandbox: thread?.fullAccessSandbox,
                 sandboxPolicySelected,
@@ -474,7 +479,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                           providerInstanceId: thread.providerInstanceId,
                           projectId: thread.projectId,
                           threadId: String(folderThreadId),
-                          mode: "work",
+                          mode: THREAD_ROUTE.folder,
                           executionPolicy:
                             access?.executionPolicy === "auto-accept-edits"
                               ? "auto-accept-edits"
@@ -502,7 +507,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             canAccessProject: (scopeId, projectId) => {
               const project = persistence.readProject(projectId);
               const serverWork = serverProjectStore.workProject(String(projectId));
-              if (project?.type !== "work" && serverWork === undefined)
+              if (project?.type !== THREAD_ROUTE.folder && serverWork === undefined)
                 return canAccessTerminalCodeProject(scopeId, projectId);
               return canAccessTerminalWorkProject(scopeId, projectId);
             },
@@ -526,7 +531,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               const project = persistence.readProject(projectId);
               if (
                 thread === undefined ||
-                project?.type !== "work" ||
+                project?.type !== THREAD_ROUTE.folder ||
                 thread.projectId !== projectId ||
                 thread.lifecycle !== "active" ||
                 !canAccessTerminalWorkProject(windowId, projectId)
@@ -543,7 +548,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                 const latest = persistence.readProject(projectId);
                 return (
                   physicalCurrent() &&
-                  latest?.type === "work" &&
+                  latest?.type === THREAD_ROUTE.folder &&
                   approvedWorkingFolderRoot(latest, thread.workingFolderId) === selected &&
                   folderThreadStillHoldsShell(thread, folderThreadProjection.read(threadId)) &&
                   canAccessTerminalWorkProject(windowId, projectId)
@@ -606,7 +611,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               };
               if (childRequestId !== undefined) {
                 const project = persistence.readProject(projectId);
-                if (project?.type !== "code") return undefined;
+                if (project?.type !== THREAD_ROUTE.checkout) return undefined;
                 const receipt = await resolveChildWorktree({
                   parentThreadId: String(thread.id),
                   requestId: childRequestId,
@@ -654,7 +659,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               }
               const project = persistence.readProject(projectId);
               const selectedRoot =
-                project?.type === "code"
+                project?.type === THREAD_ROUTE.checkout
                   ? approvedWorkingFolderRoot(project, thread.workingFolderId, rooted.rootPath)
                   : undefined;
               if (selectedRoot === undefined) return undefined;
@@ -671,7 +676,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                 return (
                   physicalCurrent() &&
                   current() &&
-                  latest?.type === "code" &&
+                  latest?.type === THREAD_ROUTE.checkout &&
                   approvedWorkingFolderRoot(latest, thread.workingFolderId, rooted.rootPath) ===
                     selectedRoot
                 );
@@ -700,13 +705,13 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               if (project === undefined) return undefined;
               const registered = serverProjectStore.serverOf(String(projectId));
               const bindingRevisionId =
-                project.mode === "work"
+                project.mode === THREAD_ROUTE.folder
                   ? serverWorkBindingRevisionId(project)
                   : serverCodeCheckout(project).bindingRevisionId;
               return {
-                mode: project.mode ?? "code",
+                mode: project.mode ?? THREAD_ROUTE.checkout,
                 bindingRevisionId,
-                ...(project.mode === "work"
+                ...(project.mode === THREAD_ROUTE.folder
                   ? {
                       developerTools: project.developerTools?.enabled === true,
                       // A server Project has no Strict choice of its own, so
@@ -880,7 +885,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           if (childFolder !== undefined) return childFolder;
           const project = persistence.readProject(thread.projectId);
           const checkout = persistence.readCodeCheckout(thread.checkoutId);
-          if (project?.type !== "code" || checkout === undefined) return undefined;
+          if (project?.type !== THREAD_ROUTE.checkout || checkout === undefined) return undefined;
           return resolveCodeCheckoutRootPathSync({
             project,
             thread,
@@ -926,7 +931,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       // that journals it.
       usesProjectToolchain: (projectId) => {
         const project = persistence.readProject(projectId);
-        return project?.type === "code" && project.ownToolchain === "enabled";
+        return project?.type === THREAD_ROUTE.checkout && project.ownToolchain === "enabled";
       },
       processes: languageServerProcesses,
       platform: languageServerHostPlatform(process.platform),
@@ -1105,7 +1110,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         thread,
         readThread,
         folders,
-        authority: () => browserAuthority.resolve(decodeBrowserThreadId(String(thread.id)), "code"),
+        authority: () =>
+          browserAuthority.resolve(decodeBrowserThreadId(String(thread.id)), THREAD_ROUTE.checkout),
         externalContentIngested: () =>
           readThreadExternalContentTaint(persistence.connection, String(thread.id))
             .externalContentIngested,
@@ -1139,7 +1145,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         windowId,
         thread,
         readThread,
-        authority: () => browserAuthority.resolve(decodeBrowserThreadId(String(thread.id)), "code"),
+        authority: () =>
+          browserAuthority.resolve(decodeBrowserThreadId(String(thread.id)), THREAD_ROUTE.checkout),
         externalContentIngested: () =>
           readThreadExternalContentTaint(persistence.connection, String(thread.id))
             .externalContentIngested,
@@ -1178,7 +1185,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             .get(threadId) !== undefined
         )
           return false;
-        if (mode === "code") {
+        if (mode === THREAD_ROUTE.checkout) {
           const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           if (thread === undefined) return false;
           return (
@@ -1186,7 +1193,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             canAccessCodeProject(windowId, thread.projectId)
           );
         }
-        if (mode === "work") {
+        if (mode === THREAD_ROUTE.folder) {
           const thread = folderThreadProjection.read(decodeThreadId(threadId));
           if (thread === undefined) return false;
           return (
@@ -1212,7 +1219,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         return (
           String(thread.projectId) === projectId &&
           (personPairedDevice(windowId) ||
-            (workspace !== undefined && windowAdmitsProject(workspace, "chat", thread.projectId)))
+            (workspace !== undefined &&
+              windowAdmitsProject(workspace, THREAD_ROUTE.text, thread.projectId)))
         );
       },
       readFacts: (input) => readActivityFacts(persistence.connection, input),
@@ -1229,7 +1237,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     const codeBranchesToPush = new CodeBranchesToPushService({
       listProjects: async (windowId) =>
         (await projectService.bootstrap(windowId)).active.map((project) => {
-          if (project.type !== "code") {
+          if (project.type !== THREAD_ROUTE.checkout) {
             return {
               id: project.id,
               name: project.name,
@@ -1239,7 +1247,9 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           }
           const full = persistence.readProject(project.id);
           const bindingRevisionId =
-            full?.type === "code" ? full.bindingHistory.at(-1)?.revisionId : undefined;
+            full?.type === THREAD_ROUTE.checkout
+              ? full.bindingHistory.at(-1)?.revisionId
+              : undefined;
           return {
             id: project.id,
             name: project.name,
@@ -1398,7 +1408,10 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           // nothing.
           managedWorktreeRoot: async (thread, checkout, repositoryRoot) => {
             const project = persistence.readProject(thread.projectId);
-            if (project?.type !== "code" || project.binding.canonicalRoot !== repositoryRoot) {
+            if (
+              project?.type !== THREAD_ROUTE.checkout ||
+              project.binding.canonicalRoot !== repositoryRoot
+            ) {
               return undefined;
             }
             const resolved = await resolveCodeCheckoutRoot({
@@ -1414,7 +1427,10 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           },
           externalWorktreeRoot: async (thread, checkout, repositoryRoot) => {
             const project = persistence.readProject(thread.projectId);
-            if (project?.type !== "code" || project.binding.canonicalRoot !== repositoryRoot) {
+            if (
+              project?.type !== THREAD_ROUTE.checkout ||
+              project.binding.canonicalRoot !== repositoryRoot
+            ) {
               return undefined;
             }
             const resolved = await resolveCodeCheckoutRoot({
@@ -1460,7 +1476,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       }),
       areCheckoutThreadsEnabled: () =>
         enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
-          "code",
+          THREAD_ROUTE.checkout,
         ),
       ...(deps.serverPreviewTunnels === undefined
         ? {}
@@ -1700,7 +1716,11 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             (project) => String(project.id) === String(projectId),
           );
           const project = reachable ? persistence.readProject(projectId) : undefined;
-          if (project === undefined || project.type === "chat" || project.lifecycle !== "active") {
+          if (
+            project === undefined ||
+            project.type === THREAD_ROUTE.text ||
+            project.lifecycle !== "active"
+          ) {
             return undefined;
           }
           const terminalId =
@@ -1794,10 +1814,14 @@ function bundledLanguageServerComponents(
 ): (which: "effective" | "turned-off") => ReadonlyArray<CodeLanguageServerComponent> {
   const bundled = bundledLanguageServerComponent(BUNDLED_TYPESCRIPT_LANGUAGE_SERVER);
   const servesWith = (componentDesired: boolean) =>
-    resolveBundledLanguageServerActivation(BUNDLED_TYPESCRIPT_LANGUAGE_SERVER, "code", {
-      unavailable: typeScriptBinary === undefined,
-      componentDesired,
-    }).kind === "effective";
+    resolveBundledLanguageServerActivation(
+      BUNDLED_TYPESCRIPT_LANGUAGE_SERVER,
+      THREAD_ROUTE.checkout,
+      {
+        unavailable: typeScriptBinary === undefined,
+        componentDesired,
+      },
+    ).kind === "effective";
   return (which) => {
     const on = switchedOn();
     const listed = which === "effective" ? servesWith(on) : !on && servesWith(true);

@@ -1,3 +1,4 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_ROUTE } from "./persistence/threadIdentity";
 import {
   HOST_EXPORT_FORMAT,
@@ -62,7 +63,7 @@ import type { SqliteConnection } from "./persistence/sqlitePort";
 import { redactHostSecrets, redactHostSecretsInValue } from "./process/secretRedaction";
 import type { ThreadExportService } from "./threadExportService";
 
-const MODES = ["chat", "work", "code"] as const;
+const MODES = THREAD_ROUTES;
 
 /**
  * The review flows with the person's own words (names, "when" lines and

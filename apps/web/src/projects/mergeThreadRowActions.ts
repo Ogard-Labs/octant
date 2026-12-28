@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadGroupsController } from "./threadGroupStore";
@@ -25,7 +26,9 @@ export function mergeThreadRowActions(
   const { mode, threadId } = thread;
   const actions = list.byMode === undefined ? list : mode === undefined ? NONE : list.byMode[mode];
   const rename =
-    list.byMode !== undefined && mode === "code" ? list.onStartRenameThread : undefined;
+    list.byMode !== undefined && mode === THREAD_ROUTE.checkout
+      ? list.onStartRenameThread
+      : undefined;
   const { groups } = list;
   if ((groups === undefined || mode === undefined) && rename === undefined) return actions;
   return {

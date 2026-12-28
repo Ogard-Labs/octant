@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { randomUUID } from "node:crypto";
 import { decodeThreadId } from "@octant/contracts";
@@ -108,11 +109,11 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     strict: resolveThreadStrict,
     posture: (threadId, mode) => {
       try {
-        if (mode === "code") {
+        if (mode === THREAD_ROUTE.checkout) {
           const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           return thread === undefined ? undefined : approvalPostureOf(thread);
         }
-        if (mode === "work") {
+        if (mode === THREAD_ROUTE.folder) {
           const thread = folderThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined ? undefined : workApprovalPostureOf(thread);
         }
@@ -120,7 +121,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
         return readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId)) ===
           undefined
           ? undefined
-          : "chat";
+          : THREAD_ROUTE.text;
       } catch {
         return undefined;
       }
@@ -148,9 +149,9 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     parentLead: (run) => {
       const id = String(run.parentThreadId);
       const parent =
-        run.routingReceipt.mode === "chat"
+        run.routingReceipt.mode === THREAD_ROUTE.text
           ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(id))
-          : run.routingReceipt.mode === "work"
+          : run.routingReceipt.mode === THREAD_ROUTE.folder
             ? folderThreadProjection.read(decodeThreadId(id))
             : persistence.readThreadWithCheckout(decodeThreadId(id));
       const expectedProject =
@@ -234,11 +235,11 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     store: serverProjectStore,
     serverProjectForThread: (mode, threadId) => {
       try {
-        if (mode === "code") {
+        if (mode === THREAD_ROUTE.checkout) {
           const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           return thread === undefined ? undefined : serverProjectOf(serverProjectStore, thread);
         }
-        if (mode === "work") {
+        if (mode === THREAD_ROUTE.folder) {
           const thread = folderThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined ? undefined : serverWorkProjectOf(serverProjectStore, thread);
         }

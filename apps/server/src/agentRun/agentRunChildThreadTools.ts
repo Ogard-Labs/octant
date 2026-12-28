@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadWithCheckout, ThreadWithFolderGrant } from "@octant/contracts";
 import { folderThreadAccessOfPosture } from "@octant/domain";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
@@ -43,7 +44,7 @@ export function childThreadsTools(input: {
   const callerAccess = () => folderThreadAccessOfPosture(host.executionPolicy);
   const reader = host.target;
   switch (host.mode) {
-    case "work": {
+    case THREAD_ROUTE.folder: {
       const thread = input.work?.readThread(host.parentThreadId);
       if (input.work === undefined || thread === undefined) return undefined;
       return whileChildHolds(
@@ -60,7 +61,7 @@ export function childThreadsTools(input: {
         }),
       );
     }
-    case "code": {
+    case THREAD_ROUTE.checkout: {
       const thread = input.code?.readThread(host.parentThreadId);
       if (input.code === undefined || thread === undefined) return undefined;
       return whileChildHolds(
@@ -77,7 +78,7 @@ export function childThreadsTools(input: {
         }),
       );
     }
-    case "chat":
+    case THREAD_ROUTE.text:
       return undefined;
   }
 }

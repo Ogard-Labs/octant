@@ -1,4 +1,4 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type { BindingRevisionId, ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
@@ -6,7 +6,7 @@ import { findPickerModel, isDraftSelectionSelectable } from "@octant/domain";
 import type { FirstRunReadinessOverall } from "./firstRunReadinessModel";
 
 /** New drafts use Code unless a chosen folder already has a Work binding. */
-export type FirstRunTaskMode = Extract<ThreadRoute, "work" | "code">;
+export type FirstRunTaskMode = Extract<ThreadRoute, FolderBoundRoute>;
 
 export type FirstRunHandoffSetupTarget = "providers" | "project";
 

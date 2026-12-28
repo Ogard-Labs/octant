@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { type ProjectForgeHost, signedOutRemediation } from "./projectForgeHost";
 import type {
@@ -310,7 +311,7 @@ export class GithubReadToolService {
           if (this.#isEffective?.() === false) return failure("tool-unavailable");
           const writeDecision = decideGithubAgentRead({
             operation: "issues-read",
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             threadLifecycle: current?.lifecycle ?? "missing",
             threadAuthority: threadAuthority(context.thread, current),
             projectRepository: boundRepository(current ?? context.thread),
@@ -381,7 +382,7 @@ export class GithubReadToolService {
         if (this.#isEffective?.() === false) return failure("tool-unavailable");
         const decision = decideGithubAgentRead({
           operation: operationCapability(input.operation),
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadLifecycle: current?.lifecycle ?? "missing",
           threadAuthority: threadAuthority(context.thread, current),
           projectRepository: boundRepository(current ?? context.thread),

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadWithFolderGrant,
   decodeThreadId,
@@ -68,7 +69,7 @@ export async function stopKeptSessionsOfChangedFolderThreads(
       changedProjects.add(event.aggregateId);
     } else if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       const purged = event.payload as { readonly mode?: unknown; readonly threadId?: unknown };
-      if (purged.mode === "work" && typeof purged.threadId === "string")
+      if (purged.mode === THREAD_ROUTE.folder && typeof purged.threadId === "string")
         changed.set(purged.threadId, undefined);
     }
   }

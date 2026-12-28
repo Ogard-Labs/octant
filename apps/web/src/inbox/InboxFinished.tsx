@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useContext, useEffect, useRef, useState } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import { ProjectNamed } from "../projects/ProjectMark";
@@ -158,7 +159,7 @@ function FinishedRow(props: {
   readonly reread: () => void;
 }) {
   const { card } = props.entry;
-  const mode = "binding" in card ? "work" : "code";
+  const mode = "binding" in card ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
   const threadId = String(card.threadId);
   const age = threadRowShortAge(
     useThreadAgeAt(threadId, props.entry.lastMeaningfulActivityAt),

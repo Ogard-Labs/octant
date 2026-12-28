@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { macosSandboxScopeIdentity, revokeMacosSandboxScope } from "./macosSandboxScope";
 import {
   pidNamespacesEnded,
@@ -21,7 +22,7 @@ export interface SandboxTurnRequest {
   readonly workflowExecutionPolicy?: ProviderExecutionPolicy;
   readonly threadId: string;
   readonly projectId: string;
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly root: string;
   readonly provider: string;
   readonly parentThreadId?: string;

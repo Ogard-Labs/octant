@@ -27,7 +27,7 @@ export const MOCK_WORKING_TREE_DIFF = [
   "@@ -88,6 +88,7 @@ export function ThreadScreen(props: ThreadScreenProps) {",
   "   const [attachOpen, setAttachOpen] = useState(false);",
   "+  const [panesOpen, setPanesOpen] = useState(false);",
-  '   const [surface, setSurface] = useState<RemoteThreadSurfaceKind>("chat");',
+  '   const [surface, setSurface] = useState<RemoteThreadSurfaceKind>("conversation");',
   "diff --git a/docs/design/mobile-maturity.md b/docs/design/mobile-maturity.md",
   "index 0a1b2c3..4d5e6f7 100644",
   "--- a/docs/design/mobile-maturity.md",

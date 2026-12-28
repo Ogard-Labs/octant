@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowsTerminalShell } from "@octant/contracts";
 import {
   decodeNativeHarnessAdvisorIntervention,
@@ -119,7 +120,9 @@ export class NativeHarnessTurnObserver {
     this.#redirects.delete(scope.threadId);
     const goal = this.#goalContext(scope.threadId);
     const servers =
-      scope.mode === "chat" ? undefined : this.#serverContext(scope.projectId, scope.threadId);
+      scope.mode === THREAD_ROUTE.text
+        ? undefined
+        : this.#serverContext(scope.projectId, scope.threadId);
     return [
       ...nativeHarnessInstructions(scope.mode, { windowsShell: this.#options.windowsShell?.() }),
       // Per-turn content, after the stable instructions, so the goal's
@@ -402,7 +405,10 @@ export class NativeHarnessTurnObserver {
    * turn, which has it already, or for Chat.
    */
   runtimeServerNotes(scope: NativeHarnessTurnScope): ReadonlyArray<ProviderContextBlock> {
-    if (scope.mode === "chat" || this.#options.isHarnessProvider(scope.providerInstanceId)) {
+    if (
+      scope.mode === THREAD_ROUTE.text ||
+      this.#options.isHarnessProvider(scope.providerInstanceId)
+    ) {
       return [];
     }
     const servers = this.#serverContext(scope.projectId, scope.threadId);

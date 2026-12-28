@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { WorkspaceTab } from "@octant/contracts/shell";
@@ -13,8 +14,8 @@ export function sidebarRowMode(
   threadId: string,
   folderlessThreadIds: ReadonlySet<string>,
 ): ThreadRoute {
-  if (activeMode === "code") return "code";
-  return folderlessThreadIds.has(threadId) ? "chat" : "work";
+  if (activeMode === THREAD_ROUTE.checkout) return THREAD_ROUTE.checkout;
+  return folderlessThreadIds.has(threadId) ? THREAD_ROUTE.text : THREAD_ROUTE.folder;
 }
 
 /** A drag must resolve to the same visible pane as a click on this row. */

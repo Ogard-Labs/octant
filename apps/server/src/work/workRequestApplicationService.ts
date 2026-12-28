@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeWorkRequestList,
   type PendingRequest,
@@ -191,12 +192,12 @@ export class WorkRequestApplicationService {
 
 function isWorkProjectOf(bootstrap: WorkProjectBootstrap, projectId: ProjectId): boolean {
   const project = bootstrap.active.find((candidate) => String(candidate.id) === String(projectId));
-  return project !== undefined && project.type === "work";
+  return project !== undefined && project.type === THREAD_ROUTE.folder;
 }
 
 function pendingRequestFrom(request: WorkRequest, threadTitle: string): PendingRequest {
   const shared = {
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: request.projectId,
     threadId: request.threadId,
     threadTitle,

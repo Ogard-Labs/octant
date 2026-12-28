@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import {
   decodeBindingRevisionId,
@@ -28,12 +30,12 @@ import { recognizedManagedTargetPath } from "../code/managedWorktreeService";
  * so no checkout record is consulted.
  */
 export interface ChildCanvasBinding {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: string;
   readonly workspace: CanvasWorkspaceScope;
   readonly project: {
     readonly id: string;
-    readonly type: "work" | "code";
+    readonly type: FolderBoundRoute;
     readonly lifecycle: "active";
   };
 }
@@ -108,7 +110,11 @@ function resolveWork(
   if (project === undefined || String(project.id) !== String(receipt.projectId)) {
     return refused("foreign-project");
   }
-  if (project.type !== "work" || project.lifecycle !== "active" || project.binding === undefined) {
+  if (
+    project.type !== THREAD_ROUTE.folder ||
+    project.lifecycle !== "active" ||
+    project.binding === undefined
+  ) {
     return refused("unresolved");
   }
   const revision = project.bindingHistory?.at(-1);
@@ -124,14 +130,14 @@ function resolveWork(
   return {
     status: "ready",
     binding: {
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       projectId: String(receipt.projectId),
       workspace: {
         kind: "work-root",
         projectId: receipt.projectId,
         rootId,
       },
-      project: { id: String(project.id), type: "work", lifecycle: "active" },
+      project: { id: String(project.id), type: THREAD_ROUTE.folder, lifecycle: "active" },
     },
   };
 }
@@ -148,7 +154,7 @@ async function resolveCode(
   if (project === undefined) return refused("unresolved");
   if (String(project.id) !== String(receipt.projectId)) return refused("foreign-project");
   if (
-    project.type !== "code" ||
+    project.type !== THREAD_ROUTE.checkout ||
     project.lifecycle !== "active" ||
     project.bindingHistory === undefined
   ) {
@@ -220,7 +226,7 @@ async function resolveCode(
   return {
     status: "ready",
     binding: {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: String(receipt.projectId),
       workspace: {
         kind: "code-worktree",
@@ -230,7 +236,7 @@ async function resolveCode(
         checkoutId: decodeCodeCheckoutId(checkoutId),
         verified: true,
       },
-      project: { id: String(project.id), type: "code", lifecycle: "active" },
+      project: { id: String(project.id), type: THREAD_ROUTE.checkout, lifecycle: "active" },
     },
   };
 }

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { Schema } from "effect";
@@ -152,7 +153,11 @@ export function createServerProjectActions(options: {
       const { folderThreadId } = command;
       if (command.thread !== undefined && folderThreadId !== undefined)
         return refused("Choose one thread for this action.");
-      if (project.mode === "work" ? command.thread !== undefined : folderThreadId !== undefined)
+      if (
+        project.mode === THREAD_ROUTE.folder
+          ? command.thread !== undefined
+          : folderThreadId !== undefined
+      )
         return refused("The thread needs a compatible binding for this server action.");
       const task =
         folderThreadId !== undefined
@@ -273,7 +278,7 @@ export function createServerProjectActions(options: {
         projectVersion,
         receipt,
         bindingRevisionId:
-          project.mode === "work"
+          project.mode === THREAD_ROUTE.folder
             ? serverWorkBindingRevisionId(project)
             : serverCodeCheckout(project).bindingRevisionId,
         current: () => current(project, server) && task?.current() !== false,
@@ -285,7 +290,7 @@ export function createServerProjectActions(options: {
             head,
             branch,
             action.command,
-            project.mode === "work" ? "closed" : "terminal",
+            project.mode === THREAD_ROUTE.folder ? "closed" : "terminal",
           ]),
         ),
       };

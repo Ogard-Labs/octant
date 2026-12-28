@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ScriptedWorkflowFenceCause,
   ScriptedWorkflowRefusalPhase,
@@ -81,8 +82,12 @@ export type ScriptedWorkflowFenceAnswer =
 export type ScriptedWorkflowTurnOwnership = "owned" | "released" | "not-owned";
 
 export type ScriptedWorkflowTurnIdentityQuery =
-  | { readonly mode: "work"; readonly requestId?: string; readonly turnId?: string }
-  | { readonly mode: "code"; readonly operationId: string };
+  | {
+      readonly mode: typeof THREAD_ROUTE.folder;
+      readonly requestId?: string;
+      readonly turnId?: string;
+    }
+  | { readonly mode: typeof THREAD_ROUTE.checkout; readonly operationId: string };
 
 /** Who owns a turn, with the owning run's id and workflow name when a run does. */
 export type ScriptedWorkflowTurnOwner =
@@ -103,7 +108,7 @@ export function scriptedWorkflowTurnOwner(
   threadId?: string,
 ): ScriptedWorkflowTurnOwner {
   const runId =
-    identity.mode === "code"
+    identity.mode === THREAD_ROUTE.checkout
       ? projection.ownerOf(`code-operation:${identity.operationId}`)
       : ((identity.requestId === undefined
           ? undefined
@@ -122,9 +127,9 @@ export function scriptedWorkflowTurnOwner(
     const released = projection
       .releasedTurnsOn(threadId)
       .some((turn) =>
-        turn.mode === "code"
-          ? identity.mode === "code" && turn.operationId === identity.operationId
-          : identity.mode === "work" &&
+        turn.mode === THREAD_ROUTE.checkout
+          ? identity.mode === THREAD_ROUTE.checkout && turn.operationId === identity.operationId
+          : identity.mode === THREAD_ROUTE.folder &&
             (turn.requestId === identity.requestId || turn.turnId === identity.turnId),
       );
     if (released) return { status: "released" };

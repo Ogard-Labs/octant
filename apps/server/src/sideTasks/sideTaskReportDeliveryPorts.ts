@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type Thread,
@@ -148,7 +148,7 @@ export function createWorkSideTaskReportDeliveryPort(input: {
         .some((turn) => markCovers(turn.delivery, reportId)),
     dispatch: async (parentThreadId, reports) => {
       const first = reports[0];
-      if (first === undefined || first.parentMode !== "work") {
+      if (first === undefined || first.parentMode !== THREAD_ROUTE.folder) {
         return { kind: "refused", detail: "No side-task reports were supplied." };
       }
       const delivery = reportMark(reports);
@@ -237,7 +237,7 @@ export function createCodeSideTaskReportDeliveryPort(input: {
       input.turnDeliveryMarks(parentThreadId).some((mark) => markCovers(mark, reportId)),
     dispatch: async (parentThreadId, reports) => {
       const first = reports[0];
-      if (first === undefined || first.parentMode !== "code") {
+      if (first === undefined || first.parentMode !== THREAD_ROUTE.checkout) {
         return { kind: "refused", detail: "No side-task reports were supplied." };
       }
       const delivery = reportMark(reports);
@@ -310,7 +310,7 @@ export function createFolderlessSideTaskReportDeliveryPort(input: {
     },
     dispatch: async (parentThreadId, reports) => {
       const first = reports[0];
-      if (first === undefined || first.parentMode !== "chat") {
+      if (first === undefined || first.parentMode !== THREAD_ROUTE.text) {
         return { kind: "refused", detail: "No side-task reports were supplied." };
       }
       const threadId = decodeThreadId(parentThreadId);

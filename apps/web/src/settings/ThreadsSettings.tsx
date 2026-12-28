@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { SettingsSettingId } from "@octant/contracts";
 import type { ShellSettings } from "@octant/contracts/shell";
 import { effectiveThreadSettleRules } from "@octant/domain/thread-completion-policy";
@@ -157,13 +158,13 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
   const chatRows = (
     <>
       {showChat}
-      <NextMessageSuggestionsModeSetting {...suggestions} mode="chat" />
+      <NextMessageSuggestionsModeSetting {...suggestions} mode={THREAD_ROUTE.text} />
     </>
   );
   const workRows = (
     <>
       {showWork}
-      <NextMessageSuggestionsModeSetting {...suggestions} mode="work" />
+      <NextMessageSuggestionsModeSetting {...suggestions} mode={THREAD_ROUTE.folder} />
     </>
   );
   return (

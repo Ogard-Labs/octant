@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   AGENT_MESSAGE_EVENT_NAMES,
   decodeAgentMessageSent,
@@ -444,7 +444,7 @@ function workerMessageOf(event: EventEnvelope):
   const peek = event.payload as CodeMessagePeek | undefined;
   if (peek?.threadId === undefined) return undefined;
   if (event.eventName === THREAD_MESSAGE_STEERED) {
-    return peek.mode !== "code" || peek.messageId === undefined
+    return peek.mode !== THREAD_ROUTE.checkout || peek.messageId === undefined
       ? undefined
       : {
           workerThreadId: peek.threadId,
@@ -1258,7 +1258,7 @@ export class CoordinatorService {
     // Narrowed by the decision: a refused caller never reaches here.
     if (caller === undefined) return refusedAnswer("unauthorized", "The caller is unavailable.");
     const project = this.#ports.readProject(caller.projectId);
-    if (project?.type !== "code" || project.lifecycle !== "active") {
+    if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") {
       return refusedAnswer("unavailable", "The coordinator's Project is not active.");
     }
     const named = this.#flowNamed(call, {
@@ -1327,7 +1327,7 @@ export class CoordinatorService {
             );
           },
         },
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         title: call.title,
         prompt: call.prompt,
         level: folderThreadAccessOfPosture(decision.level),

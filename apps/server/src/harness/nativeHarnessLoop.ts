@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   decodeProviderFailure,
@@ -81,7 +82,7 @@ const OMITTED_HISTORY_NOTE =
  * naming files on disk would send it after something it cannot reach.
  */
 function workStillReflected(mode: ThreadRoute | undefined): string {
-  return mode === "chat" || mode === undefined
+  return mode === THREAD_ROUTE.text || mode === undefined
     ? "Your task list still reflects that work."
     : "Your task list and the files on disk still reflect that work.";
 }
@@ -110,7 +111,7 @@ function omittedHistoryNote(
  */
 function compactionInstruction(mode: ThreadRoute): string {
   const preserve =
-    mode === "chat"
+    mode === THREAD_ROUTE.text
       ? [
           "Summarize the conversation excerpts below so the conversation can",
           "continue without them. Preserve the request and goal, decisions, the",
@@ -118,7 +119,7 @@ function compactionInstruction(mode: ThreadRoute): string {
           "open.",
         ]
       : [
-          `Summarize the ${mode === "code" ? "coding" : "work"} session excerpts below so the session can continue`,
+          `Summarize the ${mode === THREAD_ROUTE.checkout ? "coding" : "work"} session excerpts below so the session can continue`,
           "without them. Preserve the task and goal, decisions, the files and",
           "identifiers involved, what was changed, what was verified, and what is",
           "still open.",
@@ -2108,7 +2109,7 @@ export function createNativeHarnessConnection(
             state.steering.push({ text: message, resolve }),
           );
         }),
-      ...(options.mode === "code"
+      ...(options.mode === THREAD_ROUTE.checkout
         ? {
             compact: ({ sessionId }) =>
               Effect.tryPromise({

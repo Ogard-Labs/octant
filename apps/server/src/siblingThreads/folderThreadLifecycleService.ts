@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -481,7 +481,7 @@ export function createFolderThreadLifecyclePort(
   };
 
   const queueScopeOf = (threadId: ThreadId): ThreadMessageQueueScope => ({
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: decodeMentionableThreadId(String(threadId)),
   });
 
@@ -504,7 +504,7 @@ export function createFolderThreadLifecyclePort(
         requestId: decodeQueueRequestId(deps.uuid()),
         expectedVersion: decodeAggregateVersion(snapshot.version),
         messageId,
-        payload: { mode: "work", prompt },
+        payload: { mode: THREAD_ROUTE.folder, prompt },
         ...(timing === undefined ? {} : { timing }),
       },
       sender,

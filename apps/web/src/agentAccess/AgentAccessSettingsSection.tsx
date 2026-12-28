@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
 import {
   AGENT_GRANT_LEVELS,
@@ -647,7 +648,7 @@ function GrantForm(props: {
     scope?.projects.map(String) ?? [],
   );
   const [modes, setModes] = useState<ReadonlyArray<AgentGrantMode>>(
-    scope?.modes ?? ["code", "work"],
+    scope?.modes ?? [THREAD_ROUTE.checkout, THREAD_ROUTE.folder],
   );
   const [level, setLevel] = useState<AgentGrantLevel>(scope?.highestLevel ?? "ask-first");
   // A grant reaches several Projects, so its Full access is this machine's
@@ -668,7 +669,7 @@ function GrantForm(props: {
     on
       ? [...values.filter((entry) => entry !== value), value]
       : values.filter((entry) => entry !== value);
-  const needsProject = modes.some((mode) => mode !== "chat");
+  const needsProject = modes.some((mode) => mode !== THREAD_ROUTE.text);
   const dayCount = Number(days);
   const daysValid = Number.isInteger(dayCount) && dayCount >= 1 && dayCount <= 90;
   // A typed number of days that cannot be one is said under its field: at

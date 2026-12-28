@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowId } from "@octant/contracts";
 import type { ClientPrincipal } from "../clientPrincipal";
 import type { ThreadPlanAccessLookup } from "../plan/planRoutes";
@@ -26,7 +28,7 @@ export function authorizeGoalThread(
   options: {
     readonly lookup: GoalThreadLookup;
     /** Work and Code hold goals; only Work runs a loop. */
-    readonly modes: ReadonlyArray<"work" | "code">;
+    readonly modes: ReadonlyArray<FolderBoundRoute>;
     readonly windowReaches: (input: {
       readonly threadId: string;
       readonly windowId: WindowId;
@@ -37,7 +39,7 @@ export function authorizeGoalThread(
   if (principal.kind !== "remote-device") return options.windowReaches({ threadId, windowId });
   return options.modes.some((mode) => {
     const thread =
-      mode === "work"
+      mode === THREAD_ROUTE.folder
         ? options.lookup.readThreadWithFolderGrant(threadId)
         : options.lookup.readThreadWithCheckout(threadId);
     return (

@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readRemoteSessionStanding,
   RESTRICTED_REMOTE_SESSION,
@@ -85,7 +85,7 @@ export function RemoteTodoDraft(props: {
     () => createRemoteExtensionClient(props.bridge, standing),
     [props.bridge, standing],
   );
-  const mode = props.project?.type ?? props.thread?.mode ?? "chat";
+  const mode = props.project?.type ?? props.thread?.mode ?? THREAD_ROUTE.text;
   const providers = useProviderController({ client: clients.provider });
   const projects = useProjectController({ activeMode: mode, client: clients.project });
   const code = useCheckoutThreadController({ client: clients.code, navigationRefreshMs: 0 });
@@ -170,7 +170,8 @@ export function RemoteTodoDraft(props: {
     }
   };
   const createCode = async (input: CheckoutComposerSubmitInput): Promise<boolean> => {
-    if (project?.type !== "code" || model === undefined || !props.connected) return false;
+    if (project?.type !== THREAD_ROUTE.checkout || model === undefined || !props.connected)
+      return false;
 
     setBusy(true);
     setError(undefined);
@@ -268,16 +269,16 @@ export function RemoteTodoDraft(props: {
     );
     if (selectedProjectId !== undefined && selectedProject === undefined)
       return refuseCreate("The selected Project is no longer available.");
-    if (mode !== "chat" && selectedProject === undefined)
+    if (mode !== THREAD_ROUTE.text && selectedProject === undefined)
       return refuseCreate("The Project is no longer available.");
     if (selectedProject !== undefined && selectedProject.type !== mode)
       return refuseCreate("Choose a different Project for this thread.");
-    if (selectedProject?.type === "code") return false;
+    if (selectedProject?.type === THREAD_ROUTE.checkout) return false;
 
     setBusy(true);
     setError(undefined);
     try {
-      if (mode === "chat") {
+      if (mode === THREAD_ROUTE.text) {
         const created = await clients.chat.execute({
           kind: THREAD_COMMAND.text.create,
           title: pairedTodoThreadTitle(prompt),
@@ -341,7 +342,7 @@ export function RemoteTodoDraft(props: {
         } catch {
           keepUnsentPrompt(prompt);
         }
-      } else if (selectedProject?.type === "work") {
+      } else if (selectedProject?.type === THREAD_ROUTE.folder) {
         const created = await clients.folderThread.execute({
           kind: THREAD_COMMAND.folder.create,
           threadId: decodeThreadId(crypto.randomUUID()),
@@ -432,7 +433,7 @@ export function RemoteTodoDraft(props: {
         />
       </>
     );
-  if (project === undefined && mode !== "chat")
+  if (project === undefined && mode !== THREAD_ROUTE.text)
     return <OctantAlert tone="warning">The Project is no longer available.</OctantAlert>;
   return (
     <>
@@ -452,7 +453,7 @@ export function RemoteTodoDraft(props: {
               {...(project === undefined
                 ? {}
                 : { projectId: project.id, projectName: project.name })}
-              {...(project === undefined || project.type === "chat"
+              {...(project === undefined || project.type === THREAD_ROUTE.text
                 ? {}
                 : { projectRoot: project.binding.canonicalRoot })}
               projects={project === undefined ? [] : [project]}

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AppleBuildEvidence,
   AppleBuildRequest,
@@ -321,7 +322,8 @@ function evaluateIdentity(
   if (request.authority.extension.kind !== "core") {
     return { kind: "denied", reason: "core-capability-required" };
   }
-  if (request.authority.mode !== "code") return { kind: "denied", reason: "code-mode-required" };
+  if (request.authority.mode !== THREAD_ROUTE.checkout)
+    return { kind: "denied", reason: "code-mode-required" };
   if (!sameToolActionAuthority(request.authority, scope.authority)) {
     return { kind: "denied", reason: "authority-mismatch" };
   }

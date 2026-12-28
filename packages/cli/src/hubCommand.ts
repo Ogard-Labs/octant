@@ -1,4 +1,4 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { isThreadRoute, type ThreadRoute } from "@octant/contracts/thread-route";
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import {
@@ -486,7 +486,7 @@ export function resolveHubCliCommand(
           : undefined;
       }
       if (mode !== "share" || rest.length !== 3 || !only("hours")) return undefined;
-      if ((first !== "code" && first !== "chat" && first !== "work") || second === undefined) {
+      if (!isThreadRoute(first) || second === undefined) {
         return undefined;
       }
       // A bare --hours parses as true, which Number would read as one hour.

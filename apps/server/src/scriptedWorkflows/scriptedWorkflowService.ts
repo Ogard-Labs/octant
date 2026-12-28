@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { AutomationClientPrincipal } from "@octant/contracts";
 import { Schema } from "effect";
 import type {
@@ -547,7 +549,10 @@ export interface ScriptedWorkflowStepSummary {
   readonly agent?: {
     readonly position: "created" | "sent" | "running" | "ended";
     readonly since?: string;
-    readonly thread?: { readonly mode: "work" | "code"; readonly threadId: string };
+    readonly thread?: {
+      readonly mode: FolderBoundRoute;
+      readonly threadId: string;
+    };
   };
 }
 
@@ -1703,9 +1708,9 @@ export class ScriptedWorkflowService {
     const { projection } = this.#options.store;
     const owner = scriptedWorkflowTurnOwner(
       projection,
-      query.mode === "work"
-        ? { mode: "work", turnId: query.turnId }
-        : { mode: "code", operationId: query.operationId },
+      query.mode === THREAD_ROUTE.folder
+        ? { mode: THREAD_ROUTE.folder, turnId: query.turnId }
+        : { mode: THREAD_ROUTE.checkout, operationId: query.operationId },
       query.threadId,
     );
     if (owner.status !== "owned") return { status: "not-owned" };
@@ -1844,7 +1849,9 @@ export class ScriptedWorkflowService {
             since: claim.accepted.acceptedAt,
             threadId,
             // The page keys its pending requests by mode, so a Code wait must say it is one.
-            ...(projectType === "work" || projectType === "code" ? { mode: projectType } : {}),
+            ...(projectType === THREAD_ROUTE.folder || projectType === THREAD_ROUTE.checkout
+              ? { mode: projectType }
+              : {}),
           };
         }
         if (
@@ -1883,10 +1890,11 @@ export class ScriptedWorkflowService {
     const thread =
       threadId === undefined
         ? undefined
-        : projectType === "work" && facts.readThread(threadId) !== undefined
-          ? { mode: "work" as const, threadId }
-          : projectType === "code" && facts.readThreadWithCheckout?.(threadId) !== undefined
-            ? { mode: "code" as const, threadId }
+        : projectType === THREAD_ROUTE.folder && facts.readThread(threadId) !== undefined
+          ? { mode: THREAD_ROUTE.folder, threadId }
+          : projectType === THREAD_ROUTE.checkout &&
+              facts.readThreadWithCheckout?.(threadId) !== undefined
+            ? { mode: THREAD_ROUTE.checkout, threadId }
             : undefined;
     let position: "created" | "sent" | "running" | "ended";
     let since: string | undefined;

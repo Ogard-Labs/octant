@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_TURN_DECISION_ASK_LENGTH,
   MAX_TURN_DECISION_OPTION_DETAIL_LENGTH,
@@ -29,5 +30,5 @@ export const TURN_DECISION_INSTRUCTIONS: ProviderContextBlock = {
 
 /** Chat has no decisions: only Work and Code turns are asked for the block. */
 export function turnDecisionInstructions(mode: ThreadRoute): ReadonlyArray<ProviderContextBlock> {
-  return mode === "chat" ? [] : [TURN_DECISION_INSTRUCTIONS];
+  return mode === THREAD_ROUTE.text ? [] : [TURN_DECISION_INSTRUCTIONS];
 }

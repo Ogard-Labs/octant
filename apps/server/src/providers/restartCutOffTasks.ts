@@ -15,6 +15,7 @@
  * and a purged thread's row goes with its other `thread_id` rows. The note
  * starts nothing and refuses nothing; its bounds only keep it small.
  */
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { redactHostSecrets } from "../process/secretRedaction";
 import type { LiveTasks } from "./outlivingSessions";
@@ -100,7 +101,7 @@ function cutOffTasks(json: string): ReadonlyArray<CutOffTask> {
 
 export function createRestartCutOffTasks(
   connection: SqliteConnection,
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
   clock: () => string,
 ): RestartCutOffTasks {
   let shuttingDown = false;

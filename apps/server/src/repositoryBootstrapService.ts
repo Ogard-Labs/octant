@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { constants as fsConstants, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -1045,10 +1046,13 @@ export class RepositoryBootstrapService {
 
       await rename(stagingPath, target.finalPath);
       const canonicalDestination = await realpath(target.finalPath);
-      const canonicalBinding = await this.#roots.validate("code", canonicalDestination);
+      const canonicalBinding = await this.#roots.validate(
+        THREAD_ROUTE.checkout,
+        canonicalDestination,
+      );
       const receipt = this.#receipts.issue({
         windowId: record.windowId,
-        projectType: "code",
+        projectType: THREAD_ROUTE.checkout,
         canonicalBinding,
         now: this.#now(),
       });
@@ -1424,9 +1428,11 @@ export class RepositoryBootstrapService {
 
   #requireCodeProject(
     projectId: ProjectId,
-  ): RepositoryBootstrapServiceResult<Extract<Project, { readonly type: "code" }>> {
+  ): RepositoryBootstrapServiceResult<
+    Extract<Project, { readonly type: typeof THREAD_ROUTE.checkout }>
+  > {
     const project = this.#readProject(projectId);
-    if (project === undefined || project.type !== "code") {
+    if (project === undefined || project.type !== THREAD_ROUTE.checkout) {
       return refusedResult({
         code: "not-found",
         message: "Project was not found.",

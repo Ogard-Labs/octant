@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -139,7 +140,11 @@ const activeScopesByConnection = new WeakMap<
 
 export class ThreadMessageQueueProjection implements Projection {
   readonly name = "thread-message-queue";
-  readonly dependencies: ReadonlyArray<string> = ["aggregate-heads", "chat", "thread-retention"];
+  readonly dependencies: ReadonlyArray<string> = [
+    "aggregate-heads",
+    THREAD_ROUTE.text,
+    "thread-retention",
+  ];
   readonly aggregateTypes: ReadonlyArray<string> = [
     "thread-message-queue",
     THREAD_RETENTION_AGGREGATE,
@@ -160,7 +165,10 @@ export class ThreadMessageQueueProjection implements Projection {
       activeScopesByConnection.delete(connection);
       const p =
         event.eventName === "chat.deleted@1"
-          ? { mode: "chat", threadId: decodeFolderlessThreadDeleted(event.payload).threadId }
+          ? {
+              mode: THREAD_ROUTE.text,
+              threadId: decodeFolderlessThreadDeleted(event.payload).threadId,
+            }
           : decodeThreadRetentionThreadPurged(event.payload);
       const id = queueId(
         Schema.decodeUnknownSync(ThreadMessageQueueScope, { onExcessProperty: "error" })({
@@ -223,7 +231,7 @@ export function isQueuePurged(
   scope: ThreadMessageQueueScope,
 ): boolean {
   return (
-    (scope.mode === "chat" &&
+    (scope.mode === THREAD_ROUTE.text &&
       connection
         .prepare("SELECT 1 FROM chat_purge_projection WHERE thread_id=? AND state='completed'")
         .get(scope.threadId) !== undefined) ||

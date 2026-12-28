@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type ThreadStream } from "@octant/contracts/thread-route";
 import {
   decodeProviderSessionId,
@@ -266,7 +267,7 @@ export class ImageDescriber {
       const refusals: NativeHarnessCandidateRejectionReason[] = [];
       // A text thread outside any Project, or in a Chat Project, has no
       // provider policy to apply; every other Project's rules are read.
-      const ruled = project !== undefined && project.type !== "chat";
+      const ruled = project !== undefined && project.type !== THREAD_ROUTE.text;
       if (ruled && !fact.allowed) refusals.push("project-incompatible");
       if (!this.#sources.takesImage(candidate, mediaType)) refusals.push("capability-incompatible");
       return {

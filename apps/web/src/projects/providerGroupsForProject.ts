@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import {
   effectiveProjectProviderPolicy,
@@ -5,7 +6,7 @@ import {
   type PickerGroup,
 } from "@octant/domain";
 
-type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+type BoundProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 /** Keep project composers from offering choices the server will refuse. */
 export function providerGroupsForProject(

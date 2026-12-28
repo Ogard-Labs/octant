@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -53,7 +54,7 @@ export async function stopKeptSessionsOfChangedCheckoutThreads(
     else if (event.aggregateType === "project") changedProjects.add(event.aggregateId);
     else if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       const payload = event.payload as { readonly mode?: unknown; readonly threadId?: unknown };
-      if (payload.mode === "code" && typeof payload.threadId === "string")
+      if (payload.mode === THREAD_ROUTE.checkout && typeof payload.threadId === "string")
         purged.add(payload.threadId);
     }
   }

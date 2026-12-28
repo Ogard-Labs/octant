@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { sideChatTextDigest } from "./sideChatReturn";
 import {
   MAX_SIDE_CHAT_SOURCE_CHANGED_PATHS,
@@ -257,7 +258,7 @@ export function createSideChatSourceStateReader(
 ): SideChatSourceStateReader {
   return async (windowId, source) => {
     const subagents = readSubagents(ports, String(source.threadId));
-    if (source.mode === "code" && ports.code !== undefined) {
+    if (source.mode === THREAD_ROUTE.checkout && ports.code !== undefined) {
       const code = ports.code;
       const threadId = decodeThreadId(String(source.threadId));
       const [thread, changedFiles] = await Promise.all([
@@ -279,7 +280,7 @@ export function createSideChatSourceStateReader(
         subagents,
       };
     }
-    if (source.mode === "work" && ports.work !== undefined) {
+    if (source.mode === THREAD_ROUTE.folder && ports.work !== undefined) {
       let folder: SideChatWorkFolderState;
       try {
         const read = await ports.work.readFolder(windowId, decodeThreadId(String(source.threadId)));

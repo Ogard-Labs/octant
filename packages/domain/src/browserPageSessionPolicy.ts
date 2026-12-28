@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { BrowserPageOpened, BrowserProfile } from "@octant/contracts";
 
@@ -23,7 +24,7 @@ export interface BrowserPageRecordFacts {
 export function isRecordedBrowserSession(facts: BrowserPageRecordFacts): boolean {
   return (
     facts.openedByPerson &&
-    facts.mode !== "chat" &&
+    facts.mode !== THREAD_ROUTE.text &&
     !facts.dedicated &&
     !facts.hostRun &&
     !facts.unattended &&

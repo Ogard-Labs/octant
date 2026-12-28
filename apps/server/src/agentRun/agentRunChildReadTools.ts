@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import type { ThreadWithCheckout } from "@octant/contracts";
 import type { ImageDescriber } from "../harness/imageDescription";
@@ -22,7 +23,7 @@ export function childLookTools(input: {
   readonly uuid: () => string;
 }): AppManagedToolSet | undefined {
   const { host } = input;
-  if (host.mode === "chat" || host.folder === undefined || host.projectId === undefined)
+  if (host.mode === THREAD_ROUTE.text || host.folder === undefined || host.projectId === undefined)
     return undefined;
   return whileChildHolds(
     host,
@@ -56,7 +57,8 @@ export function childGithubTools(input: {
   const { host } = input;
   const window = host.window();
   const thread = input.readThread();
-  if (host.mode !== "code" || window === undefined || thread === undefined) return undefined;
+  if (host.mode !== THREAD_ROUTE.checkout || window === undefined || thread === undefined)
+    return undefined;
   return whileChildHolds(
     host,
     input.effective(() =>

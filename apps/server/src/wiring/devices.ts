@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   type AndroidEmulatorRequest,
   type AndroidRpcEnvelope,
@@ -92,14 +93,14 @@ async function appleRestartContext(
     thread === undefined ||
     checkout === undefined ||
     project === undefined ||
-    project.type !== "code" ||
+    project.type !== THREAD_ROUTE.checkout ||
     project.lifecycle !== "active" ||
     thread.lifecycle !== "active" ||
     thread.checkoutId !== checkout.id ||
     thread.repositoryId !== checkout.repositoryId ||
     checkout.head.kind === "none" ||
     receipt.authority.hostId !== LOCAL_TOOL_HOST_ID ||
-    receipt.authority.mode !== "code" ||
+    receipt.authority.mode !== THREAD_ROUTE.checkout ||
     receipt.authority.projectId !== thread.projectId ||
     receipt.authority.providerInstanceId !== thread.providerInstanceId ||
     receipt.authority.extension.kind !== "core" ||
@@ -354,7 +355,7 @@ export function wireDevices(deps: DevicesDependencies) {
           // Apple evidence is pinned to a source revision; a plain folder has none.
           checkout.head.kind === "none" ||
           scope.authority.hostId !== LOCAL_TOOL_HOST_ID ||
-          scope.authority.mode !== "code" ||
+          scope.authority.mode !== THREAD_ROUTE.checkout ||
           scope.authority.projectId !== thread.projectId ||
           scope.authority.providerInstanceId !== thread.providerInstanceId ||
           scope.authority.extension.kind !== "core"
@@ -364,7 +365,7 @@ export function wireDevices(deps: DevicesDependencies) {
         const projects = await projectService.bootstrap(windowId);
         if (
           !projects.active.some(
-            (project) => project.id === thread.projectId && project.type === "code",
+            (project) => project.id === thread.projectId && project.type === THREAD_ROUTE.checkout,
           )
         ) {
           return undefined;
@@ -556,7 +557,7 @@ export function wireDevices(deps: DevicesDependencies) {
           thread.lifecycle !== "active" ||
           checkout.availability !== "available" ||
           scope.authority.hostId !== LOCAL_TOOL_HOST_ID ||
-          scope.authority.mode !== "code" ||
+          scope.authority.mode !== THREAD_ROUTE.checkout ||
           scope.authority.projectId !== thread.projectId ||
           scope.authority.providerInstanceId !== thread.providerInstanceId ||
           scope.authority.extension.kind !== "core"
@@ -566,7 +567,7 @@ export function wireDevices(deps: DevicesDependencies) {
         const projects = await projectService.bootstrap(windowId);
         if (
           !projects.active.some(
-            (project) => project.id === thread.projectId && project.type === "code",
+            (project) => project.id === thread.projectId && project.type === THREAD_ROUTE.checkout,
           )
         ) {
           return undefined;

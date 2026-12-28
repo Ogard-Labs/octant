@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
   AggregateId,
@@ -1275,7 +1276,7 @@ export class CodeOperationEventStore {
   ): ReadonlyArray<{ readonly messageId: string; readonly at: string; readonly body: string }> {
     try {
       return readNewestThreadMessagesSteered(this.#journal, String(threadId), limit)
-        .filter((record) => record.mode === "code")
+        .filter((record) => record.mode === THREAD_ROUTE.checkout)
         .map((record) => ({
           messageId: String(record.messageId),
           at: String(record.steeredAt),
@@ -1326,7 +1327,7 @@ export class CodeOperationEventStore {
       if (started === undefined) return [];
       const steered = threadMessagesSteeredInto(
         readThreadMessagesSteered(this.#journal, threadId).filter(
-          (record) => record.mode === "code",
+          (record) => record.mode === THREAD_ROUTE.checkout,
         ),
         String(operationId),
       );
@@ -2923,7 +2924,7 @@ function withSteeredResults(
   const steeredResults = agentResultsSteeredInto(records, String(turn.operationId));
   const steeredQuestions = helperQuestionsSteeredInto(questions, String(turn.operationId));
   const steeredMessages = threadMessagesSteeredInto(
-    messages.filter((record) => record.mode === "code"),
+    messages.filter((record) => record.mode === THREAD_ROUTE.checkout),
     String(turn.operationId),
   );
   if (steeredResults.length === 0 && steeredMessages.length === 0 && steeredQuestions.length === 0)

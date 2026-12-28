@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   ACCESS_ACTIVITY_LIMIT,
   CHANGE_NOTICE_AGGREGATE_TYPE,
@@ -160,7 +161,7 @@ export interface ChangeNoticeRecord {
 }
 
 export interface ChangeNoticeNames {
-  readonly threadTitle?: (surface: "code" | "work", threadId: string) => string | undefined;
+  readonly threadTitle?: (surface: FolderBoundRoute, threadId: string) => string | undefined;
   readonly providerName?: (instanceId: string) => string | undefined;
 }
 

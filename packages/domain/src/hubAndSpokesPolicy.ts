@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   AgentProfileId,
@@ -489,7 +490,7 @@ export function fullMemberPeerGrant(member: RosterMember): PeerGrant {
     moveIn: true,
     delegation: {
       projects: "all",
-      modes: ["work", "code"],
+      modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       posture: "approval-gated",
       providerProfiles: { allowDefault: true, profileIds: [] },
     },
@@ -544,8 +545,8 @@ function holdsEarlierFullMemberItems(grant: PeerGrant): boolean {
     delegation !== undefined &&
     delegation.projects === "all" &&
     delegation.modes.length === 2 &&
-    delegation.modes.includes("work") &&
-    delegation.modes.includes("code") &&
+    delegation.modes.includes(THREAD_ROUTE.folder) &&
+    delegation.modes.includes(THREAD_ROUTE.checkout) &&
     delegation.posture === "approval-gated" &&
     delegation.fullAccess === undefined &&
     delegation.providerProfiles.allowDefault &&

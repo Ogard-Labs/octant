@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AutomationDefinition,
   AutomationRun,
@@ -39,7 +40,7 @@ export function standingMergeAllowanceFor(input: {
     run.definitionSnapshot.agentMerge === "allowed" &&
     routine.agentMerge === "allowed" &&
     routine.lifecycle === "enabled" &&
-    run.definitionSnapshot.mode === "code" &&
+    run.definitionSnapshot.mode === THREAD_ROUTE.checkout &&
     run.definitionSnapshot.targetPolicy === "new-thread" &&
     String(run.definitionSnapshot.projectId) === String(input.thread.projectId) &&
     String(routine.projectId) === String(input.thread.projectId)
@@ -64,6 +65,7 @@ export interface ProjectForgeChoices {
 export function projectForgeChoicesFor(project: Project | undefined): ProjectForgeChoices {
   return {
     comments: codeProjectAgentsMayComment(project),
-    defaultBranchPush: project?.type === "code" && project.agentDefaultBranchPush === "enabled",
+    defaultBranchPush:
+      project?.type === THREAD_ROUTE.checkout && project.agentDefaultBranchPush === "enabled",
   };
 }

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { randomUUID } from "node:crypto";
@@ -440,7 +441,7 @@ export function createPersonMemorySweep(input: {
   const listedChat = new Map<string, ThreadWithoutFolder>();
   const listedCode = new Map<string, ThreadWithCheckout>();
   const chat: PersonMemoryThreadSource = {
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     // A Chat being deleted is on its way out; learning from it now would
     // spend a call on a thread whose memory the delete then erases.
     threads: () => {
@@ -491,15 +492,15 @@ export function createPersonMemorySweep(input: {
         personMessages: chatPersonMessages(
           view,
           PERSON_MESSAGE_LIMIT,
-          (turn) => input.store.countsAsPersonWords({ mode: "chat", threadId, ...turn }),
-          (turnId) => input.store.isTurnTyped({ mode: "chat", threadId, turnId }),
+          (turn) => input.store.countsAsPersonWords({ mode: THREAD_ROUTE.text, threadId, ...turn }),
+          (turnId) => input.store.isTurnTyped({ mode: THREAD_ROUTE.text, threadId, turnId }),
         ),
       };
     },
   };
   const listedWork = new Map<string, FolderThreadFacts>();
   const work: PersonMemoryThreadSource = {
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threads: () => {
       const threads = input.folderThreads.list();
       listedWork.clear();
@@ -536,7 +537,7 @@ export function createPersonMemorySweep(input: {
     },
   };
   const code: PersonMemoryThreadSource = {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threads: () => {
       const threads = persistence.readThreadsWithCheckout();
       listedCode.clear();
@@ -587,7 +588,7 @@ export function createPersonMemorySweep(input: {
         const project = persistence.readProject(decodeProjectId(projectId));
         // A Chat Project keeps no provider rule; any other Project's rule judges
         // the provider and model that would read its threads.
-        if (project === undefined || project.type === "chat") return true;
+        if (project === undefined || project.type === THREAD_ROUTE.text) return true;
         const instance = persistence.readProviderInstance(model.providerInstanceId);
         if (instance === undefined) return false;
         const facts = persistence

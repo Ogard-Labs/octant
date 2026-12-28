@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ThreadCheckpoint,
   ThreadCheckpointAnchorRequest,
@@ -117,7 +118,10 @@ export function useThreadCheckpoints(options: ThreadCheckpointsOptions): ThreadC
     for (const checkpoint of checkpoints) {
       if (checkpoint.lifecycle !== "marked") continue;
       const anchor = checkpoint.anchor;
-      map.set(String(anchor.mode === "chat" ? anchor.turnId : anchor.operationId), checkpoint);
+      map.set(
+        String(anchor.mode === THREAD_ROUTE.text ? anchor.turnId : anchor.operationId),
+        checkpoint,
+      );
     }
     return map;
   }, [checkpoints]);

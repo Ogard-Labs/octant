@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId,
   AggregateVersion,
@@ -191,13 +192,13 @@ export class ServerProjectStore {
   /** A server Project whose threads are checkout threads; a Work one is not. */
   codeProject(projectId: string): ServerProject | undefined {
     const project = this.#projects.get(projectId);
-    return project === undefined || project.mode === "work" ? undefined : project;
+    return project === undefined || project.mode === THREAD_ROUTE.folder ? undefined : project;
   }
 
   /** A server Project whose threads are folder threads. */
   workProject(projectId: string): ServerProject | undefined {
     const project = this.#projects.get(projectId);
-    return project?.mode === "work" ? project : undefined;
+    return project?.mode === THREAD_ROUTE.folder ? project : undefined;
   }
 
   /** The server and folder a Project's calls go to, read from the registry now. */
@@ -234,7 +235,7 @@ export class ServerProjectStore {
     readonly serverId: string;
     readonly folder: string;
     /** `work` for a Work Project; absent binds a Code Project. */
-    readonly mode?: "work" | undefined;
+    readonly mode?: typeof THREAD_ROUTE.folder | undefined;
     readonly principal: ServerProjectPrincipal;
     readonly signal?: AbortSignal;
   }): Promise<ServerProjectsChange> {
@@ -303,7 +304,7 @@ export class ServerProjectStore {
       serverId: server.serverId,
       folder: folder.value,
       boundAt: decodeTimestamp(this.#options.clock()),
-      ...(input.mode === "work" ? { mode: "work" as const } : {}),
+      ...(input.mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
     };
     const eventName =
       admitted.version === 2
@@ -483,7 +484,7 @@ export class ServerProjectStore {
     const admitted = this.#admit(input.principal);
     if (admitted === undefined) return refused("needs-person");
     const project = this.#projects.get(input.projectId);
-    if (project?.mode !== "work") return refused("project-not-found");
+    if (project?.mode !== THREAD_ROUTE.folder) return refused("project-not-found");
     if ((project.developerTools?.enabled ?? false) === input.enabled)
       return { kind: "changed", project };
     const eventName =
@@ -544,7 +545,7 @@ export class ServerProjectStore {
           ? decodeServerWorkDeveloperToolsChangedPayloadV2(payload)
           : decodeServerWorkDeveloperToolsChangedPayload(payload);
       const project = this.#projects.get(String(change.projectId));
-      if (project?.mode === "work")
+      if (project?.mode === THREAD_ROUTE.folder)
         this.#projects.set(String(project.id), {
           ...project,
           developerTools: change.developerTools,

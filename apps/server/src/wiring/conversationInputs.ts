@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
@@ -77,9 +78,9 @@ export function conversationInputSource(
     readonly projectId?: string | null | undefined;
   }): boolean => {
     const thread =
-      source.mode === "chat"
+      source.mode === THREAD_ROUTE.text
         ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(source.threadId))
-        : source.mode === "work"
+        : source.mode === THREAD_ROUTE.folder
           ? folderThreads.read(decodeThreadId(source.threadId))
           : persistence.readThreadWithCheckout(decodeThreadId(source.threadId));
     return (
@@ -116,7 +117,10 @@ export function conversationInputSource(
      */
     size: (reference: ConversationInputReference): number | undefined => {
       if (!current(reference)) return undefined;
-      if (reference.source.mode === "chat" && folderlessAttachmentOf(reference) === undefined) {
+      if (
+        reference.source.mode === THREAD_ROUTE.text &&
+        folderlessAttachmentOf(reference) === undefined
+      ) {
         return undefined;
       }
       return reference.byteLength;
@@ -124,7 +128,7 @@ export function conversationInputSource(
     read: async (reference: ConversationInputReference): Promise<Uint8Array | undefined> => {
       if (!current(reference)) return undefined;
       const source = reference.source;
-      if (source.mode === "chat") {
+      if (source.mode === THREAD_ROUTE.text) {
         const threadId = decodeThreadId(source.threadId);
         const attachment = folderlessAttachmentOf(reference);
         if (attachment === undefined) return undefined;
@@ -137,7 +141,7 @@ export function conversationInputSource(
           finalizedAt: attachment.createdAt,
         });
       }
-      return source.mode === "work"
+      return source.mode === THREAD_ROUTE.folder
         ? work.read(decodeThreadId(source.threadId), {
             attachmentId: decodeFolderAttachmentId(source.attachmentId),
             byteLength: reference.byteLength,

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   composerTextWasTyped,
   noteTypedComposerText,
@@ -158,7 +159,7 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
   const typedScope = useNewTaskTypedScope();
   // A first message can already name an agent's route.
   const atMenu = useComposerAtMenu({
-    agentScope: { mode: "chat", projectId: props.projectId },
+    agentScope: { mode: THREAD_ROUTE.text, projectId: props.projectId },
     modelGroups: props.providerGroups,
     draft,
     onDraftChange: (next) => setDraft(next),
@@ -174,7 +175,7 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
   const createAvailable = props.onCreateThread !== undefined;
   const stashSubmission = useRef<ComposerStashSubmission>(undefined);
   const stash = useNewTaskComposerStash({
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     host: props.hostId,
     projectId: props.projectId,
     prompt: draft,

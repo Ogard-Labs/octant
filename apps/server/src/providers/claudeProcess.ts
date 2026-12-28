@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { pinLinuxLaunch } from "../process/linuxPinnedLaunch";
 import { claudeLinuxLifetimeArguments } from "../process/claudeLinuxLifetime";
 import {
@@ -1477,7 +1478,7 @@ function confineClaudeLaunch(
         confinement.network === undefined
           ? materializeOsNetworkEgress(
               resolveProviderRuntimeEgressPolicy({
-                mode: "code",
+                mode: THREAD_ROUTE.checkout,
                 executionPolicy: confinement.executionPolicy,
               }),
             )

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text } from "../ui/Text";
 import {
@@ -30,7 +31,7 @@ import { t, tShared } from "../language/translate";
 /** A checkout thread provider approval the phone can answer in its thread. */
 export type ThreadPendingCodeApproval = Extract<
   PendingRequest,
-  { readonly mode: "code"; readonly kind: "approval" }
+  { readonly mode: typeof THREAD_ROUTE.checkout; readonly kind: "approval" }
 >;
 
 /**
@@ -52,7 +53,7 @@ export function codeApprovalsOf(
   const approvals: ThreadPendingCodeApproval[] = [];
   for (const request of requests) {
     if (
-      request.mode === "code" &&
+      request.mode === THREAD_ROUTE.checkout &&
       request.kind === "approval" &&
       String(request.threadId) === threadId
     ) {
@@ -131,7 +132,7 @@ export function CodeApprovalCards(props: CodeApprovalCardsProps) {
   const authenticator = props.authenticator ?? deviceAuthenticator;
   const resource = useThreadAsks(
     props.transport,
-    "code",
+    THREAD_ROUTE.checkout,
     props.threadId,
     props.refreshIntervalMs ?? THREAD_ASKS_INTERVAL_MS,
   );

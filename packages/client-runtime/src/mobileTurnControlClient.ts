@@ -1,5 +1,5 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   type CanvasContextSelection,
   type CodeOperationCommand,
@@ -328,7 +328,7 @@ export async function queueMobileMessage(input: {
     ...(input.attachmentIds === undefined || input.attachmentIds.length === 0
       ? {}
       : { attachmentIds: input.attachmentIds }),
-    ...((input.scope.mode === "work" || input.scope.mode === "code") &&
+    ...((input.scope.mode === THREAD_ROUTE.folder || input.scope.mode === THREAD_ROUTE.checkout) &&
     input.fileMentionPaths !== undefined &&
     input.fileMentionPaths.length > 0
       ? { fileMentionPaths: [...input.fileMentionPaths] }

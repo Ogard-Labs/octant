@@ -1,4 +1,4 @@
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model-policy";
@@ -365,7 +365,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             request,
             navigation.threads,
             (thread) => String(thread.id),
-            () => dependencies.readPositions?.("chat"),
+            () => dependencies.readPositions?.(THREAD_ROUTE.text),
           ),
         };
         if ("pages" in navigationRead) return jsonResponse(value, 200, origin);

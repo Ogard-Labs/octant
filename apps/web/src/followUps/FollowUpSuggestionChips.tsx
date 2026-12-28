@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createContext,
   useCallback,
@@ -497,10 +498,14 @@ function newThreadTargetFor(
   projectId: ThreadFollowUpSuggestions["projectId"],
   suggestion: NativeHarnessFollowUpSuggestion,
 ): Exclude<NativeHarnessFollowUpTarget, "same-thread"> | undefined {
-  if (suggestion.target === "new-worktree" && mode === "code" && projectId !== undefined) {
+  if (
+    suggestion.target === "new-worktree" &&
+    mode === THREAD_ROUTE.checkout &&
+    projectId !== undefined
+  ) {
     return "new-worktree";
   }
-  if (mode === "work" && projectId === undefined) return undefined;
+  if (mode === THREAD_ROUTE.folder && projectId === undefined) return undefined;
   return "new-thread";
 }
 
@@ -897,7 +902,11 @@ function targetLabel(
   projectId: ThreadFollowUpSuggestions["projectId"],
 ): string {
   if (suggestion.target === "same-thread") return "Next step here";
-  if (suggestion.target === "new-worktree" && mode === "code" && projectId !== undefined) {
+  if (
+    suggestion.target === "new-worktree" &&
+    mode === THREAD_ROUTE.checkout &&
+    projectId !== undefined
+  ) {
     return "New thread · own worktree";
   }
   return "New thread";

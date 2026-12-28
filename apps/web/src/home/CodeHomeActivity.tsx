@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type {
   ActivityCardSource,
@@ -805,7 +806,7 @@ function recordActions(
             <ThreadLink
               onOpenThread={props.onOpenThread}
               target={{
-                mode: "code",
+                mode: THREAD_ROUTE.checkout,
                 threadId: String(record.threadId),
                 title: record.label,
                 ...(record.projectId === undefined ? {} : { projectId: record.projectId }),
@@ -837,7 +838,7 @@ function recordActions(
             <ThreadLink
               onOpenThread={props.onOpenThread}
               target={{
-                mode: "code",
+                mode: THREAD_ROUTE.checkout,
                 threadId: String(record.threadId),
                 title: record.label,
                 ...(record.projectId === undefined ? {} : { projectId: record.projectId }),

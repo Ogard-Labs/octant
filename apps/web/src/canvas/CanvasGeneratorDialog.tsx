@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import "../styles/canvas-forms.css";
 import type { ArtifactLibraryImageEntry } from "@octant/contracts/artifact-library";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -31,7 +32,7 @@ export type CanvasGeneratorPlace =
   | { readonly kind: "chat" }
   | {
       readonly kind: "project";
-      readonly mode: "work" | "code";
+      readonly mode: FolderBoundRoute;
       readonly projectId: ProjectId;
     };
 
@@ -48,7 +49,7 @@ export interface CanvasGeneratorRequest {
 
 /** The Work or Code Project on screen, which the generator may start in. */
 export interface CanvasGeneratorProject {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: ProjectId;
   readonly name: string;
   /** That mode's models, under the Project's own provider policy. */

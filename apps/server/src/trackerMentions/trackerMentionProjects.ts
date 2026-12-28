@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectBootstrap, WindowId } from "@octant/contracts";
 import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
 import type { TrackerMentionSearchSources } from "./trackerMentionSearch";
@@ -42,9 +43,9 @@ export function createTrackerMentionProjects(input: {
     );
     if (project === undefined) return undefined;
     const connected =
-      project.type === "code"
+      project.type === THREAD_ROUTE.checkout
         ? project.connectedRepository
-        : project.type === "work"
+        : project.type === THREAD_ROUTE.folder
           ? await folderRepository(project.binding.canonicalRoot)
           : undefined;
     return {

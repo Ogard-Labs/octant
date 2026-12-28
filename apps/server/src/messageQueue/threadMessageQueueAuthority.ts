@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { DeviceAccessLevel, ThreadRoute, ProjectId, WindowId } from "@octant/contracts";
 import { authorizePrincipalAction } from "@octant/domain";
 import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
@@ -30,9 +31,9 @@ export interface ThreadMessageQueueAuthorityDependencies {
 
 /** The catalogued action a paired device sends a turn under, per mode. */
 const DEVICE_SEND_ACTION: Readonly<Record<ThreadRoute, string>> = {
-  chat: "chat.send-turn",
-  work: "work.update-document",
-  code: "code.plan-turn",
+  [THREAD_ROUTE.text]: "chat.send-turn",
+  [THREAD_ROUTE.folder]: "work.update-document",
+  [THREAD_ROUTE.checkout]: "code.plan-turn",
 };
 
 /**
@@ -55,16 +56,17 @@ export function createThreadMessageQueueAuthority(
         ...(accessLevel === undefined ? {} : { accessLevel }),
       });
       if (decision.kind !== "allow") return false;
-      if (mode === "chat") return projectId === undefined || deps.projectType(projectId) === "chat";
+      if (mode === THREAD_ROUTE.text)
+        return projectId === undefined || deps.projectType(projectId) === THREAD_ROUTE.text;
       if (projectId === undefined) return false;
       // A queued Code turn is held to the Act item as a sent one is, at
       // enqueue and at every dispatch; otherwise queueing would carry a
       // hub-introduced device's turn into a Project the item does not name.
-      return mode === "code"
+      return mode === THREAD_ROUTE.checkout
         ? deps.hasActiveCodeProject(projectId) &&
             (deps.isPersonDevice(String(scopeId)) ||
               hubActRefusal(deps.hubActScope?.(), String(projectId), "turn") === undefined)
-        : deps.projectType(projectId) === "work";
+        : deps.projectType(projectId) === THREAD_ROUTE.folder;
     },
   };
 }

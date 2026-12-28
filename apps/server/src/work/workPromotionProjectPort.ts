@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeWorkArtifactRef,
   type WorkArtifactRef,
@@ -40,7 +41,7 @@ export function createWorkPromotionProjectPort(
     },
     workCanonicalRoot(originProjectId) {
       const project = options.persistence.readProject(originProjectId);
-      if (project === undefined || project.type !== "work") return undefined;
+      if (project === undefined || project.type !== THREAD_ROUTE.folder) return undefined;
       const root = project.binding.canonicalRoot;
       return root.length > 0 ? root : undefined;
     },
@@ -65,7 +66,11 @@ export function createWorkPromotionProjectPort(
     },
     async resolveDeliveryTarget(targetCodeProjectId) {
       const project = options.persistence.readProject(targetCodeProjectId);
-      if (project === undefined || project.type !== "code" || project.lifecycle !== "active") {
+      if (
+        project === undefined ||
+        project.type !== THREAD_ROUTE.checkout ||
+        project.lifecycle !== "active"
+      ) {
         return undefined;
       }
 
@@ -128,7 +133,7 @@ export async function accessibleWorkProjectIds(
   const bootstrap = await projects.bootstrap(windowId);
   return new Set(
     bootstrap.active
-      .filter((project) => project.type === "work" && project.lifecycle === "active")
+      .filter((project) => project.type === THREAD_ROUTE.folder && project.lifecycle === "active")
       .map((project) => String(project.id)),
   );
 }
@@ -142,7 +147,9 @@ export async function accessibleCodeProjectIds(
     bootstrap.active
       .filter(
         (project) =>
-          project.type === "code" && project.lifecycle === "active" && project.origin !== "scratch",
+          project.type === THREAD_ROUTE.checkout &&
+          project.lifecycle === "active" &&
+          project.origin !== "scratch",
       )
       .map((project) => String(project.id)),
   );

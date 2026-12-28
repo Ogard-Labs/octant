@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/work-overview.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { attachAllowingFiles } from "../composer/attachmentMediaType";
@@ -156,7 +157,7 @@ export function WorkOverview(props: WorkOverviewProps) {
   const composerForm = useRef<HTMLFormElement>(null);
   const stashSubmission = useRef<ComposerStashSubmission>(undefined);
   const stash = useNewTaskComposerStash({
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     host: props.fixedHostId ?? props.selectedHostId,
     projectId: props.projectId,
     prompt: draft,
@@ -263,7 +264,7 @@ export function WorkOverview(props: WorkOverviewProps) {
               : { lastSelectedHealthyHostId: props.lastSelectedHealthyHostId })}
             {...(props.viewScope === undefined ? {} : { viewScope: props.viewScope })}
             {...(props.onSelectHost === undefined ? {} : { onSelectHost: props.onSelectHost })}
-            requiredCapability="work"
+            requiredCapability={THREAD_ROUTE.folder}
           />
           {props.projectName === undefined ? null : (
             <span className="work-overview__context-item">

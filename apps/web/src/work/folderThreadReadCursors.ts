@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createReadCursorStore, type ReadCursorStore } from "../threads/readCursorStore";
 import type { ThreadReadSync } from "../threads/threadReadSync";
 
@@ -16,6 +17,6 @@ export function createFolderThreadReadCursorStore(
   return createReadCursorStore<string>({
     storageKey: WORK_READ_CURSOR_STORAGE_KEY,
     ...(storage === undefined ? {} : { storage }),
-    ...(readSync === undefined ? {} : { sync: readSync.forMode("work") }),
+    ...(readSync === undefined ? {} : { sync: readSync.forMode(THREAD_ROUTE.folder) }),
   });
 }

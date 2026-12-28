@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ProjectActionDirectory, type Project } from "@octant/contracts";
 import {
   isScriptedWorkflowStepName,
@@ -64,7 +65,7 @@ export async function reviewScriptedWorkflowCommands(
   } catch {
     return invalid("The Project could not be read.");
   }
-  if (project === undefined || project.type === "chat")
+  if (project === undefined || project.type === THREAD_ROUTE.text)
     return invalid("Commands need a bound Project.");
   const entries: Record<string, unknown> = {};
   const checked = new Set<string>();
@@ -121,7 +122,7 @@ export async function reviewScriptedWorkflowCommands(
       }
     }
     if (entry.where === "agent-checkout") {
-      if (project.type !== "code")
+      if (project.type !== THREAD_ROUTE.checkout)
         return problem("needs a Project with a checkout for this agent.");
     } else if (!checked.has(folder)) {
       if (!(await availableFolder(files, project.binding.canonicalRoot, folder))) {

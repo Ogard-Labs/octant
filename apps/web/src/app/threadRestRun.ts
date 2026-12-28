@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeUtcTimestamp, decodeThreadId, type AggregateVersion } from "@octant/contracts";
 import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
@@ -270,7 +270,11 @@ function senders(actions: ThreadRestShellActions) {
   const send: Record<
     ThreadRoute,
     (threadId: string, change: RestStep, version?: AggregateVersion) => Promise<RestOutcome>
-  > = { code: sendCode, chat: sendChat, work: sendWork };
+  > = {
+    [THREAD_ROUTE.checkout]: sendCode,
+    [THREAD_ROUTE.text]: sendChat,
+    [THREAD_ROUTE.folder]: sendWork,
+  };
   return send;
 }
 
@@ -311,7 +315,7 @@ async function undoChange(
         change.kind === "unpin" ||
         change.kind === "settle" ||
         change.kind === "reopen" ||
-        (mode === "code" &&
+        (mode === THREAD_ROUTE.checkout &&
           (change.kind === "snooze" || change.kind === "wake" || change.kind === "snooze-checks")))
     ) {
       return {

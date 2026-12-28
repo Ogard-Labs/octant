@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createRemoteProductFetch,
   readRemoteSessionStanding,
@@ -27,7 +28,7 @@ export interface BootstrapDestinationTarget {
   readonly boundRepositoryKeys: ReadonlySet<string>;
 }
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type CodeProjectSummary = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
 
 const sessionTokens = new WeakMap<RemoteSessionFacts, number>();
 let nextSessionToken = 1;
@@ -192,7 +193,7 @@ export function useBootstrapDestinations(
           if (rankByProject && eligible.length > 1) {
             const projects = await reader.listProjects().catch(() => undefined);
             for (const project of projects?.active ?? []) {
-              if (project.type !== "code") continue;
+              if (project.type !== THREAD_ROUTE.checkout) continue;
               for (const key of codeProjectRepositoryKeys(project)) boundRepositoryKeys.add(key);
             }
           }

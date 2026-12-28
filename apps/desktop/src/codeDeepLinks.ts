@@ -1,5 +1,6 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
-/** The modes a New thread link or a thread link may name. */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { isThreadRoute, type ThreadRoute } from "@octant/contracts/thread-route";
+/** The routes an existing or new thread link may name. */
 export type LinkMode = ThreadRoute;
 
 /** A repository a link names: `owner/name` on github.com, or `host/owner/name`. */
@@ -45,10 +46,6 @@ const HOST =
   /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const PROVIDER_KIND = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-function isLinkMode(value: string): value is LinkMode {
-  return value === "code" || value === "work" || value === "chat";
-}
-
 /**
  * The longest link Octant takes. It is the bound a launch argument already
  * has (`resolvePackagedDesktopLaunch`), so a link behaves the same whether or
@@ -67,7 +64,7 @@ export function parseCodeDeepLink(input: string, scheme = "octant"): CodeDeepLin
       return invalid();
     }
     const mode = url.hostname;
-    if (!isLinkMode(mode)) return invalid();
+    if (!isThreadRoute(mode)) return invalid();
     const segments = url.pathname.split("/").filter(Boolean);
     if (segments[0] === "new" && segments.length === 1) return newThread(url, mode);
     if (segments[0] === "thread" && segments.length === 2) {
@@ -79,7 +76,7 @@ export function parseCodeDeepLink(input: string, scheme = "octant"): CodeDeepLin
         ...(query.prompt === undefined ? {} : { prompt: query.prompt }),
       };
     }
-    if (mode !== "code") return invalid();
+    if (mode !== THREAD_ROUTE.checkout) return invalid();
     if (segments[0] === "pull" && segments.length === 1) {
       const query = readQuery(url, ["repo", "number", "prompt", "provider", "model"]);
       if (query.repo === undefined || query.number === undefined) return invalid();
@@ -118,10 +115,10 @@ export function parseCodeDeepLink(input: string, scheme = "octant"): CodeDeepLin
 }
 
 function newThread(url: URL, mode: LinkMode): CodeDeepLink {
-  const code = mode === "code";
+  const hasCheckout = mode === THREAD_ROUTE.checkout;
   const query = readQuery(
     url,
-    code
+    hasCheckout
       ? ["projectId", "repo", "prompt", "provider", "model", "branch"]
       : ["projectId", "prompt", "provider", "model"],
   );

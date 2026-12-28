@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import { win32 } from "node:path";
 import type { ChildWorktreeSourceService } from "./childWorktreeSourceService";
@@ -259,7 +261,7 @@ const DEVICE_TERMINAL_COMMANDS: ReadonlySet<ProjectTerminalCommand["kind"]> = ne
 
 /** Where a server Project's terminal logs in. Canonical: docs/design/server-projects.md § Threads. */
 export interface ServerProjectTerminalTarget {
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   /** The Work Project's Developer tools switch. */
   readonly developerTools?: boolean;
   /**
@@ -594,7 +596,7 @@ export class ProjectTerminalService {
           if (
             owner.action !== undefined &&
             authority.kind === "allowed-on-server" &&
-            authority.server.mode === "work"
+            authority.server.mode === THREAD_ROUTE.folder
           )
             return refused(
               "unavailable",
@@ -651,7 +653,7 @@ export class ProjectTerminalService {
     command: Extract<ProjectTerminalCommand, { kind: "child-worktree-source" }>,
   ): Promise<ProjectTerminalResult> {
     const authority = this.#authority(windowId, command.projectId);
-    if (authority.kind !== "allowed" || authority.project.type !== "code")
+    if (authority.kind !== "allowed" || authority.project.type !== THREAD_ROUTE.checkout)
       return refused("unauthorized", "Child source review requires this Project's local window.");
     const checkout = await this.#options
       .resolveActionCheckout?.(windowId, command.projectId, command.thread)
@@ -833,7 +835,8 @@ export class ProjectTerminalService {
   async settleProject(projectId: ProjectId): Promise<void> {
     const project = this.#options.readProject(projectId);
     const current =
-      (project?.type === "code" || project?.type === "work") && project.lifecycle === "active"
+      (project?.type === THREAD_ROUTE.checkout || project?.type === THREAD_ROUTE.folder) &&
+      project.lifecycle === "active"
         ? project.bindingHistory.at(-1)?.revisionId
         : this.#options.serverProject?.(projectId)?.bindingRevisionId;
     const ending: Array<Promise<void>> = [];
@@ -1213,7 +1216,7 @@ export class ProjectTerminalService {
         ? folderThread.executionPolicy === "full-access"
           ? "full-access"
           : "approval-gated"
-        : authority.project.type === "code" &&
+        : authority.project.type === THREAD_ROUTE.checkout &&
             authority.project.codeAccessPersistence === "project-default"
           ? "full-access"
           : "approval-gated";
@@ -1300,7 +1303,10 @@ export class ProjectTerminalService {
           terminalId: String(command.terminalId),
           projectId: String(command.projectId),
           root: folderThread?.workingRoot ?? folderThread?.root ?? root,
-          mode: authority.project.type === "work" ? "work" : "code",
+          mode:
+            authority.project.type === THREAD_ROUTE.folder
+              ? THREAD_ROUTE.folder
+              : THREAD_ROUTE.checkout,
           executionPolicy: terminalPolicy,
           ...(folderThreadId === undefined ? {} : { folderThreadId }),
         },
@@ -1350,7 +1356,7 @@ export class ProjectTerminalService {
         providerTask !== undefined &&
         folderThread !== undefined &&
         providerHoldsLevelWithoutSandbox({
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           executionPolicy: folderThread.executionPolicy,
           strict,
           fullAccessSandbox: folderThread.fullAccessSandbox,
@@ -1509,7 +1515,7 @@ export class ProjectTerminalService {
     authority: Extract<Authority, { readonly kind: "allowed-on-server" }>,
     device?: { readonly actor: EventActorValue; readonly binding?: ProjectTerminalDeviceBinding },
   ): Promise<ProjectTerminalResult> {
-    const work = authority.server.mode === "work";
+    const work = authority.server.mode === THREAD_ROUTE.folder;
     if (work && !serverWorkShellAllowed(authority.server))
       return refused(
         "unavailable",
@@ -1530,7 +1536,7 @@ export class ProjectTerminalService {
         !cancelled &&
         this.#startingServerWork.get(String(command.terminalId))?.cancelled !== true &&
         fresh.kind === "allowed-on-server" &&
-        fresh.server.mode === "work" &&
+        fresh.server.mode === THREAD_ROUTE.folder &&
         serverWorkShellAllowed(fresh.server) &&
         authority.server.current?.() === true &&
         String(fresh.bindingRevisionId) === String(authority.bindingRevisionId)
@@ -1849,7 +1855,10 @@ export class ProjectTerminalService {
     // Work shares Code's shell at the thread's level, so a Work Project has a
     // terminal too; whether a Work window shows it is the Project's Developer
     // tools switch, which is presentation and is not read here.
-    if (project === undefined || (project.type !== "code" && project.type !== "work")) {
+    if (
+      project === undefined ||
+      (project.type !== THREAD_ROUTE.checkout && project.type !== THREAD_ROUTE.folder)
+    ) {
       return {
         kind: "refused",
         reason: "unavailable",

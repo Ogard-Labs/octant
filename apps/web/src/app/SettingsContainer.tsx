@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CloudDocumentSetupClient } from "@octant/client-runtime/cloud-documents";
 import type { UsageQueryFilter } from "@octant/contracts/usage-rpc";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -230,7 +231,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   const codeProjects = useMemo(
     () =>
       allProjects
-        .filter((project) => project.type === "code")
+        .filter((project) => project.type === THREAD_ROUTE.checkout)
         .map((project) => ({ id: String(project.id), name: project.name })),
     [allProjects],
   );
@@ -271,7 +272,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       },
       openArchivedThread: (thread) => {
         leaveUsage();
-        return actions.openThread("chat", thread);
+        return actions.openThread(THREAD_ROUTE.text, thread);
       },
       listedFolderlessThreadIds: new Set(
         folderlessThreadController.navigation.map((row) => String(row.threadId)),
@@ -312,9 +313,9 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   const sidebarRowPreview = useMemo((): SidebarRowPreviewSource | undefined => {
     if (navigation === undefined) return undefined;
     const listed =
-      activeMode === "code"
+      activeMode === THREAD_ROUTE.checkout
         ? navigation.codeSidebarThreads
-        : activeMode === "work"
+        : activeMode === THREAD_ROUTE.folder
           ? navigation.workProjectThreads
           : navigation.markedFolderlessThreadNavigation;
     return { threads: listed.map(navigation.withProviderMark), projectNames: projectNamesById };
@@ -327,7 +328,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       checkoutThreadController={checkoutThreadController}
       discoveryController={discoveryController}
       extensionClient={extensionClient}
-      {...((activeMode === "work" || activeMode === "code") &&
+      {...((activeMode === THREAD_ROUTE.folder || activeMode === THREAD_ROUTE.checkout) &&
       props.cloudDocumentSetupClient !== undefined
         ? { cloudDocumentSetupClient: props.cloudDocumentSetupClient }
         : {})}
@@ -394,7 +395,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
           scope: { kind: "session" as const, threadId: String(thread.id) },
         })),
         ...allProjects
-          .filter((project) => project.type !== "chat" && !isScratchProject(project))
+          .filter((project) => project.type !== THREAD_ROUTE.text && !isScratchProject(project))
           .map((project) => ({
             id: String(project.id),
             label: `Project · ${project.name}`,

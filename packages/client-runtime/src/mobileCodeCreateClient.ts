@@ -1,4 +1,4 @@
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { postWithTypedClaim } from "./typedClaim";
 import { stagedCheckoutAttachmentIds } from "./stagedCheckoutAttachmentIds";
 import type { decodeOperationEvidenceLine } from "./operationEvidenceLine";
@@ -108,7 +108,7 @@ function titleFromPrompt(prompt: string): string {
 function codeRow(hostId: string, thread: ThreadWithCheckout): MobileInboxRow {
   return {
     hostId,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: String(thread.id),
     title: thread.title,
     status: thread.lifecycle,
@@ -142,8 +142,10 @@ export function listMobileCodeProjects(
 ): ReadonlyArray<MobileCodeProjectOption> {
   return projects
     .filter(
-      (project): project is Extract<ProjectSummary, { readonly type: "code" }> =>
-        project.type === "code" &&
+      (
+        project,
+      ): project is Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }> =>
+        project.type === THREAD_ROUTE.checkout &&
         project.lifecycle === "active" &&
         (options?.includeScratch === true || project.origin !== "scratch"),
     )
@@ -243,7 +245,7 @@ function checkoutBaseBranch(checkout: CodeCheckoutIdentity): string {
 
 function resolveMobileNewThreadWorkspace(project: MobileCodeProjectOption): CodeNewThreadWorkspace {
   return resolveCodeNewThreadWorkspace({
-    type: "code",
+    type: THREAD_ROUTE.checkout,
     ...(project.newThreadWorkspace === undefined
       ? {}
       : { newThreadWorkspace: project.newThreadWorkspace }),

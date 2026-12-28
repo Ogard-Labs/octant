@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationId,
   decodeThreadId,
@@ -183,7 +183,11 @@ export function createScriptedWorkflowWorkReceiver(
     bindingRevisionOf: (projectId) => {
       const id = decoded(decodeProjectId, projectId);
       const project = id === undefined ? undefined : deps.readProject(id);
-      if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
+      if (
+        project === undefined ||
+        project.type !== THREAD_ROUTE.folder ||
+        project.lifecycle !== "active"
+      ) {
         return undefined;
       }
       const latest = project.bindingHistory.at(-1)?.revisionId;
@@ -234,7 +238,7 @@ export function wakeScriptedWorkflowRunsOnFolderTurns(input: {
     for (const event of append.events) {
       if (event.aggregateType !== "work-turn") continue;
       const owner = scriptedWorkflowTurnOwner(input.projection, {
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         requestId: event.aggregateId,
       });
       if (owner.status !== "owned" || woken.has(owner.runId)) continue;
@@ -578,7 +582,7 @@ export function createScriptedWorkflowCodeReceiver(
       releaseQueueBehindRestartContinuation(deps.threadMessageQueue, {
         scopeId: ROUTINE_HOST_SCOPE_ID,
         threadId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
       }),
     resetValid: deps.resetValid,
     stoppedPrompt: (operationId) => {
@@ -609,7 +613,7 @@ export function wakeScriptedWorkflowRunsOnCodeOperations(input: {
     for (const event of append.events) {
       if (event.aggregateType !== "code-operation") continue;
       const owner = scriptedWorkflowTurnOwner(input.projection, {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         operationId: event.aggregateId,
       });
       if (owner.status !== "owned" || woken.has(owner.runId)) continue;

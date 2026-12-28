@@ -1,4 +1,4 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type {
   ProviderApprovalCall,
@@ -918,7 +918,7 @@ export interface ProviderSessionForkRequest {
    * Recheck before copying, retargeting or returning a session. */
   readonly worktree?: { readonly sourceRoot: string; readonly current: () => boolean };
   readonly projectRoot: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly modelId: ProviderModelId;
 }
 

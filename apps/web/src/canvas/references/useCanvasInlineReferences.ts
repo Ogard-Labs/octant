@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasId, type CanvasId } from "@octant/contracts/canvas-identity";
 import type { ProjectId } from "@octant/contracts";
@@ -23,9 +24,9 @@ export interface CanvasOpenRequest {
 
 const CLOSED: CanvasInlineReferenceTarget = { kind: "closed" };
 const SCOPE_MODE = {
-  "chat-virtual": "chat",
-  "work-root": "work",
-  "code-worktree": "code",
+  "chat-virtual": THREAD_ROUTE.text,
+  "work-root": THREAD_ROUTE.folder,
+  "code-worktree": THREAD_ROUTE.checkout,
 } as const satisfies Record<string, ThreadRoute>;
 const MATCHES_PER_KIND = 6;
 

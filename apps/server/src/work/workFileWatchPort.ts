@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_WORK_FILE_LISTING_DEPTH,
   MAX_WORK_FILE_LISTING_ENTRIES,
@@ -46,7 +48,7 @@ export async function codeCheckoutMetadata(
 ): Promise<string | undefined> {
   if (roots.length === 0) return;
   try {
-    return await snapshot(roots, signal, "code");
+    return await snapshot(roots, signal, THREAD_ROUTE.checkout);
   } catch {
     return undefined;
   }
@@ -60,7 +62,7 @@ export async function codeCheckoutMetadata(
 async function snapshot(
   roots: readonly string[],
   signal: AbortSignal,
-  scope: "work" | "code" = "work",
+  scope: FolderBoundRoute = THREAD_ROUTE.folder,
 ): Promise<string | undefined> {
   const deadline = AbortSignal.timeout(2_000);
   const hash = createHash("sha256");
@@ -68,7 +70,8 @@ async function snapshot(
   if (queue.length > MAX_WORK_FILE_LISTING_ENTRIES) return;
   for (const { root, path, depth } of queue) {
     if (signal.aborted || deadline.aborted) return;
-    if (scope === "code" && (await liveWorkFilesystem.lstat(path)).isSymbolicLink) return;
+    if (scope === THREAD_ROUTE.checkout && (await liveWorkFilesystem.lstat(path)).isSymbolicLink)
+      return;
     const entry = await resolveContainedWorkPath(liveWorkFilesystem, root, path);
     if (!entry || entry.canonical !== path || entry.stat.changedAt === undefined) return;
     const { stat } = entry;
@@ -92,7 +95,7 @@ async function snapshot(
       if (!name || name === "." || name === ".." || name.includes("/") || name.includes("\uFFFD"))
         return;
       const child = joinWorkPath(path, name);
-      if (scope === "code" && depth === 0 && name === ".git") {
+      if (scope === THREAD_ROUTE.checkout && depth === 0 && name === ".git") {
         const admin = await liveWorkFilesystem.lstat(child);
         if (!admin.isDirectory && !admin.isFile) return;
         continue;

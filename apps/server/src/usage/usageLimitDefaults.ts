@@ -26,6 +26,7 @@
  * The armed stops are kept in the host's own table, so that also holds after
  * a restart.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeFolderlessAttemptUpdated,
@@ -158,7 +159,7 @@ export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefin
       const { attempt } = decodeFolderlessAttemptUpdated(event.payload);
       if (attempt.outcome !== "waiting" || attempt.usageLimit === undefined) return undefined;
       return {
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         threadId: String(attempt.threadId),
         turnId: String(attempt.turnId),
         attemptId: String(attempt.id),
@@ -171,7 +172,7 @@ export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefin
         return undefined;
       }
       return {
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         threadId: String(updated.threadId),
         turnId: String(updated.turnId),
         usageLimit: updated.failure.usageLimit,
@@ -192,7 +193,7 @@ export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefin
         return undefined;
       }
       return {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         threadId: String(frame.threadId),
         turnId: String(frame.operationId),
         usageLimit: stopped.failure.usageLimit,

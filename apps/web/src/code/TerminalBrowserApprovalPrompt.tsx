@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
 import { useCallback, useEffect, useState } from "react";
@@ -61,7 +62,8 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
         if (signal.aborted) return;
         const mine = listed.filter(
           (approval) =>
-            approval.mode === "code" && String(approval.threadId) === String(props.threadId),
+            approval.mode === THREAD_ROUTE.checkout &&
+            String(approval.threadId) === String(props.threadId),
         );
         setApprovals((current) => (samePollingData(current, mine) ? current : mine));
       } catch {

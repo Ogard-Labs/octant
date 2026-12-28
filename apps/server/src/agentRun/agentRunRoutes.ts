@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ConversationInputManifest } from "@octant/contracts/conversation-inputs";
 import { Effect } from "effect";
 import { observedChildren } from "./agentObservedChildren";
@@ -973,7 +974,12 @@ async function handleCenter(
     return failure("AgentRun center status filter is invalid.", 400, origin);
   }
   const mode = url.searchParams.get("mode") ?? "all";
-  if (mode !== "all" && mode !== "chat" && mode !== "work" && mode !== "code") {
+  if (
+    mode !== "all" &&
+    mode !== THREAD_ROUTE.text &&
+    mode !== THREAD_ROUTE.folder &&
+    mode !== THREAD_ROUTE.checkout
+  ) {
     return failure("AgentRun center mode filter is invalid.", 400, origin);
   }
   let projectId: ProjectId | undefined;

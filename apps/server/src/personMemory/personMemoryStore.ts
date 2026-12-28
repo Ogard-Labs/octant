@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   THREAD_RETENTION_EVENT_NAMES,
@@ -1005,7 +1006,7 @@ export class PersonMemoryStore {
         thread = { mode: purged.mode, threadId: String(purged.threadId) };
       } else if (event.eventName === "chat.deleted@1") {
         thread = {
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           threadId: String(decodeFolderlessThreadDeleted(event.payload).threadId),
         };
       }
@@ -1047,7 +1048,7 @@ export class PersonMemoryStore {
       const id = String(source.threadId);
       if (
         purged.get(source.mode, id) !== undefined ||
-        (source.mode === "chat" && deleted.get(id) !== undefined)
+        (source.mode === THREAD_ROUTE.text && deleted.get(id) !== undefined)
       ) {
         this.#gone.add(key);
         this.#forgetThread(source);

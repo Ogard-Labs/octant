@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import {
@@ -142,7 +143,7 @@ export class NativeHarnessQuestionStore {
     const questionId = decodeNativeHarnessQuestionId(this.#options.uuid());
     const askedAt = decodeUtcTimestamp(this.#options.clock());
     const readsImages =
-      input.mode !== "chat" &&
+      input.mode !== THREAD_ROUTE.text &&
       input.source === undefined &&
       input.secret !== true &&
       input.questionnaire?.questions.some((question) => question.allowCustom !== false)

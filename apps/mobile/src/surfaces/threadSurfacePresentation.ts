@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   listRemoteThreadSurfaces,
   remoteThreadSurfaceReach,
@@ -14,7 +15,7 @@ import { t } from "../language/translate";
  * feature, not as an honest boundary.
  */
 const RENDERABLE_SURFACES: ReadonlyArray<RemoteThreadSurfaceKind> = [
-  "chat",
+  "conversation",
   "browser",
   "simulator",
   "android",
@@ -29,9 +30,9 @@ const RENDERABLE_SURFACES: ReadonlyArray<RemoteThreadSurfaceKind> = [
 const SURFACE_MODES: Readonly<
   Partial<Record<RemoteThreadSurfaceKind, ReadonlyArray<MobileInboxMode>>>
 > = {
-  simulator: ["code"],
-  android: ["code"],
-  desktop: ["work", "code"],
+  simulator: [THREAD_ROUTE.checkout],
+  android: [THREAD_ROUTE.checkout],
+  desktop: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
 };
 
 export interface MobileThreadSurfaceOption {
@@ -61,7 +62,7 @@ export function listMobileThreadSurfaces(input: {
     })
     .map((surface) => ({
       id: surface.id,
-      label: surface.id === "chat" ? t("Thread") : surface.label,
+      label: surface.id === "conversation" ? t("Thread") : surface.label,
       reach: remoteThreadSurfaceReach(surface, input.session),
     }))
     .filter((surface) => surface.reach !== "unavailable");
@@ -104,7 +105,7 @@ export function conversationComposerAccess(surfaces: ReadonlyArray<MobileThreadS
   readonly editable: boolean;
   readonly reason?: string;
 } {
-  const reach = surfaces.find((surface) => surface.id === "chat")?.reach ?? "unavailable";
+  const reach = surfaces.find((surface) => surface.id === "conversation")?.reach ?? "unavailable";
   if (reach === "interactive") return { editable: true };
   return {
     editable: false,

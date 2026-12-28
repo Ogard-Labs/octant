@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId,
   CorrelationId,
@@ -1402,7 +1403,8 @@ export function createDesktopLeaseService(
 
   function admitAcquire(caller: DesktopLeaseCaller): Admitted | DesktopLeaseRefusal | SpendRefused {
     const { mode, threadId } = caller.owner;
-    if (mode !== "work" && mode !== "code") return refused("not-leasable-mode");
+    if (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+      return refused("not-leasable-mode");
     const owner: DesktopLeaseOwner = { mode, threadId };
     const thread = options.thread(owner);
     if (thread === undefined || !thread.active) return refused("thread-not-active");
@@ -1667,7 +1669,8 @@ export function createDesktopLeaseService(
     const record = projection.get(caller.leaseId);
     if (record === undefined) return refused("lease-ended");
     const { mode, threadId } = caller.owner;
-    if (mode !== "work" && mode !== "code") return refused("not-leasable-mode");
+    if (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+      return refused("not-leasable-mode");
     const owner: DesktopLeaseOwner = { mode, threadId };
     if (!sameOwner(record.lease.owner, owner)) return refused("leased-by-another-thread");
     const authorityRefusal = refuseCaller(caller, owner);
@@ -1927,7 +1930,8 @@ export function createDesktopLeaseService(
     const record = projection.get(caller.leaseId);
     if (record === undefined) return refused("lease-ended");
     const { mode, threadId } = caller.owner;
-    if (mode !== "work" && mode !== "code") return refused("not-leasable-mode");
+    if (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+      return refused("not-leasable-mode");
     if (!sameOwner(record.lease.owner, { mode, threadId })) {
       return refused("leased-by-another-thread");
     }
@@ -1973,7 +1977,8 @@ export function createDesktopLeaseService(
   const overview: DesktopLeaseService["overview"] = async (caller) => {
     await start();
     const { mode, threadId } = caller.owner;
-    if (mode !== "work" && mode !== "code") return refused("not-leasable-mode");
+    if (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+      return refused("not-leasable-mode");
     const owner: DesktopLeaseOwner = { mode, threadId };
     const authorityRefusal = refuseCaller(caller, owner);
     if (authorityRefusal !== undefined) return authorityRefusal;
@@ -2390,7 +2395,7 @@ export function createDesktopLeaseService(
     previewTarget: (caller) => {
       if (
         (caller.actor.kind !== "local-user" && caller.personPairedDevice !== true) ||
-        caller.owner.mode !== "code"
+        caller.owner.mode !== THREAD_ROUTE.checkout
       )
         return undefined;
       const current = admitOperating(caller);

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ContinuationMessage } from "@octant/contracts/continue-on-desktop";
 import {
   Fragment,
@@ -257,7 +258,7 @@ function appsFor(
 
 function toolRecordsFor(
   shared: TranscriptShared,
-  mode: "chat" | "work",
+  mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder,
   threadId: string,
   turnId: string,
 ): ComponentProps<typeof TurnActivityView>["toolRecords"] {
@@ -469,7 +470,7 @@ const FolderTurnRow = memo(function FolderTurnRow(
           at={turn.acceptedAt}
           body={turn.prompt}
           extraActions={promptActions(shared, {
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             prompt: turn.prompt,
             projectId: String(turn.projectId),
           })}
@@ -488,11 +489,21 @@ const FolderTurnRow = memo(function FolderTurnRow(
       <SentWithTurn shared={shared} turn={turn} />
       <TurnActivityView
         activity={activity}
-        connectorApps={appsFor(shared, "work", String(turn.threadId), String(turn.requestId))}
+        connectorApps={appsFor(
+          shared,
+          THREAD_ROUTE.folder,
+          String(turn.threadId),
+          String(turn.requestId),
+        )}
         live={live}
         replyDetail={replyDetail}
         testID={`mobile-work-activity-${id}`}
-        toolRecords={toolRecordsFor(shared, "work", String(turn.threadId), String(turn.requestId))}
+        toolRecords={toolRecordsFor(
+          shared,
+          THREAD_ROUTE.folder,
+          String(turn.threadId),
+          String(turn.requestId),
+        )}
         waiting={turn.status === "waiting"}
         workedFor={tShared(turnWorkedFor(turn.status, turn.acceptedAt, turn.updatedAt))}
       />
@@ -586,7 +597,7 @@ const CheckoutTurnRow = memo(function CheckoutTurnRow(
         <OpeningMessage
           at={turn.startedAt}
           body={turn.prompt}
-          extraActions={promptActions(shared, { mode: "code", prompt: turn.prompt })}
+          extraActions={promptActions(shared, { mode: THREAD_ROUTE.checkout, prompt: turn.prompt })}
           sender={turn.sender}
           shared={shared}
           testID={`mobile-code-prompt-${id}`}
@@ -603,7 +614,7 @@ const CheckoutTurnRow = memo(function CheckoutTurnRow(
       <SentWithTurn shared={shared} turn={turn} />
       <TurnActivityView
         activity={activity}
-        connectorApps={appsFor(shared, "code", shared.appThreadId, id)}
+        connectorApps={appsFor(shared, THREAD_ROUTE.checkout, shared.appThreadId, id)}
         live={runs}
         replyDetail={replyDetail}
         testID={`mobile-code-activity-${id}`}
@@ -803,11 +814,11 @@ const FolderlessAttemptRow = memo(function FolderlessAttemptRow(props: {
       <ChatAnnotations annotations={props.before} id={props.beforeId} shared={shared} />
       <TurnActivityView
         activity={activity}
-        connectorApps={appsFor(shared, "chat", threadId, id)}
+        connectorApps={appsFor(shared, THREAD_ROUTE.text, threadId, id)}
         live={live}
         replyDetail={shared.replyDetail}
         testID={`mobile-chat-activity-${id}`}
-        toolRecords={toolRecordsFor(shared, "chat", threadId, id)}
+        toolRecords={toolRecordsFor(shared, THREAD_ROUTE.text, threadId, id)}
         waiting={attempt.outcome === "waiting"}
         workedFor={chatWorkedFor(attempt)}
       />
@@ -895,7 +906,7 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
           at={props.at}
           body={content.body}
           extraActions={[
-            ...promptActions(shared, { mode: "chat", prompt: content.body }),
+            ...promptActions(shared, { mode: THREAD_ROUTE.text, prompt: content.body }),
             ...retry,
           ]}
           sender={props.sender}

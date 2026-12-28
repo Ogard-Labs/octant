@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
@@ -980,9 +981,9 @@ function codexChatCapabilities(
       : "unsupported",
     sessionRollback: codexForksSessions(version) ? "supported" : "unsupported",
     sessionCompaction: {
-      chat: sessionCompaction,
-      work: sessionCompaction,
-      code: sessionCompaction,
+      [THREAD_ROUTE.text]: sessionCompaction,
+      [THREAD_ROUTE.folder]: sessionCompaction,
+      [THREAD_ROUTE.checkout]: sessionCompaction,
     },
     // A thread's config carries `model_auto_compact_token_limit` (Codex has
     // applied a thread's `config` since 0.56.0), so every version that can
@@ -1779,7 +1780,7 @@ export function codexProjectTrustConfig(input: {
   readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
 }): Pick<CodexThreadConfig, "projects"> {
-  if (input.mode === "chat" || input.executionPolicy === "plan") return {};
+  if (input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan") return {};
   return {
     projects: Object.fromEntries(
       input.projectFolders.map((folder) => [folder, { trust_level: "trusted" as const }]),
@@ -1804,7 +1805,7 @@ export function codexStrictProjectConfigRefusal(input: {
   readonly nativeSetup: ProviderNativeSetup | undefined;
   readonly exists?: (path: string) => boolean;
 }): string | undefined {
-  if (input.mode === "chat" || input.executionPolicy === "plan") return undefined;
+  if (input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan") return undefined;
   if (input.strict === false || input.nativeSetup?.projectCode === true) return undefined;
   const exists = input.exists ?? entryExists;
   const found = projectCodeEntries("codex").filter((entry) =>
@@ -2304,7 +2305,7 @@ export function makeCodexDriver(options: CodexDriverOptions): ProviderDriver {
           ),
         );
       }
-      const threadMode = mode ?? "code";
+      const threadMode = mode ?? THREAD_ROUTE.checkout;
       // The process is leased when the first session names its posture, so
       // one lease is one root under one mode and posture and Octant's profile
       // can be exact for it.
@@ -3011,7 +3012,7 @@ function makeConnection(
             ? undefined
             : yield* codexProjectSkillsConfig(client, version, projectRoot);
         const modeConfig =
-          mode === "chat"
+          mode === THREAD_ROUTE.text
             ? nativeSetup?.toolServers === true
               ? CODEX_CHAT_OWN_TOOL_SERVERS_CONFIG
               : yield* codexFolderlessThreadConfig(client, projectRoot)
@@ -3044,7 +3045,7 @@ function makeConnection(
       readonly strict?: boolean;
     }) =>
       ((options.platform ?? process.platform) === "win32" || serverPlacement !== undefined) &&
-      mode !== "chat" &&
+      mode !== THREAD_ROUTE.text &&
       input.executionPolicy === "plan" &&
       input.strict === false;
     const hostPlatform = options.platform ?? process.platform;
@@ -3069,7 +3070,7 @@ function makeConnection(
           }
         : (process.platform === "win32" && input.strict !== true) ||
             codexRunsNativeSandbox({
-              mode: mode ?? "code",
+              mode: mode ?? THREAD_ROUTE.checkout,
               executionPolicy: input.executionPolicy,
               strict: input.strict,
               fullAccessSandbox: input.fullAccessSandbox,
@@ -3195,7 +3196,7 @@ function makeConnection(
       return {
         ...codexProjectTrustConfig({
           projectFolders: [projectRoot, ...extraFolders],
-          mode: mode ?? "code",
+          mode: mode ?? THREAD_ROUTE.checkout,
           executionPolicy: input.executionPolicy,
         }),
         ...(profile === undefined
@@ -3271,7 +3272,7 @@ function makeConnection(
     }) => {
       const refusal = codexStrictProjectConfigRefusal({
         projectRoot,
-        mode: mode ?? "code",
+        mode: mode ?? THREAD_ROUTE.checkout,
         executionPolicy: input.executionPolicy,
         strict: input.strict,
         nativeSetup: input.nativeSetup,
@@ -3312,7 +3313,7 @@ function makeConnection(
       deferred: CodexHeldTurnInput | undefined,
     ): Effect.Effect<void, ProviderFailure> =>
       Effect.gen(function* () {
-        if (mode === "chat") {
+        if (mode === THREAD_ROUTE.text) {
           return yield* Effect.fail(
             failure("unsupported", "Choose a thread with a Project folder to run a Codex review."),
           );
@@ -3689,7 +3690,7 @@ function makeConnection(
         state.executionPolicy === "plan" ||
         // Chat has no filesystem or shell authority at all, so nothing
         // Codex asks for is anyone's to approve.
-        mode === "chat" ||
+        mode === THREAD_ROUTE.text ||
         // Strict holds the session to the Project's folders. Outside it the
         // person decides, as in Codex itself (maintainer decision,
         // 2026-11-25): declining here unseen left the agent refused with
@@ -4256,7 +4257,7 @@ function makeConnection(
                   : { ...unsandboxed, permissions: CODEX_OCTANT_PROFILE }),
                 ...optionSettings,
                 config,
-                ...(mode === "chat" ? { environments: [] as const } : {}),
+                ...(mode === THREAD_ROUTE.text ? { environments: [] as const } : {}),
                 ...(dynamicTools === undefined ? {} : { dynamicTools }),
               }),
             );
@@ -4507,7 +4508,7 @@ function makeConnection(
                       ...(state.collaborationMode === undefined
                         ? {}
                         : { collaborationMode: state.collaborationMode }),
-                      ...(mode === "chat" ? { environments: [] as const } : {}),
+                      ...(mode === THREAD_ROUTE.text ? { environments: [] as const } : {}),
                     });
                     if (state.activeTurnId !== undefined && state.activeTurnId !== turn.turn.id) {
                       throw failure(

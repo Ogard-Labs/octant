@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   LINKED_THREAD_MAX_ACTIVE_GLOBAL,
   LINKED_THREAD_MAX_ACTIVE_PER_HOST,
@@ -252,13 +253,16 @@ const executionRank: Record<AgentRunAuthority["executionPolicy"], number> = {
 
 function assertModeAuthorityCeiling(authority: AgentRunAuthority, scope: LinkedThreadScope): void {
   const workspace = scope.workspace;
-  if (scope.mode === "chat" && (authority.filesystem || authority.shell || authority.git)) {
+  if (
+    scope.mode === THREAD_ROUTE.text &&
+    (authority.filesystem || authority.shell || authority.git)
+  ) {
     reject(
       "authority-widening",
       "A linked text conversation cannot receive filesystem, shell or Git access.",
     );
   }
-  if (scope.mode === "work" && (authority.shell || authority.git)) {
+  if (scope.mode === THREAD_ROUTE.folder && (authority.shell || authority.git)) {
     reject("authority-widening", "Linked folder threads cannot receive shell or Git access.");
   }
   if (

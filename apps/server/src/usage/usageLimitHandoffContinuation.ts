@@ -7,6 +7,7 @@
  * account: a crash between the handoff and this send loses the continuation,
  * and the thread then waits on the new account as a plain handoff does.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import {
@@ -112,9 +113,9 @@ export class UsageLimitHandoffContinuation {
     if (refusal !== undefined) return notContinued(refusal);
     const deps = this.#options.ports;
     const resend =
-      stop.mode === "chat"
+      stop.mode === THREAD_ROUTE.text
         ? await this.#resendChat(stop)
-        : stop.mode === "work"
+        : stop.mode === THREAD_ROUTE.folder
           ? await resendWorkStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId })
           : await resendCodeStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId });
     return resend.kind === "dispatched" ? { kind: "continued" } : notContinued(resend.detail);
@@ -128,7 +129,7 @@ export class UsageLimitHandoffContinuation {
         ? notContinued("The thread moved to another account before it could continue.")
         : undefined;
     const replaced = notContinued("A newer message took the thread's next turn.");
-    if (stop.mode === "chat") {
+    if (stop.mode === THREAD_ROUTE.text) {
       const threadId = decodeThreadId(stop.threadId);
       const thread = deps.chat.readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
@@ -139,7 +140,7 @@ export class UsageLimitHandoffContinuation {
       const tail = activeFolderlessTurns(deps.chat.readThreadView(threadId)?.turns ?? []).at(-1);
       return String(tail?.attempts.at(-1)?.id) === stop.stopId ? undefined : replaced;
     }
-    if (stop.mode === "work") {
+    if (stop.mode === THREAD_ROUTE.folder) {
       const threadId = decodeThreadId(stop.threadId);
       const thread = deps.work.readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {

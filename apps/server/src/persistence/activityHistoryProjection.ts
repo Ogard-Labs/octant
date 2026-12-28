@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadCreated, decodeThreadUpdated } from "@octant/contracts/thread";
 import { threadRoute } from "@octant/domain/thread-policy";
 import {
@@ -256,16 +257,16 @@ export class ActivityHistoryProjection implements Projection {
   ): void {
     const runId = frame.operationId;
     if (frame.event.kind === "conversation-turn-started") {
-      const state = this.#run(connection, "code", runId);
+      const state = this.#run(connection, THREAD_ROUTE.checkout, runId);
       if (state !== undefined && state.terminal_finish !== null)
         this.#deleteTerminalFact(connection, state);
       this.#saveRun(connection, {
-        source: "code",
+        source: THREAD_ROUTE.checkout,
         run_id: runId,
         execution: String(frame.cursor),
         thread_id: frame.threadId,
-        project_id: this.#threadProject(connection, "code", frame.threadId) ?? null,
-        mode: "code",
+        project_id: this.#threadProject(connection, THREAD_ROUTE.checkout, frame.threadId) ?? null,
+        mode: THREAD_ROUTE.checkout,
         terminal_finish: null,
         terminal_at: null,
         stop_requested: 0,
@@ -273,12 +274,12 @@ export class ActivityHistoryProjection implements Projection {
       return;
     }
     if (frame.event.kind === "conversation-turn-stop-requested") {
-      const stopped = this.#run(connection, "code", runId);
+      const stopped = this.#run(connection, THREAD_ROUTE.checkout, runId);
       if (stopped !== undefined && stopped.stop_requested !== 1)
         this.#saveRun(connection, { ...stopped, stop_requested: 1 });
       return;
     }
-    const state = this.#run(connection, "code", runId);
+    const state = this.#run(connection, THREAD_ROUTE.checkout, runId);
     if (state === undefined) return; // Not a journaled conversation turn.
     let outcome: "running" | "waiting" | "completed" | "interrupted" | "failed" | undefined;
     if (frame.event.kind === "operation-state") {
@@ -314,12 +315,12 @@ export class ActivityHistoryProjection implements Projection {
   ): void {
     const finish = RUN_FINISHES[attempt.outcome];
     this.#settleRun(connection, {
-      source: "chat",
+      source: THREAD_ROUTE.text,
       runId: attempt.turnId,
       execution: attempt.id,
       threadId: attempt.threadId,
-      projectId: this.#threadProject(connection, "chat", attempt.threadId) ?? null,
-      mode: "chat",
+      projectId: this.#threadProject(connection, THREAD_ROUTE.text, attempt.threadId) ?? null,
+      mode: THREAD_ROUTE.text,
       occurredAt: attempt.updatedAt,
       finish,
     });
@@ -332,12 +333,12 @@ export class ActivityHistoryProjection implements Projection {
     if (update.carried === true) return;
     const finish = RUN_FINISHES[update.status];
     this.#settleRun(connection, {
-      source: "work",
+      source: THREAD_ROUTE.folder,
       runId: update.turnId,
       execution: update.requestId,
       threadId: update.threadId,
-      projectId: this.#threadProject(connection, "work", update.threadId) ?? null,
-      mode: "work",
+      projectId: this.#threadProject(connection, THREAD_ROUTE.folder, update.threadId) ?? null,
+      mode: THREAD_ROUTE.folder,
       occurredAt: update.updatedAt,
       finish,
     });

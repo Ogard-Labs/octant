@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { acpAccountHome } from "./acpAccountHome";
 import { mkdirSync, realpathSync } from "node:fs";
 import { win32 } from "node:path";
@@ -177,7 +178,7 @@ function acpProgram(
     return undefined;
   }
   const executionPolicy = input.executionPolicy ?? "approval-gated";
-  const mode = input.mode ?? "code";
+  const mode = input.mode ?? THREAD_ROUTE.checkout;
   // As the driver's launch, which is told of a kept sandbox only at Full
   // access: the open environment only outside Strict for a thread that
   // neither kept nor chose a sandbox there.

@@ -536,7 +536,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
             {...(openedThread === undefined
               ? {}
               : { initialThread: openedThread.thread, initialThreadRequest: openedThread.count })}
-            mode="code"
+            mode={THREAD_ROUTE.checkout}
             hostName={remoteHostName}
             {...(standing.actsAsHostPerson ? { machineChanges } : {})}
             {...(portForwards === undefined ? {} : { portForwards })}

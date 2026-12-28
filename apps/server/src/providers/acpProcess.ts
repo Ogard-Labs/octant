@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import { personProtectsPath } from "../process/secretGuard";
 import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
@@ -324,7 +325,7 @@ export function acpWindowsSetupOffRefusal(
   mode: AcpSessionMode,
 ): string {
   const ways =
-    mode === "chat"
+    mode === THREAD_ROUTE.text
       ? "Turn the agent's own setup on for this thread, or run it on a Mac or Linux host."
       : "Turn the agent's own setup on for this thread, switch to Full access, or run it on a Mac or Linux host.";
   return `${profile.displayName} cannot keep its own setup turned off on Windows, where Octant has no sandbox to hold it back. ${ways}`;
@@ -756,7 +757,7 @@ function acpStartsUnconfinedBelowFullAccess(input: {
 function acpHoldsSetupBack(profile: AcpProviderProfile, mode?: AcpSessionMode): boolean {
   const hostAuthentication = profile.process.hostAuthentication;
   return (
-    (mode !== "chat" && (profile.process.forbiddenRootEntries?.length ?? 0) > 0) ||
+    (mode !== THREAD_ROUTE.text && (profile.process.forbiddenRootEntries?.length ?? 0) > 0) ||
     (profile.process.hostDeniedEntries?.length ?? 0) > 0 ||
     (hostAuthentication?.kind === "directory" &&
       (hostAuthentication.forbiddenEntries?.length ?? 0) > 0)
@@ -776,7 +777,7 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
         if (invalidBinary !== undefined) return yield* Effect.fail(invalidBinary);
         if (
           profile.process.requiresChildServer === true &&
-          (input.mode === "chat" || input.executionPolicy === "plan")
+          (input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan")
         ) {
           return yield* Effect.fail(
             failure(
@@ -999,7 +1000,7 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
               sandboxProviderChannel: true,
               ...(input.sandboxPolicy === undefined ? {} : { sandboxPolicy: input.sandboxPolicy }),
               // Chat runs in the managed home and has no Project folders.
-              ...(input.mode === "chat" || input.extraFolders === undefined
+              ...(input.mode === THREAD_ROUTE.text || input.extraFolders === undefined
                 ? {}
                 : { extraBoundRoots: input.extraFolders }),
               temporaryDirectory,
@@ -1018,12 +1019,16 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
               (input.loopbackPorts?.length ?? 0) > 0
                 ? { loopbackRelayPorts: input.loopbackPorts }
                 : {}),
-              writeBoundRoot: !(input.executionPolicy === "plan" || input.mode === "chat"),
+              writeBoundRoot: !(
+                input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text
+              ),
               // Chat and Plan have no shell: ACP terminal/* refusals only
               // cover providers that route shell through the protocol, so an
               // in-process shell would otherwise still exec inside the jail.
               // Work launches exactly as Code does at the same level.
-              allowProcessExec: !(input.executionPolicy === "plan" || input.mode === "chat"),
+              allowProcessExec: !(
+                input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text
+              ),
               // A profile whose entrypoint spawns its own stdio server keeps
               // fork: the child re-execs the provider's own binary, which the
               // exec literals and binds already permit, and fork without a
@@ -1032,7 +1037,7 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
               // Reading the keychain sign-in forks `/usr/bin/security`, the
               // one program the keychain rules let it exec in Chat and Plan.
               allowProcessFork:
-                !(input.executionPolicy === "plan" || input.mode === "chat") ||
+                !(input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text) ||
                 profile.process.requiresChildServer === true ||
                 readsLoginKeychain,
               additionalWriteRoots: [managedHome, ...hostAuthentication.writePaths],
@@ -2151,7 +2156,7 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
           binaryPath === undefined ||
           (move &&
             (profile.kind !== "mistral-vibe" ||
-              input.mode !== "code" ||
+              input.mode !== THREAD_ROUTE.checkout ||
               input.executionPolicy !== "plan" ||
               input.purpose !== "session" ||
               probe.version !== move.version ||
@@ -2284,7 +2289,7 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
           binaryPath,
           managedHome,
           root: managedHome,
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           executionPolicy: "plan",
           purpose: "probe",
           environment,

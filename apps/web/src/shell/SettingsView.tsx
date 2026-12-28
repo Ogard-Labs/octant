@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CloudDocumentSetupClient } from "@octant/client-runtime/cloud-documents";
 import { useOctantCommands } from "../palette/CommandRegistry";
 import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-alerts-client";
@@ -4038,21 +4039,21 @@ function privacyThreadsFromSettings(
     ...(props.folderlessThreadController?.bootstrap?.threads ?? []).map((thread) => ({
       id: String(thread.id),
       title: thread.title,
-      mode: "chat" as const,
+      mode: THREAD_ROUTE.text,
     })),
     ...(props.folderThreads ?? [])
       .filter((thread) => options.conversations || thread.projectConversation !== true)
       .map((thread) => ({
         id: String(thread.id),
         title: thread.title,
-        mode: "work" as const,
+        mode: THREAD_ROUTE.folder,
       })),
     ...(props.checkoutThreadController?.bootstrap?.threads ?? [])
       .filter((thread) => !codeConversations.has(String(thread.id)))
       .map((thread) => ({
         id: String(thread.id),
         title: thread.title,
-        mode: "code" as const,
+        mode: THREAD_ROUTE.checkout,
       })),
   ];
 }

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeToolActionAuthority,
   LOCAL_HOST_ID,
@@ -139,7 +140,7 @@ export function currentRoutineBrowserTarget(input: {
   const binding = definition.binding;
   if (
     String(definition.hostId) !== String(LOCAL_HOST_ID) ||
-    definition.mode === "chat" ||
+    definition.mode === THREAD_ROUTE.text ||
     definition.lifecycle !== "enabled" ||
     !input.providerEligible ||
     !input.executionProfileCurrent ||
@@ -152,7 +153,7 @@ export function currentRoutineBrowserTarget(input: {
     project.lifecycle !== "active" ||
     project.type !== definition.mode ||
     project.version !== definition.projectVersion ||
-    binding.kind === "chat" ||
+    binding.kind === THREAD_ROUTE.text ||
     String(project.id) !== String(definition.projectId) ||
     String(project.bindingHistory?.at(-1)?.revisionId) !== String(binding.bindingRevisionId)
   )
@@ -164,7 +165,7 @@ export function currentRoutineBrowserTarget(input: {
     providerInstanceId: definition.executionProfile.providerInstanceId,
     extension: { kind: "core" },
     rootId: binding.bindingRevisionId,
-    ...(binding.kind === "code" ? { worktreeId: binding.checkoutId } : {}),
+    ...(binding.kind === THREAD_ROUTE.checkout ? { worktreeId: binding.checkoutId } : {}),
   });
   return {
     target: {
@@ -229,7 +230,7 @@ export function routineBrowserExecutionIsCurrent(input: {
       JSON.stringify(definition.authorityProfile.requested) &&
     JSON.stringify(run.authoritySnapshot.effective) ===
       JSON.stringify(definition.authorityProfile.effective) &&
-    (definition.mode === "code"
+    (definition.mode === THREAD_ROUTE.checkout
       ? codeExecutionMatches(input, authority, definition, target)
       : sameToolActionAuthority(authority, target.target.authority))
   );
@@ -245,8 +246,8 @@ function codeExecutionMatches(
   const thread = input.codeExecution?.thread;
   const checkout = input.codeExecution?.checkout;
   if (
-    binding.kind !== "code" ||
-    authority.mode !== "code" ||
+    binding.kind !== THREAD_ROUTE.checkout ||
+    authority.mode !== THREAD_ROUTE.checkout ||
     thread === undefined ||
     checkout === undefined
   )

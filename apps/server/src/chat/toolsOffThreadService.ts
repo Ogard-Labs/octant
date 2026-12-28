@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   LOCAL_HOST_ID,
   TOOLS_OFF_CHAT_REQUEST_SHAPE,
@@ -209,7 +210,7 @@ export class ToolsOffThreadService {
     });
     const aggregate = { aggregateType: "thread.text", aggregateId: threadId };
     this.#authorize(threadId);
-    const accepted = this.#options.hostDrain.accept({ mode: "chat", threadId });
+    const accepted = this.#options.hostDrain.accept({ mode: THREAD_ROUTE.text, threadId });
     if (accepted.status === "refused") return refuse("unavailable", accepted.message);
     try {
       const reservation = this.#reserve(thread, request.estimatedTokens);

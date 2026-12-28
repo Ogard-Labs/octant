@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunParentThreadId,
   decodeThreadId,
@@ -158,7 +159,7 @@ export class ThreadWaitsService {
           };
         });
     const pullRequests: ReadonlyArray<ThreadPullRequestWait> =
-      mode === "code" && this.#deps.pullRequests !== undefined
+      mode === THREAD_ROUTE.checkout && this.#deps.pullRequests !== undefined
         ? this.#readCodePullRequestWaits(threadId)
         : [];
     const wakeups = (this.#deps.wakeups()?.list(mode, threadId) ?? []).slice(
@@ -197,7 +198,7 @@ export class ThreadWaitsService {
     for (const [threadId, since] of this.#deps.liveTasks.threadsWaitingSince(mode)) {
       note(threadId, since);
     }
-    if (mode === "code" && this.#deps.pullRequests !== undefined) {
+    if (mode === THREAD_ROUTE.checkout && this.#deps.pullRequests !== undefined) {
       for (const [threadId, since] of this.#deps.pullRequests.threadsWaitingSince()) {
         note(threadId, since);
       }

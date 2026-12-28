@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadId, WindowId, ZenSpace } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { zenDeskThreads } from "@octant/domain";
@@ -83,11 +84,11 @@ export function createWindowReachReader(sources: WindowReachSources): WindowReac
 
 function readThread(sources: WindowReachSources, mode: DeskThread["mode"], threadId: ThreadId) {
   switch (mode) {
-    case "chat":
+    case THREAD_ROUTE.text:
       return sources.persistence.readThreadWithoutFolder(threadId);
-    case "work":
+    case THREAD_ROUTE.folder:
       return sources.folderThreads.read(threadId);
-    case "code":
+    case THREAD_ROUTE.checkout:
       return sources.persistence.readThreadWithCheckout(threadId);
   }
 }

@@ -3,6 +3,7 @@
 // same folder and checkout thread actions a Work turn uses on a thread in another
 // Project, as the host's own scope with nobody to ask.
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadWithCheckout,
@@ -88,7 +89,7 @@ export function createPeerThreadActionsHost(
     if (code !== undefined) {
       return String(code.projectId) === String(projectId)
         ? {
-            mode: "code" as const,
+            mode: THREAD_ROUTE.checkout,
             level: folderAccessOfMode(permissionModeOf(code)),
             providerInstanceId: code.providerInstanceId,
           }
@@ -97,7 +98,7 @@ export function createPeerThreadActionsHost(
     if (work !== undefined) {
       return String(work.projectId) === String(projectId)
         ? {
-            mode: "work" as const,
+            mode: THREAD_ROUTE.folder,
             level: work.access,
             providerInstanceId: work.providerInstanceId,
           }
@@ -169,7 +170,9 @@ export function createPeerThreadActionsHost(
         },
       };
       const port =
-        target.mode === "code" ? deps.code()?.(forCaller) : deps.work()?.actions(forCaller);
+        target.mode === THREAD_ROUTE.checkout
+          ? deps.code()?.(forCaller)
+          : deps.work()?.actions(forCaller);
       if (port === undefined) return unavailable();
       const reference = `${String(threadId)}@${String(input.projectId)}`;
 

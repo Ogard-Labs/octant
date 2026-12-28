@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_SCOPE_LABELS } from "@octant/domain/thread-scope-labels";
 import { ProviderDriverKind } from "@octant/contracts/providers";
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
@@ -6,7 +7,7 @@ import { driverLabel } from "../providers/providerSettingsPresentation";
 
 type InstalledPackage = ExtensionSnapshot["packages"][number];
 
-const MODE_ORDER = ["work", "code", "chat"] as const;
+const MODE_ORDER = [THREAD_ROUTE.folder, THREAD_ROUTE.checkout, THREAD_ROUTE.text] as const;
 
 export interface ProviderFit {
   /** The threads and providers that can run the package. */

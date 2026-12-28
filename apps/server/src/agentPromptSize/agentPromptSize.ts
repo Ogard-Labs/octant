@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CODE_DEBUG_TOOL_DEFINITION,
   CODE_LANGUAGE_TOOL_DEFINITION,
@@ -126,9 +127,9 @@ export type AgentPromptRuntime = (typeof AGENT_PROMPT_RUNTIMES)[number];
 
 /** A thread's lead in each mode, and a child run in each mode. */
 export const AGENT_PROMPT_CONTEXTS = [
-  "chat",
-  "work",
-  "code",
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
   "chat-child",
   "work-child",
   "code-child",
@@ -206,7 +207,7 @@ function widestMediaPort(mode: ThreadRoute): MediaToolHostPort {
   return {
     turn: {
       mode,
-      hasFolder: mode !== "chat",
+      hasFolder: mode !== THREAD_ROUTE.text,
       unattended: false,
       inPlan: () => false,
       allowed: () => true,
@@ -221,13 +222,13 @@ function widestMediaPort(mode: ThreadRoute): MediaToolHostPort {
     imageGeneration: {
       isAvailable,
       generate: refusedWith,
-      ...(mode === "chat" ? {} : { save: refusedWith, iconSet: refusedWith }),
+      ...(mode === THREAD_ROUTE.text ? {} : { save: refusedWith, iconSet: refusedWith }),
     },
     videoGeneration: {
       isAvailable,
       describeModels: () => WIDEST_VIDEO_PROFILE,
       generate: refusedWith,
-      ...(mode === "chat" ? {} : { save: refusedWith }),
+      ...(mode === THREAD_ROUTE.text ? {} : { save: refusedWith }),
     },
   };
 }
@@ -274,7 +275,8 @@ function harnessTools(mode: ThreadRoute, child: boolean): ReadonlyArray<Provider
     if (entry?.modes.includes(mode) !== true) return false;
     return (
       !child ||
-      (CHILD_HARNESS_TOOLS.has(definition.name) && (definition.name !== "bash" || mode === "code"))
+      (CHILD_HARNESS_TOOLS.has(definition.name) &&
+        (definition.name !== "bash" || mode === THREAD_ROUTE.checkout))
     );
   });
 }
@@ -317,13 +319,13 @@ const CHILD_MEDIA = [CREATE_IMAGE_MEDIA_TOOL_PLUGIN, LOOK_MEDIA_TOOL_PLUGIN];
 /** The `octant_*` tools (and Chat's search) the widest turn of a context carries. */
 function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDefinition> {
   switch (context) {
-    case "chat":
+    case THREAD_ROUTE.text:
       return [
         ...leadTools(context),
         BROWSER_TOOL_DEFINITION,
-        ...mediaTools("chat", ALL_MEDIA),
-        canvasTool("chat", "thread"),
-        sideTaskDefinition("chat", false),
+        ...mediaTools(THREAD_ROUTE.text, ALL_MEDIA),
+        canvasTool(THREAD_ROUTE.text, "thread"),
+        sideTaskDefinition(THREAD_ROUTE.text, false),
         chatRoutineProposalDefinition,
         THREAD_DIALOGUE_TOOL_DEFINITION,
         // A Zen space's assistant is a text thread with this beside the rest.
@@ -333,20 +335,20 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         threadsToolDefinition(["help", "list", "read", "wait"], "host"),
         NAVIGATOR_TOOL_DEFINITION,
       ];
-    case "work":
+    case THREAD_ROUTE.folder:
       return [
         ...leadTools(context),
-        ...mediaTools("work", ALL_MEDIA),
-        canvasTool("work", "thread"),
+        ...mediaTools(THREAD_ROUTE.folder, ALL_MEDIA),
+        canvasTool(THREAD_ROUTE.folder, "thread"),
         BROWSER_TOOL_DEFINITION,
         OCTANT_REQUEST_SECRET_TOOL,
         OCTANT_CREDENTIAL_TOOL,
         threadsToolDefinition(
           ["list", "read", "wait", "send", "acknowledge", "receipts", "start", "help"],
           "project",
-          "work",
+          THREAD_ROUTE.folder,
         ),
-        sideTaskDefinition("work", false),
+        sideTaskDefinition(THREAD_ROUTE.folder, false),
         routineProposalDefinition,
         workRoutinesDefinition,
         REPORT_FINISHED_TOOL_DEFINITION,
@@ -354,7 +356,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         // A window's or Full-paired device's turn carries it while Workflows is on.
         WORKFLOWS_TOOL_DEFINITION,
       ];
-    case "code":
+    case THREAD_ROUTE.checkout:
       return [
         ...leadTools(context),
         SEND_TO_USER_TOOL_DEFINITION,
@@ -362,8 +364,8 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         PLAYBOOKS_TOOL_DEFINITION,
         // A window's or Full-paired device's turn carries it while Workflows is on.
         WORKFLOWS_TOOL_DEFINITION,
-        ...mediaTools("code", ALL_MEDIA),
-        canvasTool("code", "thread"),
+        ...mediaTools(THREAD_ROUTE.checkout, ALL_MEDIA),
+        canvasTool(THREAD_ROUTE.checkout, "thread"),
         BROWSER_TOOL_DEFINITION,
         OCTANT_REQUEST_SECRET_TOOL,
         OCTANT_CREDENTIAL_TOOL,
@@ -403,7 +405,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
           "move-to-worktree",
           "help",
         ]),
-        sideTaskDefinition("code", true),
+        sideTaskDefinition(THREAD_ROUTE.checkout, true),
         routineProposalDefinition,
         routinesDefinition,
         REPORT_FINISHED_TOOL_DEFINITION,
@@ -414,11 +416,11 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
       return [
         PAST_THREADS_TOOL_DEFINITION,
         SEND_TO_USER_TOOL_DEFINITION,
-        canvasTool("work", "run"),
+        canvasTool(THREAD_ROUTE.folder, "run"),
         delegatedBrowserToolDefinition({ uploads: false, downloads: false, pageTools: true }),
         MAC_TOOL,
         projectMemoryDefinition,
-        ...mediaTools("work", CHILD_MEDIA),
+        ...mediaTools(THREAD_ROUTE.folder, CHILD_MEDIA),
         OCTANT_REQUEST_SECRET_TOOL,
         OCTANT_CREDENTIAL_TOOL,
         // A helper acts as its parent thread at its own level: no board, no
@@ -447,11 +449,11 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
       return [
         PAST_THREADS_TOOL_DEFINITION,
         SEND_TO_USER_TOOL_DEFINITION,
-        canvasTool("code", "run"),
+        canvasTool(THREAD_ROUTE.checkout, "run"),
         delegatedBrowserToolDefinition({ uploads: false, downloads: false, pageTools: true }),
         MAC_TOOL,
         projectMemoryDefinition,
-        ...mediaTools("code", CHILD_MEDIA),
+        ...mediaTools(THREAD_ROUTE.checkout, CHILD_MEDIA),
         // A helper reads its lead's repository but never updates issues.
         githubReadDefinition,
         CODE_LANGUAGE_TOOL_DEFINITION,
@@ -488,11 +490,11 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
 }
 
 function modeOf(context: AgentPromptContext): ThreadRoute {
-  return context === "chat" || context === "chat-child"
-    ? "chat"
-    : context === "work" || context === "work-child"
-      ? "work"
-      : "code";
+  return context === THREAD_ROUTE.text || context === "chat-child"
+    ? THREAD_ROUTE.text
+    : context === THREAD_ROUTE.folder || context === "work-child"
+      ? THREAD_ROUTE.folder
+      : THREAD_ROUTE.checkout;
 }
 
 function isChild(context: AgentPromptContext): boolean {
@@ -507,7 +509,11 @@ export function promptTools(context: AgentPromptContext): ReadonlyArray<Provider
   const questions = harnessTools(modeOf(context), false)
     .filter((tool) => tool.name === "ask-user")
     .map((tool) => ({ ...tool, name: OCTANT_ASK_USER_TOOL }));
-  return [...own, ...questions, ...(context === "chat" ? [WEB_SEARCH_TOOL_DEFINITION] : [])];
+  return [
+    ...own,
+    ...questions,
+    ...(context === THREAD_ROUTE.text ? [WEB_SEARCH_TOOL_DEFINITION] : []),
+  ];
 }
 
 function runtimeTools(
@@ -551,7 +557,8 @@ function promptInstructions(
   // given the longer artifact rule in place of the Canvas rule; no other
   // runtime names an artifact tool, and Chat never does.
   const delivery = documentDeliveryInstructions({
-    artifactToolName: runtime === "claude" && mode !== "chat" ? CLAUDE_ARTIFACT_TOOL : undefined,
+    artifactToolName:
+      runtime === "claude" && mode !== THREAD_ROUTE.text ? CLAUDE_ARTIFACT_TOOL : undefined,
     canvasOffered: offersCanvasTool(tools),
   });
   return [
@@ -567,7 +574,7 @@ function promptInstructions(
       : []),
     ...turnDecisionInstructions(mode),
     followUpSuggestionInstructionsFor(true),
-    ...(mode === "work"
+    ...(mode === THREAD_ROUTE.folder
       ? [WORK_ARTIFACT_INSTRUCTIONS, STATUS_UPKEEP_INSTRUCTION].map((text) => ({
           kind: "instructions" as const,
           text,
@@ -666,9 +673,9 @@ function byRuntimeAndContext<T>(
   read: (runtime: AgentPromptRuntime, context: AgentPromptContext) => T,
 ): Readonly<Record<AgentPromptRuntime, Readonly<Record<AgentPromptContext, T>>>> {
   const forRuntime = (runtime: AgentPromptRuntime) => ({
-    chat: read(runtime, "chat"),
-    work: read(runtime, "work"),
-    code: read(runtime, "code"),
+    [THREAD_ROUTE.text]: read(runtime, THREAD_ROUTE.text),
+    [THREAD_ROUTE.folder]: read(runtime, THREAD_ROUTE.folder),
+    [THREAD_ROUTE.checkout]: read(runtime, THREAD_ROUTE.checkout),
     "chat-child": read(runtime, "chat-child"),
     "work-child": read(runtime, "work-child"),
     "code-child": read(runtime, "code-child"),

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createThreadExportClient,
   type ThreadExportClient,
@@ -27,7 +28,7 @@ export const ToolCallRecordsClientContext = createContext<ToolCallRecordsClient 
 export function useToolCallRecordsReader(input: {
   readonly serverUrl: string | undefined;
   readonly windowCapability: string | undefined;
-  readonly mode: "chat" | "work";
+  readonly mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder;
   readonly threadId: string;
   /** The Chat attempt id or the Work turn's request id. */
   readonly turnId: string;

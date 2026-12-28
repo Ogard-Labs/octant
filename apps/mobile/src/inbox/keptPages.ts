@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileCodeConversation, MobilePullRequestSwitchTarget } from "@octant/client-runtime";
 import {
   FolderlessThreadView,
@@ -20,9 +21,9 @@ export type KeptPageKind = "thread" | "pull-request";
 
 /** The transcript page last loaded for a thread, as its mode draws it. */
 export type KeptThreadPage =
-  | { readonly mode: "chat"; readonly view: FolderlessThreadView }
-  | { readonly mode: "work"; readonly turns: ReadonlyArray<FolderTurnState> }
-  | { readonly mode: "code"; readonly conversation: MobileCodeConversation };
+  | { readonly mode: typeof THREAD_ROUTE.text; readonly view: FolderlessThreadView }
+  | { readonly mode: typeof THREAD_ROUTE.folder; readonly turns: ReadonlyArray<FolderTurnState> }
+  | { readonly mode: typeof THREAD_ROUTE.checkout; readonly conversation: MobileCodeConversation };
 
 /** The detail and diff last loaded for a pull request, with its row in the list. */
 export interface KeptPullRequestPage {
@@ -232,22 +233,22 @@ export function readKeptPage(
     const row = decoded(CodeProjectPullRequestRow, body.row);
     return view === undefined ? undefined : { view, ...(row === undefined ? {} : { row }) };
   }
-  if (body.mode === "chat") {
+  if (body.mode === THREAD_ROUTE.text) {
     const view = decoded(FolderlessThreadView, body.view);
-    return view === undefined ? undefined : { mode: "chat", view };
+    return view === undefined ? undefined : { mode: THREAD_ROUTE.text, view };
   }
-  if (body.mode === "work") {
+  if (body.mode === THREAD_ROUTE.folder) {
     const turns = Array.isArray(body.turns)
       ? body.turns.map((turn: unknown) => decoded(FolderTurnState, turn))
       : [];
     return Array.isArray(body.turns) && turns.every((turn) => turn !== undefined)
-      ? { mode: "work", turns: turns.filter((turn) => turn !== undefined) }
+      ? { mode: THREAD_ROUTE.folder, turns: turns.filter((turn) => turn !== undefined) }
       : undefined;
   }
   // A Code conversation is a client shape with no contract schema of its own.
   const conversation = body.conversation;
   if (
-    body.mode === "code" &&
+    body.mode === THREAD_ROUTE.checkout &&
     typeof conversation === "object" &&
     conversation !== null &&
     "turns" in conversation &&
@@ -256,7 +257,7 @@ export function readKeptPage(
     // Its `text` is a Map of parts a later read need not fetch again, which
     // JSON seals as `{}`. A saved page is only drawn, never re-read from, so it
     // comes back with none rather than with an object posing as a Map.
-    const kept = page as Extract<KeptThreadPage, { readonly mode: "code" }>;
+    const kept = page as Extract<KeptThreadPage, { readonly mode: typeof THREAD_ROUTE.checkout }>;
     return { ...kept, conversation: { ...kept.conversation, text: new Map() } };
   }
   return undefined;

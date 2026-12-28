@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AutomationMode,
   AutomationThreadDefinition,
@@ -42,10 +43,12 @@ export function automationAuthorityProfileEligible(
   // a profile that grants them; one without them would never run. A Chat
   // routine keeps Chat's authority, so a profile that grants a folder, a
   // shell, or Git is not one it can take, and a Code routine needs the folder.
-  if (mode === "chat") {
+  if (mode === THREAD_ROUTE.text) {
     return !(effective.filesystem || effective.shell || effective.git || effective.subagents);
   }
-  return effective.filesystem && (mode !== "work" || (effective.shell && effective.git));
+  return (
+    effective.filesystem && (mode !== THREAD_ROUTE.folder || (effective.shell && effective.git))
+  );
 }
 
 /** The Projects of one mode, led by an edited automation's own when the catalog no longer lists it. */

@@ -1,5 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
-import { ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ContentProvenance } from "./contentProvenance";
@@ -297,7 +296,7 @@ export type DiscardProductFeedbackCommand = typeof DiscardProductFeedbackCommand
 export const ProductFeedbackPreview = Schema.Struct({
   id: GuidString,
   threadId: GuidString,
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   element: ProductFeedbackElement,
   cropDataUrl: Schema.optional(
     Schema.String.check(

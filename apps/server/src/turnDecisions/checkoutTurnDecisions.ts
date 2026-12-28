@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationId,
   type CodeEvidenceReference,
@@ -119,7 +120,7 @@ export class CheckoutTurnDecisions {
         ];
       });
     return history.history.collect(
-      { ...thread, mode: "code" },
+      { ...thread, mode: THREAD_ROUTE.checkout },
       turns,
       history,
       (turn, decision, askedBy) =>
@@ -277,9 +278,9 @@ function codeDecisionRow(
   requestedAt: PendingRequest["requestedAt"],
   decision: TurnDecision,
   askedBy: TurnDecisionAskedBy | undefined,
-): Extract<PendingRequest, { mode: "code"; kind: "decision" }> {
+): Extract<PendingRequest, { mode: typeof THREAD_ROUTE.checkout; kind: "decision" }> {
   return {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     kind: "decision",
     projectId: thread.projectId,
     threadId: thread.id,

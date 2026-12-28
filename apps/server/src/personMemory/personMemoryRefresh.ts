@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { PersonMemoryStore } from "./personMemoryStore";
@@ -116,7 +117,7 @@ function newestSessionId(
   scope: PersonMemoryCutOffScope,
 ): string | undefined {
   const row =
-    scope.mode === "chat"
+    scope.mode === THREAD_ROUTE.text
       ? connection
           .prepare(
             `SELECT COALESCE(json_extract(payload_json, '$.attempt.providerSessionId'),
@@ -127,7 +128,7 @@ function newestSessionId(
              ORDER BY global_sequence DESC LIMIT 1`,
           )
           .get(scope.threadId)
-      : scope.mode === "work"
+      : scope.mode === THREAD_ROUTE.folder
         ? connection
             .prepare(
               `SELECT json_extract(payload_json, '$.providerSessionId') AS session

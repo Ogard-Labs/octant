@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { CodeComparisonChoice, ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { lazy, Suspense, useState } from "react";
@@ -9,7 +10,7 @@ import { Layers } from "../../ui/icons";
 const CodeComparisonDialog = lazy(() => import("./CodeComparisonDialog"));
 
 export function CodeComparisonAction(props: {
-  readonly project: Extract<ProjectSummary, { readonly type: "code" }>;
+  readonly project: Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly models: ReadonlyArray<ModelPickerSelection>;
   readonly onOpenSettings?: (() => void) | undefined;

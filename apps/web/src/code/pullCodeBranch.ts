@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeApprovalId, CodeCheckoutId, ThreadId } from "@octant/contracts";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
@@ -65,7 +66,7 @@ export async function pullCodeBranch(
     };
     const strict = resolveStrict({
       thread,
-      project: project?.type === "code" ? project : undefined,
+      project: project?.type === THREAD_ROUTE.checkout ? project : undefined,
       settings,
     });
     if (strict && decidesCodeEffectsByApproval(executionPolicy)) {

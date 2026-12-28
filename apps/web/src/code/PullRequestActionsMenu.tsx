@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadId, ThreadRoute, ThreadBoardPullRequestIdentity } from "@octant/contracts";
 import {
   cloneElement,
@@ -103,7 +104,8 @@ export function buildPullRequestMenuSections(
 ): PullRequestMenuSections {
   const { pullRequest, title, threadId } = target;
   const hasUrl = actions.addressOf(pullRequest) !== undefined;
-  const browserDisabled = actions.activeMode === "chat" || actions.openInBrowser === undefined;
+  const browserDisabled =
+    actions.activeMode === THREAD_ROUTE.text || actions.openInBrowser === undefined;
   const primary: PullRequestMenuItemSpec[] = [];
   if (target.omitOpenInSidePanel !== true) {
     primary.push({

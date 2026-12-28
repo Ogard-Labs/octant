@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import {
   ServerProjectPreviewTunnel,
@@ -115,7 +117,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
   const [name, setName] = useState("");
   const [serverId, setServerId] = useState("");
   const [folder, setFolder] = useState("");
-  const [mode, setMode] = useState<"code" | "work">("code");
+  const [mode, setMode] = useState<FolderBoundRoute>(THREAD_ROUTE.checkout);
   const [editingActions, setEditingActions] = useState<string>();
   const [actionTarget, setActionTarget] = useState<ProjectActionTarget>();
   const [cloudRevision, setCloudRevision] = useState(0);
@@ -255,7 +257,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
       name: name.trim(),
       serverId: chosenServer.serverId,
       folder: folder.trim(),
-      ...(mode === "work" ? { mode: "work" as const } : {}),
+      ...(mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
     }).then((bound) => {
       if (!bound) return;
       setName("");
@@ -283,7 +285,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                   <li className="shield-servers__server" key={String(project.id)}>
                     <span className="shield-servers__name">{display.label(project.name)}</span>
                     <span className="shield-servers__login">
-                      {THREAD_SCOPE_LABELS[project.mode ?? "code"]} ·{" "}
+                      {THREAD_SCOPE_LABELS[project.mode ?? THREAD_ROUTE.checkout]} ·{" "}
                       {picker.serverName(project.serverId, aliasOf(String(project.serverId)))}:
                       {display.text(project.folder)}
                     </span>
@@ -314,7 +316,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                       </div>
                     ) : null}
                     <span className="shield-servers__row-actions">
-                      {project.mode === "work" &&
+                      {project.mode === THREAD_ROUTE.folder &&
                       project.developerTools?.enabled !== true ? null : (
                         <OctantButton
                           aria-expanded={editingActions === String(project.id)}
@@ -343,7 +345,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                         Remove
                       </OctantButton>
                     </span>
-                    {project.mode === "work" ? (
+                    {project.mode === THREAD_ROUTE.folder ? (
                       <div className="basis-full min-w-0">
                         <div className="project-overview-inspector__row">
                           <div>
@@ -369,7 +371,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                         </div>
                       </div>
                     ) : null}
-                    {project.mode === "work" &&
+                    {project.mode === THREAD_ROUTE.folder &&
                     (project.developerTools?.enabled === true || props.workStrict !== true) &&
                     String(props.workProjectId) === String(project.id) &&
                     props.terminalClient !== undefined ? (
@@ -381,11 +383,14 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                         folder={project.folder}
                       />
                     ) : null}
-                    {(project.mode === "work" && project.developerTools?.enabled !== true) ||
+                    {(project.mode === THREAD_ROUTE.folder &&
+                      project.developerTools?.enabled !== true) ||
                     props.terminalClient === undefined ? null : (
                       <span className="shield-servers__row-actions min-w-0 max-w-full flex-wrap">
                         {String(
-                          project.mode === "work" ? props.workProjectId : props.codeProjectId,
+                          project.mode === THREAD_ROUTE.folder
+                            ? props.workProjectId
+                            : props.codeProjectId,
                         ) !== String(project.id) ? (
                           <>
                             <span>Open this Project to run actions and read suggestions.</span>
@@ -417,7 +422,8 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                         )}
                       </span>
                     )}
-                    {(project.mode === "work" && project.developerTools?.enabled !== true) ||
+                    {(project.mode === THREAD_ROUTE.folder &&
+                      project.developerTools?.enabled !== true) ||
                     editingActions !== String(project.id) ? null : (
                       <div className="basis-full min-w-0">
                         <ProjectActionsSection
@@ -425,7 +431,9 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                           project={project}
                           {...(props.terminalClient === undefined ||
                           String(
-                            project.mode === "work" ? props.workProjectId : props.codeProjectId,
+                            project.mode === THREAD_ROUTE.folder
+                              ? props.workProjectId
+                              : props.codeProjectId,
                           ) !== String(project.id)
                             ? {}
                             : { client: props.terminalClient })}
@@ -517,10 +525,17 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                   <OctantSelectField
                     aria-label="Project kind"
                     id={`${fieldId}-mode`}
-                    onValueChange={(next) => setMode(next === "work" ? "work" : "code")}
+                    onValueChange={(next) =>
+                      setMode(
+                        next === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
+                      )
+                    }
                     options={[
-                      { id: "code", label: THREAD_SCOPE_LABELS.code },
-                      { id: "work", label: THREAD_SCOPE_LABELS.work },
+                      {
+                        id: THREAD_ROUTE.checkout,
+                        label: THREAD_SCOPE_LABELS[THREAD_ROUTE.checkout],
+                      },
+                      { id: THREAD_ROUTE.folder, label: THREAD_SCOPE_LABELS[THREAD_ROUTE.folder] },
                     ]}
                     value={mode}
                   />

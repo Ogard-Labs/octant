@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   CHECK_WAIT_STREAM,
@@ -1352,7 +1352,7 @@ export interface CheckoutThreadServiceOptions {
     readonly checkoutId: CodeCheckoutId;
   }) => void;
   readonly onWorkingDirectoryChanged: (scope: {
-    readonly mode: "code";
+    readonly mode: typeof THREAD_ROUTE.checkout;
     readonly projectId: ProjectId;
     readonly threadId: ThreadId;
   }) => Promise<void>;
@@ -2999,7 +2999,8 @@ export class CheckoutThreadService {
     let issue: LinkedIssueRef;
     if (parsed.forge === "linear") {
       const project = this.#persistence.readProject?.(current.projectId);
-      const accountRef = project?.type === "code" ? project.linearTarget?.accountRef : undefined;
+      const accountRef =
+        project?.type === THREAD_ROUTE.checkout ? project.linearTarget?.accountRef : undefined;
       const resolved =
         accountRef === undefined
           ? await links.resolveLinear(parsed.identifier, new AbortController().signal)
@@ -3199,7 +3200,7 @@ export class CheckoutThreadService {
     }
     const project = this.#persistence.readProject?.(current.projectId);
     if (
-      project?.type !== "code" ||
+      project?.type !== THREAD_ROUTE.checkout ||
       project.lifecycle !== "active" ||
       current.lifecycle !== "active"
     ) {
@@ -3266,7 +3267,7 @@ export class CheckoutThreadService {
     }
     const project = this.#persistence.readProject?.(current.projectId);
     if (
-      project?.type !== "code" ||
+      project?.type !== THREAD_ROUTE.checkout ||
       project.lifecycle !== "active" ||
       current.lifecycle !== "active"
     ) {
@@ -3311,7 +3312,7 @@ export class CheckoutThreadService {
   async #projectThreadCommand(
     authenticatedWindowId: WindowId,
     input: {
-      readonly project: Extract<Project, { readonly type: "code" }>;
+      readonly project: Extract<Project, { readonly type: typeof THREAD_ROUTE.checkout }>;
       readonly title: string;
       readonly model: NonNullable<CheckoutSettings["defaultModel"]>;
       readonly modelOptionValues?: ProviderModelOptionValues;
@@ -3413,7 +3414,7 @@ export class CheckoutThreadService {
       throw this.#failure("unauthorized", "This window cannot start a thread in that Project.");
     }
     const project = this.#persistence.readProject?.(input.projectId);
-    if (project?.type !== "code" || project.lifecycle !== "active") {
+    if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") {
       throw this.#failure("unavailable", "The Project is unavailable.");
     }
     const settings = this.#persistence.readCheckoutSettings()?.settings ?? this.#defaultSettings();
@@ -3482,9 +3483,10 @@ export class CheckoutThreadService {
       );
     }
     const project = this.#persistence.readProject?.(input.projectId);
-    const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
+    const revision =
+      project?.type === THREAD_ROUTE.checkout ? project.bindingHistory.at(-1) : undefined;
     if (
-      project?.type !== "code" ||
+      project?.type !== THREAD_ROUTE.checkout ||
       project.origin === "scratch" ||
       project.lifecycle !== "active" ||
       revision === undefined ||
@@ -3786,7 +3788,7 @@ export class CheckoutThreadService {
           live.bindingRevisionId !== current.bindingRevisionId ||
           live.checkoutId !== current.checkoutId ||
           this.#moveHeld?.(current.id) ||
-          project?.type !== "code" ||
+          project?.type !== THREAD_ROUTE.checkout ||
           project.lifecycle !== "active" ||
           project.bindingHistory.at(-1)?.revisionId !== current.bindingRevisionId ||
           project.bindingHistory.at(-1)?.currentBinding.canonicalRoot !==
@@ -4192,7 +4194,7 @@ export class CheckoutThreadService {
           modelId: command.modelId,
           request: {
             kind: "mentions",
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             threadId: String(current.id),
             modelsFor: command.providerInstanceId,
           },
@@ -4289,7 +4291,7 @@ export class CheckoutThreadService {
     if (checkWait) executionContext?.checkWaits?.follow(checkWait);
     if (command.kind === THREAD_COMMAND.checkout.changeWorkingDirectory) {
       await this.#onWorkingDirectoryChanged({
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: current.projectId,
         threadId: current.id,
       }).catch(() => undefined);
@@ -4542,7 +4544,7 @@ export class CheckoutThreadService {
       throw this.#failure("unauthorized", "This window cannot open the Project conversation.");
     }
     const project = this.#persistence.readProject?.(projectId);
-    if (project?.type !== "code" || project.lifecycle !== "active") {
+    if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") {
       throw this.#failure("unavailable", "The Project is unavailable.");
     }
     const existing = this.#boundConversation(projectId);
@@ -4597,7 +4599,7 @@ export class CheckoutThreadService {
       throw this.#failure("unauthorized", "This window cannot read the Project conversation.");
     const project = this.#persistence.readProject?.(command.projectId);
     if (
-      project?.type === "code" &&
+      project?.type === THREAD_ROUTE.checkout &&
       project.lifecycle === "active" &&
       this.#projectReportPage !== undefined
     ) {
@@ -5612,7 +5614,7 @@ export class CheckoutThreadService {
       if (
         resolveStrict({
           thread: command.thread,
-          project: project?.type === "code" ? project : undefined,
+          project: project?.type === THREAD_ROUTE.checkout ? project : undefined,
           settings: this.#persistence.readCheckoutSettings()?.settings,
         })
       )
@@ -6799,7 +6801,7 @@ export class CheckoutThreadService {
     const project = this.#persistence.readProject?.(thread.projectId);
     return resolveStrict({
       thread,
-      project: project?.type === "code" ? project : undefined,
+      project: project?.type === THREAD_ROUTE.checkout ? project : undefined,
       settings: this.#persistence.readCheckoutSettings()?.settings,
     });
   }
@@ -6814,7 +6816,9 @@ export class CheckoutThreadService {
     }
     const project = this.#persistence.readProject?.(thread.projectId);
     const folders =
-      project === undefined || project.type === "chat" ? [] : projectExtraFolderRoots(project);
+      project === undefined || project.type === THREAD_ROUTE.text
+        ? []
+        : projectExtraFolderRoots(project);
     return folders.length === 0 ? {} : { extraFolders: folders };
   }
 
@@ -7855,7 +7859,7 @@ export class CheckoutThreadService {
     ))
       ? this.#persistence.readProject?.(command.projectId)
       : undefined;
-    if (source?.type !== "code" || destination === undefined) {
+    if (source?.type !== THREAD_ROUTE.checkout || destination === undefined) {
       throw this.#failure("invalid", THREAD_MOVE_REFUSALS["destination-unavailable"]);
     }
     if (
@@ -7871,18 +7875,22 @@ export class CheckoutThreadService {
     );
     const decision = decideThreadMove({
       thread: { lifecycle: current.lifecycle, ...signals },
-      source: { id: String(source.id), mode: "code", folder: source.binding.canonicalRoot },
+      source: {
+        id: String(source.id),
+        mode: THREAD_ROUTE.checkout,
+        folder: source.binding.canonicalRoot,
+      },
       destination: {
         id: String(destination.id),
         mode: destination.type,
         lifecycle: destination.lifecycle,
-        folder: destination.type === "chat" ? "" : destination.binding.canonicalRoot,
+        folder: destination.type === THREAD_ROUTE.text ? "" : destination.binding.canonicalRoot,
       },
     });
     if (decision.status === "refused") {
       throw this.#failure("invalid", THREAD_MOVE_REFUSALS[decision.reason]);
     }
-    if (destination.type !== "code") {
+    if (destination.type !== THREAD_ROUTE.checkout) {
       throw this.#failure("invalid", THREAD_MOVE_REFUSALS["different-mode"]);
     }
     if (source.origin === "scratch" || destination.origin === "scratch") {
@@ -8183,7 +8191,7 @@ export class CheckoutThreadService {
         // a host without a Project read (tests, a route service) relies on that.
         projectActive:
           this.#persistence.readProject === undefined ||
-          (project?.type === "code" && project.lifecycle === "active"),
+          (project?.type === THREAD_ROUTE.checkout && project.lifecycle === "active"),
       },
       make: command.coordinator,
       coordinatorsInProject,
@@ -8425,13 +8433,13 @@ export class CheckoutThreadService {
       let root: string | undefined;
       try {
         root =
-          project?.type === "code"
+          project?.type === THREAD_ROUTE.checkout
             ? approvedWorkingFolderRoot(project, current.workingFolderId)
             : undefined;
       } catch {
         root = undefined;
       }
-      if (project?.type !== "code" || root !== project.binding.canonicalRoot) {
+      if (project?.type !== THREAD_ROUTE.checkout || root !== project.binding.canonicalRoot) {
         return refused("working-folder");
       }
     }
@@ -8655,7 +8663,7 @@ export class CheckoutThreadService {
     }
     const checkout = this.#persistence.readCodeCheckout(current.checkoutId);
     const project = this.#persistence.readProject?.(current.projectId);
-    if (checkout === undefined || project?.type !== "code") return { status: "own" };
+    if (checkout === undefined || project?.type !== THREAD_ROUTE.checkout) return { status: "own" };
     // As for a move: a worktree is made from the Project's main folder, so a
     // task working in another of its folders would keep editing that one.
     if (current.workingFolderId !== undefined) {
@@ -8824,7 +8832,7 @@ export class CheckoutThreadService {
     actor?: EventActor,
   ): void {
     if (change.from === change.to) return;
-    const payload = { surface: "code" as const, ...change };
+    const payload = { surface: THREAD_ROUTE.checkout, ...change };
     const [eventName, body] = guardrailLowered(change.from, change.to)
       ? ([GUARDRAIL_LEVEL_LOWERED, decodeGuardrailLevelLowered(payload)] as const)
       : threadAccessRaised(change.from, change.to)
@@ -9113,7 +9121,7 @@ export class CheckoutThreadService {
     thread?: ThreadWithCheckout,
   ): (() => void) | undefined {
     const project = this.#persistence.readProject?.(projectId);
-    if (project?.type !== "code" || project.origin !== "scratch") return undefined;
+    if (project?.type !== THREAD_ROUTE.checkout || project.origin !== "scratch") return undefined;
     const check = () => {
       if (
         isRoutineHostScope(windowId) ||
@@ -9131,7 +9139,7 @@ export class CheckoutThreadService {
       }
       const live = this.#persistence.readProject?.(projectId);
       if (
-        live?.type !== "code" ||
+        live?.type !== THREAD_ROUTE.checkout ||
         live.origin !== "scratch" ||
         live.version !== project.version ||
         live.lifecycle !== "active" ||
@@ -9216,7 +9224,7 @@ export class CheckoutThreadService {
   ): ProviderExecutionPolicy {
     const project = this.#persistence.readProject?.(projectId);
     const standing: ProviderExecutionPolicy =
-      project?.type === "code" && project.codeAccessPersistence === "project-default"
+      project?.type === THREAD_ROUTE.checkout && project.codeAccessPersistence === "project-default"
         ? "full-access"
         : "auto-accept-edits";
     // A profile that only matches what the person already asked for is not
@@ -9254,7 +9262,7 @@ export class CheckoutThreadService {
     }
     const project = this.#persistence.readProject?.(thread.projectId);
     const sandboxed = defaultFullAccessSandboxFor({
-      project: project?.type === "code" ? project : undefined,
+      project: project?.type === THREAD_ROUTE.checkout ? project : undefined,
       settings: this.#persistence.readCheckoutSettings()?.settings,
     });
     return sandboxed ? decodeThreadWithCheckout({ ...thread, fullAccessSandbox: true }) : thread;
@@ -9262,7 +9270,7 @@ export class CheckoutThreadService {
 
   #projectAccessLimit(projectId: ProjectId): ProjectAccessLimit | undefined {
     const project = this.#persistence.readProject?.(projectId);
-    return project?.type === "code" ? project.accessLimit : undefined;
+    return project?.type === THREAD_ROUTE.checkout ? project.accessLimit : undefined;
   }
 
   /** Refuses a level asked for above the Project's highest, before anything changes. */
@@ -9395,7 +9403,7 @@ export class CheckoutThreadService {
     if (
       !profileScopeApplies({
         scope: binding.scope,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: String(input.projectId),
         threadId: String(input.threadId),
       })
@@ -9407,7 +9415,7 @@ export class CheckoutThreadService {
     }
     const applied = applyProfileToThread({
       profile: binding.profile,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       modelId: input.modelId,
       requestedExecutionPolicy: input.requestedExecutionPolicy,
       requestedPermissionPersistence: input.requestedPermissionPersistence,
@@ -9518,7 +9526,7 @@ export class CheckoutThreadService {
       );
     }
     const project = this.#persistence.readProject?.(projectId);
-    if (this.#terminalSessions === undefined || project?.type !== "code") {
+    if (this.#terminalSessions === undefined || project?.type !== THREAD_ROUTE.checkout) {
       throw this.#failure("unavailable", "Terminal sessions are unavailable for this Project.");
     }
     const prepared = await this.#terminalSessions.prepare(

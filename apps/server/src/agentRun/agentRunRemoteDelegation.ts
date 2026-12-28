@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   HubMemberId as HubMemberIdSchema,
   decodeAgentRunParentThreadId,
@@ -247,7 +249,7 @@ function authorizeParentForRemoteHelper(options: AgentRunDelegationOptions):
     ok: true,
     parent,
     ceiling:
-      options.mode === "chat"
+      options.mode === THREAD_ROUTE.text
         ? "plan"
         : folderThreadAccessOfPosture(parent.liveAuthority.executionPolicy),
   };
@@ -272,7 +274,7 @@ function parentFolderThreadAccess(
       message: refusal,
     };
   }
-  if (options.mode === "chat") {
+  if (options.mode === THREAD_ROUTE.text) {
     if (requestedLevel !== undefined && requestedLevel !== "plan") {
       return {
         ok: false,
@@ -313,7 +315,7 @@ export async function listLinkedCapabilityMembers(
     readonly projects?: ReadonlyArray<{
       readonly projectId: string;
       readonly name: string;
-      readonly mode: "work" | "code";
+      readonly mode: FolderBoundRoute;
     }>;
   }>
 > {
@@ -577,7 +579,7 @@ export async function startRemoteAgentRunDelegation(input: {
   }
 
   let projectId: ProjectId | undefined;
-  let targetMode: "code" | "work" | undefined;
+  let targetMode: FolderBoundRoute | undefined;
   const caps =
     port.remote.capabilities === undefined
       ? { status: "refused" as const, kind: "unsupported" as const }
@@ -611,7 +613,7 @@ export async function startRemoteAgentRunDelegation(input: {
     }
     const modeFilter: ThreadRoute = options.mode;
     const modeMatches =
-      modeFilter === "code" || modeFilter === "work"
+      modeFilter === THREAD_ROUTE.checkout || modeFilter === THREAD_ROUTE.folder
         ? offeredProjects.filter((entry) => entry.mode === modeFilter)
         : offeredProjects;
     const candidates = modeMatches.length > 0 ? modeMatches : offeredProjects;
@@ -680,7 +682,7 @@ export async function startRemoteAgentRunDelegation(input: {
         ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
         ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
         ...(input.optionsRecord === undefined ? {} : { options: input.optionsRecord }),
-        ...(targetMode === "work"
+        ...(targetMode === THREAD_ROUTE.folder
           ? {}
           : {
               workspaceStrategy: isolation === "shared" ? { type: "root" } : { type: "worktree" },

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -190,8 +191,10 @@ export function LinearConnectionSettings({
   const bindableProjects = useMemo(
     () =>
       (projects ?? []).filter(
-        (project): project is Exclude<ProjectSummary, { readonly type: "chat" }> =>
-          project.type !== "chat" && project.lifecycle === "active",
+        (
+          project,
+        ): project is Exclude<ProjectSummary, { readonly type: typeof THREAD_ROUTE.text }> =>
+          project.type !== THREAD_ROUTE.text && project.lifecycle === "active",
       ),
     [projects],
   );
@@ -950,7 +953,9 @@ interface SingleAccountProps {
   readonly snapshot: IntegrationAuthenticationSnapshot;
   readonly client: IntegrationClient;
   readonly projects?: ReadonlyArray<ProjectSummary> | undefined;
-  readonly bindableProjects: ReadonlyArray<Exclude<ProjectSummary, { readonly type: "chat" }>>;
+  readonly bindableProjects: ReadonlyArray<
+    Exclude<ProjectSummary, { readonly type: typeof THREAD_ROUTE.text }>
+  >;
   readonly onProjectLinearTargetChange?: LinearConnectionSettingsProps["onProjectLinearTargetChange"];
   readonly focusedId?: string | undefined;
   readonly refreshing: boolean;

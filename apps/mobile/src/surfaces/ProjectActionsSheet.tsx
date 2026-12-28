@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import {
@@ -100,7 +101,9 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
       .then((summary) => {
         if (!active) return;
         const saved =
-          summary !== undefined && summary.type !== "chat" ? (summary.actions ?? []) : [];
+          summary !== undefined && summary.type !== THREAD_ROUTE.text
+            ? (summary.actions ?? [])
+            : [];
         setActions(saved);
         setError(undefined);
       })

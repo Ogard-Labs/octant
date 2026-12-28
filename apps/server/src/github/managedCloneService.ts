@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
@@ -68,25 +70,28 @@ export interface ManagedCloneProjectionPort {
 
 /** Narrow port for validating host Code Project folder roots. */
 export interface ManagedCloneRootValidatorPort {
-  validate(projectType: "code", path: string): Promise<CanonicalProjectBinding>;
+  validate(
+    projectType: typeof THREAD_ROUTE.checkout,
+    path: string,
+  ): Promise<CanonicalProjectBinding>;
 }
 
 /** Narrow port for issuing and consuming host folder-binding receipts. */
 export interface ManagedCloneBindingReceiptPort {
   issue(input: {
     readonly windowId: WindowId;
-    readonly projectType: "code";
+    readonly projectType: typeof THREAD_ROUTE.checkout;
     readonly canonicalBinding: CanonicalProjectBinding;
     readonly now: number;
   }): {
     readonly receiptId: BindingReceiptId;
-    readonly projectType: "work" | "code";
+    readonly projectType: FolderBoundRoute;
     readonly expiresAt: number;
   };
   consume(input: {
     readonly receiptId: string;
     readonly authenticatedWindowId: WindowId;
-    readonly projectType: "code";
+    readonly projectType: typeof THREAD_ROUTE.checkout;
     readonly now: number;
   }): CanonicalProjectBinding;
 }
@@ -833,7 +838,7 @@ export class ManagedCloneService {
       binding = this.#bindingReceiptStore.consume({
         receiptId,
         authenticatedWindowId: windowId,
-        projectType: "code",
+        projectType: THREAD_ROUTE.checkout,
         now: this.#now(),
       });
     } catch (error) {
@@ -846,7 +851,10 @@ export class ManagedCloneService {
       };
     }
     try {
-      const parent = await this.#projectRootPort.validate("code", binding.canonicalRoot);
+      const parent = await this.#projectRootPort.validate(
+        THREAD_ROUTE.checkout,
+        binding.canonicalRoot,
+      );
       return { kind: "ready", canonicalRoot: parent.canonicalRoot };
     } catch {
       return {
@@ -1342,10 +1350,13 @@ export class ManagedCloneService {
   ): Promise<GithubCloneCommandResponse> {
     let receipt: BindingReceipt;
     try {
-      const canonicalBinding = await this.#projectRootPort.validate("code", canonicalRootCandidate);
+      const canonicalBinding = await this.#projectRootPort.validate(
+        THREAD_ROUTE.checkout,
+        canonicalRootCandidate,
+      );
       receipt = this.#bindingReceiptStore.issue({
         windowId,
-        projectType: "code",
+        projectType: THREAD_ROUTE.checkout,
         canonicalBinding,
         now: this.#now(),
       });
@@ -1382,7 +1393,7 @@ export class ManagedCloneService {
     );
     return this.#respondOperation(completed, {
       receiptId: receipt.receiptId,
-      projectType: "code",
+      projectType: THREAD_ROUTE.checkout,
       expiresAt: receipt.expiresAt,
     });
   }
@@ -1815,7 +1826,7 @@ export class ManagedCloneService {
     operation: GithubCloneOperation,
     binding?: {
       readonly receiptId: string;
-      readonly projectType: "code";
+      readonly projectType: typeof THREAD_ROUTE.checkout;
       readonly expiresAt: number;
     },
   ): GithubCloneCommandResponse {

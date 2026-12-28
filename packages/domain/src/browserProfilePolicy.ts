@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ANY_BROWSER_ORIGIN,
   decodeBrowserAccountProfileId,
@@ -151,7 +152,7 @@ export function evaluateBrowserProfileUse(input: {
     );
   }
   if (input.authority !== undefined) {
-    if (input.authority.mode === "chat") {
+    if (input.authority.mode === THREAD_ROUTE.text) {
       return refused("profile-unavailable", "This thread has no Browser profiles.");
     }
     if (

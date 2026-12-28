@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeExtensionPackageManifest,
   type ExtensionActivationState,
@@ -40,7 +41,11 @@ export const BUNDLED_TYPESCRIPT_LANGUAGE_SERVER: ExtensionPackageManifest =
     source: { kind: "bundled", sourceRef: "app:language-server-typescript" },
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "Apache-2.0" },
-    compatibility: { platforms: ["macos", "linux"], modes: ["code"], providerFamilies: [] },
+    compatibility: {
+      platforms: ["macos", "linux"],
+      modes: [THREAD_ROUTE.checkout],
+      providerFamilies: [],
+    },
     declaredCapabilities: ["filesystem"],
     primaryComponentId: LANGUAGE_SERVER_COMPONENT_ID,
     components: [

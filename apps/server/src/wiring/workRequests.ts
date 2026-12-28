@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readAgentThread } from "../threadReadAuthority";
 import { decisionKeyFor } from "../turnDecisions/decisionHistory";
 import { ChatDecisionSuggestions } from "../turnDecisions/chatDecisionSuggestions";
@@ -275,7 +276,8 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     workRequestService.interruptProject(project.id);
   });
   projectService.onAccessLimitChanged((project, actor) => {
-    if (project.type === "work") folderThreadService.lowerThreadsToProjectLimit(project.id, actor);
+    if (project.type === THREAD_ROUTE.folder)
+      folderThreadService.lowerThreadsToProjectLimit(project.id, actor);
   });
   const workRequestApplication = new WorkRequestApplicationService({
     requests: workRequestService,
@@ -309,7 +311,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           const thread = readAgentThread(persistence, threadId);
           if (!thread || !hasThreadFolder(thread)) return undefined;
           return {
-            mode: hasThreadCheckout(thread) ? "code" : "work",
+            mode: hasThreadCheckout(thread) ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
             projectId: thread.projectId,
             lifecycle: thread.lifecycle,
           };
@@ -366,7 +368,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         threadFacts: ({ threadId, mode }) =>
           resolveHarnessThreadFacts({ persistence, folderThreadProjection, threadId, mode }),
         authorizeThread: ({ threadId, mode, windowId: asking }) =>
-          mode === "chat"
+          mode === THREAD_ROUTE.text
             ? folderlessThreadService.listsActiveThread(threadId)
             : windowMayOpenWorkspaceThread({ threadId, windowId: asking }),
       },
@@ -397,13 +399,13 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       const project = persistence.readProject(decodeProjectId(projectId));
       return (
         project !== undefined &&
-        project.type !== "chat" &&
+        project.type !== THREAD_ROUTE.text &&
         isProjectPolicyTargetAllowed(project, providerInstanceId, modelId)
       );
     },
     readOpen: (decision) => {
       if (attention.resolved(decisionKeyFor(decision))) return undefined;
-      if (decision.mode === "work") {
+      if (decision.mode === THREAD_ROUTE.folder) {
         const thread = folderThreadProjection.read(decodeThreadId(decision.threadId));
         if (thread === undefined || thread.lifecycle === "deleted") return undefined;
         const turns = folderTurnProjection.listForThread(thread.id);
@@ -616,13 +618,13 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   const threadListRoutes = createThreadListRouteHandler({
     service: new ThreadListService({
       now: Date.now,
-      chat: {
+      [THREAD_ROUTE.text]: {
         listSearchableThreads: () => folderlessThreadService.listSearchableThreads(),
         navigation: () => folderlessThreadService.navigation(),
         navigationRows: () => folderlessThreadService.navigationRows(),
       },
-      work: folderThreadService,
-      code: routeCheckoutThreadService,
+      [THREAD_ROUTE.folder]: folderThreadService,
+      [THREAD_ROUTE.checkout]: routeCheckoutThreadService,
     }),
     readPositions: (mode) => deps.threadReadPositionService.positions(mode),
     windowAuthorityStore,
@@ -654,7 +656,8 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     project: ProjectSummary | undefined,
     followUp: boolean,
   ): WorkBoardThread => {
-    const currentRevisionId = project?.type === "work" ? project.bindingRevisionId : undefined;
+    const currentRevisionId =
+      project?.type === THREAD_ROUTE.folder ? project.bindingRevisionId : undefined;
     return {
       thread,
       project: { id: thread.projectId, name: project?.name ?? thread.title },
@@ -731,9 +734,9 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   const activeWorkRoutes = createActiveWorkRouteHandler({
     service: new ActiveWorkService({
       readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-      code: codeActiveWorkForWindow,
-      work: workActiveWorkForWindow,
-      chat: (visibility) =>
+      [THREAD_ROUTE.checkout]: codeActiveWorkForWindow,
+      [THREAD_ROUTE.folder]: workActiveWorkForWindow,
+      [THREAD_ROUTE.text]: (visibility) =>
         folderlessThreadService.navigation(visibility).threads.map((thread) => {
           const named =
             thread.projectId === undefined ? undefined : persistence.readProject(thread.projectId);
@@ -823,7 +826,8 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           [...new Set(openThreads.map((thread) => String(thread.projectId)))].map(
             async (projectId) => {
               const project = projectById.get(projectId);
-              if (project?.type !== "work" || !workProjectKeepsStatusFile(project)) return;
+              if (project?.type !== THREAD_ROUTE.folder || !workProjectKeepsStatusFile(project))
+                return;
               dueByProject.set(
                 projectId,
                 await workProjectStatusReader.hasDueItems(

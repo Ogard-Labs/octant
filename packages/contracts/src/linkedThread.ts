@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ExecutionResolutionReceipt } from "./agentProfile";
@@ -75,8 +76,8 @@ export const LinkedThreadScope = Schema.Struct({
   workspace: LinkedThreadWorkspaceScope,
 }).check(
   Schema.makeFilter((scope) => {
-    if (scope.mode === "chat") return scope.workspace.kind === "chat-virtual";
-    if (scope.mode === "work") return scope.workspace.kind === "work-root";
+    if (scope.mode === THREAD_ROUTE.text) return scope.workspace.kind === "chat-virtual";
+    if (scope.mode === THREAD_ROUTE.folder) return scope.workspace.kind === "work-root";
     return scope.workspace.kind === "code-worktree";
   }),
 );

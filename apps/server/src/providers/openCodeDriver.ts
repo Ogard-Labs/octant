@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { managedToolAnswer } from "./managedToolAnswer";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
@@ -663,9 +664,9 @@ const capabilities = {
   // read (`openCodeCapabilities`); on an older release the session runs and
   // only a request to compact it is refused as too old.
   sessionCompaction: {
-    chat: "unavailable",
-    work: "unavailable",
-    code: "unavailable",
+    [THREAD_ROUTE.text]: "unavailable",
+    [THREAD_ROUTE.folder]: "unavailable",
+    [THREAD_ROUTE.checkout]: "unavailable",
   },
   // Claimed once the probe reads a release that takes `compaction.background`
   // (`openCodeCapabilities`); an external server never claims it.
@@ -802,7 +803,11 @@ function openCodeCapabilities(
     approvals: "supported",
     userQuestions: "supported",
     fileChanges: native ? "supported" : "unsupported",
-    sessionCompaction: { chat: compaction, work: compaction, code: compaction },
+    sessionCompaction: {
+      [THREAD_ROUTE.text]: compaction,
+      [THREAD_ROUTE.folder]: compaction,
+      [THREAD_ROUTE.checkout]: compaction,
+    },
     // A server Octant starts takes the Background compaction switch from the
     // release that reads `compaction.background`; an external one overrides
     // this as unsupported.
@@ -814,10 +819,10 @@ function openCodeCapabilities(
       ? {}
       : {
           turnModes: {
-            chat: "unsupported",
+            [THREAD_ROUTE.text]: "unsupported",
             plan: "unsupported",
-            work: "supported",
-            code: "supported",
+            [THREAD_ROUTE.folder]: "supported",
+            [THREAD_ROUTE.checkout]: "supported",
             unsupportedReason: "host-confinement",
           },
         }),
@@ -2155,7 +2160,7 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
             options,
             projectRoot,
             [],
-            probesTurnJail ? "code" : "chat",
+            probesTurnJail ? THREAD_ROUTE.checkout : THREAD_ROUTE.text,
             probesTurnJail ? "approval-gated" : "plan",
             `sessions\u0000${projectRoot}`,
           ).pipe(
@@ -2192,7 +2197,7 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
                 const server = yield* options.process.start({
                   binaryPath: options.binaryPath,
                   cwd: projectRoot,
-                  mode: "work",
+                  mode: THREAD_ROUTE.folder,
                   executionPolicy: "approval-gated",
                   // Windows cannot start a Strict Work process. Only use its
                   // regular launch for a non-Strict selection. No session is
@@ -2261,10 +2266,10 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
                   backgroundCompaction: "unsupported",
                   sessionCompaction: { ...available.sessionCompaction, chat: "unavailable" },
                   turnModes: {
-                    chat: "unsupported",
+                    [THREAD_ROUTE.text]: "unsupported",
                     plan: "unsupported",
-                    work: "supported",
-                    code: "supported",
+                    [THREAD_ROUTE.folder]: "supported",
+                    [THREAD_ROUTE.checkout]: "supported",
                     unsupportedReason: "host-confinement",
                   },
                 },
@@ -2304,7 +2309,7 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
               options,
               projectRoot,
               bridge === undefined ? [] : [bridge.port],
-              probesTurnJail ? "code" : "chat",
+              probesTurnJail ? THREAD_ROUTE.checkout : THREAD_ROUTE.text,
               probesTurnJail ? "approval-gated" : "plan",
             );
             const client = clientFactory(runtime, projectRoot);
@@ -2422,8 +2427,8 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
               { ...options, ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }) },
               clientFactory,
               projectRoot,
-              mode === "chat" ? [] : extraFolders,
-              mode ?? "code",
+              mode === THREAD_ROUTE.text ? [] : extraFolders,
+              mode ?? THREAD_ROUTE.checkout,
               clock,
               makeCorrelation,
               retained,
@@ -2438,7 +2443,7 @@ function acquireRuntime(
   options: OpenCodeDriverOptions,
   projectRoot: string,
   loopbackPorts: ReadonlyArray<number> = [],
-  probeMode: ThreadRoute = "chat",
+  probeMode: ThreadRoute = THREAD_ROUTE.text,
   probePolicy: ProviderExecutionPolicy = "plan",
   lease?: string,
 ) {
@@ -2561,7 +2566,7 @@ function makeConnection(
 ): Effect.Effect<ProviderConnection, never, Scope.Scope> {
   return Effect.gen(function* () {
     const platform = options.platform ?? process.platform;
-    const windowsChatDenyAll = mode === "chat" && platform === "win32";
+    const windowsChatDenyAll = mode === THREAD_ROUTE.text && platform === "win32";
     const events = yield* PubSub.unbounded<ProviderRuntimeEvent>();
     const sessionsBySource = new Map<string, SessionState>();
     /**
@@ -2638,7 +2643,7 @@ function makeConnection(
      */
     const observeSessionCommands = (): Effect.Effect<void> => {
       const list = client?.commands;
-      if (mode === "chat" || list === undefined) return Effect.void;
+      if (mode === THREAD_ROUTE.text || list === undefined) return Effect.void;
       return Effect.promise(() =>
         list().then(
           (commands) => {
@@ -4927,7 +4932,7 @@ function failClosedEvent(
   // as in OpenCode itself. Plan and Windows Chat never take it.
   if (
     state.executionPolicy !== "plan" &&
-    !(mode === "chat" && platform === "win32") &&
+    !(mode === THREAD_ROUTE.text && platform === "win32") &&
     openCodeOwnRulesAllow(state.own.rules, "edit", [event.path, file])
   ) {
     return event;
@@ -5551,7 +5556,7 @@ export function agentPermissionRules(
   strict = true,
   ownOutsideFolderRules: ReadonlyArray<PermissionV2Rule> = [],
 ): PermissionV2Ruleset {
-  if (mode === "chat" && platform === "win32") {
+  if (mode === THREAD_ROUTE.text && platform === "win32") {
     return [{ action: "*", resource: "*", effect: "deny" }];
   }
   let rules: PermissionV2Ruleset;
@@ -5714,7 +5719,7 @@ export function sessionPermissionRules(
   platform: NodeJS.Platform = process.platform,
   strict = true,
 ): PermissionV2Ruleset {
-  if (mode === "chat" && platform === "win32") {
+  if (mode === THREAD_ROUTE.text && platform === "win32") {
     const chatRules: PermissionV2Ruleset = [
       { action: "*", resource: "*", effect: "deny" },
       { action: "question", resource: "*", effect: "allow" },

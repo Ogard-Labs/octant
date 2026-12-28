@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   listedThread,
   projectThread,
@@ -91,7 +92,7 @@ export const CODE_PLANNER_AGGREGATE_TYPE = "code-planner";
 export const CODE_PLANNER_PROPOSAL_AGGREGATE_TYPE = "code-planner-proposal";
 
 export class CheckoutThreadProjection implements Projection {
-  readonly name = "code";
+  readonly name = THREAD_ROUTE.checkout;
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
 
   reset(connection: SqliteConnection): void {
@@ -744,7 +745,7 @@ export function readThreadWithCheckout(
   connection: SqliteConnection,
   threadId: ThreadId,
 ): ThreadWithCheckout | undefined {
-  const thread = readThreadSnapshot(connection, threadId, "code");
+  const thread = readThreadSnapshot(connection, threadId, THREAD_ROUTE.checkout);
   return thread && hasThreadCheckout(thread) ? thread : undefined;
 }
 

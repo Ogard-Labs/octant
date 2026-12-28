@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import path from "node:path";
 import {
   MAX_CODE_OPERATION_SUMMARY_BYTES,
@@ -127,14 +129,18 @@ export interface CrossProjectLaunchDeps {
       readonly workspaceStrategy?: ThreadWorkspaceStrategy;
     },
   ) => Promise<
-    | { readonly status: "started"; readonly mode: "work" | "code"; readonly threadId: string }
+    | {
+        readonly status: "started";
+        readonly mode: FolderBoundRoute;
+        readonly threadId: string;
+      }
     | { readonly status: "not-started"; readonly message: string }
   >;
   /** Sends the thread a turn; false when it did not go. */
   readonly send: (
     windowId: WindowId,
     input: {
-      readonly mode: "work" | "code";
+      readonly mode: FolderBoundRoute;
       readonly threadId: string;
       readonly prompt: string;
       /** The thread that wrote the message, so the new thread's row names it. */
@@ -178,7 +184,7 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
       return fail("project-unavailable", "No thread can be started in that Project now.");
     }
     if (
-      input.mode === "work" &&
+      input.mode === THREAD_ROUTE.folder &&
       input.threads.some(
         (spec) => spec.workspaceStrategy !== undefined || spec.outputSchema !== undefined,
       )
@@ -392,7 +398,7 @@ export interface CrossProjectLaunchHostDeps {
   readonly windowMayStartIn: (windowId: string, project: Project) => boolean;
   /** The model New thread gives in a Project of that mode, when Settings name one. */
   readonly defaultModel: (
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ) => { readonly providerInstanceId: string; readonly modelId: string } | undefined;
   /** Each provider instance and the models it lists now. */
   readonly providerModels: () => ReadonlyArray<OfferedProviderModels>;
@@ -402,7 +408,7 @@ export interface CrossProjectLaunchHostDeps {
   ) => ReadonlyArray<ProviderModelOption> | undefined;
   /** Optional check of whether an explicit provider/model pair satisfies the Project's provider rule. */
   readonly isTargetAllowed?: (
-    project: Exclude<Project, { readonly type: "chat" }>,
+    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
     providerInstanceId: string,
     modelId: string,
   ) => boolean;
@@ -422,12 +428,16 @@ export interface CrossProjectLaunchHostDeps {
     };
     readonly launchDecidedByHost: true;
   }) => Promise<
-    | { readonly status: "started"; readonly mode: "work" | "code"; readonly threadId: string }
+    | {
+        readonly status: "started";
+        readonly mode: FolderBoundRoute;
+        readonly threadId: string;
+      }
     | { readonly status: "not-started"; readonly message: string }
   >;
   readonly sendTurn: (input: {
     readonly windowId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
     readonly prompt: string;
     /** Who wrote the message, for the turn's record. */
@@ -452,18 +462,18 @@ export function createCrossProjectLaunchHost(
       const project = deps.readProject(projectId);
       if (project === undefined || project.lifecycle !== "active") return undefined;
       if (!deps.windowMayStartIn(String(windowId), project)) return undefined;
-      if (project.type === "code") {
+      if (project.type === THREAD_ROUTE.checkout) {
         const settings = deps.checkoutSettings() ?? {
           defaultExecutionPolicy: "approval-gated" as const,
         };
         return folderAccessOfMode(defaultPermissionModeFor({ project, settings }));
       }
-      if (project.type !== "work") return undefined;
+      if (project.type !== THREAD_ROUTE.folder) return undefined;
       return workProjectNewThreadAccess(project, deps.workDefaultAccess());
     },
     admitEntry: (_windowId, projectId, spec) => {
       const project = deps.readProject(projectId);
-      if (project === undefined || project.type === "chat") {
+      if (project === undefined || project.type === THREAD_ROUTE.text) {
         return { status: "refused", message: "No thread can be started in that Project now." };
       }
       // A named model must be one the Project's provider rule admits; when no

@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   findThreadWithFolderGrant,
   type FolderThreadClient,
@@ -36,8 +36,11 @@ import type {
   UsageQueryFilter,
 } from "@octant/client-runtime";
 
-type FolderWorkspaceTab = Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "work" }>;
-type WorkProject = Extract<ProjectSummary, { readonly type: "work" }>;
+type FolderWorkspaceTab = Extract<
+  WorkspaceTab,
+  { readonly kind: "thread"; readonly mode: typeof THREAD_ROUTE.folder }
+>;
+type WorkProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.folder }>;
 
 export interface FolderEnvironmentProps {
   /** Where the thread runs and how it moves to another computer; absent, no computer row. */
@@ -86,7 +89,8 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
     if (initialThread !== undefined && String(initialThread.id) === String(props.tab.threadId)) {
       const initialProject = props.projects.find(
         (entry): entry is WorkProject =>
-          entry.type === "work" && String(entry.id) === String(initialThread.projectId),
+          entry.type === THREAD_ROUTE.folder &&
+          String(entry.id) === String(initialThread.projectId),
       );
       setProject(initialProject);
       setThread(initialThread);
@@ -100,7 +104,8 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
         if (cancelled) return;
         const candidate = props.projects.find(
           (entry): entry is WorkProject =>
-            entry.type === "work" && String(entry.id) === String(nextThread?.projectId),
+            entry.type === THREAD_ROUTE.folder &&
+            String(entry.id) === String(nextThread?.projectId),
         );
         setProject(candidate);
         setThread(nextThread);
@@ -240,7 +245,7 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
         add={add}
         contextSubjectKey={`thread.folder:${String(props.tab.threadId)}`}
         {...(folderRows.length === 0 ? {} : { folder: folderRows })}
-        mode="work"
+        mode={THREAD_ROUTE.folder}
         open={environmentOpen}
         running={
           <>
@@ -267,7 +272,7 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
             {props.automationClient === undefined || project === undefined ? null : (
               <EnvironmentRoutines
                 client={props.automationClient}
-                mode="work"
+                mode={THREAD_ROUTE.folder}
                 {...(props.onOpenRoutine === undefined
                   ? {}
                   : { onOpenRoutine: props.onOpenRoutine })}

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useState } from "react";
 import {
   useWorkflowRunsAccess,
@@ -9,7 +10,7 @@ const UNKNOWN: WorkflowTurnOwnerRead = { status: "unknown" };
 const LOADING: WorkflowTurnOwnerRead = { status: "loading" };
 
 const identityKey = (turn: WorkflowTurnIdentity): string =>
-  turn.mode === "work"
+  turn.mode === THREAD_ROUTE.folder
     ? `work:${turn.threadId}:${turn.turnId}`
     : `code:${turn.threadId}:${turn.operationId}`;
 

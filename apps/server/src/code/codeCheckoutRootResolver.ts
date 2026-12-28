@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeRepositoryId,
   type CodeCheckoutId,
@@ -82,7 +83,7 @@ export function isExternalLinkedWorktreeCheckout(input: {
   if (input.loadExternalLinkedWorktreeSync?.(String(checkout.id)) !== undefined) {
     return true;
   }
-  if (project?.type !== "code") return false;
+  if (project?.type !== THREAD_ROUTE.checkout) return false;
   const revision = project.bindingHistory.at(-1);
   if (revision === undefined || String(revision.revisionId) !== String(thread.bindingRevisionId)) {
     return false;
@@ -188,7 +189,7 @@ export interface ResolveCodeCheckoutRootInput {
 }
 
 function projectCoversRepository(
-  project: Extract<Project, { readonly type: "code" }>,
+  project: Extract<Project, { readonly type: typeof THREAD_ROUTE.checkout }>,
   repoPath: string,
 ): { readonly covered: boolean; readonly owningExtraFolder?: string } {
   const repositoryRoot = project.binding.canonicalRoot;
@@ -292,7 +293,11 @@ export async function resolveCodeCheckoutRoot(
   input: ResolveCodeCheckoutRootInput,
 ): Promise<ResolvedCodeCheckoutRoot | undefined> {
   const { thread, checkout, project } = input;
-  if (checkout === undefined || project?.type !== "code" || project.lifecycle !== "active") {
+  if (
+    checkout === undefined ||
+    project?.type !== THREAD_ROUTE.checkout ||
+    project.lifecycle !== "active"
+  ) {
     return undefined;
   }
   const revision = project.bindingHistory.at(-1);
@@ -474,7 +479,11 @@ export function resolveCodeCheckoutRootPathSync(input: {
   ) => ExternalLinkedWorktreeBinding | undefined;
 }): string | undefined {
   const { thread, checkout, project } = input;
-  if (checkout === undefined || project?.type !== "code" || project.lifecycle !== "active") {
+  if (
+    checkout === undefined ||
+    project?.type !== THREAD_ROUTE.checkout ||
+    project.lifecycle !== "active"
+  ) {
     return undefined;
   }
   const revision = project.bindingHistory.at(-1);

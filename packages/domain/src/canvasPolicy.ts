@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CanvasFlowScreen } from "@octant/contracts/canvas";
 import {
   resolveCanvasMetricFromSpreadsheet,
@@ -1582,14 +1583,18 @@ function validateDesign(
     // An inline reply freezes its screenshots when published. Ordinary
     // designs keep their live file references.
     if (asset.source.kind === "kept-image") {
-      if (mode !== "chat" && block.blockId === "inline-visual" && block.size === "document")
+      if (
+        mode !== THREAD_ROUTE.text &&
+        block.blockId === "inline-visual" &&
+        block.size === "document"
+      )
         continue;
       reject(
         "design-asset-refused",
         `Artifact design ${block.blockId} asset ${id} names a kept copy; a design names a Project file, a capture, or a generated image.`,
       );
     }
-    if (mode === "chat") {
+    if (mode === THREAD_ROUTE.text) {
       reject(
         "design-asset-refused",
         asset.source.kind === "project-file"
@@ -1724,7 +1729,7 @@ function validateImageSource(
   block: Extract<CanvasBlock, { readonly kind: "image" }>,
   mode: CanvasDefinition["provenance"]["mode"],
 ): void {
-  if (mode !== "chat") return;
+  if (mode !== THREAD_ROUTE.text) return;
   if (block.keptImage !== undefined) {
     reject(
       "image-source-refused",

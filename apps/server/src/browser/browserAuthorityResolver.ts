@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { createHash } from "node:crypto";
@@ -52,7 +53,7 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
     threadId: BrowserThreadId,
     mode: ToolActionAuthority["mode"],
   ): ToolActionAuthority | undefined {
-    if (mode === "chat") {
+    if (mode === THREAD_ROUTE.text) {
       const thread = readToolEnabledThreadWithoutFolder(
         this.#options.persistence,
         decodeThreadId(threadId),
@@ -68,13 +69,13 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
         extension: { kind: "core" },
       };
     }
-    if (mode === "work") {
+    if (mode === THREAD_ROUTE.folder) {
       const thread = this.#options.folderThreads.read(decodeThreadId(threadId));
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       const project = this.#options.persistence.readProject(thread.projectId);
       const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);
       if (
-        project?.type !== "work" ||
+        project?.type !== THREAD_ROUTE.folder ||
         project.lifecycle !== "active" ||
         provider?.enabled !== true
       ) {
@@ -100,7 +101,11 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
     if (thread === undefined || thread.lifecycle !== "active") return undefined;
     const project = this.#options.persistence.readProject(thread.projectId);
     const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);
-    if (project?.type !== "code" || project.lifecycle !== "active" || provider?.enabled !== true) {
+    if (
+      project?.type !== THREAD_ROUTE.checkout ||
+      project.lifecycle !== "active" ||
+      provider?.enabled !== true
+    ) {
       return undefined;
     }
     const revision = project.bindingHistory.at(-1);

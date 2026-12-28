@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -106,11 +107,13 @@ interface ThreadPullRequestMergeSources {
 export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestMergeSources) {
   function binding(mode: ThreadWakeupMode, threadId: string, forge?: "gitlab") {
     if (
-      forge === "gitlab" ? mode !== "code" || !sources.gitlab?.observeMergeWait : !sources.source()
+      forge === "gitlab"
+        ? mode !== THREAD_ROUTE.checkout || !sources.gitlab?.observeMergeWait
+        : !sources.source()
     )
       return undefined;
     const thread =
-      mode === "code"
+      mode === THREAD_ROUTE.checkout
         ? sources.readCode(decodeThreadId(threadId))
         : sources.readWork(decodeThreadId(threadId));
     if (
@@ -154,7 +157,7 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
       key,
       root,
       thread,
-      profile: project.type === "code" ? project.githubProfile : undefined,
+      profile: project.type === THREAD_ROUTE.checkout ? project.githubProfile : undefined,
     };
   }
 
@@ -243,7 +246,7 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
     try {
       observed = decodeIntegrationPullRequestMergeFact(
         await source.read({
-          ...(mode === "code" && { projectId: current.thread.projectId }),
+          ...(mode === THREAD_ROUTE.checkout && { projectId: current.thread.projectId }),
           // github.com stays unnamed, as sources written before hosts expect.
           ...(connected.host === "github.com" ? {} : { host: connected.host }),
           owner: connected.owner,
@@ -269,7 +272,7 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
       status: "unavailable",
       reason: "The GitLab merge request could not be checked.",
     } as const;
-    const current = binding("code", threadId, "gitlab");
+    const current = binding(THREAD_ROUTE.checkout, threadId, "gitlab");
     const gitlab = sources.gitlab;
     if (
       !current ||
@@ -279,7 +282,7 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
       ("bindingKey" in request && request.bindingKey !== current.key)
     )
       return denied;
-    const stillBound = () => bindingCurrent("code", threadId, current.key, "gitlab");
+    const stillBound = () => bindingCurrent(THREAD_ROUTE.checkout, threadId, current.key, "gitlab");
     // Only the initial lookup uses the calling window. A replay never borrows
     // a new window or resolves the thread's branch a second time.
     const windowId = "windowId" in request ? request.windowId : ROUTINE_HOST_SCOPE_ID;

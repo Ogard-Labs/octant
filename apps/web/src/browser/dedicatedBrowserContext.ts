@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import {
   MAX_BROWSER_TABS_PER_CONTEXT,
@@ -31,7 +32,7 @@ export interface DedicatedBrowserOpenTarget {
 export async function openDedicatedBrowserContext(
   client: BrowserAutomationClient,
   threadId: BrowserThreadId,
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
   target: DedicatedBrowserOpenTarget,
 ): Promise<BrowserContextId> {
   const scope = await client.resolve({ threadId, mode });

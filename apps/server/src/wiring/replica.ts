@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
@@ -243,9 +244,9 @@ export function wireReplica(deps: ReplicaDependencies) {
     // A folder or checkout thread in Plan syncs nothing out; Chat has no Plan.
     planMode: (version) => {
       const provenance = version.definition.provenance;
-      if (provenance.mode === "work")
+      if (provenance.mode === THREAD_ROUTE.folder)
         return folderThreadProjection.read(provenance.threadId as never)?.access === "plan";
-      if (provenance.mode !== "code") return false;
+      if (provenance.mode !== THREAD_ROUTE.checkout) return false;
       return persistence.readThreadWithCheckout(provenance.threadId)?.executionPolicy === "plan";
     },
     destination: () => {
@@ -322,7 +323,7 @@ export function wireReplica(deps: ReplicaDependencies) {
         .readThreadsWithoutFolder()
         .filter((thread) => thread.toolsOff !== true)
         .map((thread) =>
-          facts("chat", {
+          facts(THREAD_ROUTE.text, {
             id: String(thread.id),
             title: thread.title,
             updatedAt: String(thread.updatedAt),
@@ -332,7 +333,7 @@ export function wireReplica(deps: ReplicaDependencies) {
           }),
         ),
       ...folderThreadProjection.list().map((thread) =>
-        facts("work", {
+        facts(THREAD_ROUTE.folder, {
           id: String(thread.id),
           title: thread.title,
           updatedAt: String(thread.updatedAt),
@@ -342,7 +343,7 @@ export function wireReplica(deps: ReplicaDependencies) {
         }),
       ),
       ...persistence.readThreadsWithCheckout().map((thread) =>
-        facts("code", {
+        facts(THREAD_ROUTE.checkout, {
           id: String(thread.id),
           title: thread.title,
           updatedAt: String(thread.updatedAt),

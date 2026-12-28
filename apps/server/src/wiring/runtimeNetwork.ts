@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
@@ -125,9 +126,9 @@ export function resolveRuntimeProject(
     { readonly canonicalRoot: string; readonly bindingRevisionId: string }
   >();
   for (const project of persistence.readProjects()) {
-    if (project.type === "chat" || project.lifecycle !== "active") continue;
+    if (project.type === THREAD_ROUTE.text || project.lifecycle !== "active") continue;
     const bound = project.binding.canonicalRoot;
-    if (project.type === "code") {
+    if (project.type === THREAD_ROUTE.checkout) {
       const revision = project.bindingHistory?.at(-1)?.revisionId;
       if (revision !== undefined) {
         activeCodeProjects.set(String(project.id), {

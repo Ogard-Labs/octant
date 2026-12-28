@@ -1,4 +1,5 @@
-import { ChildWorktreeSnapshot } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { isThreadRoute, ChildWorktreeSnapshot } from "@octant/contracts";
 import { Schema } from "effect";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
@@ -33,16 +34,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isMode(value: unknown): value is ThreadRoute {
-  return value === "chat" || value === "work" || value === "code";
-}
-
 function decodeStored(value: unknown): StoredAgentRunWorkspaceReceipt | undefined {
   if (!isRecord(value) || value.version !== RECEIPT_VERSION) return undefined;
   if (typeof value.receiptId !== "string" || typeof value.parentThreadId !== "string") {
     return undefined;
   }
-  if (typeof value.windowId !== "string" || !isMode(value.mode)) return undefined;
+  if (typeof value.windowId !== "string" || !isThreadRoute(value.mode)) return undefined;
   if (typeof value.confirmed !== "boolean" || typeof value.expiresAt !== "number") return undefined;
   if (typeof value.issuedAt !== "string") return undefined;
   const optionalString = (key: string): string | undefined =>
@@ -184,7 +181,7 @@ export class AgentRunWorkspaceReceiptStore {
         continue;
       }
       if (
-        input.mode === "code" &&
+        input.mode === THREAD_ROUTE.checkout &&
         (input.requestId === undefined || receipt.requestId !== input.requestId)
       )
         continue;

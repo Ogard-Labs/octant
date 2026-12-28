@@ -28,7 +28,7 @@ import type { ThreadSearchHit } from "../shell/threadSearchViewModel";
 import type { searchThreadsInScope, TranscriptSearchAnswer } from "../shell/useTranscriptSearch";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { HostId } from "@octant/contracts/host";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type {
   ProviderInstanceId,
@@ -79,7 +79,7 @@ type ThreadUtilityPresentation = ReturnType<typeof useThreadUtilityPresentation>
  * offer deferred and stop-then-move choices.
  */
 export interface ThreadMoveRequest {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
   readonly title: string;
   readonly projectId: string;
@@ -225,7 +225,7 @@ export type ShellActions = {
   >;
   readonly openCrossContextInNewWindow: ShellController["openCrossContextInNewWindow"];
   readonly openDockTab: (surface: RightUtilityDockSurfaceId, opener?: HTMLElement) => void;
-  readonly openDraftInActiveProject: (mode: "work" | "code") => boolean | Promise<boolean>;
+  readonly openDraftInActiveProject: (mode: FolderBoundRoute) => boolean | Promise<boolean>;
   readonly openDraftInProject: (
     projectId: ProjectId,
     options?: { readonly startFrom?: boolean | undefined },

@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import {
   decodeThreadId,
@@ -53,7 +53,7 @@ export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCh
       const project =
         thread.projectId === undefined ? undefined : deps.readProject(thread.projectId);
       return {
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         threadId: String(thread.id),
         lifecycle: thread.lifecycle,
         // A revised turn is still journaled but is no longer part of the
@@ -136,7 +136,7 @@ export function createCheckpointCodePort(deps: CheckpointCodePortDeps): ThreadCh
         }
       }
       return {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         threadId: String(thread.id),
         lifecycle: thread.lifecycle,
         carriesAnchor,

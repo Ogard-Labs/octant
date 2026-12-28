@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import {
@@ -67,7 +68,7 @@ export function reviewCanvases(histories: Histories, threadId: string, mode: Thr
         provenance.mode !== mode ||
         provenance.threadId !== threadId ||
         provenance.projectId !== first.definition.provenance.projectId ||
-        (mode === "chat" && provenance.projectId !== null) ||
+        (mode === THREAD_ROUTE.text && provenance.projectId !== null) ||
         ids.has(version.versionId) ||
         (checkpoint?.restoredFromVersionId && !ids.has(checkpoint.restoredFromVersionId)) ||
         definition.sourceManifest.length ||
@@ -87,7 +88,11 @@ export function reviewCanvases(histories: Histories, threadId: string, mode: Thr
 }
 
 export function bindMoveCanvases(histories: Histories, move: PersonalMove, threadId: string) {
-  const mode = move.code ? "code" : move.work ? "work" : "chat";
+  const mode = move.code
+    ? THREAD_ROUTE.checkout
+    : move.work
+      ? THREAD_ROUTE.folder
+      : THREAD_ROUTE.text;
   if (!reviewCanvases(histories, move.threadId, mode)) throw Error("Unsupported artifact history.");
   const provenance = {
     hostId: LOCAL_HOST_ID,

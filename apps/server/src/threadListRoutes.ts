@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import {
   decodeThreadListFailure,
@@ -17,7 +18,11 @@ import { boundPrincipalSharesReadState } from "./principalRouteContext";
 import { withReadState } from "./threadReads/readStateRows";
 import type { WindowAuthorityStore } from "./windowAuthorityStore";
 
-const MODE_NAMES: ReadonlyArray<ThreadListMode> = ["chat", "work", "code"];
+const MODE_NAMES: ReadonlyArray<ThreadListMode> = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+];
 
 /**
  * The one query this read takes. Each key appears once; `before` resumes a

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   composerValueShown,
   noteTypedComposerText,
@@ -281,7 +282,7 @@ export function SendToSheet(props: SendToSheetProps) {
     if (destination.kind === "new-thread") {
       const mapped = mapShareForDestination({
         share,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         model: defaultThreadModel,
       });
       if (mapped.status === "refused") {
@@ -342,7 +343,7 @@ export function SendToSheet(props: SendToSheetProps) {
     setError(undefined);
     const mapped = mapShareForDestination({
       share,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       model: defaultThreadModel,
     });
     if (mapped.status === "refused") {

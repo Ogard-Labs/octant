@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { activeThreadState, type ThreadRowKind } from "./threadRowState";
 
@@ -30,7 +31,9 @@ export interface InboxStatusCounts {
 
 /** A Chat counts only while it waits on the person, as Home has always counted it. */
 function counted(row: MobileInboxRow): boolean {
-  return row.mode !== "chat" || row.waitingAsk !== undefined || row.live === "needs-input";
+  return (
+    row.mode !== THREAD_ROUTE.text || row.waitingAsk !== undefined || row.live === "needs-input"
+  );
 }
 
 /** The threads one of Home's counts counts, so its number and its list agree. */
@@ -82,7 +85,7 @@ export function inboxPriorityRows(
   now: Date,
 ): ReadonlyArray<MobileInboxRow> {
   return rows
-    .filter((row) => row.mode !== "chat" || row.waitingAsk !== undefined)
+    .filter((row) => row.mode !== THREAD_ROUTE.text || row.waitingAsk !== undefined)
     .map((row, index) => ({
       row,
       index,

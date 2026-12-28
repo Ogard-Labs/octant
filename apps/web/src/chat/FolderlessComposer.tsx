@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import type { SentPrompt } from "../composer/sentPrompts";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
@@ -329,7 +330,9 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
   });
   const atMenu = useComposerAtMenu({
     agentScope:
-      props.agentThreadId === null ? undefined : { mode: "chat", threadId: props.agentThreadId },
+      props.agentThreadId === null
+        ? undefined
+        : { mode: THREAD_ROUTE.text, threadId: props.agentThreadId },
     modelGroups: props.agentThreadId === null ? undefined : props.providerGroups,
     provider: composerProviderMentions(props.providerGroups, props.selectedProviderInstanceId),
     draft: props.draft,

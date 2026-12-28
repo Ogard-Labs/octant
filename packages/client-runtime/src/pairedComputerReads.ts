@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CheckoutThreadNavigation } from "@octant/contracts/checkout-threads";
 import {
   isThreadPendingRequest,
@@ -10,7 +11,7 @@ import { buildFederatedReadItem, type FederatedReadItem } from "./hostFederation
 
 /** What a paired computer's checkout thread shows in this window's lists. */
 export interface PairedComputerThreadPayload {
-  readonly mode: "code";
+  readonly mode: typeof THREAD_ROUTE.checkout;
   readonly threadId: string;
   readonly projectId: string;
   /** Running, waiting on the person, or neither, as that computer reports it now. */
@@ -56,7 +57,7 @@ export function pairedComputerReadItems(input: {
         lastTurnAt: lastTurns.get(String(thread.id)),
       });
       const payload: PairedComputerThreadPayload = {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         threadId: String(thread.id),
         projectId: String(thread.projectId),
         state:
@@ -83,13 +84,13 @@ export function pairedComputerReadItems(input: {
     });
   const requests = (input.pendingRequests?.requests ?? [])
     .filter(isThreadPendingRequest)
-    .filter((request) => request.mode === "code")
+    .filter((request) => request.mode === THREAD_ROUTE.checkout)
     .map((request) => ({
       request,
       entityId: `${String(request.threadId)}:${request.kind}:${String(request.requestedAt)}`,
     }));
   const waitingAsks = (input.pendingRequests?.asks ?? [])
-    .filter((ask) => ask.mode === "code")
+    .filter((ask) => ask.mode === THREAD_ROUTE.checkout)
     .map((ask) => ({ request: ask, entityId: `ask:${String(ask.askId)}` }));
   const asks = [...requests, ...waitingAsks].map(({ request, entityId }) =>
     withoutPresentation(

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
@@ -320,7 +321,7 @@ export function HostFolderBrowser(props: {
         >
           {result.candidates.map((candidate, index) => {
             const note = candidate.isSelectable
-              ? mode === "code" && !candidate.isGitRepository
+              ? mode === THREAD_ROUTE.checkout && !candidate.isGitRepository
                 ? FOLDER_BROWSER_COPY.notGit
                 : undefined
               : candidate.unselectableReason;

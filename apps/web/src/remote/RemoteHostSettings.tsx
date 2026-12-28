@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
@@ -560,7 +561,7 @@ function useProjectNames(
           setProjectNames(
             new Map(
               bootstrap.active
-                .filter((project) => project.type !== "chat")
+                .filter((project) => project.type !== THREAD_ROUTE.text)
                 .map((project) => [String(project.id), project.name]),
             ),
           );

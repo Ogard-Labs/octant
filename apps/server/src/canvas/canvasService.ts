@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { inflateRawSync } from "node:zlib";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
@@ -1853,7 +1854,7 @@ export class CanvasService {
     // A Chat Canvas with no Project belongs to its thread: the request names
     // no Project, the window has none active, and the thread is an active
     // Text thread outside any Chat Project. Anything else needs its Project.
-    const threadOwned = request.mode === "chat" && request.workspace.projectId === null;
+    const threadOwned = request.mode === THREAD_ROUTE.text && request.workspace.projectId === null;
     if (threadOwned) {
       if (
         project !== undefined ||
@@ -2775,14 +2776,18 @@ export class CanvasService {
       projectId: input.projectId as never,
     });
     const threadOwned =
-      input.mode === "chat" && input.projectId !== null
-        ? this.#projection.byThread({ mode: "chat", threadId: input.threadId, projectId: null })
+      input.mode === THREAD_ROUTE.text && input.projectId !== null
+        ? this.#projection.byThread({
+            mode: THREAD_ROUTE.text,
+            threadId: input.threadId,
+            projectId: null,
+          })
         : [];
     // Resolve the journaled owner's checkout once for the thread, as get() does
     // for a document. Older cards remain readable when the checkout is unavailable.
     const provenance = owned[0]?.currentVersion.definition.provenance;
     const workspace =
-      provenance?.mode === "code" ? this.#resolveWorkspace?.(provenance) : undefined;
+      provenance?.mode === THREAD_ROUTE.checkout ? this.#resolveWorkspace?.(provenance) : undefined;
     return [...threadOwned, ...owned]
       .sort((left, right) =>
         left.updatedAt < right.updatedAt ? -1 : left.updatedAt > right.updatedAt ? 1 : 0,

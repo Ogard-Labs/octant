@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeProviderSessionId,
   type NativeHarnessJournalLookupArguments,
@@ -240,7 +241,7 @@ export function createThreadJournalLookup(input: {
     reason: "journal-unavailable",
     // A Chat lead has no folder, so pointing it at files on disk would send it
     // looking for something it cannot reach.
-    message: `This thread has no journaled harness conversation to read back. Continue from your task list${input.mode === "chat" ? "" : " and the files on disk"}.`,
+    message: `This thread has no journaled harness conversation to read back. Continue from your task list${input.mode === THREAD_ROUTE.text ? "" : " and the files on disk"}.`,
   };
   return (args) => {
     const session = input.latestSession();

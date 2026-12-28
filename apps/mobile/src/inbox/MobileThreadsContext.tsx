@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createContext,
   useCallback,
@@ -85,7 +87,7 @@ export interface MobileProjectRecord {
   readonly hostId: string;
   readonly projectId: string;
   readonly name: string;
-  readonly mode?: "work" | "code";
+  readonly mode?: FolderBoundRoute;
   readonly version?: number;
   readonly origin?: ProjectOrigin;
   readonly actions?: ReadonlyArray<ProjectAction>;
@@ -315,7 +317,12 @@ async function forgetGoneDrafts(
     const at = thread.indexOf(marker);
     // The New thread page's key names no mode and no thread.
     const [mode, threadId] = at < 0 ? [] : thread.slice(at + marker.length).split(":");
-    if (mode !== "chat" && mode !== "work" && mode !== "code") return [];
+    if (
+      mode !== THREAD_ROUTE.text &&
+      mode !== THREAD_ROUTE.folder &&
+      mode !== THREAD_ROUTE.checkout
+    )
+      return [];
     if (threadId === undefined || !covers(mode) || listed.has(`${mode}:${threadId}`)) return [];
     if (Date.now() - (goneAskedAt.get(thread) ?? -GONE_ASKED_AGAIN_MS) < GONE_ASKED_AGAIN_MS)
       return [];
@@ -515,7 +522,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   // Capture the pairing when accepting the rows, even for a hidden Chat.
   const noteListedToolsOff = useCallback(
     (rows: ReadonlyArray<MobileInboxRow>) => {
-      const chats = rows.filter((row) => row.mode === "chat" && row.toolsOff === true);
+      const chats = rows.filter((row) => row.mode === THREAD_ROUTE.text && row.toolsOff === true);
       if (chats.length === 0) return;
       const pairs = new Map(readUnder);
       setToolsOff((current) => {
@@ -875,7 +882,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           // read says which threads are gone.
           for (const hostId of complete) {
             const threads = new Set<string>();
-            for (const mode of ["chat", "work", "code"] as const)
+            for (const mode of THREAD_ROUTES)
               for (const threadId of listed.get(`${hostId}:${mode}`) ?? [])
                 threads.add(`${mode}:${threadId}`);
             void pages.forgetThreadsNotListed(hostId, threads);
@@ -1233,7 +1240,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             hostId: transport.hostId,
             projectId: String(project.projectId),
             name: project.name,
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             ...(project.version === undefined ? {} : { version: project.version }),
             ...(project.origin === undefined ? {} : { origin: project.origin }),
             ...(project.actions === undefined ? {} : { actions: project.actions }),
@@ -1247,7 +1254,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             hostId: transport.hostId,
             projectId: String(project.projectId),
             name: project.name,
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             ...(project.origin === undefined ? {} : { origin: project.origin }),
             ...(project.version === undefined ? {} : { version: project.version }),
             ...(project.actions === undefined ? {} : { actions: project.actions }),
@@ -1414,7 +1421,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         // Keep the restriction on the bounded list even if only the transcript
         // confirmed it. Visibility still depends on the pairing's standing.
         rows: held.map((row) =>
-          row.mode === "chat" && !row.toolsOff && knownToolsOff(row.hostId, row.threadId)
+          row.mode === THREAD_ROUTE.text && !row.toolsOff && knownToolsOff(row.hostId, row.threadId)
             ? { ...row, toolsOff: true }
             : row,
         ),
@@ -1572,7 +1579,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       projects.map((project) => [`${project.hostId}:${project.projectId}`, project]),
     );
     const isScratch = (row: MobileInboxRow): boolean =>
-      row.mode !== "chat" &&
+      row.mode !== THREAD_ROUTE.text &&
       row.projectId !== undefined &&
       byKey.get(`${row.hostId}:${row.projectId}`)?.origin === "scratch";
     return {

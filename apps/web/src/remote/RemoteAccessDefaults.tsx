@@ -1,4 +1,5 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
@@ -43,7 +44,7 @@ export interface RemoteAccessDefaultsProps {
   readonly checkoutThreadClient: Pick<CheckoutThreadClient, "bootstrap" | "execute">;
   readonly folderThreadClient: Pick<FolderThreadClient, "bootstrap" | "execute">;
   readonly projectClient: ProjectClient;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   /** False while the session is stale: the host would not hear a change. */
   readonly connected: boolean;
 }
@@ -59,14 +60,14 @@ export interface RemoteAccessDefaultsProps {
 export function RemoteAccessDefaults(props: RemoteAccessDefaultsProps) {
   const projects = useProjectController({ activeMode: props.mode, client: props.projectClient });
   const boundProjects = listedProjects(projects.projects).filter(
-    (project) => project.type !== "chat",
+    (project) => project.type !== THREAD_ROUTE.text,
   );
 
   return (
     <section aria-label="Default access" className="remote-shell__device-panel">
       <h2 className="remote-shell__section-title">Default access</h2>
       <span className="text-xs text-muted-foreground">New threads on this computer</span>
-      {props.mode === "code" ? (
+      {props.mode === THREAD_ROUTE.checkout ? (
         <CodeDefaultMode client={props.checkoutThreadClient} connected={props.connected} />
       ) : (
         <WorkDefaultMode client={props.folderThreadClient} connected={props.connected} />
@@ -128,7 +129,7 @@ function ProjectStandingPermissions(props: {
         label="Agents may write Project memory without asking"
         onChange={(enabled) => void run(controller.setAgentMemoryWrites(projectId, enabled))}
       />
-      {project.type !== "code" ? null : (
+      {project.type !== THREAD_ROUTE.checkout ? null : (
         <>
           <PermissionSwitch
             checked={codeProjectAgentsMayMerge(project)}
@@ -185,11 +186,14 @@ export function RemoteChatGenerationDefaults(props: {
   readonly projectClient: ProjectClient;
   readonly connected: boolean;
 }) {
-  const projects = useProjectController({ activeMode: "chat", client: props.projectClient });
+  const projects = useProjectController({
+    activeMode: THREAD_ROUTE.text,
+    client: props.projectClient,
+  });
   const [pendingProjectId, setPendingProjectId] = useState<string>();
   const keptProjects = projects.projects.filter(
     (project) =>
-      project.type === "chat" &&
+      project.type === THREAD_ROUTE.text &&
       project.lifecycle === "active" &&
       (project.imageGenerationChoice !== undefined || project.videoGenerationChoice !== undefined),
   );

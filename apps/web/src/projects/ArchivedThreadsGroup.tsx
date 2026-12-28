@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useMemo } from "react";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
@@ -75,7 +76,13 @@ export function ArchivedThreadsGroup(props: {
         if (entry !== undefined) onRestoreThread(entry);
       },
     });
-    return { byMode: { chat: restores("chat"), work: restores("work"), code: restores("code") } };
+    return {
+      byMode: {
+        [THREAD_ROUTE.text]: restores(THREAD_ROUTE.text),
+        [THREAD_ROUTE.folder]: restores(THREAD_ROUTE.folder),
+        [THREAD_ROUTE.checkout]: restores(THREAD_ROUTE.checkout),
+      },
+    };
   }, [entries, onRestoreThread]);
   return (
     <SidebarGroup

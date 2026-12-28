@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/zen.css";
 import "../styles/zen-surface.css";
 import {
@@ -466,9 +467,10 @@ export function ZenSurface(props: ZenSurfaceProps) {
   const toolCandidates = (props.threadEntries ?? [])
     .filter((entry) =>
       toolTarget === "terminal"
-        ? entry.sourceContext.threadKind === "code" &&
+        ? entry.sourceContext.threadKind === THREAD_ROUTE.checkout &&
           props.canAddTerminal?.(entry.sourceContext) !== false
-        : entry.sourceContext.threadKind === "code" || entry.sourceContext.threadKind === "work",
+        : entry.sourceContext.threadKind === THREAD_ROUTE.checkout ||
+          entry.sourceContext.threadKind === THREAD_ROUTE.folder,
     )
     .sort((left, right) => {
       const focused = (entry: ZenThreadCatalogEntry) =>

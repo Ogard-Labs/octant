@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
@@ -30,7 +31,7 @@ export function useCitedFiles(input: {
   readonly closeImage: () => void;
 } {
   const { transport, threadId, projectId, checkoutId } = input;
-  const mode = input.mode ?? (checkoutId !== undefined ? "code" : undefined);
+  const mode = input.mode ?? (checkoutId !== undefined ? THREAD_ROUTE.checkout : undefined);
   const whileHere = useWhileHere();
   const [image, setImage] = useState<ImagePreviewModalState>();
   // One file at a time: a second tap while the first is read is not a second open.
@@ -38,15 +39,15 @@ export function useCitedFiles(input: {
   const open = useCallback(
     async (path: string) => {
       if (transport === undefined || threadId === undefined || mode === undefined) return;
-      if (mode === "code" && checkoutId === undefined) return;
-      if (mode === "work" && projectId === undefined) return;
+      if (mode === THREAD_ROUTE.checkout && checkoutId === undefined) return;
+      if (mode === THREAD_ROUTE.folder && projectId === undefined) return;
       if (opening.current) return;
       opening.current = true;
       try {
         const read =
-          mode === "code" && checkoutId !== undefined
+          mode === THREAD_ROUTE.checkout && checkoutId !== undefined
             ? await loadMobileCitedFilePreview({ transport, threadId, checkoutId, path })
-            : mode === "work" && projectId !== undefined
+            : mode === THREAD_ROUTE.folder && projectId !== undefined
               ? await loadMobileWorkCitedFilePreview({ transport, projectId, threadId, path })
               : await loadMobileFolderlessCitedFilePreview({ transport, threadId, path });
         const name =

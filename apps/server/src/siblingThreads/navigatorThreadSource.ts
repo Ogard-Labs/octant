@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeSiblingThreadId,
   type ThreadWithoutFolder,
@@ -36,7 +38,7 @@ export function navigatorThreadSource(input: {
     return {
       threadId: decodeSiblingThreadId(String(conversation.id)),
       projectId: undefined,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       closed: conversation.lifecycle !== "active",
       title: conversation.title,
       // The caller is the turn that is asking, and no other thread is shown it.
@@ -87,7 +89,7 @@ export function navigatorThreadTools(deps: {
     }
     if (!deps.personTurn(windowId)) return undefined;
     return createThreadsTools({
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       hostConversation: true,
       windowId,
       service: deps.service,
@@ -120,14 +122,18 @@ export function resolveNavigatorThread(input: {
   readonly source: SiblingThreadSource;
   readonly conversationId: ThreadId;
   readonly reference: string;
-}): (SiblingThreadSnapshot & { readonly mode: "work" | "code" }) | undefined {
+}):
+  | (SiblingThreadSnapshot & {
+      readonly mode: FolderBoundRoute;
+    })
+  | undefined {
   const named = parseSiblingThreadReference(input.reference);
   const target = named === undefined ? undefined : input.source.thread(named.threadId);
   const decision = decideSiblingThreadTarget({
     caller: {
       threadId: decodeSiblingThreadId(String(input.conversationId)),
       projectId: undefined,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       widerView: true,
       hostConversation: true,
     },
@@ -136,7 +142,7 @@ export function resolveNavigatorThread(input: {
     depth: "status",
   });
   if (decision.status === "refused" || target === undefined) return undefined;
-  return target.mode === "work" || target.mode === "code"
+  return target.mode === THREAD_ROUTE.folder || target.mode === THREAD_ROUTE.checkout
     ? { ...target, mode: target.mode }
     : undefined;
 }

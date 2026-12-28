@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { TodoListHostClient } from "@octant/client-runtime/todo-client";
 import {
   composerStashRecoveryKey,
@@ -58,13 +59,13 @@ function key(receipt: FirstSendReceipt) {
 
 function sameAttempt(saved: FirstSendIdentity, expected: FirstSendIdentity) {
   switch (saved.mode) {
-    case "chat":
-      return expected.mode === "chat" && saved.submissionId === expected.submissionId;
-    case "code":
-      return expected.mode === "code" && saved.operationId === expected.operationId;
-    case "work":
+    case THREAD_ROUTE.text:
+      return expected.mode === THREAD_ROUTE.text && saved.submissionId === expected.submissionId;
+    case THREAD_ROUTE.checkout:
+      return expected.mode === THREAD_ROUTE.checkout && saved.operationId === expected.operationId;
+    case THREAD_ROUTE.folder:
       return (
-        expected.mode === "work" &&
+        expected.mode === THREAD_ROUTE.folder &&
         saved.authorityHostId === expected.authorityHostId &&
         saved.requestId === expected.requestId &&
         saved.turnId === expected.turnId

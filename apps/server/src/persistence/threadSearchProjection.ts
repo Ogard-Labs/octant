@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeThreadCreated, decodeThreadUpdated } from "@octant/contracts/thread";
 import { threadRoute } from "@octant/domain/thread-policy";
@@ -134,7 +135,7 @@ interface Statements {
  */
 export class ThreadSearchProjection implements Projection {
   readonly name = "thread-search";
-  readonly dependencies: ReadonlyArray<string> = ["aggregate-heads", "chat"];
+  readonly dependencies: ReadonlyArray<string> = ["aggregate-heads", THREAD_ROUTE.text];
   readonly derived = true as const;
   readonly batched = true as const;
   readonly aggregateTypes: ReadonlyArray<string> = [
@@ -198,13 +199,21 @@ export class ThreadSearchProjection implements Projection {
         return;
       }
       case "chat.deleted@1":
-        index.removeThread("chat", String(decodeFolderlessThreadDeleted(event.payload).threadId));
+        index.removeThread(
+          THREAD_ROUTE.text,
+          String(decodeFolderlessThreadDeleted(event.payload).threadId),
+        );
         return;
       case "chat.turn-created@1": {
         const turn = decodeFolderlessTurnCreated(event.payload).turn;
         const threadId = String(turn.threadId);
         const turnId = String(turn.id);
-        const at = { mode: "chat", threadId, turnKey: turnId, anchorId: turnId } as const;
+        const at = {
+          mode: THREAD_ROUTE.text,
+          threadId,
+          turnKey: turnId,
+          anchorId: turnId,
+        } as const;
         const prompt = readFolderlessContent(connection, String(turn.userMessageRef.contentId));
         index.putPart({ ...at, field: "prompt" }, "prompt", 0, prompt?.body ?? "");
         for (const attempt of turn.attempts) {
@@ -220,7 +229,12 @@ export class ThreadSearchProjection implements Projection {
         const attempt = decodeFolderlessAttemptUpdated(event.payload).attempt;
         const threadId = String(attempt.threadId);
         const turnId = String(attempt.turnId);
-        const at = { mode: "chat", threadId, turnKey: turnId, anchorId: turnId } as const;
+        const at = {
+          mode: THREAD_ROUTE.text,
+          threadId,
+          turnKey: turnId,
+          anchorId: turnId,
+        } as const;
         for (const ref of chatReplyRefs(attempt)) index.addChatReply(at, String(ref.contentId));
         index.putChatToolSteps(at, attempt.toolSteps ?? []);
         return;
@@ -229,7 +243,12 @@ export class ThreadSearchProjection implements Projection {
         const appended = decodeFolderlessAttemptResponseAppended(event.payload);
         const turnId = String(appended.turnId);
         index.addChatReply(
-          { mode: "chat", threadId: String(appended.threadId), turnKey: turnId, anchorId: turnId },
+          {
+            mode: THREAD_ROUTE.text,
+            threadId: String(appended.threadId),
+            turnKey: turnId,
+            anchorId: turnId,
+          },
           String(appended.responseRef.contentId),
         );
         return;
@@ -239,7 +258,12 @@ export class ThreadSearchProjection implements Projection {
         if (changed.toolStep === undefined) return;
         const turnId = String(changed.turnId);
         index.putChatToolSteps(
-          { mode: "chat", threadId: String(changed.threadId), turnKey: turnId, anchorId: turnId },
+          {
+            mode: THREAD_ROUTE.text,
+            threadId: String(changed.threadId),
+            turnKey: turnId,
+            anchorId: turnId,
+          },
           [changed.toolStep],
         );
         return;
@@ -254,7 +278,7 @@ export class ThreadSearchProjection implements Projection {
         const turnId = String(attachment.turnId);
         index.putPart(
           {
-            mode: "chat",
+            mode: THREAD_ROUTE.text,
             threadId: String(attachment.threadId),
             turnKey: turnId,
             anchorId: turnId,
@@ -275,7 +299,7 @@ export class ThreadSearchProjection implements Projection {
         const accepted = decodeFolderTurnAccepted(event.payload);
         index.putPart(
           {
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             threadId: String(accepted.threadId),
             turnKey: String(accepted.requestId),
             anchorId: String(accepted.turnId),
@@ -289,12 +313,12 @@ export class ThreadSearchProjection implements Projection {
       }
       case "work.turn-updated@1": {
         const updated = decodeFolderTurnUpdated(event.payload);
-        const threadId = index.threadOfTurn("work", String(updated.requestId));
+        const threadId = index.threadOfTurn(THREAD_ROUTE.folder, String(updated.requestId));
         // An update for a turn the index never saw accepted (a rewound or
         // purged one) has no thread to file under.
         if (threadId === undefined) return;
         const at = {
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId,
           turnKey: String(updated.requestId),
           anchorId: String(updated.turnId),
@@ -323,7 +347,7 @@ export class ThreadSearchProjection implements Projection {
       case "thread.folder-rewound@1": {
         const rewound = decodeFolderThreadRewound(event.payload);
         for (const requestId of rewound.removedRequestIds) {
-          index.removeTurn("work", String(rewound.threadId), String(requestId));
+          index.removeTurn(THREAD_ROUTE.folder, String(rewound.threadId), String(requestId));
         }
         return;
       }
@@ -539,7 +563,7 @@ function applyCodeFrame(
   if (String(frame.operationId) !== String(event.aggregateId)) return;
   const operationId = String(frame.operationId);
   const at = {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: String(frame.threadId),
     turnKey: operationId,
     anchorId: operationId,
@@ -572,7 +596,7 @@ function applyCodeFrame(
       from.start_sequence,
       event.globalSequence,
     ) as ReadonlyArray<{ readonly turn_key: string }>;
-    for (const row of removed) index.removeTurn("code", at.threadId, row.turn_key);
+    for (const row of removed) index.removeTurn(THREAD_ROUTE.checkout, at.threadId, row.turn_key);
     return;
   }
   // Text before a turn started (an operation that is not a conversation
@@ -628,7 +652,7 @@ function writeCodeReplyBursts(
   const textOf = readBurstTexts(connection, bursts);
   const planned = bursts.map((burst) => {
     const at = {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId: burst.threadId,
       turnKey: burst.operationId,
       anchorId: burst.operationId,
@@ -874,11 +898,11 @@ class SearchIndexWriter {
   /** Remove the turns an edit superseded or a rewind took out of a text thread. */
   dropInactiveFolderlessTurns(threadId: string): void {
     const active = new Set(readActiveFolderlessTurnIds(this.#connection, threadId));
-    const indexed = this.#statements.turnKeysOf.all("chat", threadId) as ReadonlyArray<{
+    const indexed = this.#statements.turnKeysOf.all(THREAD_ROUTE.text, threadId) as ReadonlyArray<{
       readonly turn_key: string;
     }>;
     for (const row of indexed) {
-      if (!active.has(row.turn_key)) this.removeTurn("chat", threadId, row.turn_key);
+      if (!active.has(row.turn_key)) this.removeTurn(THREAD_ROUTE.text, threadId, row.turn_key);
     }
   }
 

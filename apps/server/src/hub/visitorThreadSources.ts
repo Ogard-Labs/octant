@@ -8,6 +8,7 @@
 // The state follows the run, not the messages: a reply that is still streaming
 // is working, and a turn stopped before it replied is idle.
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -418,9 +419,9 @@ export function visitorThreadSource(
 ): VisitorThreadSource {
   return {
     read: (mode, threadId) =>
-      mode === "code"
+      mode === THREAD_ROUTE.checkout
         ? readCode(connection(), codeActivity, threadId)
-        : mode === "work"
+        : mode === THREAD_ROUTE.folder
           ? readWork(work, threadId)
           : readChat(connection(), threadId),
   };

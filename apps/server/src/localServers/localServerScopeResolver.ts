@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
@@ -60,7 +61,11 @@ export function createCheckoutLocalServerScopeResolver(
 
       const bootstrap = await options.projects.bootstrap(authenticatedWindowId);
       const project = bootstrap.active.find((candidate) => candidate.id === projectId);
-      if (project === undefined || project.type !== "code" || project.lifecycle !== "active") {
+      if (
+        project === undefined ||
+        project.type !== THREAD_ROUTE.checkout ||
+        project.lifecycle !== "active"
+      ) {
         return undefined;
       }
 
@@ -78,7 +83,7 @@ export function createCheckoutLocalServerScopeResolver(
       // project" roots the classifier trusts; nothing here discovers folders
       // the window has no binding for.
       const userProjectRoots = bootstrap.active
-        .filter((candidate) => candidate.type === "code")
+        .filter((candidate) => candidate.type === THREAD_ROUTE.checkout)
         .map((candidate) => candidate.binding.canonicalRoot);
 
       return {

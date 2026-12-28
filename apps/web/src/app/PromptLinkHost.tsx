@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadBoardPullRequestIdentity,
   type ThreadBoardPullRequestIdentity,
@@ -253,7 +254,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
         ? undefined
         : latest.current.projects.find((candidate) => String(candidate.id) === String(projectId));
     const available =
-      fill.mode === "code" && project?.type === "code"
+      fill.mode === THREAD_ROUTE.checkout && project?.type === THREAD_ROUTE.checkout
         ? forProject(project, groups.code)
         : groups[fill.mode];
     const match = matchLinkedModel(available, fill.provider, fill.model);
@@ -344,7 +345,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     const key = repositoryKey(repo.host, repo.owner, repo.name);
     const matches = projects.filter(
       (project) =>
-        project.type === "code" &&
+        project.type === THREAD_ROUTE.checkout &&
         project.lifecycle === "active" &&
         project.connectedRepository !== undefined &&
         repositoryKey(
@@ -442,13 +443,14 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       if (pullRequestThread !== undefined) {
         const thread = threads.find(
           (candidate) =>
-            candidate.mode === "code" && candidate.threadId === String(pullRequestThread),
+            candidate.mode === THREAD_ROUTE.checkout &&
+            candidate.threadId === String(pullRequestThread),
         );
         if (thread === undefined) return;
         onTaken();
         openThread(latest.current.actions, thread);
         if (cleaned.prompt !== undefined) {
-          fillThread("code", thread.threadId, cleaned.prompt, cleaned.removed);
+          fillThread(THREAD_ROUTE.checkout, thread.threadId, cleaned.prompt, cleaned.removed);
         }
         return;
       }
@@ -456,7 +458,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       const address = pullRequestAddress(link.repo, link.number);
       // Nothing is checked out: the pull request opens beside the draft.
       const fill = {
-        mode: "code" as const,
+        mode: THREAD_ROUTE.checkout,
         prompt: cleaned.prompt === undefined ? undefined : `${cleaned.prompt}\n\n${address}`,
         removed: cleaned.removed,
         provider: link.provider,
@@ -475,7 +477,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       mode: link.mode,
       prompt: cleaned.prompt,
       removed: cleaned.removed,
-      branch: link.mode === "code" ? link.branch : undefined,
+      branch: link.mode === THREAD_ROUTE.checkout ? link.branch : undefined,
       provider: link.provider,
       model: link.model,
     };
@@ -507,7 +509,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     switchOffer === undefined
       ? []
       : projects.flatMap((project) =>
-          project.type === "code" &&
+          project.type === THREAD_ROUTE.checkout &&
           switchOffer.among.some((id) => String(id) === String(project.id))
             ? [
                 {
@@ -543,7 +545,9 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
                     label: "Clone",
                     inPlace: true,
                     onSelect: () =>
-                      latest.current.actions.openProjectCreate("code", { source: "github" }),
+                      latest.current.actions.openProjectCreate(THREAD_ROUTE.checkout, {
+                        source: "github",
+                      }),
                   },
                 ]
               : []),

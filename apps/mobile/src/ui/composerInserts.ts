@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   mobileChatMessages,
   type MobileInboxRow,
@@ -55,11 +56,11 @@ export function reusableText(text: string) {
 export function recentPrompts(page: KeptThreadPage | undefined): ReadonlyArray<string> {
   if (!page) return [];
   const prompts =
-    page.mode === "chat"
+    page.mode === THREAD_ROUTE.text
       ? mobileChatMessages(page.view).flatMap(({ content, targets }) =>
           content.role === "user" && targets?.rewindPrompt !== undefined ? [content.body] : [],
         )
-      : page.mode === "work"
+      : page.mode === THREAD_ROUTE.folder
         ? page.turns.flatMap((turn) =>
             turn.delivery || turn.externalInput || messageSenderOf(turn.sender, turn.prompt)
               ? []

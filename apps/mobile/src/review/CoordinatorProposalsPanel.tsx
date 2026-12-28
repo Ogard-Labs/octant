@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useState } from "react";
 import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
@@ -24,14 +26,14 @@ import { t, tShared } from "../language/translate";
 
 type CoordinatorProposalProps =
   | {
-      readonly mode?: "code";
+      readonly mode?: typeof THREAD_ROUTE.checkout;
       readonly transport: MobileRemoteTransport;
       readonly thread: ThreadWithCheckout;
       /** What the host said of this session; absent or false shows no decision. */
       readonly actsAsHostPerson?: boolean;
     }
   | {
-      readonly mode: "work";
+      readonly mode: typeof THREAD_ROUTE.folder;
       readonly transport: MobileRemoteTransport;
       readonly thread: ThreadWithFolderGrant;
       /** What the host said of this session; absent or false shows no decision. */
@@ -39,8 +41,8 @@ type CoordinatorProposalProps =
     };
 
 type ProposalItem =
-  | { readonly mode: "code"; readonly entry: MobileCoordinatorProposal }
-  | { readonly mode: "work"; readonly entry: MobileWorkCoordinatorProposal };
+  | { readonly mode: typeof THREAD_ROUTE.checkout; readonly entry: MobileCoordinatorProposal }
+  | { readonly mode: typeof THREAD_ROUTE.folder; readonly entry: MobileWorkCoordinatorProposal };
 
 /**
  * A Code or Work coordinator's pending proposed workers on the phone
@@ -53,13 +55,13 @@ type ProposalItem =
  */
 export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
   const { colors } = useTheme();
-  const mode = props.mode ?? "code";
+  const mode = props.mode ?? THREAD_ROUTE.checkout;
   const { transport } = props;
   const { id, projectId } = props.thread;
   const threadId = String(id);
   const [proposals, setProposals] = useState<{
     readonly threadId: string;
-    readonly mode: "code" | "work";
+    readonly mode: FolderBoundRoute;
     readonly entries: ReadonlyArray<ProposalItem>;
   }>();
   const [revision, setRevision] = useState(0);
@@ -81,7 +83,7 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
 
   const approve = (item: ProposalItem) =>
     decide(async () => {
-      if (item.mode === "work" && props.mode === "work") {
+      if (item.mode === THREAD_ROUTE.folder && props.mode === THREAD_ROUTE.folder) {
         const approved = await approveMobileWorkCoordinatorProposal({
           transport,
           entry: item.entry,
@@ -90,7 +92,7 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
         if (approved.status !== "approved") return approved.message;
         return t("Worker approved and started.");
       }
-      if (item.mode === "code" && props.mode !== "work") {
+      if (item.mode === THREAD_ROUTE.checkout && props.mode !== THREAD_ROUTE.folder) {
         const approved = await approveCoordinatorProposal({
           port: mobileCoordinatorProposalPort(transport),
           entry: item.entry,
@@ -104,7 +106,7 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
 
   const decline = (item: ProposalItem) =>
     decide(async () => {
-      if (item.mode === "work") {
+      if (item.mode === THREAD_ROUTE.folder) {
         const declined = await declineMobileWorkCoordinatorProposal({
           transport,
           entry: item.entry,
@@ -131,19 +133,19 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
       timer = undefined;
       try {
         const entries: ReadonlyArray<ProposalItem> =
-          props.mode === "work"
+          props.mode === THREAD_ROUTE.folder
             ? (
                 await loadMobileWorkCoordinatorProposals(transport, {
                   id: props.thread.id,
                   projectId: props.thread.projectId,
                 })
-              ).map((entry) => ({ mode: "work" as const, entry }))
+              ).map((entry) => ({ mode: THREAD_ROUTE.folder, entry }))
             : (
                 await loadMobileCoordinatorProposals(transport, {
                   id: props.thread.id,
                   projectId: props.thread.projectId,
                 })
-              ).map((entry) => ({ mode: "code" as const, entry }));
+              ).map((entry) => ({ mode: THREAD_ROUTE.checkout, entry }));
         if (!disposed && run === generation) {
           setProposals((previous) =>
             previous?.threadId === threadId &&
@@ -197,7 +199,7 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
       {entries.map((item) => {
         const proposal = item.entry.proposal;
         const requestedLevel =
-          item.mode === "work"
+          item.mode === THREAD_ROUTE.folder
             ? item.entry.proposal.workerOptions === undefined
               ? undefined
               : tShared(accessLevelName(item.entry.proposal.workerOptions.access))

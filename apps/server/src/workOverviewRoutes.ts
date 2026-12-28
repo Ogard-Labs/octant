@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeWorkOverviewProjection,
   decodeProjectId,
@@ -105,7 +106,7 @@ export function createWorkOverviewRouteHandler(dependencies: WorkOverviewRouteDe
 
     const bootstrap = await dependencies.projects.bootstrap(authenticatedWindowId);
     const project = bootstrap.active.find((candidate) => candidate.id === projectId);
-    if (project === undefined || project.type !== "work") {
+    if (project === undefined || project.type !== THREAD_ROUTE.folder) {
       return failureResponse("Project is unavailable for this window.", 404, origin);
     }
 

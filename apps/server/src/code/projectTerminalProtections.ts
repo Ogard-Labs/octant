@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 import type {
@@ -30,7 +31,7 @@ export async function prepareProjectTerminalProtections(
     readonly terminalId: string;
     readonly projectId: string;
     readonly root: string;
-    readonly mode: "code" | "work";
+    readonly mode: FolderBoundRoute;
     readonly executionPolicy: ProviderExecutionPolicy;
     readonly folderThreadId?: string;
     /** A folder thread's agent terminal, which outlives the turn running when it starts. */

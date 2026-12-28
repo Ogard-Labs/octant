@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { coordinatorThreads } from "../code/coordinatorWorkerListing";
@@ -46,8 +47,8 @@ export function sidebarThreads(input: {
 }) {
   const { navigation, server, readyModes } = input;
   const serverProjects = [
-    ...(readyModes.includes("code") ? server.projects : []),
-    ...(readyModes.includes("work") ? server.workProjects : []),
+    ...(readyModes.includes(THREAD_ROUTE.checkout) ? server.projects : []),
+    ...(readyModes.includes(THREAD_ROUTE.folder) ? server.workProjects : []),
   ];
   const serverIds = new Set(
     [...server.projects, ...server.workProjects, ...(server.allProjects ?? [])].map((project) =>
@@ -56,16 +57,19 @@ export function sidebarThreads(input: {
   );
   const localIds = new Set<string>(input.allProjects.map((project) => project.id));
   const sources = {
-    chat: navigation.markedFolderlessThreadNavigation,
-    work: navigation.workProjectThreads,
-    code: navigation.codeSidebarThreads,
+    [THREAD_ROUTE.text]: navigation.markedFolderlessThreadNavigation,
+    [THREAD_ROUTE.folder]: navigation.workProjectThreads,
+    [THREAD_ROUTE.checkout]: navigation.codeSidebarThreads,
   };
   const local: SidebarThread[] = [];
   const remote: SidebarThread[] = [];
   for (const mode of readyModes) {
     const rows = input.coordinators ? coordinatorThreads(sources[mode]) : sources[mode];
     for (const row of rows) {
-      const thread = { ...(mode === "chat" ? row : navigation.withProviderMark(row)), mode };
+      const thread = {
+        ...(mode === THREAD_ROUTE.text ? row : navigation.withProviderMark(row)),
+        mode,
+      };
       if (row.projectId !== undefined && serverIds.has(row.projectId)) {
         remote.push(thread);
       } else if (

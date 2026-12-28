@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   FolderlessThreadView,
   CheckoutThreadNavigation,
@@ -83,7 +84,7 @@ export async function startAgentTurn(
   // lands while the reads below are awaited.
   const send: { answer?: AgentTurnSend } = {};
   const sending = port
-    .send(prompt, port.mode === "work" ? { waitForDispatch: true } : undefined)
+    .send(prompt, port.mode === THREAD_ROUTE.folder ? { waitForDispatch: true } : undefined)
     .catch((): HostRefusal => ({
       kind: "refused",
       message: "The host did not confirm the send. The turn may have started.",
@@ -334,17 +335,32 @@ async function readAnyAgentThread(
   const code = await session.send({ path: `/api/code/threads/${id}`, method: "GET" });
   if (code.status === 200) {
     const { thread } = decodeHostAnswer(CheckoutThreadView)(code.body);
-    return { id: threadId, mode: "code", version: thread.version, lifecycle: thread.lifecycle };
+    return {
+      id: threadId,
+      mode: THREAD_ROUTE.checkout,
+      version: thread.version,
+      lifecycle: thread.lifecycle,
+    };
   }
   const work = await session.send({ path: `/api/work/threads/${id}`, method: "GET" });
   if (work.status === 200) {
     const { thread } = decodeHostAnswer(FolderThreadView)(work.body);
-    return { id: threadId, mode: "work", version: thread.version, lifecycle: thread.lifecycle };
+    return {
+      id: threadId,
+      mode: THREAD_ROUTE.folder,
+      version: thread.version,
+      lifecycle: thread.lifecycle,
+    };
   }
   const chat = await session.send({ path: `/api/chat/threads/${id}`, method: "GET" });
   if (chat.status === 200) {
     const { thread } = decodeHostAnswer(FolderlessThreadView)(chat.body);
-    return { id: threadId, mode: "chat", version: thread.version, lifecycle: thread.lifecycle };
+    return {
+      id: threadId,
+      mode: THREAD_ROUTE.text,
+      version: thread.version,
+      lifecycle: thread.lifecycle,
+    };
   }
   return undefined;
 }
@@ -360,7 +376,10 @@ export async function setAgentThreadModel(
 ): Promise<HostRefusal | { readonly kind: "changed"; readonly model: string }> {
   const opened = await openAgentThreadById(session, threadId);
   if (opened.kind === "refused") return opened;
-  const models = await listAgentModels(session, opened.mode === "code" ? "coding" : opened.mode);
+  const models = await listAgentModels(
+    session,
+    opened.mode === THREAD_ROUTE.checkout ? "coding" : opened.mode,
+  );
   const choice = pickAgentModel(models, wanted);
   if (choice === undefined) {
     return {
@@ -441,7 +460,7 @@ export function projectRow(project: ProjectSummary): AgentProjectRow {
   return {
     name: project.name,
     type: project.type,
-    ...(project.type === "chat" ? {} : { folder: project.binding.canonicalRoot }),
+    ...(project.type === THREAD_ROUTE.text ? {} : { folder: project.binding.canonicalRoot }),
   };
 }
 
@@ -489,32 +508,36 @@ export async function listRecentAgentThreads(
     };
   };
   const rows: AgentThreadRow[] = [];
-  if (input.project === undefined || input.project.type === "code") {
+  if (input.project === undefined || input.project.type === THREAD_ROUTE.checkout) {
     const response = await session.send({ path: "/api/code/navigation", method: "GET" });
     if (response.status === 200) {
       const navigation = decodeHostAnswer(CheckoutThreadNavigation)(response.body);
       const lastTurns = lastTurnTimes<string>(navigation.activity);
       for (const thread of navigation.threads) {
         if (thread.lifecycle === "active" && inScope(String(thread.projectId)))
-          rows.push(row("code", { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }));
+          rows.push(
+            row(THREAD_ROUTE.checkout, { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }),
+          );
       }
     }
   }
-  if (input.project === undefined || input.project.type === "work") {
+  if (input.project === undefined || input.project.type === THREAD_ROUTE.folder) {
     const response = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
     if (response.status === 200) {
       const bootstrap = decodeHostAnswer(FolderThreadBootstrap)(response.body);
       const lastTurns = lastTurnTimes<string>(bootstrap.runtime);
       for (const thread of bootstrap.threads) {
         if (thread.lifecycle === "active" && inScope(String(thread.projectId)))
-          rows.push(row("work", { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }));
+          rows.push(
+            row(THREAD_ROUTE.folder, { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }),
+          );
       }
     }
   }
-  if (input.project === undefined || input.project.type === "chat") {
+  if (input.project === undefined || input.project.type === THREAD_ROUTE.text) {
     for (const thread of await listAgentThreads(session)) {
       const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
-      if (inScope(projectId)) rows.push(row("chat", thread));
+      if (inScope(projectId)) rows.push(row(THREAD_ROUTE.text, thread));
     }
   }
   return rows.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -608,7 +631,7 @@ async function readWaitingRows(session: OpenedLocalControlSession): Promise<Wait
           waitingSince: String(request.requestedAt),
           answerableHere:
             request.kind === "lead-question" ||
-            (request.mode === "chat" && request.kind === "question"),
+            (request.mode === THREAD_ROUTE.text && request.kind === "question"),
         },
       ];
     }),
@@ -647,7 +670,7 @@ export async function listWaitingRequests(session: OpenedLocalControlSession): P
   };
   take(first);
   for (const project of projects.active) {
-    if (project.type !== "work" && project.type !== "code") continue;
+    if (project.type !== THREAD_ROUTE.folder && project.type !== THREAD_ROUTE.checkout) continue;
     const opened = await openAgentWindow(session, {
       mode: project.type,
       projectId: String(project.id),

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   automationIsFollowUp,
   automationRunsInThread,
@@ -654,7 +655,7 @@ export function readRoutineRunLevels(
       ...(routine.projectLevel === undefined ? {} : { projectLevel: routine.projectLevel }),
       // Read only where it counts: a Work routine in new threads with no level.
       capturedExecutionPolicy:
-        routine.mode === "work" && routine.runLevel === undefined
+        routine.mode === THREAD_ROUTE.folder && routine.runLevel === undefined
           ? routine.authorityProfile.effective.executionPolicy
           : "approval-gated",
     },
@@ -725,7 +726,7 @@ export function createRoutineTools(input: {
   const mode = input.thread.mode;
   // Chat has no routines a thread can see or change, so a text thread is
   // never offered the tool, and a call that names it anyway is refused here.
-  if (mode === "chat") {
+  if (mode === THREAD_ROUTE.text) {
     return {
       definitions: [],
       execute: async () =>
@@ -816,7 +817,7 @@ export function createRoutineTools(input: {
   };
 
   const set: AppManagedToolSet = {
-    definitions: [mode === "work" ? workRoutinesDefinition : routinesDefinition],
+    definitions: [mode === THREAD_ROUTE.folder ? workRoutinesDefinition : routinesDefinition],
     execute: async ({ inputJson, signal }) => {
       if (signal?.aborted) return refused("tool-interrupted", "The turn was cancelled.");
       const fields = parseFields(inputJson);
@@ -824,7 +825,7 @@ export function createRoutineTools(input: {
         return refused("invalid-input", "The tool input must be a JSON object.");
       switch (fields.get("operation")) {
         case "watch-merge": {
-          if (mode !== "work" || input.scheduleMerge === undefined) {
+          if (mode !== THREAD_ROUTE.folder || input.scheduleMerge === undefined) {
             return refused("unsupported", "This thread cannot watch a pull request.");
           }
           if (input.isAutomationOrigin)
@@ -1371,7 +1372,7 @@ export function createRoutineTools(input: {
   });
   return withToolFamilyHelp(marked, {
     [ROUTINES_TOOL_NAME]:
-      mode === "work"
+      mode === THREAD_ROUTE.folder
         ? HELP +
           "\nwatch-merge {repository, number, prompt, base?}: wait for the named Project PR to merge, then resume this thread once with the given prompt. Watchers can be stopped from this thread’s waiting details."
         : HELP,

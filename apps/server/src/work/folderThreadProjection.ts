@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { hasThreadCheckout, hasThreadFolder } from "@octant/domain/thread-policy";
 import { listThreadSnapshots, readThreadSnapshot } from "../persistence/threadProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -138,7 +139,7 @@ export class FolderThreadProjection {
 
   read(threadId: ThreadId): ThreadWithFolderGrant | undefined {
     if (this.#connection) {
-      const thread = readThreadSnapshot(this.#connection, threadId, "work");
+      const thread = readThreadSnapshot(this.#connection, threadId, THREAD_ROUTE.folder);
       return thread === undefined ? undefined : folderSnapshot(thread);
     }
     const thread = this.#replayed.get(threadId);
@@ -161,7 +162,8 @@ export class FolderThreadProjection {
   }
 
   list(): ReadonlyArray<ThreadWithFolderGrant> {
-    if (this.#connection) return listThreadSnapshots(this.#connection, "work").map(folderSnapshot);
+    if (this.#connection)
+      return listThreadSnapshots(this.#connection, THREAD_ROUTE.folder).map(folderSnapshot);
     // Live progress and turn events don't change the order of the durable rows.
     // Project visibility and live state are still checked by each reader.
     if (this.#listed !== undefined) return this.#listed;

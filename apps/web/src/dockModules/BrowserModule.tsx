@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
 import { lazy, Suspense } from "react";
@@ -27,7 +28,7 @@ const BrowserWorkspace = lazy(() =>
 );
 
 export default function BrowserModule(props: Props) {
-  if (props.subject.mode === "chat" || props.browserAutomationClient === undefined) {
+  if (props.subject.mode === THREAD_ROUTE.text || props.browserAutomationClient === undefined) {
     return unavailable("browser", "Open a thread with folder access on this computer.");
   }
   const tab: Extract<WorkspaceTab, { readonly kind: "browser" }> = {

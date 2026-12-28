@@ -1,4 +1,5 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { isAbsolute } from "node:path";
 import type { PermissionMode } from "@octant/contracts";
 import type { HostRefusal } from "./agentHost";
@@ -139,7 +140,7 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
         project: { type: "string", description: "An Octant Project's name, instead of a folder." },
         mode: {
           type: "string",
-          enum: ["auto", "chat", "work", "code"],
+          enum: ["auto", THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
           description:
             "Use auto (default) to follow the Project. Without a Project the thread has no folder. Keep an explicit choice compatible with the Project.",
         },
@@ -300,7 +301,11 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       type: "object",
       properties: {
         folder: { type: "string", description: "Absolute path of the folder." },
-        type: { type: "string", enum: ["code", "work"], description: "Default code." },
+        type: {
+          type: "string",
+          enum: [THREAD_ROUTE.checkout, THREAD_ROUTE.folder],
+          description: "Default code.",
+        },
         name: { type: "string", description: "The Project's name; the folder's name when absent." },
       },
       required: ["folder"],
@@ -612,7 +617,7 @@ type ToolCall =
   | {
       readonly tool: "add_project";
       readonly folder: string;
-      readonly type: "code" | "work";
+      readonly type: FolderBoundRoute;
       readonly name?: string;
     }
   | {
@@ -692,7 +697,13 @@ export function parseToolArguments(
             prompt: required("prompt"),
             ...optional("folder", at),
             ...optional("project", project),
-            mode: choice("mode", ["auto", "chat", "work", "code"] as const) ?? "auto",
+            mode:
+              choice("mode", [
+                "auto",
+                THREAD_ROUTE.text,
+                THREAD_ROUTE.folder,
+                THREAD_ROUTE.checkout,
+              ] as const) ?? "auto",
             addProject: flag("addProject"),
             ...optional("title", text("title", false)),
             ...optional("model", text("model", false)),
@@ -767,7 +778,9 @@ export function parseToolArguments(
           call: {
             tool: "add_project",
             folder: at,
-            type: choice("type", ["code", "work"] as const) ?? "code",
+            type:
+              choice("type", [THREAD_ROUTE.checkout, THREAD_ROUTE.folder] as const) ??
+              THREAD_ROUTE.checkout,
             ...optional("name", text("name", false)),
           },
         };
@@ -990,11 +1003,11 @@ async function startWork(
       }
     }
   }
-  if (mode !== "chat" && call.folder !== undefined) {
+  if (mode !== THREAD_ROUTE.text && call.folder !== undefined) {
     const projects = await readActiveProjects(session);
     if (projects.kind === "refused") return refused(projects);
     const holding = projectHolding(projects.active, call.folder);
-    const wantedType = mode === "work" ? "work" : "code";
+    const wantedType = mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
     if (holding === undefined) {
       if (!call.addProject) {
         return {
@@ -1012,7 +1025,7 @@ async function startWork(
       };
     }
   }
-  if (mode !== "chat" && call.folder === undefined && call.project === undefined) {
+  if (mode !== THREAD_ROUTE.text && call.folder === undefined && call.project === undefined) {
     // Nothing names a Project, and the server's own working directory is not
     // the caller's, so it is never guessed from.
     if (mode !== "auto") {
@@ -1021,7 +1034,7 @@ async function startWork(
         isError: true,
       };
     }
-    mode = "chat";
+    mode = THREAD_ROUTE.text;
   }
   // Limits are checked before anything is created, so a refused turn leaves
   // no empty thread behind.
@@ -1033,7 +1046,7 @@ async function startWork(
     projectName: call.project,
     cwd: call.folder,
     model: call.model,
-    access: call.access ?? (mode === "chat" ? undefined : policy?.defaultAccess),
+    access: call.access ?? (mode === THREAD_ROUTE.text ? undefined : policy?.defaultAccess),
     // A grant cannot remember a level on a Project; its Full access is the thread's.
     ...(policy === undefined ? {} : { fullAccessScope: "thread" as const }),
   });

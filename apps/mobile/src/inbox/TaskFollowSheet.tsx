@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import {
@@ -111,17 +112,17 @@ export function TaskFollowSheet(props: {
           <ListSection
             title={t("Notify this phone when")}
             footer={
-              mode === "code"
+              mode === THREAD_ROUTE.checkout
                 ? t`This phone will only alert for your choice on this thread. Normal alerts resume after the first match. Your notification settings still apply. PR checks and readiness update when the computer refreshes linked PRs.`
                 : t`This phone will only alert for your choice on this thread. Normal alerts resume after the first match. Your notification settings still apply.`
             }
           >
             {choices.map(([kind, label]) =>
-              kind === "merge-ready" && mode !== "code" ? null : (
+              kind === "merge-ready" && mode !== THREAD_ROUTE.checkout ? null : (
                 <ListRow
                   key={kind}
                   label={
-                    kind === "failure" && mode === "code"
+                    kind === "failure" && mode === THREAD_ROUTE.checkout
                       ? t("Work, tests or PR checks fail")
                       : label
                   }

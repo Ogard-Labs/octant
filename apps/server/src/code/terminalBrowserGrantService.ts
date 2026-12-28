@@ -1,4 +1,4 @@
-import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { CurrentBrowserSessionTarget } from "../browser/browserSessionGrants";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { parseBrowserToolInput } from "../browser/browserToolOperations";
@@ -380,7 +380,7 @@ export class TerminalBrowserGrantService {
       return undefined;
     const authority = this.#options.browser?.resolveAuthority(
       decodeBrowserThreadId(String(thread.id)),
-      "code",
+      THREAD_ROUTE.checkout,
     );
     if (authority === undefined) return undefined;
     return {
@@ -587,7 +587,7 @@ export class TerminalBrowserGrantService {
     const tools = createBrowserAppManagedTools({
       windowId,
       threadId: browserThreadId,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       modelId: String(thread.modelId),
       resolveModelId: () => {
         const current = this.#options.readThread(thread.id);

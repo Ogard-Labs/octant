@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { realpath } from "node:fs/promises";
 import {
   MAX_CODE_ATTACHMENT_BYTES,
@@ -157,7 +158,7 @@ export function createLookTool(options: LookToolOptions): AppManagedToolSet {
   const tools = LOOK_MEDIA_TOOL_PLUGIN.createTools(
     buildLookHostPort({
       ...options,
-      mode: options.folder === undefined ? "chat" : "work",
+      mode: options.folder === undefined ? THREAD_ROUTE.text : THREAD_ROUTE.folder,
       isAvailable: () => true,
     }),
   );
@@ -222,10 +223,10 @@ export function createThreadImageDescriptionHostPort(
 ): MediaImageDescriptionHostPort {
   const mode: ThreadRoute =
     input.threadType === "thread.text"
-      ? "chat"
+      ? THREAD_ROUTE.text
       : input.threadType === "thread.folder"
-        ? "work"
-        : "code";
+        ? THREAD_ROUTE.folder
+        : THREAD_ROUTE.checkout;
   const subjectId = input.readerId ?? input.threadId;
   const fullAccess =
     input.fullAccess === undefined
@@ -274,10 +275,10 @@ export function lookToolForThread(
 ): AppManagedToolSet | undefined {
   const mode: ThreadRoute =
     input.threadType === "thread.text"
-      ? "chat"
+      ? THREAD_ROUTE.text
       : input.threadType === "thread.folder"
-        ? "work"
-        : "code";
+        ? THREAD_ROUTE.folder
+        : THREAD_ROUTE.checkout;
   const imageDescription = createThreadImageDescriptionHostPort({
     ...input,
     requireTextOnlyModel: true,

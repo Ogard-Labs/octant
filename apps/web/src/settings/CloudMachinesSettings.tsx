@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import type { ServerProjectsClient } from "@octant/client-runtime/server-projects-client";
 import type {
@@ -95,7 +97,7 @@ export function CloudMachinesSettings(props: {
   const [targetId, setTargetId] = useState("");
   const [name, setName] = useState("");
   const [folder, setFolder] = useState("");
-  const [mode, setMode] = useState<"code" | "work">("code");
+  const [mode, setMode] = useState<FolderBoundRoute>(THREAD_ROUTE.checkout);
   const [image, setImage] = useState("");
   const [size, setSize] = useState("");
   const [region, setRegion] = useState("");
@@ -224,7 +226,7 @@ export function CloudMachinesSettings(props: {
           region: region.trim(),
           ...(setupScript.trim() === "" ? {} : { setupScript }),
         },
-        ...(mode === "work" ? { mode: "work" as const } : {}),
+        ...(mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
       },
       setCreateProblem,
     );
@@ -466,10 +468,12 @@ export function CloudMachinesSettings(props: {
             <OctantSelectField
               aria-label="Project kind"
               id={`${fieldId}-mode`}
-              onValueChange={(next) => setMode(next === "work" ? "work" : "code")}
+              onValueChange={(next) =>
+                setMode(next === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout)
+              }
               options={[
-                { id: "code", label: THREAD_SCOPE_LABELS.code },
-                { id: "work", label: THREAD_SCOPE_LABELS.work },
+                { id: THREAD_ROUTE.checkout, label: THREAD_SCOPE_LABELS[THREAD_ROUTE.checkout] },
+                { id: THREAD_ROUTE.folder, label: THREAD_SCOPE_LABELS[THREAD_ROUTE.folder] },
               ]}
               value={mode}
             />

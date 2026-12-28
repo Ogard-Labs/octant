@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId,
   AggregateVersion,
@@ -371,7 +372,7 @@ export class ThreadFinishedReceiptStore {
       thread.receiptIds.add(idKey);
       thread.receipts.push({ sequence: envelope.globalSequence, receipt });
       thread.version = Math.max(thread.version, envelope.aggregateVersion);
-      if (receipt.mode === "work") {
+      if (receipt.mode === THREAD_ROUTE.folder) {
         const baseScope = this.#folderThreadFolders.get(receipt.threadId) ?? {
           projectId: String(receipt.projectId),
           workingDirectory: ".",
@@ -515,7 +516,7 @@ function extractBoundProject(payload: unknown): BoundProject | undefined {
   if (candidate === undefined) return undefined;
   try {
     const decoded = decodeProject(candidate);
-    return decoded.type === "chat" ? undefined : decoded;
+    return decoded.type === THREAD_ROUTE.text ? undefined : decoded;
   } catch {
     return undefined;
   }

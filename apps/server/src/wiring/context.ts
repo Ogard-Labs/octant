@@ -1,5 +1,9 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { THREAD_STREAM_BY_ROUTE, type ThreadStream } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  type FolderBoundRoute,
+  THREAD_STREAM_BY_ROUTE,
+  type ThreadStream,
+} from "@octant/contracts/thread-route";
 import { threadRouteForStream } from "../persistence/threadIdentity";
 import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { mkdir, rm } from "node:fs/promises";
@@ -212,7 +216,7 @@ export function wireContext(deps: ContextDependencies) {
               : (projectId) =>
                   windowAdmitsProject(
                     workspace,
-                    "chat",
+                    THREAD_ROUTE.text,
                     projectId === null ? null : decodeProjectId(projectId),
                   ),
           thread,
@@ -266,7 +270,9 @@ export function wireContext(deps: ContextDependencies) {
       return windowCanOpenProject({
         project: persistence.readProject(decodeProjectId(projectId)),
         chatAdmits:
-          workspace === undefined ? undefined : (id) => windowAdmitsProject(workspace, "chat", id),
+          workspace === undefined
+            ? undefined
+            : (id) => windowAdmitsProject(workspace, THREAD_ROUTE.text, id),
         canAccessCodeProject: (id) => canAccessCodeProject(windowId, id),
       });
     } catch {
@@ -284,7 +290,7 @@ export function wireContext(deps: ContextDependencies) {
   } catch {
     console.error("[context-compaction] Interrupted compactions could not be closed.");
   }
-  const modeEnabled = (mode: "chat" | "work") =>
+  const modeEnabled = (mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder) =>
     enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
       mode,
     );
@@ -362,7 +368,7 @@ export function wireContext(deps: ContextDependencies) {
             thread.lifecycle === "deleted"
             ? undefined
             : {
-                mode: "chat",
+                mode: THREAD_ROUTE.text,
                 ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
                 providerInstanceId: thread.providerInstanceId,
                 modelId: thread.modelId,
@@ -394,7 +400,7 @@ export function wireContext(deps: ContextDependencies) {
               acquire: {
                 instanceId: thread.providerInstanceId,
                 projectRoot: await folderlessThreadService.scratchRoot(thread.id),
-                mode: "chat",
+                mode: THREAD_ROUTE.text,
               },
               resume: {
                 sessionId: session.sessionId,
@@ -428,10 +434,10 @@ export function wireContext(deps: ContextDependencies) {
           // session to compact: an unreadable Project never reads as "no
           // policy, allowed".
           const project = persistence.readProject(thread.projectId);
-          if (project === undefined || project.type !== "work") return undefined;
+          if (project === undefined || project.type !== THREAD_ROUTE.folder) return undefined;
           const providerPolicy = project.providerPolicy;
           return {
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             projectId: String(thread.projectId),
             providerInstanceId: thread.providerInstanceId,
             modelId: thread.modelId,
@@ -473,7 +479,7 @@ export function wireContext(deps: ContextDependencies) {
             if (session === undefined) return undefined;
             const { thread } = session;
             const project = persistence.readProject(thread.projectId);
-            if (project?.type !== "work") return undefined;
+            if (project?.type !== THREAD_ROUTE.folder) return undefined;
             // The compaction resumes this session on a connection of its own,
             // so a session kept past the last turn is stopped first.
             if (!(await folderTurnService.releaseSessionForCompaction(thread.id))) return undefined;
@@ -485,7 +491,7 @@ export function wireContext(deps: ContextDependencies) {
                   approvedWorkingFolderRoot(project, thread.workingFolderId) ?? "",
                   session.workingDirectory,
                 ),
-                mode: "work",
+                mode: THREAD_ROUTE.folder,
               },
               resume: {
                 sessionId: session.sessionId,
@@ -513,10 +519,10 @@ export function wireContext(deps: ContextDependencies) {
                 // A Code turn passes its Project's provider policy, so the
                 // compaction passes the same one.
                 const project = persistence.readProject(thread.projectId);
-                if (project?.type !== "code") return undefined;
+                if (project?.type !== THREAD_ROUTE.checkout) return undefined;
                 const providerPolicy = project.providerPolicy;
                 return {
-                  mode: "code",
+                  mode: THREAD_ROUTE.checkout,
                   projectId: String(thread.projectId),
                   providerInstanceId: thread.providerInstanceId,
                   modelId: thread.modelId,
@@ -532,7 +538,7 @@ export function wireContext(deps: ContextDependencies) {
               turnRefusal: (threadId) => {
                 const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
                 return thread !== undefined &&
-                  !projectService.hasActiveProject(thread.projectId, "code")
+                  !projectService.hasActiveProject(thread.projectId, THREAD_ROUTE.checkout)
                   ? "project-unavailable"
                   : undefined;
               },
@@ -658,7 +664,7 @@ export function wireContext(deps: ContextDependencies) {
         mode,
         threadId,
         persistence.automationProjection.listDefinitions(),
-        mode === "work" || mode === "code"
+        mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout
           ? (threadWakeups.service?.list(mode, threadId) ?? [])
           : [],
       );
@@ -728,7 +734,12 @@ export function wireContext(deps: ContextDependencies) {
     const work = folderThreadProjection.read(decodeThreadId(threadId));
     const chat = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
     const thread = code ?? work ?? chat;
-    const mode = code !== undefined ? "code" : work !== undefined ? "work" : "chat";
+    const mode =
+      code !== undefined
+        ? THREAD_ROUTE.checkout
+        : work !== undefined
+          ? THREAD_ROUTE.folder
+          : THREAD_ROUTE.text;
     if (
       thread === undefined ||
       !browserAuthority.canAccessWindow(windowId, decodeBrowserThreadId(String(thread.id)), mode)
@@ -826,9 +837,9 @@ export function wireContext(deps: ContextDependencies) {
     windowAuthorityStore,
     maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
   });
-  const taskProfileThread = (threadId: string, mode: "work" | "code") => {
+  const taskProfileThread = (threadId: string, mode: FolderBoundRoute) => {
     const thread =
-      mode === "work"
+      mode === THREAD_ROUTE.folder
         ? folderThreadProjection.read(decodeThreadId(threadId))
         : persistence.readThreadWithCheckout(decodeThreadId(threadId));
     return thread?.lifecycle === "active" ? thread : undefined;
@@ -849,7 +860,7 @@ export function wireContext(deps: ContextDependencies) {
     )
       return undefined;
     if (
-      task.mode === "code"
+      task.mode === THREAD_ROUTE.checkout
         ? codeOperationRuntime?.turnInProgress?.(String(task.threadId)) !== false
         : folderTurnService.isTurnStarting(decodeThreadId(String(task.threadId))) ||
           folderTurnService.isTurnActive(decodeThreadId(String(task.threadId)))
@@ -869,11 +880,11 @@ export function wireContext(deps: ContextDependencies) {
     const authority = browserAuthority.resolve(task.threadId, task.mode);
     if (authority === undefined) return undefined;
     const code =
-      task.mode === "code"
+      task.mode === THREAD_ROUTE.checkout
         ? persistence.readThreadWithCheckout(decodeThreadId(String(task.threadId)))
         : undefined;
     const work =
-      task.mode === "work"
+      task.mode === THREAD_ROUTE.folder
         ? folderThreadProjection.read(decodeThreadId(String(task.threadId)))
         : undefined;
     if (code !== undefined) {
@@ -955,7 +966,7 @@ export function wireContext(deps: ContextDependencies) {
           .filter((thread) => String(thread.projectId) === String(projectId))
           .map((thread) => ({
             threadId: decodeBrowserThreadId(String(thread.id)),
-            mode: "work" as const,
+            mode: THREAD_ROUTE.folder,
             title: thread.title.slice(0, 512).trim(),
           })),
         ...persistence
@@ -963,7 +974,7 @@ export function wireContext(deps: ContextDependencies) {
           .filter((thread) => String(thread.projectId) === String(projectId))
           .map((thread) => ({
             threadId: decodeBrowserThreadId(String(thread.id)),
-            mode: "code" as const,
+            mode: THREAD_ROUTE.checkout,
             title: thread.title.slice(0, 512).trim(),
           })),
       ].flatMap((task) => {
@@ -1090,7 +1101,7 @@ export function wireContext(deps: ContextDependencies) {
             expectedVersion: command.expectedVersion,
             browserTaskProfile: command.profile,
           };
-          if (command.mode === "work") {
+          if (command.mode === THREAD_ROUTE.folder) {
             await folderThreadService.execute(
               windowId,
               {
@@ -1149,7 +1160,7 @@ export function wireContext(deps: ContextDependencies) {
       windowCanOpenProject: windowCanOpenProjectById,
       threadTitle: (threadId, mode) => {
         try {
-          return mode === "work"
+          return mode === THREAD_ROUTE.folder
             ? folderThreadProjection.read(decodeThreadId(String(threadId)))?.title
             : persistence.readThreadWithCheckout(decodeThreadId(String(threadId)))?.title;
         } catch {

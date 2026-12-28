@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadWithoutFolder,
@@ -38,7 +39,7 @@ export function createPersistedExtensionActivationPolicy(
     },
     thread: (scope) => {
       if (scope.threadId === null) return { allowed: true, revision: 0 };
-      if (scope.mode === "chat") {
+      if (scope.mode === THREAD_ROUTE.text) {
         const thread = records.readThreadWithoutFolder(decodeThreadId(scope.threadId));
         return {
           allowed:
@@ -48,7 +49,7 @@ export function createPersistedExtensionActivationPolicy(
           revision: Number(thread?.version ?? 0),
         };
       }
-      if (scope.mode === "work") {
+      if (scope.mode === THREAD_ROUTE.folder) {
         const thread = records.readThreadWithFolderGrant(decodeThreadId(scope.threadId));
         return {
           allowed: thread?.lifecycle === "active" && thread.projectId === scope.projectId,

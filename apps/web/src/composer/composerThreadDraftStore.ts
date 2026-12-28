@@ -1,3 +1,4 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeReviewFindingReferences,
   MAX_CODE_REVIEW_CORRECTION_FINDINGS,
@@ -37,7 +38,7 @@ export const COMPOSER_DRAFT_WRITE_FAILED_NOTE =
 export const COMPOSER_DRAFT_REMOVE_FAILED_NOTE =
   "This draft could not be removed from this device. It may come back after restart.";
 
-export const COMPOSER_DRAFT_MODES = ["chat", "work", "code"] as const;
+export const COMPOSER_DRAFT_MODES = THREAD_ROUTES;
 export type ComposerDraftMode = (typeof COMPOSER_DRAFT_MODES)[number];
 
 export interface ComposerThreadDraft {
@@ -404,7 +405,7 @@ export function createComposerThreadDraftStore(
           status: "refused",
           message: "The review destination changed. Open Review from its owning thread again.",
         };
-      const key = composerDraftRecordKey("code", prepared.threadId);
+      const key = composerDraftRecordKey(THREAD_ROUTE.checkout, prepared.threadId);
       let refusal: string | undefined;
       let receiptSaved = true;
       const result = persistMerged((next) => {
@@ -426,7 +427,7 @@ export function createComposerThreadDraftStore(
           return [];
         }
         receiptSaved = markQueueDraftChanged(
-          "code",
+          THREAD_ROUTE.checkout,
           prepared.threadId,
           asQueueReceiptStorage(storage),
         );
@@ -802,7 +803,9 @@ function isDraftKey(key: string): boolean {
   const separator = key.indexOf(":");
   if (separator < 1) return false;
   const mode = key.slice(0, separator);
-  return mode === "chat" || mode === "work" || mode === "code";
+  return (
+    mode === THREAD_ROUTE.text || mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout
+  );
 }
 
 function snapshotsEqual(

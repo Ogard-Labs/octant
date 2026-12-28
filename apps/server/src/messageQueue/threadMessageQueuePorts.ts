@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
@@ -273,7 +273,7 @@ function readFacts(
   scope: ThreadMessageQueueScope,
   windowId: WindowId,
 ) {
-  if (scope.mode === "chat") {
+  if (scope.mode === THREAD_ROUTE.text) {
     const id = decodeThreadId(scope.threadId);
     const thread = readToolEnabledThreadWithoutFolder(deps.persistence, id);
     if (thread === undefined) return undefined;
@@ -302,7 +302,7 @@ function readFacts(
           }),
     };
   }
-  if (scope.mode === "work") {
+  if (scope.mode === THREAD_ROUTE.folder) {
     const id = decodeThreadId(scope.threadId);
     const thread = deps.work.readThread(id);
     if (thread === undefined) return undefined;
@@ -438,7 +438,7 @@ export function createThreadMessageQueuePort(
     messageId,
     codeOperationId,
   }) => {
-    if (scope.mode === "chat") {
+    if (scope.mode === THREAD_ROUTE.text) {
       const view = readToolEnabledChatView(deps.persistence, decodeThreadId(scope.threadId));
       if (view === undefined) return { status: "unknown" };
       const turn = view.turns.find(
@@ -450,7 +450,7 @@ export function createThreadMessageQueuePort(
         return { status: "failed", ordinaryFailure: true };
       return settledAs(attempt?.outcome ?? "queued");
     }
-    if (scope.mode === "work") {
+    if (scope.mode === THREAD_ROUTE.folder) {
       const id = decodeThreadId(scope.threadId);
       const folderThread = deps.work.readThread(id);
       if (folderThread === undefined) return { status: "unknown" };
@@ -569,7 +569,7 @@ export function createThreadMessageQueuePort(
       const inspected = inspect(input);
       if (
         inspected.status === "held" ||
-        input.scope.mode !== "code" ||
+        input.scope.mode !== THREAD_ROUTE.checkout ||
         input.intent === "read" ||
         input.intent === "pause" ||
         input.intent === "remove" ||
@@ -593,7 +593,7 @@ export function createThreadMessageQueuePort(
     ...(steer === undefined ? {} : { steer }),
     retain: (input) => {
       if (
-        input.scope.mode === "chat" &&
+        input.scope.mode === THREAD_ROUTE.text &&
         readToolEnabledThreadWithoutFolder(
           deps.persistence,
           decodeThreadId(input.scope.threadId),
@@ -642,12 +642,12 @@ export function createThreadMessageQueuePort(
         });
         if (latest.status === "held" || latest.binding !== input.binding) return false;
         const ownTail =
-          input.scope.mode === "chat"
+          input.scope.mode === THREAD_ROUTE.text
             ? deps.persistence
                 .readFolderlessThreadView(decodeThreadId(input.scope.threadId))
                 ?.turns.find((turn) => String(turn.submissionId) === String(input.messageId))
                 ?.attempts.at(-1)?.id
-            : input.scope.mode === "code"
+            : input.scope.mode === THREAD_ROUTE.checkout
               ? (input.codeOperationId ?? input.messageId)
               : input.messageId;
         if (latest.tail !== undefined && String(latest.tail.id) === String(ownTail))
@@ -660,7 +660,7 @@ export function createThreadMessageQueuePort(
         // from every other caller, and by an edit that only a person made.
         const typed = input.payload.typedByPerson === true ? { typedByPerson: true as const } : {};
         const sentBy = input.sender === undefined ? {} : { sender: input.sender };
-        if (input.scope.mode === "chat") {
+        if (input.scope.mode === THREAD_ROUTE.text) {
           const { thread } = deps.chat.read(decodeThreadId(input.scope.threadId));
           return await new Promise((resolve) => {
             deps.chat
@@ -699,7 +699,7 @@ export function createThreadMessageQueuePort(
               );
           });
         }
-        if (input.scope.mode === "work") {
+        if (input.scope.mode === THREAD_ROUTE.folder) {
           const thread = deps.work.readThread(decodeThreadId(input.scope.threadId));
           if (thread?.bindingRevisionId === undefined)
             return { status: "refused", reason: "thread-unavailable" };

@@ -1,4 +1,8 @@
-import { THREAD_NAVIGATION_TOPIC, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_ROUTE,
+  THREAD_NAVIGATION_TOPIC,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { PreparedProductFeedbackTurn } from "../browser/productFeedbackTurnPort";
 import { copiedMessageSender, messageSenderAfterEdit } from "@octant/domain/message-sender-policy";
@@ -1224,7 +1228,7 @@ export class FolderTurnService {
     }
     if (selection.status === "unavailable") return refuse(selection.reason);
     const owned = selectionBelongsToThread(selection, {
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       id: String(thread.id),
       projectId: String(thread.projectId),
     });
@@ -1320,7 +1324,7 @@ export class FolderTurnService {
         resumeCursor: previous.resumeCursor,
         sessionId: previous.providerSessionId,
         projectRoot,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         modelId: command.authority.modelId,
       })
       .catch(() => ({ status: "text", cause: "session-not-copied" }) as const);
@@ -1365,7 +1369,7 @@ export class FolderTurnService {
     const validation = validateAgentResultDelivery({
       delivery: requested,
       threadId: String(command.threadId),
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       getById: (id) => this.#agentRuns?.getById(id),
     });
     if (validation.kind === "invalid") throw this.#failure("invalid", validation.detail);
@@ -1646,7 +1650,7 @@ export class FolderTurnService {
   ): ReturnType<typeof decodeStartFolderThreadTurnCommand> {
     if (this.#admitPrompt === undefined || sent.delivery !== undefined) return sent;
     const outcome = this.#admitPrompt({
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       threadId: String(sent.threadId),
       prompt: sent.prompt,
     });
@@ -1673,7 +1677,8 @@ export class FolderTurnService {
     // while the Project is in the catalog, which `holds` reads.
     if (this.#serverProjects?.holds(thread) === true) return undefined;
     const project = this.#persistence.readProject(thread.projectId);
-    const currentBinding = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
+    const currentBinding =
+      project?.type === THREAD_ROUTE.folder ? project.bindingHistory.at(-1) : undefined;
     const decision = decideFolderTurnAuthority({
       authority: {
         ...last,
@@ -1875,7 +1880,7 @@ export class FolderTurnService {
           target.nativeSessions.adopt({
             instanceId: target.thread.providerInstanceId,
             projectRoot: target.projectRoot,
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             sessionId: providerSessionId,
             nativeSessionId,
             modelId: target.thread.modelId,
@@ -2015,7 +2020,7 @@ export class FolderTurnService {
       return { status: "refused", message: "This thread is unavailable." };
     const accessible = (await this.#projects.bootstrap(authenticatedWindowId)).active.some(
       (project) =>
-        project.type === "work" &&
+        project.type === THREAD_ROUTE.folder &&
         project.lifecycle === "active" &&
         String(project.id) === String(thread.projectId),
     );
@@ -2032,7 +2037,7 @@ export class FolderTurnService {
       };
     const project = this.#persistence.readProject(thread.projectId);
     if (
-      project?.type !== "work" ||
+      project?.type !== THREAD_ROUTE.folder ||
       project.lifecycle !== "active" ||
       thread.bindingRevisionId === undefined ||
       String(thread.bindingRevisionId) !== String(project.bindingHistory.at(-1)?.revisionId)
@@ -2135,7 +2140,7 @@ export class FolderTurnService {
           : clampFolderThreadAccess(thread?.access ?? DEFAULT_WORK_ACCESS, options.accessCeiling);
     const baseAccess = folderThreadAccessWithinProjectLimit(
       askedAccess,
-      limiting?.type === "work" ? limiting.accessLimit : undefined,
+      limiting?.type === THREAD_ROUTE.folder ? limiting.accessLimit : undefined,
     );
     const turnStrict = this.#resolveStrict?.(String(command.threadId)) ?? true;
     const turnAccess =
@@ -2185,7 +2190,7 @@ export class FolderTurnService {
         ? String(thread?.projectId) === String(command.authority.projectId)
         : projectBootstrap.active.some(
             (project) =>
-              project.type === "work" &&
+              project.type === THREAD_ROUTE.folder &&
               project.lifecycle === "active" &&
               String(project.id) === String(command.authority.projectId),
           );
@@ -2215,7 +2220,7 @@ export class FolderTurnService {
       }
       const policyProject = this.#persistence.readProject(thread.projectId);
       const policyProvider = this.#persistence.readProviderInstance(thread.providerInstanceId);
-      if (policyProject?.type === "work" && policyProvider !== undefined) {
+      if (policyProject?.type === THREAD_ROUTE.folder && policyProvider !== undefined) {
         try {
           assertProviderAllowedByProjectPolicy(
             policyProject,
@@ -2235,7 +2240,7 @@ export class FolderTurnService {
         ? undefined
         : this.#nativeHarness?.admitTurn?.({
             threadId: String(thread.id),
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             providerInstanceId: thread.providerInstanceId,
             modelId: thread.modelId,
             projectId: thread.projectId,
@@ -2275,7 +2280,7 @@ export class FolderTurnService {
         server === undefined
           ? folderTurnProjectFacts(localProject)
           : {
-              type: "work",
+              type: THREAD_ROUTE.folder,
               lifecycle: "active",
               bindingHistory:
                 thread?.bindingRevisionId === undefined
@@ -2288,7 +2293,7 @@ export class FolderTurnService {
     if (decision.kind === "deny") {
       throw this.#failure(decision.category, decision.message);
     }
-    const project = localProject?.type === "work" ? localProject : undefined;
+    const project = localProject?.type === THREAD_ROUTE.folder ? localProject : undefined;
     if (server === undefined && project === undefined) {
       throw this.#failure("unauthorized", "The Project is unavailable for this turn.");
     }
@@ -2469,7 +2474,7 @@ export class FolderTurnService {
         thread === undefined
           ? undefined
           : await this.#resolveSelectedExtensions?.({
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               // The turn's own level, not the thread's stored one: a routine
               // or goal-loop round under a lower ceiling must be asked about
               // an extension tool as that level asks.
@@ -2825,7 +2830,7 @@ export class FolderTurnService {
           );
         const prepared = await transfer?.prepare({
           owner: {
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             threadId: String(command.threadId),
             projectId: String(command.authority.projectId),
           },
@@ -2872,7 +2877,7 @@ export class FolderTurnService {
           ? []
           : (this.#nativeHarness?.contextFor({
               threadId: String(thread.id),
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               providerInstanceId: thread.providerInstanceId,
               modelId: thread.modelId,
               projectId: thread.projectId,
@@ -3183,7 +3188,7 @@ export class FolderTurnService {
           ? undefined
           : this.#nativeHarness?.acceptTurn?.({
               threadId: String(thread.id),
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               providerInstanceId: thread.providerInstanceId,
               modelId: thread.modelId,
               projectId: thread.projectId,
@@ -3340,7 +3345,7 @@ export class FolderTurnService {
         this.#projection.listForThread(command.threadId).length === 1
       ) {
         void this.#nativeHarness?.titleFirstTurn?.(
-          "work",
+          THREAD_ROUTE.folder,
           String(command.threadId),
           command.prompt,
         );
@@ -3365,7 +3370,7 @@ export class FolderTurnService {
           if (command.authority.workingFolderId === undefined || project === undefined) return true;
           const latest = this.#persistence.readProject(project.id);
           return (
-            latest?.type === "work" &&
+            latest?.type === THREAD_ROUTE.folder &&
             latest.lifecycle === "active" &&
             approvedWorkingFolderRoot(latest, command.authority.workingFolderId) === selectedRoot &&
             physicalCurrent?.() !== false
@@ -3389,7 +3394,7 @@ export class FolderTurnService {
       const runtimeScratch =
         server === undefined
           ? await this.#runtimeScratch?.forLaunch({
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               threadId: String(command.threadId),
             })
           : undefined;
@@ -3410,7 +3415,7 @@ export class FolderTurnService {
       const hookRoot = project?.binding.canonicalRoot;
       const hookRootCurrent =
         this.#onProjectHookTurnSettled === undefined ||
-        project?.type !== "work" ||
+        project?.type !== THREAD_ROUTE.folder ||
         !project.hooks?.some((hook) => hook.enabled && hook.event === "after-turn") ||
         hookRoot === undefined
           ? undefined
@@ -4081,7 +4086,7 @@ export class FolderTurnService {
     const artifactToolName =
       input.thread?.documentDelivery === "native-artifacts"
         ? input.driver.nativeArtifactTool?.({
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             executionPolicy: folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
           })
         : undefined;
@@ -4185,7 +4190,7 @@ export class FolderTurnService {
         ? undefined
         : {
             threadId: String(input.thread.id),
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             providerInstanceId: input.thread.providerInstanceId,
             modelId: input.thread.modelId,
             projectId: input.thread.projectId,
@@ -4336,7 +4341,7 @@ export class FolderTurnService {
               providerInstanceId: input.command.authority.providerInstanceId,
               projectId: input.command.authority.projectId,
               threadId: String(input.command.threadId),
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               executionPolicy:
                 input.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",
             },
@@ -4621,7 +4626,7 @@ export class FolderTurnService {
           ? {}
           : {
               toolCallRecords: this.#toolCallRecorders({
-                mode: "work",
+                mode: THREAD_ROUTE.folder,
                 threadId: String(input.command.threadId),
                 turnId: String(input.command.requestId),
                 callLimit: toolStepLimit,
@@ -4875,7 +4880,7 @@ export class FolderTurnService {
    * unrelated to the work.
    */
   async #projectBriefContributions(
-    project: Extract<Project, { readonly type: "work" }>,
+    project: Extract<Project, { readonly type: typeof THREAD_ROUTE.folder }>,
     threadId: ThreadId,
     opensTask: boolean,
   ): Promise<ReadonlyArray<FolderTurnContextContribution>> {
@@ -4946,7 +4951,7 @@ export class FolderTurnService {
    * only when the file changed.
    */
   async #designSystemContributions(
-    project: Extract<Project, { readonly type: "work" }>,
+    project: Extract<Project, { readonly type: typeof THREAD_ROUTE.folder }>,
     threadId: ThreadId,
   ): Promise<ReadonlyArray<FolderTurnContextContribution>> {
     const files = this.#designSystemFiles;
@@ -5152,7 +5157,7 @@ export class FolderTurnService {
       text = await this.#resolveSideChatReturns({
         references: references ?? [],
         readerThreadId: String(threadId),
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         windowId,
       });
     } catch {
@@ -5690,9 +5695,9 @@ function folderTurnProjectFacts(
     : {
         type: project.type,
         lifecycle: project.lifecycle,
-        bindingHistory: project.type === "work" ? project.bindingHistory : [],
+        bindingHistory: project.type === THREAD_ROUTE.folder ? project.bindingHistory : [],
         binding:
-          project.type === "work"
+          project.type === THREAD_ROUTE.folder
             ? { canonicalRoot: project.binding.canonicalRoot }
             : { canonicalRoot: "" },
       };
@@ -5839,7 +5844,7 @@ function adoptionFolderAuthority(
   project: Project | undefined,
   thread: ThreadWithFolderGrant,
 ): string | undefined {
-  if (project?.type !== "work" || project.lifecycle !== "active") return undefined;
+  if (project?.type !== THREAD_ROUTE.folder || project.lifecycle !== "active") return undefined;
   let workingFolder: string | undefined;
   try {
     workingFolder = approvedWorkingFolderRoot(project, thread.workingFolderId);

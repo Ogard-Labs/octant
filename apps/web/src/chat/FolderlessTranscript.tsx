@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import type { ResultQuoteSource } from "../composer/resultQuoteDraft";
 import { useFolderlessTurnSender } from "./folderlessTurnSender";
@@ -554,7 +555,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
       outlinePreview={outlinePreview}
       loadResultRow={props.transcriptWindow?.loadResultRow}
       hostFind={{
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         threadId: String(props.view.thread.id),
         loadedTurns: loadedTurnIds,
       }}
@@ -735,7 +736,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
             )}
             <TurnActionMenu
               location={{
-                mode: "chat",
+                mode: THREAD_ROUTE.text,
                 threadId: String(props.view.thread.id),
                 turnId: String(turn.id),
                 message: { role: "user", contentId: String(turn.userMessageRef.contentId) },
@@ -799,7 +800,11 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                       />
                       {attachmentList}
                     </div>
-                    <TurnTime at={turn.createdAt} copyValue={userContent?.body} linkMode="chat" />
+                    <TurnTime
+                      at={turn.createdAt}
+                      copyValue={userContent?.body}
+                      linkMode={THREAD_ROUTE.text}
+                    />
                   </>
                 )}
                 {checkpoints === undefined ? null : (
@@ -831,7 +836,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                   <TurnActionMenu
                     key={attempt.id}
                     location={{
-                      mode: "chat",
+                      mode: THREAD_ROUTE.text,
                       threadId: String(props.view.thread.id),
                       turnId: String(turn.id),
                       ...(reply
@@ -1303,7 +1308,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
   const toolCallRecords = useToolCallRecordsReader({
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     threadId: String(props.attempt.threadId),
     turnId: String(props.attempt.id),
   });
@@ -1357,7 +1362,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
       />
       {props.attempt.inputReceipt === undefined ? null : (
         <ConversationInputs
-          mode="chat"
+          mode={THREAD_ROUTE.text}
           threadId={String(props.attempt.threadId)}
           admissionId={String(props.attempt.id)}
           receipt={props.attempt.inputReceipt}
@@ -1420,7 +1425,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
           connectorApps={{
             client: props.connectorAppClient,
-            mode: "chat",
+            mode: THREAD_ROUTE.text,
             threadId: String(props.attempt.threadId),
             turnId: String(props.attempt.id),
           }}

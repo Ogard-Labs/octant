@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { hasThreadCheckout, hasThreadFolder, threadRoute } from "@octant/domain/thread-policy";
 import type {
   Thread,
@@ -39,9 +40,9 @@ export class ZenThreadCatalog {
     );
 
     const entries: ZenThreadCatalogEntry[] = [];
-    const routes: ThreadRoute[] = ["code"];
-    if (settings.textThreadsEnabled) routes.push("chat");
-    if (settings.folderThreadsEnabled) routes.push("work");
+    const routes: ThreadRoute[] = [THREAD_ROUTE.checkout];
+    if (settings.textThreadsEnabled) routes.push(THREAD_ROUTE.text);
+    if (settings.folderThreadsEnabled) routes.push(THREAD_ROUTE.folder);
     for (const thread of this.dependencies.readThreads(routes)) {
       if (thread.toolsOff || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
         continue;

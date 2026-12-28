@@ -1,3 +1,4 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import { chmod, lstat, readdir, realpath, rm, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 
@@ -226,7 +227,7 @@ export function keepsThreadRuntimeScratch(input: {
   readonly leavesNoTrace: ThreadRuntimeScratchOptions["leavesNoTrace"];
 }): (threadId: string) => boolean {
   return (threadId) => {
-    for (const mode of ["chat", "work", "code"] as const) {
+    for (const mode of THREAD_ROUTES) {
       try {
         const thread = input.readThread[mode](threadId);
         if (thread === undefined) continue;

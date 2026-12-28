@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   automationFollowUpTurnPrompt,
   automationThreadFinishedTargetReference,
@@ -96,7 +96,7 @@ async function createFolderlessThread(
     return { kind: "existing", threadId: input.threadId as never };
   }
   const snapshot = input.run.definitionSnapshot;
-  if (snapshot.binding.kind !== "chat") {
+  if (snapshot.binding.kind !== THREAD_ROUTE.text) {
     return {
       kind: "failed",
       reason: "thread-creation-failed",

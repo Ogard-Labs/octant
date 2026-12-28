@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
 import type { WorkflowQuestionPendingRequest } from "@octant/contracts/pending-requests";
 import { createContext, useContext } from "react";
@@ -10,8 +11,16 @@ import { createContext, useContext } from "react";
 
 /** The turn a thread shows: a folder thread's turn, or a checkout thread's operation. */
 export type WorkflowTurnIdentity =
-  | { readonly mode: "work"; readonly threadId: string; readonly turnId: string }
-  | { readonly mode: "code"; readonly threadId: string; readonly operationId: string };
+  | {
+      readonly mode: typeof THREAD_ROUTE.folder;
+      readonly threadId: string;
+      readonly turnId: string;
+    }
+  | {
+      readonly mode: typeof THREAD_ROUTE.checkout;
+      readonly threadId: string;
+      readonly operationId: string;
+    };
 
 /** `unknown` is a read that failed or was refused: the thread keeps its own buttons. */
 export type WorkflowTurnOwnerRead =

@@ -1,5 +1,5 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 /** `small` is drawn in a transcript; `large` is what opens when it is tapped. */
@@ -52,7 +52,7 @@ export async function readMobileAttachmentPicture(
   try {
     response = await transport.authenticatedFetch({
       method: "GET",
-      ...(target.mode === "chat"
+      ...(target.mode === THREAD_ROUTE.text
         ? {
             // Chat names the thread in a header, as it does for the attachment itself.
             path: `/api/chat/attachments/${encodeURIComponent(target.attachmentId)}/picture`,

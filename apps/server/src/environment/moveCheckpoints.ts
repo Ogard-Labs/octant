@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
@@ -80,7 +81,7 @@ export class MoveCheckpoints {
   }
 
   ended({ mode, threadId }: Pick<NativeHarnessTurnScope, "threadId" | "mode">) {
-    if (mode === "chat") return;
+    if (mode === THREAD_ROUTE.text) return;
     const destination = this.#options.target();
     if (!destination) return;
     const last = this.#candidates.get(threadId);

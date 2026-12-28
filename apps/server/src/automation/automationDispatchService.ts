@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { automationDispatchPromptText } from "./automationFileContext";
 import {
   automationIsFollowUp,
@@ -382,7 +383,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         );
         return;
       }
-      if (run.definitionSnapshot.mode === "work" && !this.#work.available) {
+      if (run.definitionSnapshot.mode === THREAD_ROUTE.folder && !this.#work.available) {
         this.#refuse(
           definition,
           run,
@@ -391,7 +392,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         );
         return;
       }
-      if (run.definitionSnapshot.mode === "chat" && this.#chat === undefined) {
+      if (run.definitionSnapshot.mode === THREAD_ROUTE.text && this.#chat === undefined) {
         this.#refuse(
           definition,
           run,
@@ -450,7 +451,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     // The ordinary Chat turn path admits its own provider capacity, so a Chat
     // run reserving here too would take a second slot for one turn.
     const capacity =
-      run.definitionSnapshot.mode === "chat"
+      run.definitionSnapshot.mode === THREAD_ROUTE.text
         ? ({ kind: "admitted", release: (_launch: unknown) => undefined } as const)
         : this.#capacity.admit({
             reservationId: String(run.firstTurnRequestId),
@@ -814,14 +815,14 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     const title = automationThreadTitle(definition.displayName);
     const mode = run.definitionSnapshot.mode;
     const outcome =
-      mode === "code"
+      mode === THREAD_ROUTE.checkout
         ? await this.#code.createApprovalGatedThread({
             run,
             threadId,
             title,
             scopeId: ROUTINE_HOST_SCOPE_ID,
           })
-        : mode === "chat" && this.#chat !== undefined
+        : mode === THREAD_ROUTE.text && this.#chat !== undefined
           ? await this.#chat.createThread({
               run,
               threadId,
@@ -936,7 +937,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       return { kind: "failed", reason: "cancelled", message: "Automation run was cancelled." };
     }
     const threadId = decodeThreadId(intent.threadId);
-    if (run.definitionSnapshot.mode === "code") {
+    if (run.definitionSnapshot.mode === THREAD_ROUTE.checkout) {
       return this.#code.startOrRecoverFirstTurn({
         run,
         threadId,
@@ -945,7 +946,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         scopeId: turnScopeId ?? ROUTINE_HOST_SCOPE_ID,
       });
     }
-    if (run.definitionSnapshot.mode === "chat" && this.#chat !== undefined) {
+    if (run.definitionSnapshot.mode === THREAD_ROUTE.text && this.#chat !== undefined) {
       return this.#chat.startOrRecoverFirstTurn({
         run,
         threadId,

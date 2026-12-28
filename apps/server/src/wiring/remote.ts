@@ -1,4 +1,5 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { hasThreadCheckout, hasThreadFolder } from "@octant/domain/thread-policy";
 import { readAgentThread } from "../threadReadAuthority";
 import { readToolEnabledChatView } from "../chat/folderlessToolAuthority";
@@ -1442,7 +1443,8 @@ export function wireRemote(deps: RemoteDependencies) {
           const project = persistence
             .readProjects()
             .find((candidate) => String(candidate.id) === projectId);
-          if (project?.type !== "work" || project.lifecycle !== "active") return undefined;
+          if (project?.type !== THREAD_ROUTE.folder || project.lifecycle !== "active")
+            return undefined;
           const bindingRevisionId = project.bindingHistory.at(-1)?.revisionId;
           if (bindingRevisionId === undefined) return undefined;
           return {
@@ -2129,9 +2131,9 @@ export function wireRemote(deps: RemoteDependencies) {
     attempt.outcome === "waiting";
   // The host turn a folder or checkout thread takes for a computer-link card's answer.
   const threadWakeupPortOf = (thread: MovedThreadReference) =>
-    thread.mode === "work"
+    thread.mode === THREAD_ROUTE.folder
       ? deps.folderThreadWakeupPort
-      : thread.mode === "code"
+      : thread.mode === THREAD_ROUTE.checkout
         ? deps.checkoutThreadWakeupPort
         : undefined;
   const computerLinkJournal = createComputerLinkJournal({
@@ -2262,7 +2264,7 @@ export function wireRemote(deps: RemoteDependencies) {
         const launch = deps.folderThreadActionsSlot?.current?.launchHost;
         const folderThreadsEnabled = enabledModes(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-        ).includes("work");
+        ).includes(THREAD_ROUTE.folder);
         return {
           platform:
             process.platform === "darwin" ||
@@ -2277,7 +2279,8 @@ export function wireRemote(deps: RemoteDependencies) {
               (project) =>
                 launch !== undefined &&
                 project.lifecycle === "active" &&
-                (project.type === "code" || (project.type === "work" && folderThreadsEnabled)) &&
+                (project.type === THREAD_ROUTE.checkout ||
+                  (project.type === THREAD_ROUTE.folder && folderThreadsEnabled)) &&
                 !deps.resolveProjectStrict(String(project.id)) &&
                 launch.newThreadLevel(ROUTINE_HOST_SCOPE_ID, String(project.id)) !== undefined &&
                 launch.admitEntry(ROUTINE_HOST_SCOPE_ID, String(project.id), {
@@ -2469,7 +2472,7 @@ export function wireRemote(deps: RemoteDependencies) {
     thread: MovedThreadReference,
   ): Promise<{ readonly status: "stopped" | "refused" }> => {
     try {
-      if (thread.mode === "chat") {
+      if (thread.mode === THREAD_ROUTE.text) {
         const threadId = decodeThreadId(thread.threadId);
         const going = (readToolEnabledChatView(persistence, threadId)?.turns ?? []).flatMap(
           (turn) =>
@@ -2486,7 +2489,7 @@ export function wireRemote(deps: RemoteDependencies) {
             attemptId: attempt.id,
           });
         }
-      } else if (thread.mode === "code") {
+      } else if (thread.mode === THREAD_ROUTE.checkout) {
         const code = persistence.readThreadWithCheckout(decodeThreadId(thread.threadId));
         if (code !== undefined && deps.liveTurns.read(thread.threadId) !== undefined) {
           const stopped = await deps.codeOperationRuntime?.execute(ROUTINE_HOST_SCOPE_ID, {
@@ -2536,7 +2539,7 @@ export function wireRemote(deps: RemoteDependencies) {
           if (code !== undefined) {
             return {
               threadId,
-              mode: "code",
+              mode: THREAD_ROUTE.checkout,
               projectId: code.projectId,
               level: folderAccessOfMode(permissionModeOf(code)),
             };
@@ -2544,11 +2547,16 @@ export function wireRemote(deps: RemoteDependencies) {
           const work = folderThreadProjection.read(decodeThreadId(threadId));
           return work === undefined
             ? undefined
-            : { threadId, mode: "work", projectId: work.projectId, level: work.access };
+            : {
+                threadId,
+                mode: THREAD_ROUTE.folder,
+                projectId: work.projectId,
+                level: work.access,
+              };
         },
         grantLevel: hubMemberSenders.threadActionsLevel,
         setLevel: async (thread, level) => {
-          if (thread.mode === "code") {
+          if (thread.mode === THREAD_ROUTE.checkout) {
             const code = persistence.readThreadWithCheckout(decodeThreadId(thread.threadId));
             if (code === undefined) return;
             await deps.checkoutThreadService.execute(
@@ -2703,7 +2711,7 @@ export function wireRemote(deps: RemoteDependencies) {
         persistence,
         parentThreadId: thread.threadId,
       })?.mode === thread.mode &&
-      (thread.mode === "chat"
+      (thread.mode === THREAD_ROUTE.text
         ? deps.folderlessThreadService.listsActiveThread(thread.threadId)
         : peerThreadActionsJournal.startedBy(thread.threadId) === undefined) &&
       personalMoves.propose({
@@ -2745,7 +2753,7 @@ export function wireRemote(deps: RemoteDependencies) {
         ...deps.workRequestRuntime.ownerApprovals(
           persistence
             .readProjects()
-            .filter((project) => project.type === "work")
+            .filter((project) => project.type === THREAD_ROUTE.folder)
             .flatMap((project) => deps.workRequestService.listPending(project.id)),
           async (request, approved, current) =>
             (
@@ -2774,7 +2782,7 @@ export function wireRemote(deps: RemoteDependencies) {
           : ownerApprovalContext(request.action, request.root);
       if (file === undefined) return undefined;
       const thread =
-        request.mode === "code"
+        request.mode === THREAD_ROUTE.checkout
           ? persistence.readThreadWithCheckout(decodeThreadId(request.threadId))
           : folderThreadProjection.read(decodeThreadId(request.threadId));
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
@@ -2804,7 +2812,7 @@ export function wireRemote(deps: RemoteDependencies) {
       const checkout =
         "checkoutId" in thread ? persistence.readCodeCheckout(thread.checkoutId) : undefined;
       if (
-        request.mode === "code" &&
+        request.mode === THREAD_ROUTE.checkout &&
         (checkout?.availability !== "available" ||
           !("repositoryId" in thread) ||
           String(checkout.repositoryId) !== String(thread.repositoryId))
@@ -2917,7 +2925,7 @@ export function wireRemote(deps: RemoteDependencies) {
         const fallback =
           persistence.readFolderlessSettings()?.settings.providerFallback?.providerInstanceId;
         return {
-          kind: "chat",
+          kind: THREAD_ROUTE.text,
           modelId: String(thread.modelId),
           ...refusalOf(
             ...folderlessTurnProviders({
@@ -2950,11 +2958,11 @@ export function wireRemote(deps: RemoteDependencies) {
       return hasThreadCheckout(thread)
         ? {
             ...common,
-            kind: "code",
+            kind: THREAD_ROUTE.checkout,
             executionPolicy: thread.executionPolicy,
             autoApprove: thread.autoApprove === true,
           }
-        : { ...common, kind: "work", access: thread.access };
+        : { ...common, kind: THREAD_ROUTE.folder, access: thread.access };
     },
     markOutsideContent: (threadId, grant) => {
       externalContentIngestionStore.record({
@@ -3126,9 +3134,9 @@ export function wireRemote(deps: RemoteDependencies) {
     status: "refused" as const,
     message: error instanceof Error && error.message !== "" ? error.message : "That did not work.",
   });
-  const readThread = (surface: "code" | "work", threadId: string) => {
+  const readThread = (surface: FolderBoundRoute, threadId: string) => {
     try {
-      return surface === "code"
+      return surface === THREAD_ROUTE.checkout
         ? persistence.readThreadWithCheckout(decodeThreadId(threadId))
         : folderThreadProjection.read(decodeThreadId(threadId));
     } catch {
@@ -3148,7 +3156,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     threadLevel: (surface, threadId) => {
       try {
-        if (surface === "code") {
+        if (surface === THREAD_ROUTE.checkout) {
           const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           return thread === undefined ? undefined : permissionModeOf(thread);
         }
@@ -3160,7 +3168,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     setThreadLevel: async ({ surface, threadId, level, scopeId, actor }) => {
       try {
-        if (surface === "code") {
+        if (surface === THREAD_ROUTE.checkout) {
           const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           if (thread === undefined) return failed(undefined);
           await deps.checkoutThreadService.execute(
@@ -3402,7 +3410,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     purgeThreadArtifacts: async ({ mode, threadId, beforeRemoval: quietWorkflows }) => {
       const purgedCheckoutId =
-        mode === "code"
+        mode === THREAD_ROUTE.checkout
           ? persistence.readThreadWithCheckout(decodeThreadId(String(threadId)))?.checkoutId
           : undefined;
       // Nothing is deleted or stopped until the thread's worktree receipts are
@@ -3414,7 +3422,8 @@ export function wireRemote(deps: RemoteDependencies) {
           await quietWorkflows();
           // A running debug session ends before the purge takes its records and
           // its checkout, so nothing it writes as it ends outlives the purge.
-          if (mode === "code") await debugService.endThread(decodeThreadId(String(threadId)));
+          if (mode === THREAD_ROUTE.checkout)
+            await debugService.endThread(decodeThreadId(String(threadId)));
           const released = await threadMessageQueue.purgeThread(
             decodeThreadMessageQueueScope({ mode, threadId }),
           );
@@ -3593,7 +3602,7 @@ export function wireRemote(deps: RemoteDependencies) {
         (deps.codeOperationRuntime?.ownerApprovals?.().length ?? 0) +
         persistence
           .readProjects()
-          .filter((project) => project.type === "work")
+          .filter((project) => project.type === THREAD_ROUTE.folder)
           .reduce(
             (sum, project) => sum + deps.workRequestService.listPending(project.id).length,
             0,
@@ -3715,7 +3724,9 @@ export function wireRemote(deps: RemoteDependencies) {
                 id: String(project.id),
                 name: project.name,
                 type: project.type,
-                ...(project.type === "chat" ? {} : { boundRoot: project.binding.canonicalRoot }),
+                ...(project.type === THREAD_ROUTE.text
+                  ? {}
+                  : { boundRoot: project.binding.canonicalRoot }),
               })),
           },
         }),
@@ -3739,7 +3750,9 @@ export function wireRemote(deps: RemoteDependencies) {
           name: project.name,
           type: project.type,
           lifecycle: project.lifecycle,
-          ...(project.type === "chat" ? {} : { canonicalRoot: project.binding.canonicalRoot }),
+          ...(project.type === THREAD_ROUTE.text
+            ? {}
+            : { canonicalRoot: project.binding.canonicalRoot }),
         })),
       listProjectIds: () => persistence.readProjects().map((project) => String(project.id)),
       readProjectMemory: (projectId) => persistence.readProjectMemory(decodeProjectId(projectId)),

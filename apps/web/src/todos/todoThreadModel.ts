@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import {
@@ -87,7 +88,7 @@ export function newestTodoThread(todo: Todo): TodoThreadLink | undefined {
 
 /** Where Start can take a to-do: Chat, or one of this host's active Projects. */
 export type TodoStartTarget =
-  | { readonly kind: "chat" }
+  | { readonly kind: typeof THREAD_ROUTE.text }
   | {
       readonly kind: "project";
       readonly projectId: string;

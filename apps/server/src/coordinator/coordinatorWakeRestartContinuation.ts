@@ -12,6 +12,7 @@
  * It runs after Code restart recovery, so a thread whose cut-off turn was
  * continued is working and its wake is dropped rather than run beside it.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { HostRestartRecovery } from "@octant/contracts";
 import {
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
@@ -62,7 +63,7 @@ export async function continueCoordinatorWakesAfterRestart(
   for (const wake of ports.open) {
     const hold = (reason: Entries["held"][number]["reason"], detail: string) => {
       ports.coordinator.holdWakeAfterRestart(wake);
-      held.push({ mode: "code", threadId: wake.threadId, reason, detail });
+      held.push({ mode: THREAD_ROUTE.checkout, threadId: wake.threadId, reason, detail });
     };
     if (ports.heldByCode.has(wake.threadId)) {
       // Already named in the notice with Code's own reason.
@@ -102,10 +103,11 @@ export async function continueCoordinatorWakesAfterRestart(
     const outcome = await ports.coordinator
       .continueWakeAfterRestart(wake)
       .catch(() => ({ kind: "refused" as const, detail: "The wake's turn could not start." }));
-    if (outcome.kind === "dispatched") continued.push({ mode: "code", threadId: wake.threadId });
+    if (outcome.kind === "dispatched")
+      continued.push({ mode: THREAD_ROUTE.checkout, threadId: wake.threadId });
     else if (outcome.kind === "refused")
       held.push({
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         threadId: wake.threadId,
         reason: "refused",
         detail: outcome.detail,

@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type {
   ProviderExecutionPolicy,
   ProviderModelOptionValues,
@@ -97,7 +98,7 @@ export type CrossProjectLaunch = (
     readonly callerThreadId: string;
     readonly callerProjectId: string;
     readonly projectId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly strict: boolean;
     readonly threads: ReadonlyArray<ThreadLaunchSpec>;
     /** The other computer an agent's launch came from, named in each first message. */

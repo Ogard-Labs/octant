@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -312,7 +312,7 @@ export class CodeProjectPullRequestImplementationThreadService {
     }
 
     const project = this.#deps.readProject(command.projectId);
-    if (project?.type !== "code" || project.lifecycle !== "active") {
+    if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") {
       return { status: "refused", reason: "not-authorized" };
     }
     const latestBinding = project.bindingHistory.at(-1);

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRunCenterSummary,
   AgentRunCenterStatusFilter,
@@ -92,9 +93,9 @@ export function agentRunRecoveryLabel(recoveryReason: string | undefined): strin
 export function agentRunCenterThreadTarget(
   summary: AgentRunCenterSummary,
 ): AgentsCenterThreadTarget {
-  if (summary.mode === "code" && summary.childThreadId !== undefined) {
+  if (summary.mode === THREAD_ROUTE.checkout && summary.childThreadId !== undefined) {
     return {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId: String(summary.parentThreadId),
       childThreadId: String(summary.childThreadId),
     };

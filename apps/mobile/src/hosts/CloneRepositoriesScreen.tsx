@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { mobileId } from "../runtime/mobileId";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -1839,7 +1840,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         <HostFolderBrowserSheet
           hint={FOLDER_BROWSER_COPY.cloneHint}
           hostLabel={hostLabel}
-          mode="code"
+          mode={THREAD_ROUTE.checkout}
           onClose={() => setFolderPickerTarget(undefined)}
           onSelected={onFolderSelected}
           testID="mobile-clone-folder-sheet"

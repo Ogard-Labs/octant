@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   appendToResultQuoteDraft,
   observeResultQuoteSend,
@@ -382,7 +382,7 @@ function OrdinaryFolderlessWorkspace(
   const view = props.view;
   const archiveRestore = useArchivedThreadRestore();
   const continuation = useContinuationInputPolicy(
-    "chat",
+    THREAD_ROUTE.text,
     String(view?.thread.id ?? ""),
     props.serverUrl,
   );
@@ -566,7 +566,7 @@ function OrdinaryFolderlessWorkspace(
   const latestDraftRef = useRef(props.controller.pendingDraft);
   latestDraftRef.current = props.controller.pendingDraft;
   const messageQueue = useThreadMessageQueue({
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     hostId: props.hostId,
     draft: {
       text: props.controller.pendingDraft,
@@ -576,7 +576,7 @@ function OrdinaryFolderlessWorkspace(
     onRecoveredRefused: async (command) => {
       if (
         command.kind !== "enqueue" ||
-        command.payload.mode !== "chat" ||
+        command.payload.mode !== THREAD_ROUTE.text ||
         activeThreadId === undefined
       )
         return;
@@ -763,7 +763,7 @@ function OrdinaryFolderlessWorkspace(
   // lists the rest.
   const threadCanvases = useThreadCanvasCards({
     client: props.canvasClient,
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     threadId: view?.thread.id,
     projectId: view?.thread.projectId ?? null,
     // A settled turn may have authored a Canvas; re-read the cards so the
@@ -910,7 +910,12 @@ function OrdinaryFolderlessWorkspace(
   const restoreThread =
     readOnly || anotherComputer || restoreArchived === undefined
       ? undefined
-      : () => restoreArchived({ mode: "chat", threadId: String(thread.id), title: thread.title });
+      : () =>
+          restoreArchived({
+            mode: THREAD_ROUTE.text,
+            threadId: String(thread.id),
+            title: thread.title,
+          });
   // Resolves with an explicit accepted/refused outcome, at once or while it
   // uploaded, so a row drop can name refusals after a later file clears the
   // composer's warning and a large paste only names a file that Chat took.
@@ -1203,7 +1208,7 @@ function OrdinaryFolderlessWorkspace(
   const composerPoolModel = buildComposerPoolModel({
     snapshot: props.providerSnapshot,
     hostId: "local" as HostId,
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     current: {
       providerInstanceId: view.thread.providerInstanceId,
       modelId: view.thread.modelId,
@@ -1228,9 +1233,9 @@ function OrdinaryFolderlessWorkspace(
   const canvasCanMove =
     props.pendingCanvasSelections === undefined ||
     (props.onClearCanvasSelections !== undefined && props.onAttachCanvasContext !== undefined);
-  const typedScope = threadDraftScope("chat", String(thread.id));
+  const typedScope = threadDraftScope(THREAD_ROUTE.text, String(thread.id));
   const artifactStep = useArtifactCommandStep(
-    { mode: "chat", threadId: thread.id, projectId: thread.projectId ?? null },
+    { mode: THREAD_ROUTE.text, threadId: thread.id, projectId: thread.projectId ?? null },
     typedScope,
   );
   const stash: ComposerStashBinding = {
@@ -1241,7 +1246,7 @@ function OrdinaryFolderlessWorkspace(
       location: {
         host: props.hostId ?? "local",
         extensionScope: extensionDraft.scopeKey,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         projectId: thread.projectId ?? null,
         composerId: thread.id,
         threadId: thread.id,
@@ -1891,7 +1896,7 @@ function OrdinaryFolderlessWorkspace(
   });
 
   return (
-    <ThreadTranscriptScope thread={{ mode: "chat", threadId: String(view.thread.id) }}>
+    <ThreadTranscriptScope thread={{ mode: THREAD_ROUTE.text, threadId: String(view.thread.id) }}>
       <ThreadConnectionLostContext value={connectionLost}>
         <section
           aria-label="Thread workspace"
@@ -2010,7 +2015,7 @@ function OrdinaryFolderlessWorkspace(
                         onCancel={() => setCanvasPanelOpen(false)}
                         context={buildCanvasCreationContext({
                           hostId: props.hostId ?? ("local" as HostId),
-                          mode: "chat",
+                          mode: THREAD_ROUTE.text,
                           originThreadId: thread.id,
                           projectId: thread.projectId ?? null,
                         })}
@@ -2027,7 +2032,7 @@ function OrdinaryFolderlessWorkspace(
                               !messageQueue.busy &&
                               !messageQueue.uncertain &&
                               (await messageQueue.enqueue({
-                                mode: "chat",
+                                mode: THREAD_ROUTE.text,
                                 prompt: turn.message,
                                 attachmentIds: [],
                                 previewSelections: [],
@@ -2146,7 +2151,7 @@ function OrdinaryFolderlessWorkspace(
                             ? {}
                             : {
                                 thread: {
-                                  mode: "chat",
+                                  mode: THREAD_ROUTE.text,
                                   threadId: String(thread.id),
                                   queueClient: messageQueue.client,
                                 },
@@ -2174,7 +2179,7 @@ function OrdinaryFolderlessWorkspace(
                               ? {}
                               : {
                                   thread: {
-                                    mode: "chat",
+                                    mode: THREAD_ROUTE.text,
                                     threadId: String(thread.id),
                                     queueClient: messageQueue.client,
                                   },
@@ -2249,7 +2254,7 @@ function OrdinaryFolderlessWorkspace(
                       onForget: (checkpoint) => void checkpoints.forget(checkpoint),
                       onMark: (turnId, label) =>
                         void checkpoints.mark(
-                          { mode: "chat", threadId: view.thread.id, turnId },
+                          { mode: THREAD_ROUTE.text, threadId: view.thread.id, turnId },
                           label,
                         ),
                       onRestore: (checkpoint, title) => {
@@ -2383,7 +2388,7 @@ function OrdinaryFolderlessWorkspace(
               the host nothing. */}
           <McpSignInNotice
             client={readOnly ? undefined : props.extensionClient}
-            mode="chat"
+            mode={THREAD_ROUTE.text}
             onNotices={setSignInNotices}
             receipts={pendingExtensionSelections}
             onResolveReference={extensionDraft.resolveReference}
@@ -2602,7 +2607,7 @@ function OrdinaryFolderlessWorkspace(
                   threadId={String(view.thread.id)}
                 />
                 <ContinueElsewhere
-                  mode="chat"
+                  mode={THREAD_ROUTE.text}
                   threadId={String(view.thread.id)}
                   groups={props.providerGroups ?? []}
                   selected={view.thread}
@@ -2843,7 +2848,7 @@ function OrdinaryFolderlessWorkspace(
                 const resultQuotes = resultQuotePlaces(typedScope, draft);
                 const result = await messageQueue.enqueue(
                   {
-                    mode: "chat",
+                    mode: THREAD_ROUTE.text,
                     ...(continuation.policy === "text-only"
                       ? { contextInputPolicy: continuation.policy }
                       : {}),

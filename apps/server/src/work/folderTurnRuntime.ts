@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
 import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
@@ -319,7 +320,7 @@ export function workSessionTerms(
   project: Project | undefined,
 ): string | undefined {
   if (thread.lifecycle !== "active" || thread.completionConfirmed === true) return undefined;
-  if (project?.type !== "work" || project.lifecycle !== "active") return undefined;
+  if (project?.type !== THREAD_ROUTE.folder || project.lifecycle !== "active") return undefined;
   let workingFolder: string | undefined;
   try {
     workingFolder = approvedWorkingFolderRoot(project, thread.workingFolderId);
@@ -549,7 +550,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
       // only sign of the call and the host gives it its row.
       const announcesNoCall = isNativeHarnessDriverKind(input.driver.kind);
       const recordedOnly = outsideContentRecordedOnly({
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         executionPolicy: folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
       });
       // Octant Shield's answer to an approval shows on the transcript beside
@@ -587,7 +588,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
       const sandboxAdmission = beginSandboxTurn({
         threadId: String(input.command.threadId),
         projectId: String(input.command.authority.projectId),
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         root: input.projectRoot,
         provider: input.driver.kind,
       });
@@ -623,7 +624,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
           ? {}
           : { attachmentsFolder: input.attachmentsFolder }),
         ...(input.runtimeScratch === undefined ? {} : { runtimeScratch: input.runtimeScratch }),
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         workRequest: {
           projectId: input.command.authority.projectId,
           threadId: input.command.threadId,

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -148,7 +149,7 @@ export function repoLessonRoots(deps: {
       const thread = deps.folderThreads.read(id);
       if (thread?.lifecycle !== "active" || thread.completionConfirmed === true) return;
       const project = persistence.readProject(thread.projectId);
-      if (project?.type !== "work" || project.lifecycle !== "active") return;
+      if (project?.type !== THREAD_ROUTE.folder || project.lifecycle !== "active") return;
       const revision = project.bindingHistory.at(-1)?.revisionId;
       if (
         revision === undefined ||
@@ -177,7 +178,7 @@ export function repoLessonRoots(deps: {
             latest.completionConfirmed !== true &&
             String(latest.projectId) === String(project.id) &&
             (latest.access === "plan") === plan &&
-            active?.type === "work" &&
+            active?.type === THREAD_ROUTE.folder &&
             active.lifecycle === "active" &&
             String(active.bindingHistory.at(-1)?.revisionId) === String(revision) &&
             approvedWorkingFolderRoot(active, latest.workingFolderId) === path &&

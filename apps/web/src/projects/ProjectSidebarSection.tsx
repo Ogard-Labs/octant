@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CoordinatorFilter } from "../shell/coordinatorFilter";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { CoordinatorWorkerCounts } from "./ProjectThreadList";
@@ -543,7 +544,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   const [focusedProjectThreads, setFocusedProjectThreads] = useState<ProjectId>();
   const [localViews, setProjectViewState] = useState(() =>
     props.projectViewsEnabled === true
-      ? readProjectViewState(props.projectViewsMode ?? "code")
+      ? readProjectViewState(props.projectViewsMode ?? THREAD_ROUTE.checkout)
       : undefined,
   );
   const projectViewState = useMemo(
@@ -552,14 +553,14 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       withSharedProjectViews(
         localViews,
         props.sharedViews?.views,
-        props.projectViewsMode ?? "code",
+        props.projectViewsMode ?? THREAD_ROUTE.checkout,
         props.projects,
       ),
     [localViews, props.sharedViews?.views, props.projectViewsMode, props.projects],
   );
   const [allProjectsPreferences, setAllProjectsPreferences] = useState(() =>
     props.projectViewsEnabled === true
-      ? readProjectViewPreferences(props.projectViewsMode ?? "code")
+      ? readProjectViewPreferences(props.projectViewsMode ?? THREAD_ROUTE.checkout)
       : undefined,
   );
   const projectViewFiltersRef = useRef<HTMLButtonElement>(null);
@@ -573,7 +574,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       }
     | undefined
   >();
-  const activityMode = props.activityMode ?? "chat";
+  const activityMode = props.activityMode ?? THREAD_ROUTE.text;
   const [filterRangeOpen, setFilterRangeOpen] = useState(false);
   const [showsArchived, setShowsArchived] = useState(() => readShowsArchivedThreads());
   const [rowCustomizerView, setRowCustomizerView] = useState<SidebarRowPropertyView | undefined>();
@@ -874,7 +875,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
 
   useEffect(() => {
     if (props.projectViewsEnabled === true) {
-      const mode = props.projectViewsMode ?? "code";
+      const mode = props.projectViewsMode ?? THREAD_ROUTE.checkout;
       setProjectViewState(readProjectViewState(mode));
       setAllProjectsPreferences(readProjectViewPreferences(mode));
       return;
@@ -903,7 +904,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
 
   function persistProjectViewState(next: CodeProjectViewState) {
     setProjectViewState(next);
-    writeProjectViewState(props.projectViewsMode ?? "code", next);
+    writeProjectViewState(props.projectViewsMode ?? THREAD_ROUTE.checkout, next);
   }
 
   function persistProjectViewFilters(next: ProjectViewFilters): void {
@@ -912,7 +913,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     if (projectViewState.activeViewId === ALL_CODE_PROJECTS_VIEW_ID) {
       const preferences = { filters: normalized };
       setAllProjectsPreferences(preferences);
-      writeProjectViewPreferences(props.projectViewsMode ?? "code", preferences);
+      writeProjectViewPreferences(props.projectViewsMode ?? THREAD_ROUTE.checkout, preferences);
       return;
     }
     persistProjectViewState(
@@ -1380,7 +1381,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                           {...(projectViewEditor.mode === "delete"
                             ? { restoreFocus: projectViewEditor.restoreFocus }
                             : {})}
-                          scope={props.projectViewsMode ?? "code"}
+                          scope={props.projectViewsMode ?? THREAD_ROUTE.checkout}
                           glyph={CodeProjectViewGlyph}
                           sharedViews={props.sharedViews}
                           onClose={() => setProjectViewEditor(undefined)}
@@ -1842,14 +1843,15 @@ function ProjectGroup(props: {
         // whole list counts, not this section: one pinned and one not sit in
         // two sections and would otherwise each look unique.
         const where =
-          project.type !== "chat" &&
+          project.type !== THREAD_ROUTE.text &&
           props.allProjects.some(
             (other) => String(other.id) !== String(project.id) && other.name === project.name,
           )
             ? parentFolderName(project.binding.canonicalRoot)
             : undefined;
         const availability = props.availabilityByProject.get(project.id);
-        const unavailable = project.type !== "chat" && availability?.status === "unavailable";
+        const unavailable =
+          project.type !== THREAD_ROUTE.text && availability?.status === "unavailable";
         // Only a degraded reading is worth a mark. "Healthy" and "never
         // measured" both mean there is nothing here for the reader to act on,
         // and they must not be collapsed into the same claim anywhere else.

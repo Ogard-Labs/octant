@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import type {
   ThreadWithCheckout,
@@ -252,7 +253,7 @@ export class LinearReadToolService {
           const activeSignal = signal ?? new AbortController().signal;
           const projectLinearTarget = context.readProjectLinearTarget();
           const writeDecision = decideLinearAgentRead({
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             threadLifecycle: current?.lifecycle ?? "missing",
             threadAuthority: threadAuthority(context.thread, current),
             projectLinearTarget,
@@ -366,7 +367,7 @@ export class LinearReadToolService {
         const projectLinearTarget = context.readProjectLinearTarget();
         const snapshot = await this.#reader.snapshot(activeSignal, projectLinearTarget?.accountRef);
         const decision = decideLinearAgentRead({
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadLifecycle: current?.lifecycle ?? "missing",
           threadAuthority: threadAuthority(context.thread, current),
           projectLinearTarget,

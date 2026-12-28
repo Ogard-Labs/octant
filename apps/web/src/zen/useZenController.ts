@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { createZenClient } from "@octant/client-runtime/zen-client";
 import type {
@@ -1229,7 +1230,7 @@ export function useZenController(options: UseZenControllerOptions) {
     async (request: {
       readonly thread: {
         readonly threadId: ThreadId;
-        readonly mode: "work" | "code";
+        readonly mode: FolderBoundRoute;
       } | null;
       /** A Project's own browser instead of a thread's; the thread is then null. */
       readonly project?: { readonly projectId: ProjectId };

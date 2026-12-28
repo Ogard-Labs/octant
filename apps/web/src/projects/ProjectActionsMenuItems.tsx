@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ReactNode } from "react";
 import type { OpenRepositoryBootstrap } from "./addRepositoryToComputerContext";
 import type { ProjectColor, ProjectId, ProjectSummary } from "@octant/contracts/projects";
@@ -69,7 +70,8 @@ export function ProjectActionsMenuItems(
   const onColorChange = archived ? undefined : props.onColorChange;
   // Coordinators are Code only: Work turns carry no messages for one to follow
   // up with, and an archived Project starts nothing.
-  const onNewCoordinator = archived || project.type !== "code" ? undefined : props.onNewCoordinator;
+  const onNewCoordinator =
+    archived || project.type !== THREAD_ROUTE.checkout ? undefined : props.onNewCoordinator;
   const onAddToAnotherComputer = props.onAddToAnotherComputer;
   return (
     <OctantMenuPortal>
@@ -83,7 +85,9 @@ export function ProjectActionsMenuItems(
               New coordinator
             </OctantMenuActionItem>
           )}
-          {onAddToAnotherComputer === undefined || archived || project.type !== "code" ? null : (
+          {onAddToAnotherComputer === undefined ||
+          archived ||
+          project.type !== THREAD_ROUTE.checkout ? null : (
             <OctantMenuActionItem onClick={() => onAddToAnotherComputer(project.id)}>
               Add to another computer…
             </OctantMenuActionItem>

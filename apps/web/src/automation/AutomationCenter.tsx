@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_SCOPE_OPTIONS } from "../shell/threadScopeLabels";
 import "../styles/surface-table.css";
 import "../styles/automation.css";
@@ -349,7 +350,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
   const workflowProjects =
     props.catalog.workflowProjects ??
     props.catalog.projects.flatMap((project) =>
-      project.mode === "work" || project.mode === "code"
+      project.mode === THREAD_ROUTE.folder || project.mode === THREAD_ROUTE.checkout
         ? [{ projectId: String(project.projectId), name: project.name, mode: project.mode }]
         : [],
     );

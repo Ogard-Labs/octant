@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { pathParent, pathBasename } from "../lib/fileName";
 import type { CodeRelativePath, PreviewTarget } from "@octant/contracts";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -35,7 +36,7 @@ export default function FilesModule(props: Props) {
     useServerCodeProjects().workProjects,
     props.subject.projectId,
   );
-  if (props.subject.mode === "chat") {
+  if (props.subject.mode === THREAD_ROUTE.text) {
     return (
       <FolderlessCitedFilesViewer
         folderlessThreadClient={props.folderlessThreadClient}
@@ -46,7 +47,7 @@ export default function FilesModule(props: Props) {
       />
     );
   }
-  if (props.subject.mode === "work") {
+  if (props.subject.mode === THREAD_ROUTE.folder) {
     return (
       <WorkFilesPanel
         {...(server === undefined ? {} : { serverLocation: server.location })}
@@ -72,7 +73,7 @@ export default function FilesModule(props: Props) {
       />
     );
   }
-  if (props.subject.mode !== "code") {
+  if (props.subject.mode !== THREAD_ROUTE.checkout) {
     return unavailable("files", "Open a thread with folder access.");
   }
   const explorer = {

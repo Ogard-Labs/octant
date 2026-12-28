@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeWorkResearchCommand,
   decodeWorkResearchCommandResult,
@@ -211,11 +212,19 @@ async function assertAccessibleWorkProject(
 ): Promise<void> {
   const bootstrap = await dependencies.projects.bootstrap(authenticatedWindowId);
   const accessible = bootstrap.active.find((candidate) => candidate.id === projectId);
-  if (accessible === undefined || accessible.type !== "work" || accessible.lifecycle !== "active") {
+  if (
+    accessible === undefined ||
+    accessible.type !== THREAD_ROUTE.folder ||
+    accessible.lifecycle !== "active"
+  ) {
     throw new WorkResearchRouteRejected("Project is unavailable for this window.", 404);
   }
   const project = dependencies.persistence.readProject(projectId);
-  if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
+  if (
+    project === undefined ||
+    project.type !== THREAD_ROUTE.folder ||
+    project.lifecycle !== "active"
+  ) {
     throw new WorkResearchRouteRejected("Project is unavailable for this window.", 404);
   }
 }

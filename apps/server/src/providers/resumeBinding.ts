@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   ProviderInstanceId,
@@ -27,7 +28,7 @@ export function providerResumeBinding(input: {
     instanceId: input.instanceId,
     sessionId: input.sessionId,
     projectRoot: input.projectRoot,
-    mode: input.mode ?? "code",
+    mode: input.mode ?? THREAD_ROUTE.checkout,
     modelId: input.modelId,
   };
 }
@@ -57,7 +58,7 @@ export function resumeBindingRefuses(
     String(binding.instanceId) !== String(expected.instanceId) ||
     String(binding.sessionId) !== String(expected.sessionId) ||
     binding.projectRoot !== expected.projectRoot ||
-    binding.mode !== (expected.mode ?? "code") ||
+    binding.mode !== (expected.mode ?? THREAD_ROUTE.checkout) ||
     (expected.fixedModelId !== undefined &&
       String(binding.modelId) !== String(expected.fixedModelId))
   );

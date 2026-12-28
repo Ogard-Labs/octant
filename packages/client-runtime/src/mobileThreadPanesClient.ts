@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   CodeConversationWindow,
@@ -576,7 +577,7 @@ export function loadMobileContextMeter(
 ): Promise<MobilePaneRead<MobileContextMeter>> {
   const failure = "Context could not be read.";
   return attempt(async (): Promise<MobilePaneRead<MobileContextMeter>> => {
-    if (input.mode === "code") {
+    if (input.mode === THREAD_ROUTE.checkout) {
       const read = await readJson(
         await transport.authenticatedFetch({
           method: "GET",

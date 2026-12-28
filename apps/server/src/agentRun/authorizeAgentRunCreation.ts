@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readAgentThread } from "../threadReadAuthority";
 import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import {
@@ -45,7 +46,7 @@ import type { AgentRunControlParentFacts } from "./agentRunControlService";
  */
 const chatParentLiveGrant = (): AgentRunAuthority =>
   resolveAgentRunLiveParentGrant({
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     filesystem: false,
     shell: false,
     git: false,
@@ -89,7 +90,7 @@ const workParentLiveGrant = (
   const planOnly = level === "plan";
   const open = !strict && !planOnly;
   return resolveAgentRunLiveParentGrant({
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     filesystem: true,
     shell: open,
     git: open,
@@ -171,7 +172,7 @@ const codeParentLiveGrant = (
 ): AgentRunAuthority => {
   const planOnly = executionPolicy === "plan";
   return resolveAgentRunLiveParentGrant({
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     filesystem: true,
     shell: !planOnly,
     git: !planOnly,
@@ -294,26 +295,26 @@ function authorizeParentThread(
       : { modelOptionValues: thread.modelOptionValues }),
   };
   if (!hasThreadFolder(thread)) {
-    const parentAuthority = defaultAgentRunAuthorityCeilingForMode("chat");
+    const parentAuthority = defaultAgentRunAuthorityCeilingForMode(THREAD_ROUTE.text);
     const liveAuthority = chatParentLiveGrant();
     return {
-      parentMode: "chat",
+      parentMode: THREAD_ROUTE.text,
       parentAuthority,
       liveAuthority,
-      workspaceParent: { threadId: String(input.parentThreadId), mode: "chat" },
+      workspaceParent: { threadId: String(input.parentThreadId), mode: THREAD_ROUTE.text },
       parentRoute,
     };
   }
 
   if (!hasThreadCheckout(thread)) {
     const project = input.persistence.readProject(thread.projectId);
-    if (project?.type !== "work" || project.lifecycle !== "active") return undefined;
+    if (project?.type !== THREAD_ROUTE.folder || project.lifecycle !== "active") return undefined;
     const revision = project.bindingHistory.at(-1);
     if (revision === undefined) return undefined;
-    const parentAuthority = defaultAgentRunAuthorityCeilingForMode("work");
+    const parentAuthority = defaultAgentRunAuthorityCeilingForMode(THREAD_ROUTE.folder);
     const liveAuthority = workParentGrantFor(input, String(thread.id), thread);
     return {
-      parentMode: "work",
+      parentMode: THREAD_ROUTE.folder,
       parentAuthority,
       liveAuthority,
       ...(workParentReviewed(input, String(thread.id), thread, liveAuthority)
@@ -321,7 +322,7 @@ function authorizeParentThread(
         : {}),
       workspaceParent: {
         threadId: String(input.parentThreadId),
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectId: String(project.id),
         bindingRevisionId: String(revision.revisionId),
         canonicalRoot: project.binding.canonicalRoot,
@@ -335,10 +336,10 @@ function authorizeParentThread(
     thread,
   );
   const effectiveThread = input.activeTurn?.(sessionThread) ?? sessionThread;
-  const parentAuthority = defaultAgentRunAuthorityCeilingForMode("code");
+  const parentAuthority = defaultAgentRunAuthorityCeilingForMode(THREAD_ROUTE.checkout);
   const liveAuthority = checkoutThreadLiveGrant(effectiveThread);
   return {
-    parentMode: "code",
+    parentMode: THREAD_ROUTE.checkout,
     parentAuthority,
     liveAuthority,
     ...(isToolAllowedByAllowlist(thread.toolConstraints ?? [], "octant_agents")
@@ -349,7 +350,7 @@ function authorizeParentThread(
       : {}),
     workspaceParent: {
       threadId: String(input.parentThreadId),
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: String(thread.projectId),
       bindingRevisionId: String(thread.bindingRevisionId),
     },
@@ -447,7 +448,7 @@ export function scheduledAgentRunLiveAuthority(
       ? grant
       : agentRunHelperCeiling({ grant, parentReviewed, helper: authority });
   switch (input.run.routingReceipt.mode) {
-    case "chat": {
+    case THREAD_ROUTE.text: {
       try {
         const thread = readToolEnabledThreadWithoutFolder(
           input.persistence,
@@ -458,7 +459,7 @@ export function scheduledAgentRunLiveAuthority(
         return undefined;
       }
     }
-    case "work": {
+    case THREAD_ROUTE.folder: {
       let thread: Pick<ThreadWithFolderGrant, "access" | "fullAccessSandbox"> = {
         access: DEFAULT_WORK_ACCESS,
       };
@@ -475,7 +476,7 @@ export function scheduledAgentRunLiveAuthority(
         workParentReviewed(input, String(input.run.parentThreadId), thread, grant),
       );
     }
-    case "code": {
+    case THREAD_ROUTE.checkout: {
       let checkoutThread;
       try {
         checkoutThread = input.persistence.readThreadWithCheckout(

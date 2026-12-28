@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   automationFollowUpTurnPrompt,
@@ -174,7 +174,7 @@ async function createManagedThread(
   }
 
   const snapshot = input.run.definitionSnapshot;
-  if (snapshot.binding.kind !== "code") {
+  if (snapshot.binding.kind !== THREAD_ROUTE.checkout) {
     return {
       kind: "failed",
       reason: "thread-creation-failed",

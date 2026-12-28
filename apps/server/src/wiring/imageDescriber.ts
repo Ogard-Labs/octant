@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
@@ -40,7 +41,7 @@ export function createHostImageDescriber(deps: {
   readonly providerAvailabilityMarks: Pick<ProviderAvailabilityMarks, "read">;
   readonly providerUsageLimitsService: Pick<ProviderUsageLimitsService, "snapshot">;
   readonly isProjectPolicyTargetAllowed: (
-    project: Exclude<Project, { readonly type: "chat" }>,
+    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
     providerInstanceId: ProviderInstance["id"],
     modelId: ProviderModel["id"],
   ) => boolean;

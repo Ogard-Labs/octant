@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createContext, useContext, useMemo } from "react";
 import { createWorkFileListingClient } from "@octant/client-runtime/work-file-listing-client";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -56,7 +57,7 @@ export function useProjectFileView(): ProjectFileView | undefined {
       if (answer.status === "resolved") {
         const displayName = answer.path.slice(answer.path.lastIndexOf("/") + 1);
         void openPreview({
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           title: displayName,
           targetId: answer.preview.targetId,
           projectId,

@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -137,7 +139,7 @@ export function RemoteCodeSimulator(props: {
     const decoded = decodeWorkspaceTab({
       kind: "apple-workbench",
       id: dockTabIds["ios-simulator"],
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId: view.thread.id,
       title: "iOS Simulator",
       projectPath: props.project.projectPath,
@@ -412,7 +414,7 @@ export function RemoteCodePullRequest(props: {
  */
 export function RemoteThreadBrowser(props: {
   readonly client: BrowserAutomationClient;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
   readonly projectId?: ProjectId;
   readonly shellSettingsPort?: RemoteShellSettingsPort | undefined;

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
 import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
@@ -136,7 +137,7 @@ export interface CheckoutTurnFailure {
 }
 
 export interface CodeProviderAcquireInput extends ProviderAcquireInput {
-  readonly mode: "code";
+  readonly mode: typeof THREAD_ROUTE.checkout;
   readonly permissionPersistence: PermissionPersistence;
   /**
    * The posture the session will start on, from the same values as its start
@@ -575,7 +576,7 @@ export class CheckoutTurnRunner {
       const sandboxAdmission = beginSandboxTurn({
         threadId: String(input.thread.id),
         projectId: String(input.thread.projectId),
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         root: input.checkoutRoot,
         provider: input.providerDriverKind ?? "unknown",
       });
@@ -612,7 +613,7 @@ export class CheckoutTurnRunner {
         .acquire({
           instanceId: input.thread.providerInstanceId,
           ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }),
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           projectRoot: input.providerRoot ?? input.checkoutRoot,
           ...(input.extraFolders === undefined || input.extraFolders.length === 0
             ? {}
@@ -1098,7 +1099,7 @@ export class CheckoutTurnRunner {
                               labels: execution.outsideContent.labels,
                               // At Full access the mark is recorded only: a quiet tag.
                               ...(outsideContentRecordedOnly({
-                                mode: "code",
+                                mode: THREAD_ROUTE.checkout,
                                 executionPolicy: input.thread.executionPolicy,
                               })
                                 ? { recordedOnly: true as const }

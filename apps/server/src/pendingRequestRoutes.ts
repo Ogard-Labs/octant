@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { principalActsAsHostPerson, type ClientPrincipal } from "./clientPrincipal";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { Schema } from "effect";
@@ -77,7 +78,7 @@ function threadFilterOf(query: URLSearchParams): string | undefined {
  */
 function withoutApprovalSubject(request: PendingRequest): PendingRequest {
   if (request.kind !== "approval") return request;
-  if (request.mode === "code") {
+  if (request.mode === THREAD_ROUTE.checkout) {
     const { approves: _approves, canRememberForProject: _remember, ...rest } = request;
     return rest;
   }
@@ -126,7 +127,7 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
           : {
               ...all,
               requests: all.requests.map((row) => {
-                if (row.mode !== "chat" || row.kind !== "question") return row;
+                if (row.mode !== THREAD_ROUTE.text || row.kind !== "question") return row;
                 const { attachmentKinds: _kinds, imageMediaTypes: _types, ...plain } = row;
                 return plain;
               }),

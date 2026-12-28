@@ -1,4 +1,5 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   isThreadPendingRequest,
   decodeFleetActivity,
@@ -38,7 +39,7 @@ export function windowsBoundToAProject(
   for (const { workspace } of workspaces) {
     const { work, code } = workspace.contextByMode;
     if (work.projectId == null && code.projectId == null) continue;
-    const key = `${reachKey(workspace, "work")}|${reachKey(workspace, "code")}`;
+    const key = `${reachKey(workspace, THREAD_ROUTE.folder)}|${reachKey(workspace, THREAD_ROUTE.checkout)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     windows.push(workspace.windowId);
@@ -59,7 +60,7 @@ export function windowsBoundToACodeProject(
   for (const { workspace } of workspaces) {
     const { code } = workspace.contextByMode;
     if (code.projectId == null) continue;
-    const key = reachKey(workspace, "code");
+    const key = reachKey(workspace, THREAD_ROUTE.checkout);
     if (seen.has(key)) continue;
     seen.add(key);
     windows.push(workspace.windowId);
@@ -71,7 +72,7 @@ export function windowsBoundToACodeProject(
  * Two windows answer a reach read alike only when they reach the same
  * Projects: the same lead and the same Projects in their visible panes.
  */
-function reachKey(workspace: WindowWorkspace, mode: "work" | "code"): string {
+function reachKey(workspace: WindowWorkspace, mode: FolderBoundRoute): string {
   const context = workspace.contextByMode[mode];
   const panes = admissionSet(workspace, mode).map(String).sort().join(",");
   return `${String(context.host)}:${String(context.projectId)}:${String(context.boundRoot)}:${panes}`;
@@ -202,10 +203,10 @@ export class FleetActivityService {
               ),
           )
         : [],
-      modes.includes("work") ? this.#sources.work(windowId) : [],
+      modes.includes(THREAD_ROUTE.folder) ? this.#sources.work(windowId) : [],
       this.#sources.code(windowId),
     ]);
-    const chat = modes.includes("chat") ? this.#sources.chat() : [];
+    const chat = modes.includes(THREAD_ROUTE.text) ? this.#sources.chat() : [];
 
     // Each source can have its own oldest wait. Keep the kind, source and time
     // of the same request even when a second window lists this thread too.
@@ -274,9 +275,9 @@ export class FleetActivityService {
     }
     const working: FleetRow[] = [];
     for (const [mode, threads] of [
-      ["chat", chat],
-      ["work", work],
-      ["code", code],
+      [THREAD_ROUTE.text, chat],
+      [THREAD_ROUTE.folder, work],
+      [THREAD_ROUTE.checkout, code],
     ] as const) {
       for (const thread of threads) {
         if (rows.has(`${mode}:${thread.threadId}`)) continue;
@@ -377,7 +378,7 @@ function pendingRequestSource(request: PendingRequest): FleetActivitySource {
   ) {
     return "session";
   }
-  if (request.kind === "decision" || request.mode === "work") return "journal";
+  if (request.kind === "decision" || request.mode === THREAD_ROUTE.folder) return "journal";
   return "session";
 }
 

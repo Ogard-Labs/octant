@@ -1,4 +1,5 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { PairedProjectRequest } from "../projects/addRepositoryToComputerContext";
 import { takenBranchNames } from "@octant/client-runtime/taken-branch-names";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
@@ -175,7 +176,7 @@ function RemoteSessionHandoffPicker(props: {
 const PLAIN_FOLDER_BASE_BRANCH = "development";
 
 const NO_PROJECT = "no-project";
-type BoundProject = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+type BoundProject = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 interface PairedDraft {
   readonly expanded: boolean;
@@ -200,7 +201,7 @@ export function createPairedThreadDraft(owner: string) {
 
 interface PairedWorkspaceStart {
   readonly draft?: ReturnType<typeof createPairedThreadDraft> | undefined;
-  readonly onDraftDestination?: (type: "code" | "work" | null | undefined) => void;
+  readonly onDraftDestination?: (type: FolderBoundRoute | null | undefined) => void;
   readonly currentProjectId?: string;
   readonly projectRevision?: number;
   readonly currentTitle?: string;
@@ -216,7 +217,7 @@ interface PairedWorkspaceStart {
 /** A private folder belongs to its existing thread, never to a new draft. */
 function useStartableProjects(props: RemoteCheckoutThreadStartProps, restoredId?: string) {
   const controller = useProjectController({
-    activeMode: "code",
+    activeMode: THREAD_ROUTE.checkout,
     client: props.projectClient,
     ...(props.workspace?.projectRevision === undefined
       ? {}
@@ -225,8 +226,8 @@ function useStartableProjects(props: RemoteCheckoutThreadStartProps, restoredId?
   const requested = props.selectProjectRequest;
   const projects = controller.allProjects.filter(
     (project): project is BoundProject =>
-      (project.type === "code" ||
-        (project.type === "work" &&
+      (project.type === THREAD_ROUTE.checkout ||
+        (project.type === THREAD_ROUTE.folder &&
           props.actsAsHostPerson === true &&
           props.workspace?.work !== undefined)) &&
       project.origin !== "scratch" &&
@@ -248,7 +249,7 @@ function useStartableProjects(props: RemoteCheckoutThreadStartProps, restoredId?
       : controller.allProjects.find(
           (item): item is BoundProject =>
             item.id === props.workspace?.currentProjectId &&
-            item.type !== "chat" &&
+            item.type !== THREAD_ROUTE.text &&
             item.origin === "scratch" &&
             item.lifecycle === "active",
         );
@@ -256,7 +257,7 @@ function useStartableProjects(props: RemoteCheckoutThreadStartProps, restoredId?
     currentScratch && canStartPrivate
       ? undefined
       : (projects.find((project) => project.id === props.workspace?.currentProjectId) ??
-        projects.find((project) => project.type === "code") ??
+        projects.find((project) => project.type === THREAD_ROUTE.checkout) ??
         projects[0]);
   const chosen =
     chosenId === undefined && !requested?.fromDraft
@@ -293,7 +294,7 @@ function modelForStart(
 /** An existing folder Project keeps its own binding, authority and first-turn protocol. */
 async function startInWorkProject(
   work: NonNullable<PairedWorkspaceStart["work"]>,
-  project: Extract<ProjectSummary, { readonly type: "work" }>,
+  project: Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.folder }>,
   prompt: string,
   selectedSession: SelectedTerminalSession | undefined,
   selectedModel: ModelPickerSelection | undefined,
@@ -447,7 +448,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
       ? props.providerGroups
       : providerGroupsForProject(
           destination,
-          destination.type === "work"
+          destination.type === THREAD_ROUTE.folder
             ? (props.workspace?.work?.providerGroups ?? [])
             : props.providerGroups,
         );
@@ -474,7 +475,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
   // when the person explicitly moved this window's unsent Code draft.
   const drafts = useContext(NewTaskDraftsContext);
   const draftScope = props.selectProjectRequest?.fromDraft
-    ? newThreadDraftScope("code")
+    ? newThreadDraftScope(THREAD_ROUTE.checkout)
     : undefined;
   const desktopPrompt = useNewTaskPrompt(draftScope);
   const pairedPrompt = useState(restored?.prompt ?? "");
@@ -492,7 +493,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
   // the requested destination is unavailable, don't offer unrelated defaults.
   const onDraftDestination = props.workspace?.onDraftDestination;
   const draftDestination = expanded
-    ? (destination?.type ?? (privateFolder ? "code" : null))
+    ? (destination?.type ?? (privateFolder ? THREAD_ROUTE.checkout : null))
     : undefined;
   useLayoutEffect(() => {
     onDraftDestination?.(draftDestination);
@@ -515,7 +516,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
     setSessionPickerOpen(false);
   }, [destination?.id]);
   const stash = useNewTaskComposerStash({
-    mode: destination?.type ?? "code",
+    mode: destination?.type ?? THREAD_ROUTE.checkout,
     host: undefined,
     projectId: destination?.id,
     prompt,
@@ -661,12 +662,18 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
         <FolderPicker
           client={folderBrowse}
           hostId={LOCAL_HOST_ID}
-          mode="code"
+          mode={THREAD_ROUTE.checkout}
           onCancel={() => setPickingFolder(false)}
           onSelect={(receiptId, displayName, selection) => {
             setPickingFolder(false);
             void projectActions
-              .create("code", displayName, receiptId, LOCAL_HOST_ID, selection?.initializeGit)
+              .create(
+                THREAD_ROUTE.checkout,
+                displayName,
+                receiptId,
+                LOCAL_HOST_ID,
+                selection?.initializeGit,
+              )
               .then((projectId) => {
                 if (projectId === undefined) {
                   setMessage(`The computer could not make ${displayName} a Project.`);
@@ -696,7 +703,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
             {...(adding === "github"
               ? { initialSource: "github" as const, initialGithubMode: "bulk" as const }
               : { initialSeveralFolders: true })}
-            mode="code"
+            mode={THREAD_ROUTE.checkout}
             onAddCodeFolders={(folders, initializeGit) =>
               projectActions.addCodeFolders(folders, LOCAL_HOST_ID, initializeGit)
             }
@@ -705,7 +712,13 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
               void projectActions.refreshAvailability();
             }}
             onCreate={(_mode, name, receiptId, initializeGit) =>
-              projectActions.create("code", name, receiptId, LOCAL_HOST_ID, initializeGit)
+              projectActions.create(
+                THREAD_ROUTE.checkout,
+                name,
+                receiptId,
+                LOCAL_HOST_ID,
+                initializeGit,
+              )
             }
             onCreated={(projectId, _mode, _name, options) => {
               void projectActions.refreshAvailability();
@@ -745,13 +758,13 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
       retireStashRecovery?.();
       setSelectedSession(undefined);
     };
-    if (destination?.type === "work") {
+    if (destination?.type === THREAD_ROUTE.folder) {
       if (!props.actsAsHostPerson || props.workspace?.work === undefined)
         return "This Project is unavailable.";
       const current = await props.projectClient.bootstrap();
       const project = current.active.find((item) => item.id === destination.id);
       if (
-        project?.type !== "work" ||
+        project?.type !== THREAD_ROUTE.folder ||
         project.lifecycle !== "active" ||
         project.origin === "scratch" ||
         project.bindingRevisionId !== destination.bindingRevisionId ||
@@ -843,7 +856,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
     const currentProject = currentProjects.active.find(
       (project) => String(project.id) === String(chosen.id),
     );
-    if (currentProject?.type !== "code" || currentProject.lifecycle !== "active") {
+    if (currentProject?.type !== THREAD_ROUTE.checkout || currentProject.lifecycle !== "active") {
       return `${chosen.name} is no longer an active Project on this computer.`;
     }
     if (
@@ -1027,7 +1040,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
       })
       .catch(() => false);
     if (started && draftScope && drafts && drafts.generation(draftScope) === generation) {
-      discardNewThreadDraft(drafts, "code");
+      discardNewThreadDraft(drafts, THREAD_ROUTE.checkout);
     }
     return started ? undefined : FIRST_SEND_FAILED;
   };

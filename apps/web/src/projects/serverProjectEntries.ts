@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import {
   createContext,
@@ -72,7 +74,7 @@ export interface ServerCodeProjects {
    */
   readonly allProjects?: ReadonlyArray<
     ServerCodeProject & {
-      readonly mode: "code" | "work";
+      readonly mode: FolderBoundRoute;
       readonly developerToolsEnabled?: boolean;
     }
   >;
@@ -127,7 +129,7 @@ export function useServerCodeProjectsSource(
   const [allProjects, setAllProjects] = useState<
     ReadonlyArray<
       ServerCodeProject & {
-        readonly mode: "code" | "work";
+        readonly mode: FolderBoundRoute;
         readonly developerToolsEnabled?: boolean;
       }
     >
@@ -178,13 +180,13 @@ export function useServerCodeProjectsSource(
         };
         // A Work Project on a server holds folder threads, never Code ones.
         const next = view.projects
-          .filter((project) => project.mode !== "work")
+          .filter((project) => project.mode !== THREAD_ROUTE.folder)
           .map((project): ServerCodeProject => ({
             ...entryOf(project),
             ...(project.codeBinding === undefined ? {} : { codeBinding: project.codeBinding }),
           }));
         const nextWork = view.projects.flatMap((project): ReadonlyArray<ServerWorkProject> =>
-          project.mode === "work" && project.workBindingRevisionId !== undefined
+          project.mode === THREAD_ROUTE.folder && project.workBindingRevisionId !== undefined
             ? [
                 {
                   ...entryOf(project),
@@ -198,7 +200,7 @@ export function useServerCodeProjectsSource(
         );
         const nextAll = view.projects.map((project) => ({
           ...entryOf(project),
-          mode: project.mode === "work" ? ("work" as const) : ("code" as const),
+          mode: project.mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
           ...(project.developerTools === undefined
             ? {}
             : { developerToolsEnabled: project.developerTools.enabled }),

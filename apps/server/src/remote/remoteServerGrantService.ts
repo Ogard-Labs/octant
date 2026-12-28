@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomBytes as defaultRandomBytes } from "node:crypto";
 import {
   ActorId,
@@ -971,7 +972,7 @@ export class RemoteServerGrantService {
           const purged = decodeThreadRetentionThreadPurged(event.payload);
           // Closed before the purge erases the thread's records, which takes
           // these closings with it.
-          if (purged.mode === "code")
+          if (purged.mode === THREAD_ROUTE.checkout)
             this.closeThread(String(purged.threadId), "thread-unreadable");
         }
       } catch {

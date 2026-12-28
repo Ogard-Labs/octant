@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES } from "@octant/contracts";
 import { findThreadMentionTags } from "@octant/domain";
 import type { ComposerInputElement } from "../composer/ComposerInput";
@@ -15,7 +16,7 @@ export interface ThreadMentionChipProps {
 /** A mentioned thread in the prompt: what this turn reads of it, and how to take it back. */
 export function ThreadMentionInlineChip(props: ThreadMentionChipProps) {
   const { chip, mentions } = props;
-  const canReceive = mentions.dialogueEnabled === true && chip.mode === "chat";
+  const canReceive = mentions.dialogueEnabled === true && chip.mode === THREAD_ROUTE.text;
   const openSideChat = mentions.onOpenSideChat;
 
   // The mention and the text that shows it leave together: text left behind

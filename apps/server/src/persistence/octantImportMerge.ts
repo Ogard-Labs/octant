@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   OCTANT_IMPORT_AGGREGATE_ID,
   OCTANT_IMPORT_AGGREGATE_TYPE,
@@ -382,7 +383,7 @@ export function mergeOctantSnapshot(input: {
     .map(([, entry]) => entry);
   // Copies have no checkout. Only list threads appended under their own IDs.
   const checkoutThreadIds = [...importedThreads]
-    .filter((thread) => octantThreads.get(thread)?.includes("code") === true)
+    .filter((thread) => octantThreads.get(thread)?.includes(THREAD_ROUTE.checkout) === true)
     .sort();
   appendImportRecord(input, {
     octantMark: input.octantHead,

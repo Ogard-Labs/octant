@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -233,7 +234,9 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
     (request: DesktopPaneRequest) =>
       client.request(
         decodeDesktopPaneRequest(
-          mode === "work" && "threadId" in request ? { ...request, mode: "work" } : request,
+          mode === THREAD_ROUTE.folder && "threadId" in request
+            ? { ...request, mode: THREAD_ROUTE.folder }
+            : request,
         ),
       ),
     [client, mode],
@@ -355,7 +358,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
           threadId,
           leaseId: view.leaseId,
           viewId: view.viewId,
-          ...(mode === "work" ? { mode: "work" } : {}),
+          ...(mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
         });
         if (!active || !mountedRef.current) return;
         if (answer.status === "frame") {

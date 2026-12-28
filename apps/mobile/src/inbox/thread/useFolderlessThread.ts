@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -56,7 +57,7 @@ export function useFolderlessThread(
   const { focusTurnId, sideChatReturns } = input;
   const identity = target?.identity;
   const threadId = target?.threadId;
-  const enabled = target?.mode === "chat";
+  const enabled = target?.mode === THREAD_ROUTE.text;
   const [loaded, setLoaded] = useState<
     { readonly identity: string; readonly view: FolderlessThreadView } | undefined
   >();
@@ -71,9 +72,9 @@ export function useFolderlessThread(
   const [liveHasEarlier, setHasEarlierState] = useState(false);
   const recent = useRecentThread(
     input,
-    liveView && { mode: "chat", view: liveView, hasEarlier: liveHasEarlier },
+    liveView && { mode: THREAD_ROUTE.text, view: liveView, hasEarlier: liveHasEarlier },
   );
-  const held = recent?.mode === "chat" ? recent : undefined;
+  const held = recent?.mode === THREAD_ROUTE.text ? recent : undefined;
   const view = liveView ?? held?.view;
   const hasEarlier = held?.hasEarlier ?? liveHasEarlier;
   const toolsOff = input.toolsOff === true || view?.thread.toolsOff === true;
@@ -129,7 +130,7 @@ export function useFolderlessThread(
     return loadMobileChatTail(transport, threadId, heldNow);
   }, [heldNow, threadId, transport]);
   const [toolsChanged, setToolsChanged] = useState(false);
-  const attachments = useThreadAttachments("chat", {
+  const attachments = useThreadAttachments(THREAD_ROUTE.text, {
     ...input,
     target: toolsOff ? undefined : target,
     // Until the Chat is read, whether it takes files is not known; what waits

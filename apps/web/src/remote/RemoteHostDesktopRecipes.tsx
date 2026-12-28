@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { DesktopRecipe, DesktopRecipeKeyChange } from "@octant/contracts/desktop-lease";
@@ -8,7 +10,7 @@ import { DesktopSpendCapSettings } from "../settings/DesktopSpendCapSettings";
 import { SettingsSection } from "../settings/primitives";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
-type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
+type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 export interface RemoteHostDesktopRecipesProps {
   readonly projectClient?: Pick<ProjectClient, "bootstrap" | "executeProject">;
@@ -36,7 +38,8 @@ export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
       const bootstrap = await projectClient.bootstrap();
       const desktopProjects = bootstrap.active.filter(
         (project): project is DesktopRecipeProjectSummary =>
-          (project.type === "code" || project.type === "work") && project.lifecycle === "active",
+          (project.type === THREAD_ROUTE.checkout || project.type === THREAD_ROUTE.folder) &&
+          project.lifecycle === "active",
       );
       setProjects(desktopProjects);
     } catch {
@@ -56,7 +59,7 @@ export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
   const handleChange = useCallback(
     async (recipe: DesktopRecipe | null, key?: DesktopRecipeKeyChange): Promise<boolean> => {
       if (activeProject === undefined || projectClient === undefined) return false;
-      const isWork = activeProject.type === "work";
+      const isWork = activeProject.type === THREAD_ROUTE.folder;
       const result = await projectClient.executeProject({
         kind: isWork ? "change-work-project-desktop-recipe" : "change-code-project-desktop-recipe",
         projectId: activeProject.id,

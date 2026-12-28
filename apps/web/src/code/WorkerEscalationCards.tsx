@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { pendingRequestKey } from "../pendingRequests/pendingRequests";
@@ -11,7 +12,7 @@ import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotic
 import type { CheckoutThreadController } from "./useCheckoutThreadController";
 import type { CoordinatorWorkerRequestSource } from "./CoordinatorWorkerRequests";
 
-const CODE_MODE = ["code"] as const;
+const CODE_MODE = [THREAD_ROUTE.checkout] as const;
 const NONE: ReadonlySet<string> = new Set();
 
 /**
@@ -50,7 +51,7 @@ export function WorkerEscalationCards(props: {
 
   return (rows ?? []).map(({ request, unlisted }) => {
     if (
-      request.mode !== "code" ||
+      request.mode !== THREAD_ROUTE.checkout ||
       request.kind !== "question" ||
       String(request.threadId) !== String(props.threadId) ||
       request.questionnaire !== undefined ||

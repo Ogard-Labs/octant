@@ -1,5 +1,5 @@
 import { THREAD_ROUTE } from "./threadProtocol";
-import { ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { ApprovalAnswerOffers } from "./approvalAnswers";
 import { personDecides } from "./hostAnswer";
 import {
@@ -269,7 +269,7 @@ const ChildPendingRequestFields = {
    * answer in. A text thread has no dock, so a row for its subagent would send
    * the person to a place with nothing to answer.
    */
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   projectId: Schema.optional(ProjectId),
   /** The parent thread the subagent works under. */
   threadId: AgentRunParentThreadId,
@@ -300,12 +300,12 @@ const isCodeQuestionText = Schema.is(CodeQuestionPromptText);
  * prompt (a Code task is shown as written).
  */
 const childTextKeepsModeBounds = (request: {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly kind: "child-approval" | "child-question";
   readonly text: string;
   readonly child: { readonly task: string };
 }): boolean =>
-  request.mode === "work"
+  request.mode === THREAD_ROUTE.folder
     ? isWorkRequestText(request.text) && isWorkRequestText(request.child.task)
     : request.kind === "child-approval"
       ? isCodeApprovalText(request.text)
@@ -347,9 +347,9 @@ const leadTextKeepsModeBounds = (request: {
   readonly mode: ThreadRoute;
   readonly text: string;
 }): boolean =>
-  request.mode === "work"
+  request.mode === THREAD_ROUTE.folder
     ? isWorkRequestText(request.text)
-    : request.mode === "code"
+    : request.mode === THREAD_ROUTE.checkout
       ? isCodeApprovalText(request.text)
       : request.text.length <= MAX_LEAD_APPROVAL_TEXT_LENGTH;
 
@@ -522,7 +522,7 @@ export const PendingRequest = Schema.Union([
       Schema.makeFilter(
         (request) =>
           childTextKeepsModeBounds(request) &&
-          (request.mode !== "work" ||
+          (request.mode !== THREAD_ROUTE.folder ||
             request.questionnaire === undefined ||
             isWorkQuestionnaire(request.questionnaire)),
         { jsonSchema: {} },

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -55,7 +56,7 @@ export function createThreadReadAuthority(ports: ThreadReadPorts): ThreadReadAut
   return async (scopeId, thread) => {
     try {
       const id = decodeThreadId(thread.threadId);
-      if (thread.mode === "chat") {
+      if (thread.mode === THREAD_ROUTE.text) {
         const read = ports.chat(id);
         if (read.toolsOff === true) return { kind: "refused" };
         return { kind: "readable", projectId: read.projectId ?? null };

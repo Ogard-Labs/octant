@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
@@ -34,7 +35,7 @@ export function useThreadAnswers(
     let current = true;
     let inFlight = false;
     const load = async () => {
-      if (mode === "chat" && folderlessThreadClient !== undefined)
+      if (mode === THREAD_ROUTE.text && folderlessThreadClient !== undefined)
         return chatAnswers(await folderlessThreadClient.thread(decodeThreadId(threadId)));
       const session = await nativeHarnessClient?.session(threadId);
       return session === undefined || session === null ? NO_ANSWERS : sessionAnswers(session);

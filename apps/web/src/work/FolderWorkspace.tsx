@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { PROJECT_COORDINATOR_INTRO } from "../agents/coordinatorWorkers";
@@ -716,7 +716,7 @@ function FolderTurnHeader(props: {
       />
       {props.turn.inputReceipt === undefined ? null : (
         <ConversationInputs
-          mode="work"
+          mode={THREAD_ROUTE.folder}
           threadId={String(props.turn.threadId)}
           admissionId={String(props.turn.requestId)}
           receipt={props.turn.inputReceipt}
@@ -793,7 +793,7 @@ function WorkToolGroup(props: {
   const toolCallRecords = useToolCallRecordsReader({
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: String(props.turn.threadId),
     turnId: String(props.turn.requestId),
   });
@@ -809,7 +809,11 @@ function WorkToolGroup(props: {
       // A turn whose subagents left no tool row still lists them, at its level.
       activity={activity ?? NO_TURN_ACTIVITY}
       publishedSnapshotRuntime={(toolCallId) =>
-        publishedSnapshotRunRuntimeFor(canvasClient, { mode: "work", threadId, toolCallId })
+        publishedSnapshotRunRuntimeFor(canvasClient, {
+          mode: THREAD_ROUTE.folder,
+          threadId,
+          toolCallId,
+        })
       }
       running={status === "accepted" || status === "running"}
       heldOn={props.heldOn}
@@ -817,7 +821,7 @@ function WorkToolGroup(props: {
       {...(toolCallRecords === undefined ? {} : { toolCallRecords })}
       connectorApps={{
         client: canvasClient,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         threadId,
         turnId: String(props.turn.requestId),
       }}
@@ -1213,7 +1217,10 @@ function withoutHostTools(props: FolderWorkspaceProps): FolderWorkspaceProps {
   } = props;
   return {
     ...rest,
-    providerGroups: serverCheckoutThreadProviderGroups(props.providerGroups ?? [], "work"),
+    providerGroups: serverCheckoutThreadProviderGroups(
+      props.providerGroups ?? [],
+      THREAD_ROUTE.folder,
+    ),
   };
 }
 
@@ -1238,7 +1245,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     readonly excerpt: string;
   }>();
   const repoLesson = props.serviceOfferClient?.repoLesson;
-  const continuation = useContinuationInputPolicy("work", String(props.threadId), props.serverUrl);
+  const continuation = useContinuationInputPolicy(
+    THREAD_ROUTE.folder,
+    String(props.threadId),
+    props.serverUrl,
+  );
   const hostAccounts = useHostProviderAccounts();
   // A Work turn keeps the turn id its sender chose, which is how a turn an
   // outside agent sent is named for that agent.
@@ -1256,7 +1267,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     [turnSender],
   );
   const composerDraft = useComposerThreadDraft({
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: String(props.threadId),
     ...(props.draftStore === undefined ? {} : { store: props.draftStore }),
   });
@@ -1269,10 +1280,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     thread?.providerInstanceId,
   );
   const trustNoticeProject = props.projects?.find(
-    (entry) => entry.type === "work" && String(entry.id) === String(thread?.projectId),
+    (entry) => entry.type === THREAD_ROUTE.folder && String(entry.id) === String(thread?.projectId),
   );
   const projectTrustNotice = useProjectTrustNotice({
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: String(props.threadId),
     projectId: thread?.projectId,
     providerInstanceId: thread?.providerInstanceId,
@@ -1281,7 +1292,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       (thread?.fullAccessSandbox === true && thread.access === "full-access"
         ? true
         : resolveStrict({
-            project: trustNoticeProject?.type === "work" ? trustNoticeProject : undefined,
+            project:
+              trustNoticeProject?.type === THREAD_ROUTE.folder ? trustNoticeProject : undefined,
             settings: { defaultStrict: props.workDefaultStrict },
           })),
   });
@@ -1293,7 +1305,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
     ...(serverReach === undefined ? {} : { serverReach }),
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: thread?.projectId ?? projectId ?? null,
     threadId: thread?.id ?? props.threadId,
     ...(providerFamily === undefined ? {} : { providerFamily }),
@@ -1404,9 +1416,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   }
   const textareaRef = useRef<ComposerInputElement>(null);
   const stashSubmission = useRef<ComposerStashSubmission>(undefined);
-  const typedScope = threadDraftScope("work", String(props.threadId));
+  const typedScope = threadDraftScope(THREAD_ROUTE.folder, String(props.threadId));
   const artifactStep = useArtifactCommandStep(
-    { mode: "work", threadId: props.threadId, projectId: thread?.projectId ?? null },
+    { mode: THREAD_ROUTE.folder, threadId: props.threadId, projectId: thread?.projectId ?? null },
     typedScope,
   );
   const currentThreadKeyRef = useRef(String(props.threadId));
@@ -1414,7 +1426,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const desktopDestination = useThreadDesktopDestination({
     client: props.desktopPaneClient,
     threadId: String(props.threadId),
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     enabled:
       props.desktopPaneClient !== undefined &&
       !readOnly &&
@@ -1440,7 +1452,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       ? undefined
       : () =>
           restoreArchived({
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             threadId: String(thread.id),
             title: thread.title,
             ...(completionLocked ? { workDone: true } : {}),
@@ -1455,7 +1467,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     thread.lifecycle === "active" &&
     !readOnly &&
     (props.pairedDevice !== true || props.actsAsHostPerson === true) &&
-    threadMayChooseArtifacts(props.providerGroups ?? [], thread.providerInstanceId, "work");
+    threadMayChooseArtifacts(
+      props.providerGroups ?? [],
+      thread.providerInstanceId,
+      THREAD_ROUTE.folder,
+    );
   const [accessChanging, setAccessChanging] = useState(false);
   // Work and Code share one set of levels; the composer moves this thread to
   // another one, and its next turn runs at it.
@@ -1591,7 +1607,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   );
   const sendKeys = useComposerSendKeys();
   const messageQueue = useThreadMessageQueue({
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     hostId: props.hostId,
     draft: {
       text: composerDraft.text,
@@ -1599,7 +1615,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       clear: composerDraft.clear,
     },
     onRecoveredRefused: async (command) => {
-      if (command.kind !== "enqueue" || command.payload.mode !== "work") return;
+      if (command.kind !== "enqueue" || command.payload.mode !== THREAD_ROUTE.folder) return;
       await Promise.allSettled(
         (command.payload.attachmentIds ?? []).map((attachmentId) =>
           props.turnClient?.discardAttachment(props.threadId, attachmentId),
@@ -1901,7 +1917,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     if (answered.declineReason !== "delivered")
       await sendDeclineReasonAsMessage({
         queue: messageQueue,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         reason,
         keepInComposer: (text) => {
           if (currentThreadKeyRef.current !== threadKey) return;
@@ -2082,7 +2098,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       location: {
         host: props.hostId ?? "local",
         extensionScope: extensionDraft.scopeKey,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectId: thread?.projectId ?? projectId ?? null,
         composerId: props.threadId,
         threadId: props.threadId,
@@ -2132,7 +2148,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   };
   const providerMentions = useThreadProviderMentions(props.providerGroups, {
     kind: "thread",
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: String(props.threadId),
     projectId: thread?.projectId,
     providerInstanceId: thread?.providerInstanceId,
@@ -2143,7 +2159,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     agentScope:
       serverWorkProject !== undefined
         ? undefined
-        : { mode: "work", threadId: String(props.threadId) },
+        : { mode: THREAD_ROUTE.folder, threadId: String(props.threadId) },
     modelGroups: serverWorkProject !== undefined ? undefined : props.providerGroups,
     provider: providerMentions,
     textarea: () => textareaRef.current,
@@ -3021,7 +3037,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           }
           const result = await messageQueue.enqueue(
             {
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               ...(continuation.policy === "text-only"
                 ? { contextInputPolicy: continuation.policy }
                 : {}),
@@ -3286,7 +3302,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   }, [completing, props.threadClient, thread]);
 
   const folderDrops = useDroppedFolderMentions({
-    scope: { mode: "work", threadId: props.threadId },
+    scope: { mode: THREAD_ROUTE.folder, threadId: props.threadId },
     draft: prompt,
     onDraftChange: (text, caret) => rememberDraft(text, caret),
     textarea: () => textareaRef.current,
@@ -3312,7 +3328,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       String(thread.id) !== String(props.threadId) ||
       seesImages.pending === true
       ? undefined
-      : threadImageOfferKey("work", String(props.threadId)),
+      : threadImageOfferKey(THREAD_ROUTE.folder, String(props.threadId)),
     (file, arrival): ThreadImageVerdict => {
       let reason: string | undefined;
       // A file dropped on the sidebar row arrives here too; only a picture
@@ -3382,10 +3398,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   }
 
   const project = props.projects?.find(
-    (entry) => entry.type === "work" && String(entry.id) === String(thread?.projectId),
+    (entry) => entry.type === THREAD_ROUTE.folder && String(entry.id) === String(thread?.projectId),
   );
   const chosenFolder =
-    project?.type === "work"
+    project?.type === THREAD_ROUTE.folder
       ? project.workingFolders?.find((folder) => folder.id === thread?.workingFolderId)
       : undefined;
   const folderUnavailable = thread?.workingFolderId !== undefined && chosenFolder === undefined;
@@ -3394,7 +3410,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const root =
     serverWorkProject !== undefined
       ? serverWorkProject.location
-      : project?.type === "work" && project.bindingRevisionId === thread?.bindingRevisionId
+      : project?.type === THREAD_ROUTE.folder &&
+          project.bindingRevisionId === thread?.bindingRevisionId
         ? chosenFolder?.kind === "extra"
           ? chosenFolder.label
           : folderUnavailable
@@ -3428,7 +3445,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // The transcript draws the inline Canvases and the card list the rest.
   const threadCanvases = useThreadCanvasCards({
     client: props.canvasClient,
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: props.threadId,
     projectId: projectId ?? null,
     // A settled turn may have authored a Canvas; re-read the cards so the
@@ -3670,7 +3687,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const cutOff = stoppedTurn !== undefined && turnHeaderOutcome(stoppedTurn) === "interrupted";
   const turnOwner = useWorkflowTurnOwner(
     stoppedTurn !== undefined && (currentStop !== undefined || cutOff)
-      ? { mode: "work", threadId: String(props.threadId), turnId: String(stoppedTurn.turnId) }
+      ? {
+          mode: THREAD_ROUTE.folder,
+          threadId: String(props.threadId),
+          turnId: String(stoppedTurn.turnId),
+        }
       : undefined,
   );
   const openOwnedRun =
@@ -3729,7 +3750,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     connectionNotice === undefined ? threadNotices : [connectionNotice, ...threadNotices];
   const [signInNotices, setSignInNotices] = useState<ReadonlyArray<ComposerNoticeItem>>([]);
   useDocumentComposer({
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: String(props.threadId),
     typedScope,
     input: textareaRef,
@@ -3752,7 +3773,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   });
 
   return (
-    <ThreadTranscriptScope thread={{ mode: "work", threadId: String(props.threadId) }}>
+    <ThreadTranscriptScope thread={{ mode: THREAD_ROUTE.folder, threadId: String(props.threadId) }}>
       <ThreadConnectionLostContext value={connectionLost}>
         <section
           aria-label="Thread workspace"
@@ -3771,7 +3792,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           </OctantDialogPresence>
 
           <SelectionThreadScope
-            mode="work"
+            mode={THREAD_ROUTE.folder}
             {...(readOnly
               ? {}
               : {
@@ -3816,7 +3837,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               }}
               {...(revealKey === undefined ? {} : { revealKey })}
               hostFind={{
-                mode: "work",
+                mode: THREAD_ROUTE.folder,
                 threadId: String(props.threadId),
                 loadedTurns: loadedTurnIds,
               }}
@@ -3858,7 +3879,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                               ? {}
                               : {
                                   thread: {
-                                    mode: "work",
+                                    mode: THREAD_ROUTE.folder,
                                     threadId: String(props.threadId),
                                     queueClient: messageQueue.client,
                                   },
@@ -3975,7 +3996,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                       >
                         <TurnActionMenu
                           location={{
-                            mode: "work",
+                            mode: THREAD_ROUTE.folder,
                             threadId: String(props.threadId),
                             turnId: String(row.turn.turnId),
                             message: { role: "user" },
@@ -3994,7 +4015,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                 {attachments}
                               </div>
                               {row.at === undefined ? null : (
-                                <TurnTime at={row.at} copyValue={row.entry.text} linkMode="work" />
+                                <TurnTime
+                                  at={row.at}
+                                  copyValue={row.entry.text}
+                                  linkMode={THREAD_ROUTE.folder}
+                                />
                               )}
                             </>
                           ) : (
@@ -4013,7 +4038,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                     <article aria-label="Assistant message" className="turn-agent">
                       <TurnActionMenu
                         location={{
-                          mode: "work",
+                          mode: THREAD_ROUTE.folder,
                           threadId: String(props.threadId),
                           turnId: String(row.turn.turnId),
                           message: { role: "assistant" },
@@ -4085,7 +4110,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                               ? {}
                               : {
                                   thread: {
-                                    mode: "work",
+                                    mode: THREAD_ROUTE.folder,
                                     threadId: String(props.threadId),
                                     queueClient: messageQueue.client,
                                   },
@@ -4257,7 +4282,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   {serverWorkProject === undefined ? (
                     <ProjectHookResultsPanel
                       key={`hooks-${String(props.threadId)}`}
-                      mode="work"
+                      mode={THREAD_ROUTE.folder}
                       threadId={String(props.threadId)}
                       client={props.turnClient}
                       readOnly={readOnly}
@@ -4355,7 +4380,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               the host nothing. */}
           <McpSignInNotice
             client={readOnly ? undefined : props.extensionClient}
-            mode="work"
+            mode={THREAD_ROUTE.folder}
             onNotices={setSignInNotices}
             onResolveReference={extensionDraft.resolveReference}
             receipts={extensionDraft.receipts}
@@ -4523,7 +4548,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                     ? { client: sessionClient }
                     : {
                         unified: {
-                          mode: "work",
+                          mode: THREAD_ROUTE.folder,
                           client: unifiedWaitsClient,
                           turnRunning,
                           resting:
@@ -4575,7 +4600,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         autoSupported={autoSupported}
                         mode={workModeOf(thread.access)}
                         projectId={String(thread.projectId)}
-                        surface="work"
+                        surface={THREAD_ROUTE.folder}
                       />
                       <ThreadReplyDetailMenu labelled />
                       <ThreadNativeSetupControl
@@ -4589,7 +4614,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         windowCapability={props.windowCapability}
                       />
                       <ContinueElsewhere
-                        mode="work"
+                        mode={THREAD_ROUTE.folder}
                         threadId={String(thread.id)}
                         groups={
                           turns.length > 0
@@ -4859,7 +4884,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                       (thread.fullAccessSandbox === true && thread.access === "full-access"
                         ? true
                         : resolveStrict({
-                            project: project?.type === "work" ? project : undefined,
+                            project: project?.type === THREAD_ROUTE.folder ? project : undefined,
                             settings: { defaultStrict: props.workDefaultStrict },
                           }))
                     }
@@ -4879,7 +4904,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 thread === undefined ? null : (
                   <ComposerModelPicker
                     threadId={String(thread.id)}
-                    projectScope={{ mode: "work", projectId: thread.projectId }}
+                    projectScope={{ mode: THREAD_ROUTE.folder, projectId: thread.projectId }}
                     ariaLabel="Provider and model"
                     disabled={providerChanging || creating}
                     locked={completionLocked}

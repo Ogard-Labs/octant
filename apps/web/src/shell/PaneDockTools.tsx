@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodePaneId, type PaneId } from "@octant/contracts/shell";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createContext, type RefObject, useContext, useLayoutEffect, useMemo, useRef } from "react";
@@ -107,7 +108,7 @@ const RESTING_CAPABILITIES: DockToolCapabilities = {
  */
 export function restingDockToolButtons(mode: ThreadRoute): DockToolButtonsModel {
   const capabilities =
-    mode === "chat" ? { ...RESTING_CAPABILITIES, chatMode: true } : RESTING_CAPABILITIES;
+    mode === THREAD_ROUTE.text ? { ...RESTING_CAPABILITIES, chatMode: true } : RESTING_CAPABILITIES;
   const tools = RIGHT_UTILITY_DOCK_SURFACES.filter(
     (surface) =>
       (surface.modes as ReadonlyArray<ThreadRoute>).includes(mode) &&
@@ -253,7 +254,7 @@ export function PaneDockToolGroup(props: {
   const bottomShown = props.active && tools.bottomPanelShown === true;
   // A text thread has no bottom panel, whichever thread has the focus.
   const bottomToggled =
-    tools.bottomPanelShown !== undefined && (props.active || restMode !== "chat");
+    tools.bottomPanelShown !== undefined && (props.active || restMode !== THREAD_ROUTE.text);
   // While the side panel is expanded on a wide window, both panel toggles live
   // on the side panel bar's trailing edge so they stay at the window's corner.
   const togglesInSidePanel = sideShown && tools.narrow !== true;

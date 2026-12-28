@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   MAX_CONTEXT_SIDEBAR_WIDTH,
@@ -366,13 +367,13 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
   {
     id: "environment",
     label: "Environment",
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     id: "side-chat",
     label: "Side Chat",
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
@@ -380,13 +381,13 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     // seam for bots that work beside a thread.
     id: "navigator",
     label: "Navigator",
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     id: "browser",
     label: "Browser",
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
@@ -394,37 +395,37 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     // the generic tool launcher never offers an empty Files tab there.
     id: "files",
     label: "Files",
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     id: "document",
     label: "Document",
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     id: "plan",
     label: "Plan",
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     id: "delivery",
     label: "Delivery",
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     id: "agents",
     label: "Agents",
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     id: "review",
     label: "Review",
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
@@ -433,7 +434,7 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     // The resolved list is a Code Project read: a Work Project has no
     // pull-request source, so offering the tool there promises a list the
     // host can never fill.
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
@@ -441,7 +442,7 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     label: "Pull request",
     // One pull request read beside whatever the window is showing; opened for
     // a specific identity rather than from the generic tool launcher.
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
@@ -449,46 +450,46 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     label: "Terminal",
     // In Work the Terminal is the active Work Project's own shell: a Work
     // thread has no shell of its own.
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     id: "tests",
     label: "Tests",
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     id: "ios-simulator",
     label: "iOS Simulator",
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     id: "android-emulator",
     label: "Android emulator",
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     // A thread's disposable desktops for checkout and folder threads.
     id: "desktop",
     label: "Desktop",
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     // A checkout thread's debug sessions; the host refuses every other mode.
     id: "debug",
     label: "Run and debug",
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     // Load on the host the thread works on; the host answers for itself.
     id: "vitals",
     label: "Vitals",
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
@@ -496,17 +497,22 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     // including Project-less thread-owned artifacts in Chat.
     id: "artifacts",
     label: "Artifacts",
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
   {
     // The thread's newest task list, kept in view; opened only by the person.
     id: "tasks",
     label: "Tasks",
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",
   },
-  { id: "decisions", label: "Decisions", modes: ["chat", "work", "code"], scope: "thread" },
+  {
+    id: "decisions",
+    label: "Decisions",
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
+    scope: "thread",
+  },
 ] as const satisfies ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
 
 const descriptors: Readonly<Record<RightUtilityDockSurfaceId, RightUtilityDockSurfaceDescriptor>> =

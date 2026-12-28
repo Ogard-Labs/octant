@@ -1,4 +1,3 @@
-import { THREAD_ROUTE } from "./threadProtocol";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 /**
  * The host-wide artifact library.
@@ -21,7 +20,7 @@ import {
   ImageJobId,
   ImageJobThreadKind,
 } from "./imageGeneration";
-import { ThreadStream, ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadStream, ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ThreadPublishedSnapshot } from "./threadToolSteps";
 import { VideoJobId } from "./videoGeneration";
@@ -301,7 +300,7 @@ export const ArtifactLibraryClaudeEntry = Schema.Struct({
   accountName: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
   projectId: ProjectId,
   projectName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   threadId: GuidString,
   threadTitle: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
   /** The tool call that published the newest version, which names its snapshot. */
@@ -637,7 +636,7 @@ export const decodeArtifactLibraryListing = Schema.decodeUnknownSync(
 
 /** Asks for the copy Octant kept of a Claude page's published file. */
 export const ArtifactLibraryClaudeSnapshotRequest = Schema.Struct({
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   threadId: GuidString,
   toolCallId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255)),
 });
@@ -654,7 +653,7 @@ export const decodeArtifactLibraryClaudeSnapshotRequest = Schema.decodeUnknownSy
  * title is the one the person confirmed, never the page's own.
  */
 export const ArtifactLibraryClaudeCopyRequest = Schema.Struct({
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   threadId: GuidString,
   toolCallId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255)),
   title: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),

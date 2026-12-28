@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { cleanLinkedPrompt } from "@octant/domain/linked-prompt-policy";
 
@@ -102,7 +103,12 @@ export function parseMobileThreadDeepLink(url: string): MobileDeepLinkTarget | u
     const mode = pathSegments[3];
     const threadId = pathSegments[4];
     if (threadId === undefined || threadId.length === 0) return undefined;
-    if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+    if (
+      mode !== THREAD_ROUTE.text &&
+      mode !== THREAD_ROUTE.folder &&
+      mode !== THREAD_ROUTE.checkout
+    )
+      return undefined;
     return { hostId, threadId, mode, ...focus };
   }
   return undefined;
@@ -179,11 +185,16 @@ export function parseMobilePromptDeepLink(url: string): MobilePromptLinkTarget |
   const { parsed } = link;
   if (parsed.username || parsed.password || parsed.port || parsed.hash) return undefined;
   const [mode, action] = link.segments;
-  if ((mode !== "chat" && mode !== "work" && mode !== "code") || action !== "new") {
+  if (
+    (mode !== THREAD_ROUTE.text &&
+      mode !== THREAD_ROUTE.folder &&
+      mode !== THREAD_ROUTE.checkout) ||
+    action !== "new"
+  ) {
     return undefined;
   }
   const allowedKeys: ReadonlyArray<string> =
-    mode === "code"
+    mode === THREAD_ROUTE.checkout
       ? ["projectId", "repo", "prompt", "provider", "model", "branch"]
       : ["projectId", "prompt", "provider", "model"];
   const values: Record<string, string> = {};
@@ -244,7 +255,11 @@ export function buildMobilePromptDeepLink(input: {
     params.set("projectId", input.projectId);
   }
   if (input.repo !== undefined && input.repo.length > 0) params.set("repo", input.repo);
-  if (input.mode === "code" && input.branch !== undefined && input.branch.length > 0) {
+  if (
+    input.mode === THREAD_ROUTE.checkout &&
+    input.branch !== undefined &&
+    input.branch.length > 0
+  ) {
     params.set("branch", input.branch);
   }
   if (input.provider !== undefined && input.provider.length > 0) {

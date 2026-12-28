@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_FINISHED_CHECKS,
   MAX_FINISHED_CHECK_COMMAND_LENGTH,
@@ -211,17 +212,17 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
     options.toolConstraints.length > 0 &&
     !isToolAllowedByAllowlist(options.toolConstraints, REPORT_FINISHED_TOOL_NAME);
 
-  if (mode === "chat" || options.isChildRun === true || disallowedByProfile) {
+  if (mode === THREAD_ROUTE.text || options.isChildRun === true || disallowedByProfile) {
     return {
       definitions: [],
       execute: async () =>
         refused(
-          mode === "chat"
+          mode === THREAD_ROUTE.text
             ? "chat-not-supported"
             : options.isChildRun === true
               ? "child-run-not-supported"
               : "profile-disallows-tool",
-          mode === "chat"
+          mode === THREAD_ROUTE.text
             ? "Reporting finished with proof requires a thread with a folder."
             : options.isChildRun === true
               ? "Child runs report to their parent and cannot use octant_report_finished."

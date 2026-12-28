@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AutomationClient } from "@octant/client-runtime";
 import type {
   RoutineAgentRequest,
@@ -162,7 +163,7 @@ export function RoutineProposalPrompt(props: {
   // nothing to change, so it has none. Without one, a run in this thread takes
   // the thread's level when it runs and a new thread asks first.
   const levelClause =
-    pending.mode === "chat"
+    pending.mode === THREAD_ROUTE.text
       ? ""
       : pending.runLevel !== undefined
         ? `, ${accessLevelPhrase(pending.runLevel)}`
@@ -240,7 +241,7 @@ function RoutineFinishWaitCard(
         : `Start a new thread when the watched thread ${conditionText}`;
   const effectText =
     proposal.action === "same-thread"
-      ? proposal.mode === "chat"
+      ? proposal.mode === THREAD_ROUTE.text
         ? "It sends this prompt as a new turn in this thread."
         : "It sends this prompt as a new turn in this thread, at this thread's level when it runs."
       : proposal.action === "run-routine"

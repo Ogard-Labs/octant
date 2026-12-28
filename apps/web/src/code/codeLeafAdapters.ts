@@ -1,6 +1,7 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 
-type CodeTabKind = Extract<WorkspaceTab, { readonly mode: "code" }>["kind"];
+type CodeTabKind = Extract<WorkspaceTab, { readonly mode: typeof THREAD_ROUTE.checkout }>["kind"];
 
 interface DeferredCodeAdapter {
   readonly id: "monaco" | "xterm";

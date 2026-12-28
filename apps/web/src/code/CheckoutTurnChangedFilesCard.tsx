@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/checkout-workspace.css";
 import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type {
@@ -93,7 +94,7 @@ export function matchingTurnProof(
     return;
   const { items, diff } = report.receipt;
   if (
-    report.receipt.mode !== "code" ||
+    report.receipt.mode !== THREAD_ROUTE.checkout ||
     items.length === 0 ||
     report.provenCount !== items.length ||
     items.some((item) => item.status !== "proven" || item.kind !== "check") ||

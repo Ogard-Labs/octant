@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   DEFAULT_COORDINATOR_OPEN_WORKER_LIMIT,
   type CoordinatorBounds,
@@ -62,7 +63,7 @@ function requireActiveWorkProject(
   if (project === undefined) {
     return refusal("project-unavailable", "The Project was not found.");
   }
-  if (project.type !== "work") {
+  if (project.type !== THREAD_ROUTE.folder) {
     return refusal("project-unavailable", "This Project does not support a folder coordinator.");
   }
   if (project.lifecycle !== "active") {

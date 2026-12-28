@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { decodeProjectId, type EventActor, type WindowId } from "@octant/contracts";
 import {
@@ -69,7 +70,7 @@ export function gitHandovers(options: {
   const currentProject = (projectId: string) => {
     const project = persistence.readProject(decodeProjectId(projectId));
     if (
-      project?.type === "code" &&
+      project?.type === THREAD_ROUTE.checkout &&
       project.lifecycle === "active" &&
       shareableProjectName(project.name) &&
       !projectExtraFolderRoots(project).length

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import {
   decodeProviderInstanceId,
@@ -435,9 +436,9 @@ function decodePackagedSmokeTurn(value: unknown) {
         value.answer.length === 0 ||
         Buffer.byteLength(value.answer, "utf8") > 4_096)) ||
     (value.mode !== undefined &&
-      value.mode !== "chat" &&
-      value.mode !== "work" &&
-      value.mode !== "code") ||
+      value.mode !== THREAD_ROUTE.text &&
+      value.mode !== THREAD_ROUTE.folder &&
+      value.mode !== THREAD_ROUTE.checkout) ||
     (value.executionPolicy !== undefined &&
       value.executionPolicy !== "plan" &&
       value.executionPolicy !== "approval-gated" &&

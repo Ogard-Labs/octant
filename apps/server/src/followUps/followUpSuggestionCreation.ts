@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCheckoutThreadCommand,
   decodeThreadWithCheckout,
@@ -107,7 +107,7 @@ export async function createFollowUp(
         placement: "worktree",
       });
     }
-    if (creation.mode === "code") {
+    if (creation.mode === THREAD_ROUTE.checkout) {
       return await createCheckoutThread(dependencies, {
         windowId,
         view,
@@ -115,7 +115,7 @@ export async function createFollowUp(
         placement: "checkout",
       });
     }
-    if (creation.mode === "work") {
+    if (creation.mode === THREAD_ROUTE.folder) {
       if (creation.projectId === undefined) {
         return refused("Choose a Project for this follow-up.");
       }
@@ -331,6 +331,11 @@ export function previewFollowUpCreation(
       title: suggestion.title,
     };
   }
-  if (view.mode !== "code" || view.projectId === undefined) return undefined;
-  return { kind: "new-worktree", mode: "code", projectId: view.projectId, title: suggestion.title };
+  if (view.mode !== THREAD_ROUTE.checkout || view.projectId === undefined) return undefined;
+  return {
+    kind: "new-worktree",
+    mode: THREAD_ROUTE.checkout,
+    projectId: view.projectId,
+    title: suggestion.title,
+  };
 }

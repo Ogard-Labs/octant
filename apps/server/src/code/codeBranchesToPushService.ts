@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { realpath } from "node:fs/promises";
 import {
@@ -89,7 +90,7 @@ export class CodeBranchesToPushService {
 
     const listedProjects = await this.#deps.listProjects(windowId);
     const activeCodeProjects = listedProjects.filter(
-      (project) => project.type === "code" && project.lifecycle === "active",
+      (project) => project.type === THREAD_ROUTE.checkout && project.lifecycle === "active",
     );
 
     const authorizedProjects = new Map<string, CodeBranchesToPushProject>();

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
 import {
@@ -961,7 +962,7 @@ export class FolderlessTurnRunner {
           instanceId: input.providerInstanceId,
           projectRoot: input.scratchRoot,
           ...(input.runtimeScratch === undefined ? {} : { runtimeScratch: input.runtimeScratch }),
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
         })
         .pipe(
           // Acquisition can fail before the session finalizer owns the reservation.

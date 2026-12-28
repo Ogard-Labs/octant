@@ -1,5 +1,9 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_NAVIGATION_TOPIC, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_ROUTE,
+  THREAD_NAVIGATION_TOPIC,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
@@ -1262,9 +1266,9 @@ export function startOctantServer(
       projectPullRequestService.resolveRepository(decodeProjectId(projectId)),
     );
     const threadReadAuthority = createThreadReadAuthority({
-      chat: (threadId) => assertReadableThreadWithoutFolder(persistence, threadId),
-      work: (scope, threadId) => folderThreadService.read(scope, threadId),
-      code: async (scope, threadId) =>
+      [THREAD_ROUTE.text]: (threadId) => assertReadableThreadWithoutFolder(persistence, threadId),
+      [THREAD_ROUTE.folder]: (scope, threadId) => folderThreadService.read(scope, threadId),
+      [THREAD_ROUTE.checkout]: async (scope, threadId) =>
         (await routeCheckoutThreadService.read(scope, threadId)).thread,
     });
     // Work and Code are wired below; a request only arrives after startup.
@@ -1558,7 +1562,7 @@ export function startOctantServer(
       threadSecrets,
       threadSecretScopeCurrent,
       threadsWaitingSince: (threadIds) =>
-        threadWaitsService?.threadsWaitingSince("code", threadIds) ?? new Map(),
+        threadWaitsService?.threadsWaitingSince(THREAD_ROUTE.checkout, threadIds) ?? new Map(),
       windowAuthorityStore,
       threadWakeups,
       usageLimitHandoffContinuation,
@@ -1959,7 +1963,7 @@ export function startOctantServer(
         ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
         canReadImages,
         // A Chat Project has no folder, and its designs name no kept copy.
-        ...(projectId === null || input.mode === "chat"
+        ...(projectId === null || input.mode === THREAD_ROUTE.text
           ? {}
           : { keepImage: (bytes: Uint8Array) => canvasKeptImages.keep(projectId, bytes) }),
         previewHtml: previewHtmlForThread({
@@ -2070,7 +2074,7 @@ export function startOctantServer(
             };
           }
           const workspace =
-            input.mode === "chat" && input.projectId !== null
+            input.mode === THREAD_ROUTE.text && input.projectId !== null
               ? ({ kind: "chat-virtual", projectId: decodeProjectId(input.projectId) } as const)
               : resolvedWorkspace;
           if (
@@ -2142,7 +2146,7 @@ export function startOctantServer(
         taintAppManagedToolResults({
           tools: createHtmlVisualTools({
             ...buildInlineHtmlToolDeps({
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               turnId: input.turnId,
               fullAccess: input.fullAccess,
               allowed: input.allowed,
@@ -2151,7 +2155,7 @@ export function startOctantServer(
               projectId: input.projectId,
               ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
             }),
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             ...(input.allowed === undefined ? {} : { allowed: input.allowed }),
           }),
           threadId: input.threadId,
@@ -2292,7 +2296,7 @@ export function startOctantServer(
       serverProjectStore,
       shieldServerStore,
       threadsWaitingSince: (threadIds) =>
-        threadWaitsService?.threadsWaitingSince("work", threadIds) ?? new Map(),
+        threadWaitsService?.threadsWaitingSince(THREAD_ROUTE.folder, threadIds) ?? new Map(),
     });
     // An app's message is sent as the composer sends it, once the person allowed it.
     connectorAppReads.sendMessage = sendThreadTurn;
@@ -2307,7 +2311,7 @@ export function startOctantServer(
       hostStartedAt,
       isThreadActive: (mode, threadId) => {
         try {
-          if (mode === "code") {
+          if (mode === THREAD_ROUTE.checkout) {
             const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
             return thread?.lifecycle === "active" && thread.completedAt === undefined;
           }
@@ -2319,7 +2323,7 @@ export function startOctantServer(
       },
       isTurnRunning: (mode, threadId) => {
         try {
-          if (mode === "code") {
+          if (mode === THREAD_ROUTE.checkout) {
             if (liveTurns.read(threadId) !== undefined) return true;
             return checkoutThreadService instanceof CheckoutThreadService
               ? checkoutThreadService.threadActivity(decodeThreadId(threadId)).executing === true
@@ -2333,7 +2337,7 @@ export function startOctantServer(
       liveTasks: {
         read: (mode, threadId) => {
           try {
-            return mode === "code"
+            return mode === THREAD_ROUTE.checkout
               ? outlivingCodeSessions.liveTasks(codeSessionKey(decodeThreadId(threadId)))
               : outlivingWorkSessions.liveTasks(workSessionKey(decodeThreadId(threadId)));
           } catch {
@@ -2342,7 +2346,7 @@ export function startOctantServer(
         },
         stopAll: async (mode, threadId) => {
           try {
-            return mode === "code"
+            return mode === THREAD_ROUTE.checkout
               ? await outlivingCodeSessions.stopThread(codeSessionKey(decodeThreadId(threadId)))
               : await outlivingWorkSessions.stopThread(workSessionKey(decodeThreadId(threadId)));
           } catch {
@@ -2351,7 +2355,7 @@ export function startOctantServer(
         },
         stopOne: async (mode, threadId, taskId) => {
           try {
-            return mode === "code"
+            return mode === THREAD_ROUTE.checkout
               ? await outlivingCodeSessions.stopTask(
                   codeSessionKey(decodeThreadId(threadId)),
                   taskId,
@@ -2365,7 +2369,7 @@ export function startOctantServer(
           }
         },
         threadsWaitingSince: (mode) =>
-          mode === "code"
+          mode === THREAD_ROUTE.checkout
             ? outlivingCodeSessions.threadsWaitingSince("code:")
             : outlivingWorkSessions.threadsWaitingSince("work:"),
       },
@@ -2422,8 +2426,8 @@ export function startOctantServer(
       const requested = new Set(threadIds);
       const nowMs = Date.parse(nowIso);
 
-      if (mode === "code") {
-        const waits = threadWaitsService?.threadsWaitingSince("code", threadIds);
+      if (mode === THREAD_ROUTE.checkout) {
+        const waits = threadWaitsService?.threadsWaitingSince(THREAD_ROUTE.checkout, threadIds);
         for (const thread of persistence.readThreadsWithCheckout()) {
           const threadId = String(thread.id);
           if (!requested.has(threadId)) continue;
@@ -2440,8 +2444,8 @@ export function startOctantServer(
         return statuses;
       }
 
-      if (mode === "work") {
-        const waits = threadWaitsService?.threadsWaitingSince("work", threadIds);
+      if (mode === THREAD_ROUTE.folder) {
+        const waits = threadWaitsService?.threadsWaitingSince(THREAD_ROUTE.folder, threadIds);
         for (const thread of folderThreadProjection.list()) {
           const threadId = String(thread.id);
           if (!requested.has(threadId)) continue;
@@ -2456,7 +2460,7 @@ export function startOctantServer(
         }
       }
 
-      if (mode === "chat" || mode === "work") {
+      if (mode === THREAD_ROUTE.text || mode === THREAD_ROUTE.folder) {
         const chatRows = new Map(
           folderlessThreadService.navigation().threads.map((row) => [String(row.id), row] as const),
         );
@@ -2545,9 +2549,12 @@ export function startOctantServer(
       .sweep(
         keepsThreadRuntimeScratch({
           readThread: {
-            chat: (threadId) => persistence.readThreadWithoutFolder(decodeThreadId(threadId)),
-            work: (threadId) => folderThreadProjection.read(decodeThreadId(threadId)),
-            code: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
+            [THREAD_ROUTE.text]: (threadId) =>
+              persistence.readThreadWithoutFolder(decodeThreadId(threadId)),
+            [THREAD_ROUTE.folder]: (threadId) =>
+              folderThreadProjection.read(decodeThreadId(threadId)),
+            [THREAD_ROUTE.checkout]: (threadId) =>
+              persistence.readThreadWithCheckout(decodeThreadId(threadId)),
           },
           leavesNoTrace: (thread) => personMemory.leavesNoTrace(thread),
         }),
@@ -2570,7 +2577,7 @@ export function startOctantServer(
             return (
               readThreadPurgeTombstone(
                 persistence.connection,
-                "work",
+                THREAD_ROUTE.folder,
                 decodeThreadRetentionThreadId(threadId),
               ) !== undefined
             );
@@ -2605,7 +2612,7 @@ export function startOctantServer(
                   return (
                     readThreadPurgeTombstone(
                       persistence.connection,
-                      "code",
+                      THREAD_ROUTE.checkout,
                       decodeThreadRetentionThreadId(threadId),
                     ) !== undefined
                   );
@@ -3121,7 +3128,7 @@ export function startOctantServer(
     contributeCodeTools(({ windowId, thread, readThread }) =>
       projectMemoryAccess.toolsFor({
         windowId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         threadId: String(thread.id),
         projectId: String(thread.projectId),
         writeRefusal: () =>
@@ -3139,7 +3146,7 @@ export function startOctantServer(
     } as const;
     const buildPlatformTools = (input: {
       readonly windowId: WindowId;
-      readonly mode: "code" | "chat";
+      readonly mode: typeof THREAD_ROUTE.checkout | typeof THREAD_ROUTE.text;
       readonly threadId: string;
       readonly projectId: string | null;
       readonly workspaceRoot?: string;
@@ -3171,7 +3178,9 @@ export function startOctantServer(
       const structuredOutput = createStructuredOutputHostPort(
         input.threadId,
         structuredOutputs,
-        input.mode === "code" && input.turnId !== undefined ? { turnId: input.turnId } : undefined,
+        input.mode === THREAD_ROUTE.checkout && input.turnId !== undefined
+          ? { turnId: input.turnId }
+          : undefined,
       );
       // Only a checkout thread that coordinates now gets its playbooks.
       const playbooks = playbookService.portForTurn({
@@ -3184,7 +3193,7 @@ export function startOctantServer(
         (input.workflows?.hostRun ?? false) || isRoutineHostScope(input.windowId);
       const workflowTools = scriptedWorkflowAttachment?.tools;
       const workflows =
-        input.mode === "code" &&
+        input.mode === THREAD_ROUTE.checkout &&
         input.workflows !== undefined &&
         input.projectId !== null &&
         scriptedWorkflowToolOffered(workflowTools, {
@@ -3262,7 +3271,7 @@ export function startOctantServer(
         environment: createEnvironmentHostPort({
           windowId: input.windowId,
           // A Code turn links and forgets for its own thread; Chat has neither.
-          ...(input.mode !== "code"
+          ...(input.mode !== THREAD_ROUTE.checkout
             ? {}
             : {
                 computers: {
@@ -3271,13 +3280,13 @@ export function startOctantServer(
                     if (port === undefined) return HUB_UNAVAILABLE;
                     const { level, ...rest } = request;
                     return await port.link(
-                      { mode: "code", threadId: input.threadId },
+                      { mode: THREAD_ROUTE.checkout, threadId: input.threadId },
                       { ...rest, ...(level === undefined ? {} : { level }) },
                     );
                   },
                   forget: async ({ memberId }) =>
                     (await computerLinksHolder.computers?.forget(
-                      { mode: "code", threadId: input.threadId },
+                      { mode: THREAD_ROUTE.checkout, threadId: input.threadId },
                       memberId,
                     )) ?? HUB_UNAVAILABLE,
                 },
@@ -3394,7 +3403,8 @@ export function startOctantServer(
         ...(workflows === undefined ? {} : { workflows }),
         threadFolders: createThreadFolderHostPort({
           windowId: input.windowId,
-          defaultMode: input.mode === "code" ? "code" : "work",
+          defaultMode:
+            input.mode === THREAD_ROUTE.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
           ...(input.threadId === undefined ? {} : { sourceThreadId: input.threadId }),
           service: threadFolderService,
         }),
@@ -3451,7 +3461,7 @@ export function startOctantServer(
       });
       // A Code turn the host runs as itself is not offered the tool, and a
       // call that names it anyway is refused by name through every set around this one.
-      return input.mode === "code" && input.workflows !== undefined
+      return input.mode === THREAD_ROUTE.checkout && input.workflows !== undefined
         ? refuseScriptedWorkflowToolInHostScope(tainted, workflowsHostRun)
         : tainted;
     };
@@ -3468,7 +3478,7 @@ export function startOctantServer(
       }) =>
         buildPlatformTools({
           windowId,
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: String(thread.id),
           previewLead: thread,
           visualAllowed: () => readThread()?.lifecycle === "active",
@@ -3513,7 +3523,7 @@ export function startOctantServer(
       (windowId, thread, turnId) =>
         buildPlatformTools({
           windowId,
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           ...(turnId === undefined ? {} : { turnId }),
           threadId: String(thread.id),
           previewLead: thread,
@@ -3664,7 +3674,7 @@ export function startOctantServer(
       | { readonly owner: ConversationInputOwner; readonly receipt: ConversationInputReceipt }
       | undefined
     > => {
-      if (query.mode === "chat") {
+      if (query.mode === THREAD_ROUTE.text) {
         const view = readToolEnabledChatView(
           persistence,
           decodeThreadId(query.threadId),
@@ -3678,7 +3688,7 @@ export function startOctantServer(
           ? undefined
           : {
               owner: {
-                mode: "chat",
+                mode: THREAD_ROUTE.text,
                 threadId: query.threadId,
                 projectId:
                   view.thread.projectId === undefined ? null : String(view.thread.projectId),
@@ -3686,7 +3696,7 @@ export function startOctantServer(
               receipt: attempt.inputReceipt,
             };
       }
-      if (query.mode === "work") {
+      if (query.mode === THREAD_ROUTE.folder) {
         const result = await folderTurnService.lookupFirstTurn(
           windowId,
           String(decodeFolderTurnRequestId(query.admissionId)),
@@ -3699,7 +3709,7 @@ export function startOctantServer(
           return undefined;
         return {
           owner: {
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             threadId: query.threadId,
             projectId: String(result.turn.projectId),
           },
@@ -3729,7 +3739,11 @@ export function startOctantServer(
       return receipt === undefined || thread === undefined
         ? undefined
         : {
-            owner: { mode: "code", threadId: query.threadId, projectId: String(thread.projectId) },
+            owner: {
+              mode: THREAD_ROUTE.checkout,
+              threadId: query.threadId,
+              projectId: String(thread.projectId),
+            },
             receipt,
           };
     };
@@ -3763,22 +3777,22 @@ export function startOctantServer(
     const pairedDeviceRouteSlot = createPairedDeviceRouteSlot();
     function projectHookThread(windowId: WindowId, input: ProjectHookThread) {
       if (!canOpenWorkspaceThread(windowId, input.mode, input.threadId)) return undefined;
-      if (input.mode === "work") {
+      if (input.mode === THREAD_ROUTE.folder) {
         const thread = folderThreadProjection.read(decodeThreadId(input.threadId));
         const project =
           thread === undefined ? undefined : persistence.readProject(thread.projectId);
         return thread?.lifecycle === "active" &&
-          project?.type === "work" &&
+          project?.type === THREAD_ROUTE.folder &&
           project.lifecycle === "active"
-          ? { mode: "work" as const, thread, project }
+          ? { mode: THREAD_ROUTE.folder, thread, project }
           : undefined;
       }
       const thread = persistence.readThreadWithCheckout(decodeThreadId(input.threadId));
       const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
       return thread?.lifecycle === "active" &&
-        project?.type === "code" &&
+        project?.type === THREAD_ROUTE.checkout &&
         project.lifecycle === "active"
-        ? { mode: "code" as const, thread, project }
+        ? { mode: THREAD_ROUTE.checkout, thread, project }
         : undefined;
     }
     const projectHookRoutes = createProjectHookRoutes({
@@ -3789,7 +3803,7 @@ export function startOctantServer(
       manualHooks: (window, input) => {
         const target = projectHookThread(window, input);
         if (target === undefined || target.thread.completedAt !== undefined) return [];
-        if (target.mode === "work") {
+        if (target.mode === THREAD_ROUTE.folder) {
           if (
             (folderTurnService.runningTurnAccess(input.threadId) ?? target.thread.access) === "plan"
           )
@@ -3816,7 +3830,7 @@ export function startOctantServer(
         const current = () =>
           projectHookThread(window, input)?.thread.version === target.thread.version &&
           persistence.readProject(target.project.id)?.version === target.project.version;
-        if (target.mode === "work") {
+        if (target.mode === THREAD_ROUTE.folder) {
           const root = target.project.binding.canonicalRoot;
           const physical = threadWorkingDirectoryCurrent(root, root);
           return { root, current: () => current() && physical() };
@@ -3854,7 +3868,7 @@ export function startOctantServer(
           undefined,
         thread: async (scope, target) => {
           const { mode, threadId, turnId, diff, message } = target;
-          if (mode === "chat") {
+          if (mode === THREAD_ROUTE.text) {
             const thread = assertReadableThreadWithoutFolder(persistence, decodeThreadId(threadId));
             if (thread.toolsOff === true) return undefined;
             if (turnId !== undefined) {
@@ -3882,7 +3896,7 @@ export function startOctantServer(
               ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
             };
           }
-          if (mode === "work") {
+          if (mode === THREAD_ROUTE.folder) {
             const thread = await folderThreadService.read(scope, decodeThreadId(threadId));
             if (
               !thread ||
@@ -4311,9 +4325,10 @@ export function startOctantServer(
           projectTerminalRunning: (projectId) => projectTerminals?.hasRunning(projectId) === true,
           queuedMessage: (id) =>
             threadMessageQueue.hasQueued(
-              decodeThreadMessageQueueScope({ mode: "code", threadId: String(id) }),
+              decodeThreadMessageQueueScope({ mode: THREAD_ROUTE.checkout, threadId: String(id) }),
             ),
-          pendingWakeups: (id) => threadWakeups.service?.list("code", String(id)).length,
+          pendingWakeups: (id) =>
+            threadWakeups.service?.list(THREAD_ROUTE.checkout, String(id)).length,
         },
         threadId,
         options,
@@ -4343,8 +4358,11 @@ export function startOctantServer(
         agentShellCommandRunning(codeOperationRuntime?.terminals, workAgentTerminalId(threadId)),
       projectTerminal: (projectId) => projectTerminals?.hasRunning(projectId) === true,
       queuedMessage: (threadId) =>
-        threadMessageQueue.hasQueued(decodeThreadMessageQueueScope({ mode: "work", threadId })),
-      pendingWakeups: (threadId) => threadWakeups.service?.list("work", threadId).length,
+        threadMessageQueue.hasQueued(
+          decodeThreadMessageQueueScope({ mode: THREAD_ROUTE.folder, threadId }),
+        ),
+      pendingWakeups: (threadId) =>
+        threadWakeups.service?.list(THREAD_ROUTE.folder, threadId).length,
     };
     const scratchFolderCleanup = new ScratchFolderCleanup({
       readProjects: () => persistence.readProjects(),

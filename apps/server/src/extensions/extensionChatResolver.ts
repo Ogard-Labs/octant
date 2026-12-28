@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 import type {
@@ -22,7 +23,7 @@ import type {
   SourceQualifiedSkillId,
 } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   filterSkillCatalogForScope,
   sourceQualifiedSkillId,
@@ -81,7 +82,7 @@ export interface ExtensionToolExecutionPort {
   captureSession?(name: string): (() => boolean) | undefined;
   /** Local reference pages bound to the selected Work or Code turn's tool set. */
   references?(input: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly thread: ExtensionToolThread;
     readonly windowId: WindowId;
     readonly definitions: ReadonlyArray<ProviderToolDefinition>;
@@ -142,7 +143,8 @@ export function createStoredExtensionMaterialLoader(
           throw new Error("Standalone skill instructions are unavailable.");
         }
         const dirContext =
-          effectiveSnapshot.scope.mode === "work" || effectiveSnapshot.scope.mode === "code"
+          effectiveSnapshot.scope.mode === THREAD_ROUTE.folder ||
+          effectiveSnapshot.scope.mode === THREAD_ROUTE.checkout
             ? options.skillDirectoryContext?.(skillId)
             : undefined;
         const text =
@@ -225,7 +227,7 @@ export interface ExtensionSelectionSubject {
 
 export function chatSelectionSubject(thread: ThreadWithoutFolder): ExtensionSelectionSubject {
   return {
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     threadId: String(thread.id),
     projectId: thread.projectId === undefined ? null : String(thread.projectId),
     threadVersion: Number(thread.version),

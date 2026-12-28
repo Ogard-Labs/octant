@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import { LOCAL_HOST_ID, ToolRootId, ToolWorktreeId } from "@octant/contracts";
 import type {
@@ -82,7 +83,7 @@ export function createNativeHarnessAuthority(
     if (provider?.enabled !== true) return undefined;
     return {
       hostId: options.hostId,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: thread.projectId,
       rootId: decodeToolRootId(thread.bindingRevisionId),
       worktreeId: decodeToolWorktreeId(thread.checkoutId),
@@ -99,7 +100,7 @@ export function createNativeHarnessAuthority(
     if (provider?.enabled !== true) return undefined;
     return {
       hostId: options.hostId,
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       projectId: thread.projectId,
       rootId: decodeToolRootId(thread.bindingRevisionId),
       providerInstanceId: thread.providerInstanceId,
@@ -108,21 +109,23 @@ export function createNativeHarnessAuthority(
   };
   const resolve = (threadId: string, mode: ThreadRoute): ToolActionAuthority | undefined =>
     resolver.resolve(threadId as never, mode) ??
-    (mode === "code"
+    (mode === THREAD_ROUTE.checkout
       ? serverCodeAuthority(threadId)
-      : mode === "work"
+      : mode === THREAD_ROUTE.folder
         ? serverWorkAuthority(threadId)
         : undefined);
   const service = new ToolCallAuthorityService({
     resolveGrantedAuthority: (threadId, mode) => resolve(threadId, mode),
     resolveLiveFacts: ({ threadId, mode }) => {
       const code =
-        mode === "code" ? options.persistence.readThreadWithCheckout(threadId as never) : undefined;
+        mode === THREAD_ROUTE.checkout
+          ? options.persistence.readThreadWithCheckout(threadId as never)
+          : undefined;
       // A Work turn's access is the running turn's: the thread's own, clamped
       // to a goal-loop round's or routine's ceiling. It means what the same
       // Code posture means, Full access included; no turn at all asks.
       const folderThreadAccess =
-        mode === "work" ? options.runningFolderTurnAccess?.(threadId) : undefined;
+        mode === THREAD_ROUTE.folder ? options.runningFolderTurnAccess?.(threadId) : undefined;
       const executionPolicy =
         code?.executionPolicy ?? folderAccessOf(folderThreadAccess ?? "ask-first").executionPolicy;
       return {

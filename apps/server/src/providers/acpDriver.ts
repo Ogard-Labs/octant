@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { managedToolAnswer } from "./managedToolAnswer";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { compactAcpConversation } from "./acpCompaction";
@@ -407,7 +408,11 @@ function baseCapabilities(
     fileChanges: "unavailable",
     diffs: "unavailable",
     taskProgress: "supported",
-    sessionCompaction: { chat: compaction, work: compaction, code: compaction },
+    sessionCompaction: {
+      [THREAD_ROUTE.text]: compaction,
+      [THREAD_ROUTE.folder]: compaction,
+      [THREAD_ROUTE.checkout]: compaction,
+    },
     nativeChildAgents: "unavailable",
     // Only an agent whose own mode answers its prompts (Mistral Vibe's
     // auto-approve) can be Reviewed's reviewer.
@@ -1040,7 +1045,7 @@ function retainedFileReview(options: AcpDriverOptions): ProviderFileReview {
         const binding = cursor.binding;
         if (
           acquire.instanceId !== instanceId ||
-          acquire.mode !== "code" ||
+          acquire.mode !== THREAD_ROUTE.checkout ||
           resume.sessionId !== input.sessionId ||
           cursor.driverKind !== profile.kind ||
           binding?.instanceId !== instanceId ||
@@ -1146,7 +1151,7 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
         binaryPath: options.binaryPath,
         root: project?.projectRoot ?? options.managedHome,
         managedHome: options.managedHome,
-        mode: project?.mode ?? "chat",
+        mode: project?.mode ?? THREAD_ROUTE.text,
         executionPolicy: project === undefined ? "approval-gated" : "plan",
         purpose: project === undefined ? "probe" : "session",
         ...(project === undefined || options.sandboxPolicy === undefined
@@ -1354,7 +1359,7 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
                   profile,
                   binaryPath: options.binaryPath,
                   managedHome: options.managedHome,
-                  mode: "code",
+                  mode: THREAD_ROUTE.checkout,
                   executionPolicy: "plan",
                   purpose: "session",
                   root: input.projectRoot,
@@ -1534,7 +1539,7 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
       }
       // Chat has no folder, so it is granted no attachments folder either.
       const readOnlyFolders =
-        attachmentsFolder === undefined || mode === "chat" ? [] : [attachmentsFolder];
+        attachmentsFolder === undefined || mode === THREAD_ROUTE.text ? [] : [attachmentsFolder];
       if (
         [projectRoot, ...extraFolders, ...readOnlyFolders].some(
           (root) => !isAbsolute(root) || resolve(root) !== root,
@@ -1550,7 +1555,7 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
       return makeConnection(
         { ...options, ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }) },
         projectRoot,
-        mode === "chat" ? [] : extraFolders,
+        mode === THREAD_ROUTE.text ? [] : extraFolders,
         mode,
         resumeIdentities,
         factories,
@@ -1587,7 +1592,7 @@ function makeConnection(
     const cancelPendingStarts = new Set<() => void>();
     let connectionClosing = false;
     const runtimeRoot =
-      mode === "chat" && profile.chatSessionRoot === "managed-home"
+      mode === THREAD_ROUTE.text && profile.chatSessionRoot === "managed-home"
         ? options.managedHome
         : projectRoot;
 
@@ -1880,7 +1885,7 @@ function makeConnection(
       policy: ProviderExecutionPolicy,
     ): string | undefined =>
       profile.shellWithoutRequest === true &&
-      mode !== "chat" &&
+      mode !== THREAD_ROUTE.text &&
       policy !== "plan" &&
       policy !== "full-access"
         ? `${name} runs shell commands without asking first, so they cannot be asked per command; use Full access to let it run them.`

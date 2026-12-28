@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   mobileSubagentIsActive,
@@ -83,7 +84,7 @@ export function useThreadSubagents(input: {
     void (async () => {
       const [read, tasks] = await Promise.all([
         readMobileSubagents({ transport, threadId, signal: controller.signal }),
-        mode === "chat"
+        mode === THREAD_ROUTE.text
           ? undefined
           : readMobileLiveTasks({ transport, mode, threadId, signal: controller.signal }),
       ]);

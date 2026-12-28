@@ -1,5 +1,5 @@
-import { THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import { TODO_AGGREGATE_TYPE, TODO_LIST_HOST_AGGREGATE_TYPE } from "@octant/contracts/todos";
 import {
@@ -203,9 +203,9 @@ export class MachineChangeFeed {
     readonly aggregateId?: unknown;
     readonly eventName?: string;
     readonly payload?: unknown;
-  }): "work" | "code" | undefined {
+  }): FolderBoundRoute | undefined {
     const mode = this.#modeOf(event);
-    return mode === "chat" ? undefined : mode;
+    return mode === THREAD_ROUTE.text ? undefined : mode;
   }
 
   #modeOf(event: {
@@ -251,7 +251,12 @@ export class MachineChangeFeed {
   }
 
   #remember(subject: unknown, mode: unknown): ThreadRoute | undefined {
-    if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+    if (
+      mode !== THREAD_ROUTE.text &&
+      mode !== THREAD_ROUTE.folder &&
+      mode !== THREAD_ROUTE.checkout
+    )
+      return undefined;
     if (typeof subject === "string") {
       this.#modes.set(subject, mode);
       const oldest = this.#modes.keys().next().value;
@@ -501,9 +506,9 @@ function topicsForEvent(event: {
   // refresh, well after the message had left the queue.
   if (aggregateType === THREAD_MESSAGE_STEERING_AGGREGATE_TYPE) {
     const mode = steeredMessageMode(event.payload);
-    return mode === "code"
+    return mode === THREAD_ROUTE.checkout
       ? [THREAD_NAVIGATION_TOPIC.checkout]
-      : mode === "chat"
+      : mode === THREAD_ROUTE.text
         ? [THREAD_NAVIGATION_TOPIC.text]
         : [THREAD_NAVIGATION_TOPIC.folder];
   }

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import type { ReactNode } from "react";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
@@ -26,7 +27,8 @@ export default function AgentsModule(props: Props) {
     return unavailable("agents", "This window can't read the thread's agents.");
   }
   const networkAccess = (form: "row" | "alone") =>
-    props.nativeHarnessClient === undefined || props.subject.mode !== "code" ? undefined : (
+    props.nativeHarnessClient === undefined ||
+    props.subject.mode !== THREAD_ROUTE.checkout ? undefined : (
       <AgentsNetworkAccess
         client={props.nativeHarnessClient}
         form={form}
@@ -66,7 +68,7 @@ export default function AgentsModule(props: Props) {
       client={props.agentRunClient}
       frame={frame}
       parentThreadId={decodeAgentRunParentThreadId(props.subject.threadId)}
-      {...(props.subject.mode !== "code" || props.onReviewAgentChanges === undefined
+      {...(props.subject.mode !== THREAD_ROUTE.checkout || props.onReviewAgentChanges === undefined
         ? {}
         : { onReviewChanges: props.onReviewAgentChanges })}
       {...(props.requestedAgentView === undefined

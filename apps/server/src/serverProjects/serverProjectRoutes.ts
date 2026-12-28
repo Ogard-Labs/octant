@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeServerProjectsCommand,
   type ServerProject,
@@ -254,7 +255,7 @@ function catalogView(
       const cloudMachine = cloudMachineOf?.(String(project.id));
       return {
         ...project,
-        ...(project.mode === "work"
+        ...(project.mode === THREAD_ROUTE.folder
           ? { workBindingRevisionId: serverWorkBindingRevisionId(project) }
           : { codeBinding: codeBindingOf(project) }),
         ...(cloudMachine === undefined ? {} : { cloudMachine }),

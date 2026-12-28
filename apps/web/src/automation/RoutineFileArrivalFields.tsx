@@ -1,10 +1,12 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { RoutineScheduleFormState } from "@octant/domain/routine-schedule-form";
 import { useId } from "react";
 import { OctantInput } from "../ui/base/OctantInput";
 
 /** The file-trigger variant of the existing routine schedule form. */
 export function RoutineFileArrivalFields(props: {
-  readonly mode?: "work" | "code";
+  readonly mode?: FolderBoundRoute;
   readonly workflow?: boolean;
   readonly trigger: RoutineScheduleFormState;
   readonly onChange: (
@@ -119,7 +121,7 @@ export function RoutineFileArrivalFields(props: {
             under the Project, profile and level you choose here.
           </p>
         )}
-        {props.mode === "code" && !props.workflow ? (
+        {props.mode === THREAD_ROUTE.checkout && !props.workflow ? (
           <p>
             The exact observed inputs are copied into the run's own checkout. Changed or missing
             source bytes stop admission. Existing different files are never overwritten. Review

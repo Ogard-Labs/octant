@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   BROWSER_PAGE_AGGREGATE_TYPE,
   BROWSER_FLOW_AGGREGATE_TYPE,
@@ -868,8 +869,8 @@ function purgeDerivedContent(
   mode: ThreadRoute,
   threadId: string,
 ): void {
-  if (mode === "chat") purgeThreadContent(connection, threadId);
-  if (mode === "code") {
+  if (mode === THREAD_ROUTE.text) purgeThreadContent(connection, threadId);
+  if (mode === THREAD_ROUTE.checkout) {
     const contentIds = connection
       .prepare(
         `SELECT content_id FROM code_file_projection WHERE thread_id = ? AND content_id IS NOT NULL`,

@@ -1,5 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
-import { ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { BrowserAgentAvailability } from "./taskAccess";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { personDecides } from "./hostAnswer";
@@ -304,13 +303,13 @@ export type BrowserAutomationSnapshot = typeof BrowserAutomationSnapshot.Type;
 /** A local person's default for one task; it is a choice of store, never access. */
 export const BrowserTaskProfileReadCommand = Schema.Struct({
   threadId: BrowserThreadId,
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
 });
 export type BrowserTaskProfileReadCommand = typeof BrowserTaskProfileReadCommand.Type;
 
 export const BrowserTaskProfileSelectCommand = Schema.Struct({
   threadId: BrowserThreadId,
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   expectedVersion: AggregateVersion,
   profile: BrowserProfileChoice,
   expectedContextId: Schema.optional(BrowserContextId),
@@ -321,7 +320,7 @@ export type BrowserTaskProfileSelectCommand = typeof BrowserTaskProfileSelectCom
 
 export const BrowserTaskProfileState = Schema.Struct({
   threadId: BrowserThreadId,
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   version: AggregateVersion,
   profile: BrowserProfileChoice,
   contextId: Schema.optional(BrowserContextId),

@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   CodeCheckoutId,
   CodeRelativePath,
@@ -200,7 +200,7 @@ function admit(options: Options, call: Call, targets: ReadonlyArray<Grant>, sign
   const { thread } = options;
   const authority = options.authority();
   if (
-    authority?.mode !== "code" ||
+    authority?.mode !== THREAD_ROUTE.checkout ||
     authority.projectId !== thread.projectId ||
     authority.providerInstanceId !== thread.providerInstanceId ||
     String(authority.rootId) !== thread.bindingRevisionId ||

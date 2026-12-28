@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createContext,
   useContext,
@@ -92,7 +94,7 @@ export function useAgentsModelSettingsReading(
  * screen being covered by Settings, and is cleared once a thread started
  * with it: a new thread starts at Use Settings.
  */
-export type DraftAgentsModelKey = "chat" | "chat-welcome" | "work" | "code";
+export type DraftAgentsModelKey = typeof THREAD_ROUTE.text | "chat-welcome" | FolderBoundRoute;
 
 const drafts = new Map<DraftAgentsModelKey, ThreadHelperModel>();
 const draftListeners = new Set<() => void>();

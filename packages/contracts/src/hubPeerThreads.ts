@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { decodeHostAnswer } from "./hostAnswer";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -181,7 +181,7 @@ export const PeerThreadsCapabilitiesResponse = Schema.Struct({
     Schema.Struct({
       projectId: ProjectId,
       name: PeerThreadTitle,
-      mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+      mode: FolderBoundRoute,
     }),
   ).check(Schema.isMaxLength(256)),
   targets: Schema.Array(PeerCapabilityTarget).check(Schema.isMaxLength(256)),
@@ -232,7 +232,7 @@ export type PeerThreadActOperation = typeof PeerThreadActOperation.Type;
  */
 export const PeerThreadActRequest = Schema.Struct({
   /** A coordinator launch must still reach the selected kind of Project. */
-  workerMode: Schema.optional(Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout])),
+  workerMode: Schema.optional(FolderBoundRoute),
   operation: PeerThreadActOperation,
   projectId: ProjectId,
   threadId: Schema.optional(SiblingThreadId),

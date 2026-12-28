@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createContext,
   useCallback,
@@ -247,7 +249,7 @@ export interface NewThreadPage {
   readonly onProjectAdded: (project: {
     readonly hostId: string;
     readonly projectId: string;
-    readonly mode: "code" | "work";
+    readonly mode: FolderBoundRoute;
   }) => void;
   readonly onRefreshHost: () => void;
   readonly onSubmit: () => void;
@@ -478,7 +480,8 @@ export function NewThreadProvider(props: {
   // The built-in demo can answer a message but has no private folder service.
   const canStartScratch = isOwner && environment.kind !== "mock";
   const hostId = placementTransport?.hostId;
-  const composerMode = selection?.mode ?? (canStartScratch ? "work" : "chat");
+  const composerMode =
+    selection?.mode ?? (canStartScratch ? THREAD_ROUTE.folder : THREAD_ROUTE.text);
   const projectId =
     selection === undefined
       ? canStartScratch
@@ -596,8 +599,8 @@ export function NewThreadProvider(props: {
     [linkedModel, setModelOptionValue],
   );
   const usingScratch =
-    composerMode === "work" && projectId === NO_PROJECT_OPTION_ID && canStartScratch;
-  const attachmentMode = usingScratch ? "code" : composerMode;
+    composerMode === THREAD_ROUTE.folder && projectId === NO_PROJECT_OPTION_ID && canStartScratch;
+  const attachmentMode = usingScratch ? THREAD_ROUTE.checkout : composerMode;
   const attachmentOffer = useMemo(
     () =>
       waits && effectiveSelectedModel === undefined
@@ -836,7 +839,7 @@ export function NewThreadProvider(props: {
   /** Keeps the draft, with its files, for the computer to start when it is back. */
   const keepThread = async (mode: MobileCreateMode) => {
     if (outbox === undefined || placementTransport === undefined) return;
-    const project = mode === "code" ? selectedCodeProject : selectedWorkProject;
+    const project = mode === THREAD_ROUTE.checkout ? selectedCodeProject : selectedWorkProject;
     const wanted = newThreadToWait(
       {
         mode,
@@ -851,10 +854,10 @@ export function NewThreadProvider(props: {
         needsComputer: {
           terminal: terminalForDraft !== undefined,
           coordinator: startAsCoordinator,
-          check: mode === "code" && codeChecked,
-          branch: mode === "code" && linkedBranch !== undefined,
+          check: mode === THREAD_ROUTE.checkout && codeChecked,
+          branch: mode === THREAD_ROUTE.checkout && linkedBranch !== undefined,
           todo: todoSource !== undefined,
-          issue: mode === "code" && issueSource !== undefined,
+          issue: mode === THREAD_ROUTE.checkout && issueSource !== undefined,
           unanswered: codeRetry !== undefined,
         },
       },
@@ -862,7 +865,10 @@ export function NewThreadProvider(props: {
     );
     if (wanted.status === "refused") {
       setComposerError(
-        mode !== "chat" && !usingScratch && project === undefined && projectsRead !== "read"
+        mode !== THREAD_ROUTE.text &&
+          !usingScratch &&
+          project === undefined &&
+          projectsRead !== "read"
           ? WAITING_FILES_COPY.noProjects
           : wanted.why,
       );
@@ -989,7 +995,7 @@ export function NewThreadProvider(props: {
         } else {
           const created = await createMobileScratchProject(placementTransport, {
             title: outgoingPrompt,
-            projectType: "code",
+            projectType: THREAD_ROUTE.checkout,
           });
           if (created.status === "refused") {
             setComposerError(created.message);
@@ -999,7 +1005,7 @@ export function NewThreadProvider(props: {
           else targetWorkProject = created.project;
         }
       }
-      if (mode === "code" || scratchCode !== undefined) {
+      if (mode === THREAD_ROUTE.checkout || scratchCode !== undefined) {
         const project = scratchCode ?? selectedCodeProject;
         if (project === undefined) {
           setComposerError(MOBILE_COPY.codeNoProject);
@@ -1013,7 +1019,7 @@ export function NewThreadProvider(props: {
           outgoingLinkedBranch === undefined
             ? proposal
             : { ...proposal, proposedBaseBranch: outgoingLinkedBranch };
-        const attach = attachFor("code");
+        const attach = attachFor(THREAD_ROUTE.checkout);
         const row = await createMobileCodeFromPrompt({
           transport: placementTransport,
           prompt: outgoingPrompt,
@@ -1072,7 +1078,7 @@ export function NewThreadProvider(props: {
         onOpenThread(row);
         return;
       }
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         if (outgoingSelectedModel === undefined) {
           setComposerError(t("Choose a model from your computer before starting a thread."));
           return;
@@ -1081,7 +1087,7 @@ export function NewThreadProvider(props: {
           setComposerError(MOBILE_COPY.workNoProject);
           return;
         }
-        const attach = attachFor("work");
+        const attach = attachFor(THREAD_ROUTE.folder);
         const row = await createMobileWorkFromPrompt({
           transport: placementTransport,
           prompt: outgoingPrompt,
@@ -1117,7 +1123,7 @@ export function NewThreadProvider(props: {
         outgoingPrompt,
         started,
         typedClaim.typedByPerson,
-        attachFor("chat"),
+        attachFor(THREAD_ROUTE.text),
         outgoingLinkedModel === undefined
           ? undefined
           : {
@@ -1177,9 +1183,9 @@ export function NewThreadProvider(props: {
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];
   const chosenProject =
-    composerMode === "code"
+    composerMode === THREAD_ROUTE.checkout
       ? selectedCodeProject
-      : composerMode === "work"
+      : composerMode === THREAD_ROUTE.folder
         ? selectedWorkProject
         : undefined;
   const terminalSessionProjectId =
@@ -1187,7 +1193,7 @@ export function NewThreadProvider(props: {
     !usingScratch &&
     chosenProject !== undefined &&
     chosenProject.onServer !== true &&
-    (composerMode === "work" || composerMode === "code")
+    (composerMode === THREAD_ROUTE.folder || composerMode === THREAD_ROUTE.checkout)
       ? chosenProject.projectId
       : undefined;
   const cloudWakeNotice =
@@ -1241,7 +1247,11 @@ export function NewThreadProvider(props: {
         t`Branch: ${source.headBranch} → ${source.baseBranch}`,
       ];
       setPlacementHostId(source.hostId);
-      setSelection({ mode: "code", hostId: source.hostId, projectId: source.projectId });
+      setSelection({
+        mode: THREAD_ROUTE.checkout,
+        hostId: source.hostId,
+        projectId: source.projectId,
+      });
       setTodoSource(undefined);
       setPullRequestSource({ number: source.number, projectId: source.projectId });
       setIssueSource(undefined);
@@ -1263,7 +1273,7 @@ export function NewThreadProvider(props: {
       setSelectedTerminalSession(undefined);
       setStartAsCoordinator(false);
       setPlacementHostId(source.hostId);
-      setSelection({ mode: "code", hostId: source.hostId, projectId: undefined });
+      setSelection({ mode: THREAD_ROUTE.checkout, hostId: source.hostId, projectId: undefined });
       setTodoSource(undefined);
       setPullRequestSource(undefined);
       setIssueSource(source);
@@ -1274,7 +1284,7 @@ export function NewThreadProvider(props: {
       setPendingPromptHints(
         source.repository === undefined
           ? undefined
-          : { mode: "code", hostId: source.hostId, repo: source.repository },
+          : { mode: THREAD_ROUTE.checkout, hostId: source.hostId, repo: source.repository },
       );
       setPrompt(t`Work on ${source.reference}: ${source.title}`);
       setComposerError(undefined);
@@ -1306,12 +1316,12 @@ export function NewThreadProvider(props: {
         mode: link.mode,
         hostId,
         projectId:
-          link.mode === "chat"
+          link.mode === THREAD_ROUTE.text
             ? undefined
             : (link.projectId ??
-              (link.mode === "work"
+              (link.mode === THREAD_ROUTE.folder
                 ? NO_PROJECT_OPTION_ID
-                : current?.mode === "code" && current.hostId === hostId
+                : current?.mode === THREAD_ROUTE.checkout && current.hostId === hostId
                   ? current.projectId
                   : undefined)),
       }));
@@ -1333,7 +1343,7 @@ export function NewThreadProvider(props: {
             : t`Removed ${String(link.removedHiddenChars)} hidden characters from the linked prompt.`,
         );
       }
-      if (link.mode === "code" && link.branch !== undefined) {
+      if (link.mode === THREAD_ROUTE.checkout && link.branch !== undefined) {
         if (isValidBranchName(link.branch)) {
           setLinkedBranch(link.branch);
         } else {
@@ -1420,7 +1430,7 @@ export function NewThreadProvider(props: {
     setPendingPromptHints(undefined);
     if (at !== hostId) setPlacementHostId(at);
     setSelection({
-      mode: start.ownFolder === true ? "work" : mode,
+      mode: start.ownFolder === true ? THREAD_ROUTE.folder : mode,
       hostId: at,
       projectId: start.ownFolder === true ? NO_PROJECT_OPTION_ID : start.projectId,
     });
@@ -1496,14 +1506,18 @@ export function NewThreadProvider(props: {
     let changed = false;
 
     if (next.projectId !== undefined || next.repo !== undefined) {
-      if (next.mode === "chat") {
+      if (next.mode === THREAD_ROUTE.text) {
         next = { ...next, projectId: undefined, repo: undefined };
         changed = true;
       } else if (
         projectsRead !== "no" &&
         (next.hostId === undefined || next.hostId === projectsHost.current)
       ) {
-        if (next.projectId === undefined && next.repo !== undefined && next.mode === "code") {
+        if (
+          next.projectId === undefined &&
+          next.repo !== undefined &&
+          next.mode === THREAD_ROUTE.checkout
+        ) {
           const targetIdentity = normalizedRepositoryIdentity(next.repo);
           const matched =
             targetIdentity === undefined
@@ -1517,7 +1531,7 @@ export function NewThreadProvider(props: {
                     ) === targetIdentity,
                 );
           if (matched !== undefined) {
-            setSelection({ mode: "code", hostId, projectId: matched.projectId });
+            setSelection({ mode: THREAD_ROUTE.checkout, hostId, projectId: matched.projectId });
           } else if (codeProjects.length > 0) {
             const missingRepo = t(
               "This computer has no Project connected to that repository, so check the selected Project before starting.",
@@ -1606,7 +1620,7 @@ export function NewThreadProvider(props: {
     inserts: composerInserts?.(placementTransport, standing, undefined, focus),
     providerDirectory: models.providerDirectory,
     agentMentionScope:
-      usingScratch || composerMode === "chat"
+      usingScratch || composerMode === THREAD_ROUTE.text
         ? { mode: attachmentMode }
         : chosenProject && !chosenProject.onServer
           ? { mode: composerMode, projectId: chosenProject.projectId }
@@ -1645,7 +1659,7 @@ export function NewThreadProvider(props: {
         : pullRequestSource !== undefined
           ? MOBILE_COPY.pullRequestSourceLabel(pullRequestSource.number)
           : issueSource !== undefined &&
-              composerMode === "code" &&
+              composerMode === THREAD_ROUTE.checkout &&
               issueSource.hostId === placementTransport?.hostId &&
               selectedCodeProject?.onServer !== true
             ? ISSUES_COPY.sourceLabel(issueSource.reference)
@@ -1672,7 +1686,7 @@ export function NewThreadProvider(props: {
       onPressAttach: composerEditable ? () => setAttachOpen(true) : undefined,
     },
     checkout:
-      composerMode !== "code" || selectedCodeProject === undefined
+      composerMode !== THREAD_ROUTE.checkout || selectedCodeProject === undefined
         ? undefined
         : {
             workspace: effectiveWorkspace ?? "current-checkout",
@@ -1702,7 +1716,7 @@ export function NewThreadProvider(props: {
     ...(isOwner &&
     !usingScratch &&
     chosenProject !== undefined &&
-    (composerMode === "code" || composerMode === "work")
+    (composerMode === THREAD_ROUTE.checkout || composerMode === THREAD_ROUTE.folder)
       ? {
           coordinator: {
             enabled: startAsCoordinator,
@@ -1731,7 +1745,7 @@ export function NewThreadProvider(props: {
       onRestore: () => restoreRetainedDraft(entry.id),
       onDiscard: () => discardRetainedDraft(entry.id),
     })),
-    ...(composerMode === "code" && linkedBranch !== undefined
+    ...(composerMode === THREAD_ROUTE.checkout && linkedBranch !== undefined
       ? {
           linkedBranch,
           onClearLinkedBranch: () => {
@@ -1769,7 +1783,11 @@ export function NewThreadProvider(props: {
             : undefined,
       );
       setLinkedBranch(undefined);
-      setSelection({ mode: isCode ? "code" : "work", hostId, projectId: nextProjectId });
+      setSelection({
+        mode: isCode ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
+        hostId,
+        projectId: nextProjectId,
+      });
       setComposerError(undefined);
       setCodeWorkspace(undefined);
       if (nextProjectId === NO_PROJECT_OPTION_ID) setStartAsCoordinator(false);

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
@@ -39,7 +40,7 @@ function opensAsNewThread(entry: SavedComposerDraft): boolean {
   const { source, draft } = entry;
   return (
     isNewThreadDraftSource(source) ||
-    (source.mode === "chat" &&
+    (source.mode === THREAD_ROUTE.text &&
       source.threadId === null &&
       source.composerId.startsWith("chat-welcome:") &&
       draft.files.length === 0 &&

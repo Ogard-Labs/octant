@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { THREAD_ROUTE } from "./threadProtocol";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
@@ -530,7 +531,7 @@ export function canvasProvenanceIsThreadOwned(provenance: {
   readonly mode?: unknown;
   readonly projectId?: unknown;
 }): boolean {
-  return provenance.mode === "chat" && provenance.projectId === null;
+  return provenance.mode === THREAD_ROUTE.text && provenance.projectId === null;
 }
 
 /** Whether a block uses a metric field introduced at the metric-trend version. */
@@ -4475,7 +4476,7 @@ export type CanvasDesignRunOutcome = typeof CanvasDesignRunOutcome.Type;
  * carries becomes the page.
  */
 export const PublishedSnapshotRunRequest = Schema.Struct({
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   threadId: GuidString,
   toolCallId: boundedNonEmptyText(255),
 });

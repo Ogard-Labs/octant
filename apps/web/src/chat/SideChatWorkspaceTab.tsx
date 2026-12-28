@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createThreadMentionClient, type ThreadMentionClient } from "@octant/client-runtime";
 import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
@@ -169,7 +170,7 @@ function SideChatSidecarSurface(props: {
             observedByInstance: providerController.observedByInstance,
             providerOrder: providerController.defaults?.providerOrder ?? [],
             hiddenModels: providerController.defaults?.hiddenModels ?? [],
-            mode: "chat",
+            mode: THREAD_ROUTE.text,
           }),
     [providerController],
   );

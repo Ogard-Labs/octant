@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { refusalMessage, type HostRefusal } from "./agentHost";
 import type { OpenedLocalControlSession } from "./localControl";
@@ -17,13 +19,13 @@ export async function openAgentWindow(
   session: OpenedLocalControlSession,
   target:
     | {
-        readonly mode: "work" | "code";
+        readonly mode: FolderBoundRoute;
         readonly projectId: string;
         readonly projectName: string;
         readonly thread?: { readonly id: string; readonly title: string } | undefined;
       }
     | {
-        readonly mode: "chat";
+        readonly mode: typeof THREAD_ROUTE.text;
         readonly project?: { readonly id: string; readonly name: string } | undefined;
         readonly thread: { readonly id: string; readonly title: string };
       },
@@ -32,7 +34,9 @@ export async function openAgentWindow(
   // does, by the thread and Project themselves, so there is nothing to open.
   if (session.workspace === "none") return { kind: "opened" };
   const project =
-    target.mode === "chat" ? target.project : { id: target.projectId, name: target.projectName };
+    target.mode === THREAD_ROUTE.text
+      ? target.project
+      : { id: target.projectId, name: target.projectName };
   // A window keeps its workspace once registered; registering again would
   // start it over, so only a window the host does not know yet registers.
   const existing = await session.send({ path: "/api/shell/bootstrap", method: "GET" });

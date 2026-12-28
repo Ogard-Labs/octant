@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   followUpAwaitsPerson,
   withoutPullRequestHandoffLine,
@@ -669,7 +669,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
   const [errorCategory, setErrorCategory] = useState<CheckoutThreadFailure["category"]>();
   const [errorMessage, setErrorMessage] = useState<string>();
   const composerDraft = useComposerThreadDraft({
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: options.activeThreadId === undefined ? undefined : String(options.activeThreadId),
     ...(options.draftStore === undefined ? {} : { store: options.draftStore }),
   });
@@ -3144,8 +3144,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
                 localMarkedUnread: markedUnreadThreads.has(String(thread.id)),
                 host: hostReadByThread,
                 pendingMarkedUnread:
-                  readSync?.pendingMarkedUnread("code", String(thread.id)) === true,
-                readSinceHostMark: readSync?.readSinceHostMark("code", String(thread.id)) === true,
+                  readSync?.pendingMarkedUnread(THREAD_ROUTE.checkout, String(thread.id)) === true,
+                readSinceHostMark:
+                  readSync?.readSinceHostMark(THREAD_ROUTE.checkout, String(thread.id)) === true,
               });
               return (
                 state.markedUnread ||
@@ -3559,7 +3560,10 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         // the thread before starting — so put it back now or the composer stays
         // empty in front of the error.
         if (input.typedByPerson === true) {
-          noteTypedComposerText(threadDraftScope("code", String(input.threadId)), prompt);
+          noteTypedComposerText(
+            threadDraftScope(THREAD_ROUTE.checkout, String(input.threadId)),
+            prompt,
+          );
         }
         if (String(activeThreadId.current) === String(input.threadId)) {
           setPendingDraft(prompt);
@@ -4411,7 +4415,10 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           // (a turn's line notes) arrives through `fromOutsideComposer`.
           ...(outsideComposer
             ? {}
-            : typedClaimFor(threadDraftScope("code", String(view.thread.id)), trimmed)),
+            : typedClaimFor(
+                threadDraftScope(THREAD_ROUTE.checkout, String(view.thread.id)),
+                trimmed,
+              )),
           threadMentionIds,
           sideChatReturns,
           reviewFindingReferences: reviewReferences,

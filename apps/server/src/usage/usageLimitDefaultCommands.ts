@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_ROUTE, type ThreadStream } from "@octant/contracts/thread-route";
 /**
  * The mode commands the usage-limit defaults run: each mode's ordinary
@@ -59,7 +59,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
     scheduleResume: async (stop) => {
       const expectedVersion = version(stop);
       const context = { usageResumeOrigin: "default" as const, actor: hostActor };
-      if (stop.mode === "chat") {
+      if (stop.mode === THREAD_ROUTE.text) {
         await ports.chat.execute(
           {
             kind: THREAD_COMMAND.text.scheduleUsageResume,
@@ -70,7 +70,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
           },
           context,
         );
-      } else if (stop.mode === "work") {
+      } else if (stop.mode === THREAD_ROUTE.folder) {
         await ports.work.execute(
           ports.hostScope,
           {
@@ -98,7 +98,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
     snoozeAtReset: async (stop) => {
       const expectedVersion = version(stop);
       const context = { actor: hostActor };
-      if (stop.mode === "chat") {
+      if (stop.mode === THREAD_ROUTE.text) {
         await ports.chat.execute(
           {
             kind: THREAD_COMMAND.text.snoozeAtUsageReset,
@@ -107,7 +107,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
           },
           context,
         );
-      } else if (stop.mode === "work") {
+      } else if (stop.mode === THREAD_ROUTE.folder) {
         await ports.work.execute(
           ports.hostScope,
           {

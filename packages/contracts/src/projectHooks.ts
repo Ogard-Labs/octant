@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { UtcTimestamp } from "./events";
 import { GuidString } from "./schemaPrimitives";
@@ -65,7 +65,7 @@ export const ProjectHookRun = Schema.Struct({
   hookId: ProjectHookId,
   name: Schema.String.check(Schema.isMaxLength(80)),
   event: ProjectHookEvent,
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   threadId: GuidString,
   operationId: GuidString,
   status: Schema.Literals(["passed", "failed", "timed-out", "refused"]),
@@ -82,7 +82,7 @@ export const PROJECT_HOOK_RUN_RECORDED = "project-hook.run-recorded@1";
 
 export const ProjectHookManualRun = Schema.Struct({
   threadId: GuidString,
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   hookId: ProjectHookId,
   operationId: GuidString,
 });
@@ -94,7 +94,7 @@ export const RUN_PROJECT_HOOK_PATH = "/api/threads/project-hooks/run";
 
 export const ProjectHookThread = Schema.Struct({
   threadId: GuidString,
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
 });
 export type ProjectHookThread = typeof ProjectHookThread.Type;
 export const decodeProjectHookThread = Schema.decodeUnknownSync(ProjectHookThread);

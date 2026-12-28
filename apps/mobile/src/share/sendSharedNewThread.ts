@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createMobileFolderlessThread,
   loadMobileFolderlessThread,
@@ -80,7 +81,7 @@ export async function sendSharedNewThread(input: {
     });
     const threadId = String(thread.id);
     const uploaded = await uploadStagedThreadAttachments({
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       transport: input.transport,
       threadId,
       items: input.attachments,
@@ -104,7 +105,7 @@ export async function sendSharedNewThread(input: {
     await input.onCleanupStaged().catch(() => undefined);
     let row: MobileInboxRow = {
       hostId: input.transport.hostId,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       threadId,
       title: thread.title,
       status: "active",
@@ -117,7 +118,7 @@ export async function sendSharedNewThread(input: {
       const updated = view.thread;
       row = {
         hostId: input.transport.hostId,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         threadId: String(updated.id),
         title: updated.title,
         status: "active",

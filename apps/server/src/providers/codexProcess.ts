@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
@@ -1123,7 +1124,7 @@ export function prepareCodexLaunch(input: {
         : existingRealPaths(authority.readOnlyFolders ?? []);
     const readOnlyFolders =
       authority.kind === "thread" ? existingRealPaths(authority.readOnlyFolders ?? []) : [];
-    const mode = authority.kind === "thread" ? authority.mode : "chat";
+    const mode = authority.kind === "thread" ? authority.mode : THREAD_ROUTE.text;
     const executionPolicy = authority.kind === "thread" ? authority.executionPolicy : "plan";
     const home = input.environment.HOME ?? homedir();
     const codexHome = input.environment.CODEX_HOME ?? join(home, ".codex");
@@ -1169,7 +1170,7 @@ export function prepareCodexLaunch(input: {
       extraBoundRoots: extraFolders,
       temporaryDirectory,
       networkEgress,
-      writeBoundRoot: !(executionPolicy === "plan" || mode === "chat"),
+      writeBoundRoot: !(executionPolicy === "plan" || mode === THREAD_ROUTE.text),
       additionalWriteRoots: accountRoots,
       readRoots: [
         ...accountRoots,

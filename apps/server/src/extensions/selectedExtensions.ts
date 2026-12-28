@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { resolveDraftExtensionReference, revalidateExtensionSelection } from "@octant/plugin-host";
 import { MAX_PROVIDER_TOOLS } from "@octant/contracts";
 import type {
@@ -43,7 +44,7 @@ export const SERVER_CONNECTORS_UNAVAILABLE =
 export type McpServerTransport = "stdio" | "streamable-http" | "unknown";
 
 export type SelectedExtensionResolver = (input: {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   /**
    * The connectors in its `offeredExtensionIds`, captured when it was created
    * because the person had marked them for every new thread, are placed the

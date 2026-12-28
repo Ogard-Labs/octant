@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { actsAsHostPerson, type PrincipalKind } from "./remoteAccessPolicy";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadId } from "@octant/contracts/thread-id";
@@ -62,7 +63,7 @@ export function authorizePreviewTarget(input: PreviewAuthorityInput): PreviewAut
   if (input.target.projectId !== input.activeProjectId) return "deny";
   if (input.mode !== input.projectType) return "deny";
   if (input.target.hostId !== input.activeHostId) return "deny";
-  if (input.mode === "code") {
+  if (input.mode === THREAD_ROUTE.checkout) {
     // Fail closed: a Code target bound to a thread requires the active
     // thread to be supplied and to match. A bound target with no active
     // thread is denied so restored/remote requests cannot cross worktrees.
@@ -71,7 +72,7 @@ export function authorizePreviewTarget(input: PreviewAuthorityInput): PreviewAut
       if (input.target.checkoutThreadId !== input.activeThreadId) return "deny";
     }
   }
-  if (input.mode === "chat") {
+  if (input.mode === THREAD_ROUTE.text) {
     return CHAT_TARGETS.includes(input.target.kind) ? "allow" : "deny";
   }
   return WORK_AND_CODE_TARGETS.includes(input.target.kind) ? "allow" : "deny";
@@ -133,8 +134,8 @@ export function resolvePreviewCapabilities(input: PreviewCapabilityInput): Previ
   const plan = input.posture === "plan";
   const canEditInMonaco =
     !plan &&
-    (input.posture === "full" || input.mode === "work") &&
-    (input.kind === "text" || (input.mode === "work" && input.kind === "markdown")) &&
+    (input.posture === "full" || input.mode === THREAD_ROUTE.folder) &&
+    (input.kind === "text" || (input.mode === THREAD_ROUTE.folder && input.kind === "markdown")) &&
     base.canEditInMonaco;
   const canOpenExternally = !plan && base.canOpenExternally;
   const canRevealInFinder = !plan && base.canRevealInFinder;

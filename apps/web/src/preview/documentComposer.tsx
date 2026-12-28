@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import {
@@ -15,7 +16,7 @@ import type { ComposerQuote } from "../composer/composerQuote";
 import type { ComposerQuoteTools } from "../composer/composerQuoteMark";
 
 interface Destination {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
   readonly checkoutId: CodeCheckoutId | undefined;
   readonly projectId: ProjectId | undefined;

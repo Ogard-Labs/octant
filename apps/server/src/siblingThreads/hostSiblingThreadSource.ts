@@ -3,6 +3,8 @@
 // builder so status rows stay in lockstep with Active work and never carry
 // pull-request or issue titles.
 
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   UtcTimestamp,
   decodeThreadId,
@@ -45,7 +47,7 @@ export interface HostSiblingThreadsDependencies {
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly canSharePeerTranscript: (threadId: SiblingThreadId) => boolean;
   readonly isProjectPolicyTargetAllowed: (
-    project: Exclude<Project, { readonly type: "chat" }>,
+    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
     providerInstanceId: ProviderInstance["id"],
     modelId: ProviderModel["id"],
   ) => boolean;
@@ -56,7 +58,7 @@ export interface HostSiblingThreadsDependencies {
   readonly workActiveWork: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
   readonly routineThreadIds: () => ReadonlySet<string>;
   /** True while a queued user message waits to run on the thread. */
-  readonly hasQueuedMessage?: (mode: "code" | "work", threadId: string) => boolean;
+  readonly hasQueuedMessage?: (mode: FolderBoundRoute, threadId: string) => boolean;
   /** Live provider profiles, models, per-model options, and unavailable reasons on this host. */
   readonly readCapabilities?: (input: {
     readonly projectId?: ProjectId;
@@ -122,7 +124,7 @@ export function createHostSiblingThreadsSlot(): HostSiblingThreadsSlot {
 
 export interface HostSiblingThreadSourceInput {
   readonly slot: HostSiblingThreadsSlot;
-  readonly callerMode: "code" | "work";
+  readonly callerMode: FolderBoundRoute;
   readonly windowId: WindowId;
   /**
    * True for every running turn on this host but an outside agent's: the turn
@@ -174,7 +176,11 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
 
   const projectAdmission = (projectId: ProjectId) => {
     const project = host.readProject(projectId);
-    if (project === undefined || project.type === "chat" || project.lifecycle !== "active") {
+    if (
+      project === undefined ||
+      project.type === THREAD_ROUTE.text ||
+      project.lifecycle !== "active"
+    ) {
       return {
         windowCanReachProject: false,
         providerRuleAdmitsCaller: false,
@@ -198,7 +204,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
   ): SiblingThreadSnapshot => ({
     threadId: decodeSiblingThreadId(String(thread.id)),
     projectId: thread.projectId,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     closed: thread.lifecycle === "archived" || thread.completedAt !== undefined,
     title: thread.title,
     ...codeSiblingThreadState(thread, host.code),
@@ -214,7 +220,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
   ): SiblingThreadSnapshot => ({
     threadId: decodeSiblingThreadId(String(thread.id)),
     projectId: thread.projectId,
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     closed:
       thread.lifecycle !== "active" ||
       thread.completedAt !== undefined ||
@@ -255,12 +261,12 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     },
     project: (projectId) => {
       const project = host.readProject(projectId);
-      return project === undefined || project.type === "chat"
+      return project === undefined || project.type === THREAD_ROUTE.text
         ? undefined
         : { projectId, mode: project.type, ...projectAdmission(projectId) };
     },
     projectThreads: (projectId) =>
-      input.callerMode === "code"
+      input.callerMode === THREAD_ROUTE.checkout
         ? host.code
             .threads()
             .filter((thread) => String(thread.projectId) === String(projectId))
@@ -325,7 +331,7 @@ export function createPeerThreadsHostPort(
         id: project.id,
         type: project.type,
         lifecycle: project.lifecycle,
-        ...(project.type === "chat" ? {} : { providerPolicy: project.providerPolicy }),
+        ...(project.type === THREAD_ROUTE.text ? {} : { providerPolicy: project.providerPolicy }),
       };
     },
     listOpenThreads: async (admits) => {
@@ -351,7 +357,7 @@ export function createPeerThreadsHostPort(
         rows.push({
           threadId: decodeSiblingThreadId(String(thread.id)),
           projectId: thread.projectId,
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           hasCompletedTurn,
           title: thread.title,
           state,
@@ -378,7 +384,7 @@ export function createPeerThreadsHostPort(
         rows.push({
           threadId: decodeSiblingThreadId(String(thread.id)),
           projectId: thread.projectId,
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           hasCompletedTurn,
           title: thread.title,
           state,
@@ -471,7 +477,8 @@ export function createPeerThreadsHostPort(
         const mapped = mapSiblingStateToPeer(state);
         return {
           state:
-            mapped === "idle" && deps.hasQueuedMessage?.("code", String(code.id)) === true
+            mapped === "idle" &&
+            deps.hasQueuedMessage?.(THREAD_ROUTE.checkout, String(code.id)) === true
               ? "working"
               : mapped,
           ...latestCompleted,
@@ -495,7 +502,8 @@ export function createPeerThreadsHostPort(
         const mapped = mapSiblingStateToPeer(state);
         return {
           state:
-            mapped === "idle" && deps.hasQueuedMessage?.("work", String(work.id)) === true
+            mapped === "idle" &&
+            deps.hasQueuedMessage?.(THREAD_ROUTE.folder, String(work.id)) === true
               ? "working"
               : mapped,
           ...latestCompleted,

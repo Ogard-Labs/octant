@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ThreadRoute } from "@octant/contracts";
 import {
   decodeThreadFolderCommand,
@@ -119,7 +120,7 @@ export function createThreadFolderRouteHandler(dependencies: ThreadFolderRouteDe
             allowedHttpOrigin,
           );
         }
-        const modeParam = url.searchParams.get("mode") ?? "code";
+        const modeParam = url.searchParams.get("mode") ?? THREAD_ROUTE.checkout;
         if (!isMode(modeParam)) {
           return failure(
             "invalid",

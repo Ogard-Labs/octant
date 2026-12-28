@@ -1,4 +1,4 @@
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo } from "react";
 import { executeMobileCodeOperation, type MobileRemoteTransport } from "@octant/client-runtime";
 import {
@@ -25,7 +25,10 @@ import { t } from "../language/translate";
 /** A Chat or Code question the phone can answer in its thread. */
 export type ThreadPendingQuestion = Extract<
   PendingRequest,
-  { readonly mode: "chat" | "code"; readonly kind: "question" }
+  {
+    readonly mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.checkout;
+    readonly kind: "question";
+  }
 >;
 
 /** The thread's waiting questions, and whether the host's list held all of them. */
@@ -48,7 +51,7 @@ export interface ThreadPendingQuestions {
  */
 export async function listThreadPendingQuestions(
   transport: MobileRemoteTransport,
-  mode: "chat" | "code",
+  mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.checkout,
   threadId: string,
 ): Promise<ThreadPendingQuestions> {
   const { requests, incomplete } = await readThreadPendingRequests(transport, threadId, mode);
@@ -59,14 +62,14 @@ export async function listThreadPendingQuestions(
 export function questionsOf(
   requests: ReadonlyArray<PendingRequest>,
   incomplete: boolean,
-  mode: "chat" | "code",
+  mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.checkout,
   threadId: string,
 ): ThreadPendingQuestions {
   const questions: ThreadPendingQuestion[] = [];
   for (const request of requests) {
     if (
       request.kind === "question" &&
-      (request.mode === "chat" || request.mode === "code") &&
+      (request.mode === THREAD_ROUTE.text || request.mode === THREAD_ROUTE.checkout) &&
       request.mode === mode &&
       String(request.threadId) === threadId &&
       request.secret !== true
@@ -86,7 +89,7 @@ function draftScope(transport: MobileRemoteTransport, mode: string, threadId: st
 
 function draftKeyOf(transport: MobileRemoteTransport, request: ThreadPendingQuestion): string {
   const scope = draftScope(transport, request.mode, String(request.threadId));
-  return request.mode === "chat"
+  return request.mode === THREAD_ROUTE.text
     ? questionnaireDraftKey(
         scope,
         String(request.answer.turnId),
@@ -145,7 +148,7 @@ async function answerThreadQuestion(
   answer: QuestionCardAnswer,
 ): Promise<string | undefined> {
   const text = questionCardAnswerText(answer);
-  if (request.mode === "chat") {
+  if (request.mode === THREAD_ROUTE.text) {
     const response = await transport.authenticatedFetch({
       method: "POST",
       path:
@@ -192,7 +195,7 @@ async function answerThreadQuestion(
 
 export interface PendingQuestionCardsProps {
   readonly transport: MobileRemoteTransport;
-  readonly mode: "chat" | "code";
+  readonly mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.checkout;
   readonly threadId: string;
   readonly harnessQuestionIds?: ReadonlyArray<string>;
   readonly watchingOnly?: boolean;
@@ -236,7 +239,7 @@ export function PendingQuestionCards(props: PendingQuestionCardsProps) {
     <>
       {questions.map((request) => {
         if (
-          request.mode === "code" &&
+          request.mode === THREAD_ROUTE.checkout &&
           props.harnessQuestionIds?.includes(String(request.answer.requestId))
         )
           return null;
@@ -255,7 +258,7 @@ export function PendingQuestionCards(props: PendingQuestionCardsProps) {
               }
               draftKey={key}
               fileContext={
-                request.mode === "chat" && request.attachmentKinds !== undefined
+                request.mode === THREAD_ROUTE.text && request.attachmentKinds !== undefined
                   ? {
                       threadId: String(request.threadId),
                       requestId: request.answer.requestId,

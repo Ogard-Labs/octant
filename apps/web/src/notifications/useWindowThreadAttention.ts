@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useMemo } from "react";
 import { decisionWakeTimes, windowWaitingThreads } from "../decisions/decisionAccess";
 import type { OtherComputerAsk } from "../home/sections/reads/sources";
@@ -69,7 +70,7 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     [index, snoozeClockNow],
   );
   const cursor = currentPaired
-    ? waitingThreadKey({ ...currentPaired, source: "code" })
+    ? waitingThreadKey({ ...currentPaired, source: THREAD_ROUTE.checkout })
     : currentThreadKey;
   const visibleKey = currentPaired
     ? currentPaired.covered

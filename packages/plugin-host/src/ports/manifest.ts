@@ -1,4 +1,3 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
 /**
  * Public plugin manifest and component vocabulary. Re-exports the schemas a
  * plugin author needs from `@octant/contracts/extensions`, which stays the

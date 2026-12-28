@@ -1,4 +1,4 @@
-import { THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { olderFollowUpSenders } from "../automation/automationMessageSender";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
@@ -338,7 +338,11 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       );
       if (thread === undefined) return undefined;
       const project = persistence.readProject(thread.projectId);
-      if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
+      if (
+        project === undefined ||
+        project.type !== THREAD_ROUTE.folder ||
+        project.lifecycle !== "active"
+      ) {
         return undefined;
       }
       const latest = project.bindingHistory.at(-1);
@@ -382,14 +386,14 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
      */
     const sideChatFileTools = (windowId: WindowId, threadId: ThreadId) => {
       const sidecar = sideChatSidecars.findBySidecarThread(threadId);
-      if (sidecar === undefined || sidecar.sourceMode === "chat") return undefined;
+      if (sidecar === undefined || sidecar.sourceMode === THREAD_ROUTE.text) return undefined;
       const authorize = async () =>
         sideChatSidecars.findBySidecarThread(threadId) !== undefined &&
         (await threadMentionService.openableThread(windowId, sidecar.sourceThreadId)) !== undefined;
       let source: SideChatFileSource;
-      if (sidecar.sourceMode === "code") {
+      if (sidecar.sourceMode === THREAD_ROUTE.checkout) {
         source = {
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: decodeThreadId(String(sidecar.sourceThreadId)),
           reads: {
             checkoutOf: async (checkoutThreadId) => {
@@ -429,7 +433,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       } else {
         const folderThreadId = decodeThreadId(String(sidecar.sourceThreadId));
         source = {
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId: folderThreadId,
           reads: {
             listFiles: async (input) => {
@@ -531,7 +535,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       connectorAppNotes: (threadId) =>
         connectorAppNotesContext(
           persistence.connection,
-          "chat",
+          THREAD_ROUTE.text,
           threadId,
           deps.connectorAppNoteOff,
         ),
@@ -573,10 +577,10 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
           projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
         }),
       markTurnTyped: ({ threadId, projectId, turnId }) =>
-        personMemoryAccess.markTurnTyped({ mode: "chat", threadId, projectId, turnId }),
+        personMemoryAccess.markTurnTyped({ mode: THREAD_ROUTE.text, threadId, projectId, turnId }),
       personMemoryBlock: ({ thread, windowId, startsFreshSession }) =>
         personMemoryAccess.blockFor({
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           threadId: String(thread.id),
           projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
           createdAt: thread.createdAt,
@@ -643,7 +647,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
               decodeComputerUseOwner({
                 windowId,
                 threadId: thread.id,
-                mode: "chat",
+                mode: THREAD_ROUTE.text,
                 providerInstanceId: thread.providerInstanceId,
                 modelId: thread.modelId,
                 executionPolicy: "approval-gated",
@@ -653,7 +657,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       spendCeiling,
       onUsageLimitHandedOff: (input) =>
         deps.usageLimitHandoffContinuation.continueAfter?.({
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           threadId: String(input.threadId),
           turnId: String(input.turnId),
           stopId: input.stopId,
@@ -836,7 +840,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                       : createBrowserAppManagedTools({
                           windowId,
                           threadId: decodeBrowserThreadId(String(thread.id)),
-                          mode: "chat",
+                          mode: THREAD_ROUTE.text,
                           modelId: String(thread.modelId),
                           resolveModelId: (threadId) => {
                             const current = readToolEnabledThreadWithoutFolder(
@@ -907,7 +911,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                 // Octant wrote from the person's own messages, not outside
                 // content.
                 personMemoryAccess.toolsFor({
-                  mode: "chat",
+                  mode: THREAD_ROUTE.text,
                   threadId: String(thread.id),
                   projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
                   createdAt: thread.createdAt,
@@ -933,7 +937,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                 // tool. Chat has no Plan posture.
                 projectMemoryAccess.toolsFor({
                   windowId,
-                  mode: "chat",
+                  mode: THREAD_ROUTE.text,
                   threadId: String(thread.id),
                   projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
                 }),
@@ -944,7 +948,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                   windowId,
                   parentThreadId: String(thread.id),
                   ...(turnId === undefined ? {} : { parentTurnId: String(turnId) }),
-                  mode: "chat",
+                  mode: THREAD_ROUTE.text,
                   ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
                   // A Side Chat is offered no helpers at all (withheld above).
                   askThroughHost: {
@@ -962,7 +966,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                 createSideTaskTools({
                   store: sideTasks,
                   threadId: String(thread.id),
-                  mode: "chat",
+                  mode: THREAD_ROUTE.text,
                   projectId: thread.projectId,
                   turnId: turnId === undefined ? undefined : String(turnId),
                   suggestedBy: thread,
@@ -1077,7 +1081,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
             chatReader = persistence.readThreadWithoutFolder(readerId);
             if (chatReader?.toolsOff) return false;
             const sidecar = sideChatSidecars.findBySidecarThread(readerId);
-            if (sidecar?.sourceMode === "chat") {
+            if (sidecar?.sourceMode === THREAD_ROUTE.text) {
               chatReader = readToolEnabledThreadWithoutFolder(
                 persistence,
                 decodeThreadId(String(sidecar.sourceThreadId)),
@@ -1087,7 +1091,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
               chatReader = undefined;
             }
           }
-          if (thread.mode === "chat") {
+          if (thread.mode === THREAD_ROUTE.text) {
             chatTarget = readToolEnabledThreadWithoutFolder(
               persistence,
               decodeThreadId(String(thread.threadId)),
@@ -1097,10 +1101,10 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
         } catch {
           return false;
         }
-        if (thread.mode === "work") return true;
+        if (thread.mode === THREAD_ROUTE.folder) return true;
         const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
         if (workspace === undefined) return true;
-        if (thread.mode === "chat") {
+        if (thread.mode === THREAD_ROUTE.text) {
           return (
             chatTarget !== undefined &&
             chatMentionWithinReach({
@@ -1172,7 +1176,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       service: threadMentionService,
       agents: async (request, context) => {
         if (
-          request.mode === "chat" &&
+          request.mode === THREAD_ROUTE.text &&
           request.threadId !== undefined &&
           sideChatSidecars.findBySidecarThread(decodeThreadId(request.threadId)) !== undefined
         ) {
@@ -1340,7 +1344,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
         resolveSkills: async (windowId, threadId) => {
           const thread = persistence.readThreadWithCheckout(threadId);
           const scoped = filterSkillCatalogForScope(skillDiscoveryService.snapshot(), {
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             projectId: thread === undefined ? null : String(thread.projectId),
             threadRef: String(threadId),
           });

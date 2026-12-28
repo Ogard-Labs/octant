@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts";
 import type { AutomationDefinition } from "@octant/contracts/automation";
 
@@ -24,10 +25,10 @@ export function quietThreadHeld(sources: QuietThreadHoldSources) {
     (threadId: string): boolean => {
       if (sources.hasQueuedMessage(mode, threadId)) return true;
       // Text threads have no wake-ups.
-      if (mode !== "chat" && sources.hasWakeup(mode, threadId)) return true;
+      if (mode !== THREAD_ROUTE.text && sources.hasWakeup(mode, threadId)) return true;
       if (sources.hasRoutine(threadId)) return true;
       if (sources.hasPendingDecision(mode, threadId)) return true;
-      return mode === "code" && sources.keptForOpenPullRequest(threadId);
+      return mode === THREAD_ROUTE.checkout && sources.keptForOpenPullRequest(threadId);
     };
 }
 

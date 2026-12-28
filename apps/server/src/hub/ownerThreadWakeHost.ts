@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import type {
   ThreadWithCheckout,
@@ -44,7 +45,7 @@ export function createOwnerThreadWakeHost(options: {
     const project = thread === undefined ? undefined : options.readProject(thread.projectId);
     if (
       thread?.lifecycle !== "active" ||
-      project?.type !== "code" ||
+      project?.type !== THREAD_ROUTE.checkout ||
       project.lifecycle !== "active"
     )
       return { status: "refused", kind: "not-found" };

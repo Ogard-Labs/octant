@@ -1,4 +1,4 @@
-import { THREAD_COMMAND_BY_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND_BY_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   FolderlessThreadCommandResult,
   CheckoutThreadCommandResult,
@@ -44,9 +44,9 @@ export type MobileThreadRestResult =
   | { readonly status: "refused"; readonly message: string };
 
 const PATHS: Readonly<Record<MobileInboxRow["mode"], string>> = {
-  chat: "/api/chat/commands",
-  work: "/api/work/threads/commands",
-  code: "/api/code/commands",
+  [THREAD_ROUTE.text]: "/api/chat/commands",
+  [THREAD_ROUTE.folder]: "/api/work/threads/commands",
+  [THREAD_ROUTE.checkout]: "/api/code/commands",
 };
 
 function commandKind(
@@ -152,7 +152,7 @@ export function setMobileUsageResume(input: {
   if (input.action.kind === "cancel") {
     return postThreadCommand(input.transport, input.row, { kind: commands.cancelUsageResume });
   }
-  if (mode === "chat") {
+  if (mode === THREAD_ROUTE.text) {
     if (input.action.attemptId === undefined) {
       return Promise.resolve({
         status: "refused",
@@ -167,7 +167,9 @@ export function setMobileUsageResume(input: {
   }
   return postThreadCommand(input.transport, input.row, {
     kind: commands.scheduleUsageResume,
-    ...(mode === "work" ? { turnId: input.action.turnId } : { operationId: input.action.turnId }),
+    ...(mode === THREAD_ROUTE.folder
+      ? { turnId: input.action.turnId }
+      : { operationId: input.action.turnId }),
   });
 }
 
@@ -218,9 +220,9 @@ async function postThreadCommand(
   }
   const version = answeredVersion(body);
   const result =
-    row.mode === "work"
+    row.mode === THREAD_ROUTE.folder
       ? decodeHostAnswer(FolderThreadCommandResult)(body)
-      : row.mode === "chat"
+      : row.mode === THREAD_ROUTE.text
         ? decodeHostAnswer(FolderlessThreadCommandResult)(body)
         : decodeHostAnswer(CheckoutThreadCommandResult)(body);
   if (!("kind" in result)) return { status: "refused", message: result.message };

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHmac, randomBytes } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
 import { Effect, Schema } from "effect";
@@ -228,7 +229,7 @@ export function createCodeProviderFileReview(options: {
             !binding ||
             !found ||
             binding.projectRoot !== providerRoot ||
-            binding.mode !== "code" ||
+            binding.mode !== THREAD_ROUTE.checkout ||
             String(binding.instanceId) !== String(thread.providerInstanceId) ||
             String(binding.sessionId) !== String(found.sessionId) ||
             String(binding.modelId) !== String(thread.modelId) ||
@@ -445,7 +446,7 @@ export function createCodeProviderFileReview(options: {
           driver,
           acquire: {
             instanceId: thread.providerInstanceId,
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             projectRoot: providerRoot,
             extraFolders,
             permissionPersistence: thread.permissionPersistence,
@@ -584,7 +585,7 @@ export async function readCodeProviderFileReviewSession(
     const connection = yield* input.driver.acquire({
       instanceId: input.acquire.instanceId,
       projectRoot: input.acquire.projectRoot,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       extraFolders: [],
     });
     // Register cleanup before checking a late acquire's authority. Resume can

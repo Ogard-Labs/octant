@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/domain";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import type {
@@ -71,7 +72,7 @@ export function createSendToUserTools(options: SendToUserToolsOptions): AppManag
   const allowlist = options.toolConstraints ?? [];
   const port: PlatformToolHostPort = {
     turn: {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       inPlan: () => false,
       fullAccess: () => true,
       allowed: () => true,

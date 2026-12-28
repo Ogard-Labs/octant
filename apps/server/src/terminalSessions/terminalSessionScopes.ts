@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   CodeCheckoutIdentity,
   ThreadWithCheckout,
@@ -30,7 +31,7 @@ export async function eligibleTerminalSessionFolders(input: {
 }): Promise<ReadonlyArray<string>> {
   const project = input.project;
   if (
-    project?.type !== "code" ||
+    project?.type !== THREAD_ROUTE.checkout ||
     project.lifecycle !== "active" ||
     project.binding.canonicalRoot !== input.projectFolder
   )

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OwnerApprovalId } from "@octant/contracts/owner-approvals";
 import { approvalRequestText } from "../providers/approvalRequestText";
 import type { RuntimeApprovalRecovery } from "../providers/runtimeApprovalRecovery";
@@ -369,7 +370,7 @@ export class WorkRequestRuntime {
         continue;
       if (recorded === undefined || recorded.input.signal?.aborted) {
         pending.push({
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId: request.threadId,
           requestId: OwnerApprovalId.make(request.requestId),
           identity: String(request.providerSessionId),
@@ -387,7 +388,7 @@ export class WorkRequestRuntime {
       )
         continue;
       pending.push({
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         threadId: request.threadId,
         requestId: OwnerApprovalId.make(request.requestId),
         ...(recorded.input.projectRoot === undefined ? {} : { root: recorded.input.projectRoot }),

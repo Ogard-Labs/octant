@@ -7,6 +7,7 @@
  * paid offers, concurrency gates, outside-content tainting, and live admission
  * stay host-owned.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeBrowserCaptureId,
   decodeCodeRelativePath,
@@ -264,7 +265,7 @@ function pageTranscript(text: string, offset: number): MediaToolResult {
 export const TRANSCRIBE_MEDIA_TOOL_PLUGIN: MediaToolPluginDefinition = {
   kind: MEDIA_TOOL_CONTRIBUTION_KIND,
   id: "transcribe",
-  modes: ["work", "code"],
+  modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
   createTools: (port) => {
     const transcription = port.transcription;
     if (
@@ -426,7 +427,7 @@ function parseNarrationInput(json: string): ParsedNarrationInput {
 export const NARRATE_MEDIA_TOOL_PLUGIN: MediaToolPluginDefinition = {
   kind: MEDIA_TOOL_CONTRIBUTION_KIND,
   id: "narrate",
-  modes: ["work", "code"],
+  modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
   createTools: (port) => {
     const narration = port.narration;
     if (
@@ -548,7 +549,7 @@ function errorResult(error: string): MediaToolResult {
 export const LOOK_MEDIA_TOOL_PLUGIN: MediaToolPluginDefinition = {
   kind: MEDIA_TOOL_CONTRIBUTION_KIND,
   id: "look",
-  modes: ["chat", "work", "code"],
+  modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
   createTools: (port) => {
     const imageDescription = port.imageDescription;
     if (
@@ -858,7 +859,7 @@ function parseImageToolInput(
 export const CREATE_IMAGE_MEDIA_TOOL_PLUGIN: MediaToolPluginDefinition = {
   kind: MEDIA_TOOL_CONTRIBUTION_KIND,
   id: "create-image",
-  modes: ["chat", "work", "code"],
+  modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
   createTools: (port) => {
     const imageGeneration = port.imageGeneration;
     if (
@@ -1216,7 +1217,7 @@ function parseVideoToolInput(inputJson: string): ParsedVideoInput {
 export const CREATE_VIDEO_MEDIA_TOOL_PLUGIN: MediaToolPluginDefinition = {
   kind: MEDIA_TOOL_CONTRIBUTION_KIND,
   id: "create-video",
-  modes: ["chat", "work", "code"],
+  modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
   createTools: (port) => {
     const videoGeneration = port.videoGeneration;
     if (

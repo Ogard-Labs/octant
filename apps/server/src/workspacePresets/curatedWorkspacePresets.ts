@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeWorkspacePreset, type WorkspacePreset } from "@octant/contracts/workspace-presets";
 
 /**
@@ -14,7 +15,7 @@ export const CURATED_WORKSPACE_PRESETS: ReadonlyArray<WorkspacePreset> = [
     displayName: "Design studio",
     summary:
       "Front-end design work: the project, a live preview of its dev server, and a side conversation to iterate in.",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     // The preview pane is a Browser surface on this thread; the person Opens
     // their running dev server in it, which is what binds it to that one
     // origin. Nothing here names an origin, because the server is not running

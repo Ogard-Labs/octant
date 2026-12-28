@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeTranscriptionOffer,
@@ -263,7 +264,7 @@ export class ThreadTranscription {
     });
     const port: MediaToolHostPort = {
       turn: {
-        mode: input.threadKind === "thread.folder" ? "work" : "code",
+        mode: input.threadKind === "thread.folder" ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
         hasFolder: true,
         unattended: false,
         inPlan: input.inPlan,

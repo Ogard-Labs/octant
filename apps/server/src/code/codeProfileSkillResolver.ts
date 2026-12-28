@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import type { StandaloneSkillRecord } from "@octant/contracts/extensions";
 import { admitApprovedProfileSkills } from "@octant/domain/agent-profile-policy";
@@ -31,7 +32,7 @@ export function createCodeProfileSkillResolver(options: {
     const snapshot = options.snapshot();
     const scoped = filterSkillCatalogForScope(
       { skills: snapshot.skills ?? [], collisions: snapshot.collisions ?? [] },
-      { mode: "code", projectId: input.projectId, threadRef: input.threadId },
+      { mode: THREAD_ROUTE.checkout, projectId: input.projectId, threadRef: input.threadId },
     );
     const admitted = admitApprovedProfileSkills({
       approvedSkillIds: input.approvedSkillIds,

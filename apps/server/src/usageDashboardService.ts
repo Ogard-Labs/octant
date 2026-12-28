@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { readThreadProject } from "./persistence/threadIdentity";
 import type {
@@ -323,7 +324,12 @@ function readChildRunParent(
     | { readonly mode: string | null; readonly parent_thread_id: string | null }
     | undefined;
   if (row === undefined || row.parent_thread_id === null) return undefined;
-  if (row.mode !== "chat" && row.mode !== "work" && row.mode !== "code") return undefined;
+  if (
+    row.mode !== THREAD_ROUTE.text &&
+    row.mode !== THREAD_ROUTE.folder &&
+    row.mode !== THREAD_ROUTE.checkout
+  )
+    return undefined;
   return { mode: row.mode, threadId: row.parent_thread_id };
 }
 

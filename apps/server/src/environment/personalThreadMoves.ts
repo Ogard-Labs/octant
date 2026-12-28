@@ -1512,7 +1512,7 @@ export class PersonalThreadMoves {
           items.push({
             from,
             moveId: move.moveId,
-            mode: move.code ? ("code" as const) : ("work" as const),
+            mode: move.code ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
             title: row.title,
             takenAt: move.checkpoint.takenAt,
           });
@@ -1536,7 +1536,7 @@ export class PersonalThreadMoves {
       status: "checkpoint-started",
       projectId,
       threadId: destinationThreadId,
-      mode: move.code ? "code" : "work",
+      mode: move.code ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
     } as const;
     if (head.record.phase === "active") return started;
     if (!allowed(head.record) || (head.record.phase !== "kept" && head.record.phase !== "prepared"))

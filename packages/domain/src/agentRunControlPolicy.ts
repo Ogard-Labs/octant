@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRun,
   AgentRunAuthority,
@@ -72,11 +73,11 @@ function assertExpectedVersion(run: AgentRun, expectedVersion: AggregateVersion)
  */
 export function allowedAgentRunRolesForMode(mode: ThreadRoute): ReadonlyArray<AgentRunRole> {
   switch (mode) {
-    case "chat":
+    case THREAD_ROUTE.text:
       return CHAT_ROLES;
-    case "work":
+    case THREAD_ROUTE.folder:
       return WORK_ROLES;
-    case "code":
+    case THREAD_ROUTE.checkout:
       return CODE_ROLES;
   }
 }
@@ -89,9 +90,9 @@ export function assertAgentRunRoleAllowedForMode(mode: ThreadRoute, role: AgentR
   if (!isAgentRunRoleAllowedForMode(mode, role)) {
     reject(
       "unsupported-transition",
-      mode === "chat"
+      mode === THREAD_ROUTE.text
         ? "Subagents in this thread can only do research."
-        : mode === "code"
+        : mode === THREAD_ROUTE.checkout
           ? "Subagents in this thread can only implement or review changes."
           : "This thread cannot start a subagent in that role.",
     );

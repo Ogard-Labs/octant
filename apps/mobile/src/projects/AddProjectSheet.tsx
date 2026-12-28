@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
@@ -24,7 +25,7 @@ import { tShared } from "../language/translate";
 export interface OpenableProject {
   readonly hostId: string;
   readonly projectId: string;
-  readonly mode: "code";
+  readonly mode: typeof THREAD_ROUTE.checkout;
 }
 
 /** The folder is already a Project. Let the person choose whether to open it. */
@@ -129,7 +130,7 @@ function AddProjectForm(props: {
     onBusy(true);
     setFailure(undefined);
     const answer = await addMobileProject(computer.transport, {
-      kind: "code",
+      kind: THREAD_ROUTE.checkout,
       name: trimmed,
       receiptId: folder.receiptId,
       initializeGit,
@@ -143,7 +144,7 @@ function AddProjectForm(props: {
       const open: OpenableProject = {
         hostId: computer.hostId,
         projectId: answer.projectId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
       };
       if (answer.status === "already-added") {
         setOutcome({
@@ -250,7 +251,7 @@ function AddProjectForm(props: {
     return (
       <HostFolderBrowser
         hint={FOLDER_BROWSER_COPY.projectHint}
-        mode="code"
+        mode={THREAD_ROUTE.checkout}
         onSelected={(chosen) => {
           setFolder(chosen);
           if (!named) setName(chosen.displayName);

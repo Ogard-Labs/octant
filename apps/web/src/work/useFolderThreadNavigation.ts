@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ThreadLiveStep,
   ThreadUsageLimited,
@@ -377,8 +378,8 @@ export function useFolderThreadNavigation(
               localReadThrough: readThrough(readBaseline, readCursors, id),
               localMarkedUnread: markedUnread.has(id),
               host: hostRead,
-              pendingMarkedUnread: readSync?.pendingMarkedUnread("work", id) === true,
-              readSinceHostMark: readSync?.readSinceHostMark("work", id) === true,
+              pendingMarkedUnread: readSync?.pendingMarkedUnread(THREAD_ROUTE.folder, id) === true,
+              readSinceHostMark: readSync?.readSinceHostMark(THREAD_ROUTE.folder, id) === true,
             });
             return state.markedUnread || lastSequence > state.readSequence;
           },

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   FolderlessNavigationRow,
@@ -106,14 +107,20 @@ function fromConversation(view: FolderlessThreadView): ReadonlyArray<DecisionSug
       parts.push(part.body);
     }
     return inferDecisionSuggestions(parts.join("")).map(({ ask, excerpt, offset }) => ({
-      mode: "chat" as const,
+      mode: THREAD_ROUTE.text,
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
       threadId: thread.id,
       threadTitle: thread.title,
       requestedAt: attempt.updatedAt,
       sourceTurnId: turn.id,
       sourceOffset: offset,
-      deferralKey: suggestionKey("chat", thread.id, `${turn.id}:${attempt.id}`, offset, ask),
+      deferralKey: suggestionKey(
+        THREAD_ROUTE.text,
+        thread.id,
+        `${turn.id}:${attempt.id}`,
+        offset,
+        ask,
+      ),
       text: ask,
       excerpt,
     }));

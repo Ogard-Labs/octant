@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useFileDisplay } from "../privacy/displayMask";
 import { useFileChoice } from "../shell/useFileChoice";
 import { isLocalDocumentPath } from "../shell/writtenDocuments";
@@ -574,7 +575,7 @@ function ActiveFile(props: {
         onAddSelectionToChat={(prompt) =>
           controller.setPendingDraft(
             appendToResultQuoteDraft(
-              threadDraftScope("code", String(view.thread.id)),
+              threadDraftScope(THREAD_ROUTE.checkout, String(view.thread.id)),
               controller.pendingDraft,
               controller.pendingDraft === "" ? prompt : `${controller.pendingDraft}\n\n${prompt}`,
             ),

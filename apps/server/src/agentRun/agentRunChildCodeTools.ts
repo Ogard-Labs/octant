@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ThreadWithCheckout,
   ProviderExecutionPolicy,
@@ -49,10 +50,11 @@ export function childCodeAuthority(
   input: Pick<ChildCodeToolInput, "host" | "hostId">,
 ): ToolActionAuthority | undefined {
   const { host } = input;
-  if (host.mode !== "code" || host.projectId === undefined || !host.current()) return undefined;
+  if (host.mode !== THREAD_ROUTE.checkout || host.projectId === undefined || !host.current())
+    return undefined;
   return {
     hostId: input.hostId,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: host.projectId,
     providerInstanceId: host.target.providerInstanceId,
     extension: { kind: "core" },
@@ -63,7 +65,7 @@ export function childCodeAuthority(
 function childCodeCall(input: ChildCodeToolInput) {
   const { host, threads } = input;
   const windowId = host.window();
-  const child = host.mode === "code" ? threads.read(host) : undefined;
+  const child = host.mode === THREAD_ROUTE.checkout ? threads.read(host) : undefined;
   if (windowId === undefined || child === undefined) return undefined;
   const readThread = (): ThreadWithCheckout | undefined =>
     host.current() && host.window() !== undefined ? threads.read(host)?.thread : undefined;

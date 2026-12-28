@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MobileInboxFailure,
   uploadMobileFolderlessAttachment,
@@ -16,9 +17,9 @@ import { defaultAttachmentName } from "./imageBytes";
 import type { PendingAttachment } from "./pendingAttachments";
 
 export const TURN_ATTACHMENT_LIMITS: Readonly<Record<MobileAttachmentMode, number>> = {
-  chat: MAX_CHAT_TURN_ATTACHMENTS,
-  work: MAX_WORK_TURN_ATTACHMENTS,
-  code: MAX_CODE_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.text]: MAX_CHAT_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.folder]: MAX_WORK_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.checkout]: MAX_CODE_TURN_ATTACHMENTS,
 };
 
 export interface StagedThreadAttachmentUpload {
@@ -46,12 +47,12 @@ export async function uploadStagedThreadAttachment(
     mediaType: item.mediaType,
     bytes: item.bytes,
   };
-  if (mode === "chat") {
+  if (mode === THREAD_ROUTE.text) {
     const attachment = await uploadMobileFolderlessAttachment(upload);
     return { id: String(attachment.id), displayName: attachment.displayName };
   }
   const reference =
-    mode === "work"
+    mode === THREAD_ROUTE.folder
       ? await uploadMobileFolderAttachment(upload)
       : await uploadMobileCheckoutAttachment(upload);
   return { id: String(reference.attachmentId), displayName: reference.displayName };

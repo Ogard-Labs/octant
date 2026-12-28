@@ -1,4 +1,5 @@
 import {
+  THREAD_ROUTE,
   THREAD_HEADERS,
   THREAD_HEADERS_BY_ROUTE,
   THREAD_PROTOCOL,
@@ -1627,9 +1628,9 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     [
       // Every mode takes a file of any type (maintainer decision, 2026-11-16):
       // Chat decides at send whether its model takes it natively or as text.
-      ["/api/chat/attachments", "POST", "chat", CHAT_ATTACHMENT_MEDIA_TYPES, true],
-      ["/api/work/attachments", "PUT", "work", WORK_ATTACHMENT_MEDIA_TYPES, true],
-      ["/api/code/attachments", "PUT", "code", CODE_ATTACHMENT_MEDIA_TYPES, true],
+      ["/api/chat/attachments", "POST", THREAD_ROUTE.text, CHAT_ATTACHMENT_MEDIA_TYPES, true],
+      ["/api/work/attachments", "PUT", THREAD_ROUTE.folder, WORK_ATTACHMENT_MEDIA_TYPES, true],
+      ["/api/code/attachments", "PUT", THREAD_ROUTE.checkout, CODE_ATTACHMENT_MEDIA_TYPES, true],
     ] as const
   ).map(([path, method, mode, mediaTypes, anyType]) => ({
     kind: "exact" as const,

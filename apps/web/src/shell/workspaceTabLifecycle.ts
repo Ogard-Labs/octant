@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type { ProjectId } from "@octant/contracts/projects";
 import type {
@@ -50,12 +51,14 @@ export function activeFolderlessThreadTabId(
   activePaneId: PaneId,
 ): ThreadId | undefined {
   const surface = findWorkspacePane(layout, activePaneId)?.surface;
-  if (surface?.kind === "agent-run" && surface.mode === "chat") {
+  if (surface?.kind === "agent-run" && surface.mode === THREAD_ROUTE.text) {
     // A subagent's pane belongs to the thread that started it, so the dock
     // and its tools stay on that thread while the subagent is in front.
     return decodeThreadId(String(surface.parentThreadId));
   }
-  return surface?.kind === "thread" && surface.mode === "chat" ? surface.threadId : undefined;
+  return surface?.kind === "thread" && surface.mode === THREAD_ROUTE.text
+    ? surface.threadId
+    : undefined;
 }
 
 export function activeDraftProjectId(
@@ -89,7 +92,7 @@ export function activeCheckoutThreadTabId(
   const surface = findWorkspacePane(layout, activePaneId)?.surface;
   const focused = localCheckoutThreadTabId(surface);
   if (focused !== undefined) return focused;
-  if (surface?.kind === "agent-run" && surface.mode === "code") {
+  if (surface?.kind === "agent-run" && surface.mode === THREAD_ROUTE.checkout) {
     // The subagent's own parent, not whichever checkout thread is first in view.
     return decodeThreadId(String(surface.parentThreadId));
   }
@@ -145,7 +148,7 @@ function localCheckoutThreadTabId(surface: WorkspaceTab | undefined): ThreadId |
     return undefined;
   switch (surface?.kind) {
     case "thread":
-      return surface.mode === "code" ? surface.threadId : undefined;
+      return surface.mode === THREAD_ROUTE.checkout ? surface.threadId : undefined;
     case "code-file":
     case "code-terminal":
     case "code-test":
@@ -172,10 +175,12 @@ export function activeFolderThreadTabId(
   activePaneId: PaneId,
 ): string | undefined {
   const surface = findWorkspacePane(layout, activePaneId)?.surface;
-  if (surface?.kind === "agent-run" && surface.mode === "work") {
+  if (surface?.kind === "agent-run" && surface.mode === THREAD_ROUTE.folder) {
     return String(surface.parentThreadId);
   }
-  return surface?.kind === "thread" && surface.mode === "work" && surface.hostId === undefined
+  return surface?.kind === "thread" &&
+    surface.mode === THREAD_ROUTE.folder &&
+    surface.hostId === undefined
     ? String(surface.threadId)
     : undefined;
 }

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { CloudDocumentsView } from "../cloudDocuments/CloudDocumentsView";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { useFileDisplay } from "../privacy/displayMask";
@@ -51,14 +52,14 @@ export default function DocumentModule(props: Props) {
     composer?.mode === subject.mode &&
     composer.canEditOffice &&
     target?.kind === "file" &&
-    (subject.mode === "code"
+    (subject.mode === THREAD_ROUTE.checkout
       ? target.checkoutThreadId === subject.threadId &&
         subject.checkoutId !== undefined &&
         composer.checkoutId === subject.checkoutId &&
         checkoutPath !== undefined &&
         !checkoutPath.startsWith("/") &&
         !checkoutPath.split("/").some((part) => part.toLowerCase() === ".git")
-      : subject.mode === "work" && target.checkoutThreadId === undefined) &&
+      : subject.mode === THREAD_ROUTE.folder && target.checkoutThreadId === undefined) &&
     target.projectId === subject.projectId &&
     composer.projectId === target.projectId &&
     composer.threadId === subject.threadId &&
@@ -109,11 +110,13 @@ function DocumentViews(props: ViewProps) {
     cloudDocuments?.roots.length &&
     subject.projectId &&
     subject.threadId &&
-    (subject.mode === "work" || (subject.mode === "code" && subject.checkoutId))
+    (subject.mode === THREAD_ROUTE.folder ||
+      (subject.mode === THREAD_ROUTE.checkout && subject.checkoutId))
   ) {
     const local = props.localDocuments?.[0]?.target;
     const localKey =
-      local?.targetId ?? (subject.mode === "code" ? props.writtenDocumentPath : undefined);
+      local?.targetId ??
+      (subject.mode === THREAD_ROUTE.checkout ? props.writtenDocumentPath : undefined);
     return (
       <CloudDocumentsView
         key={JSON.stringify([
@@ -142,9 +145,9 @@ function LocalDocumentView(props: ViewProps) {
       !props.previewClient ||
       target.projectId !== props.subject.projectId ||
       target.kind !== "file" ||
-      (props.subject.mode === "code"
+      (props.subject.mode === THREAD_ROUTE.checkout
         ? target.checkoutThreadId !== props.subject.threadId || !props.subject.checkoutId
-        : props.subject.mode !== "work" || target.checkoutThreadId !== undefined)
+        : props.subject.mode !== THREAD_ROUTE.folder || target.checkoutThreadId !== undefined)
     ) {
       return unavailable("document", "This thread can't show the document.");
     }
@@ -162,7 +165,7 @@ function LocalDocumentView(props: ViewProps) {
       />
     );
   }
-  if (props.subject.mode !== "code" || props.checkoutThreadClient === undefined) {
+  if (props.subject.mode !== THREAD_ROUTE.checkout || props.checkoutThreadClient === undefined) {
     return unavailable("document", "This thread can't show the document.");
   }
   if (props.writtenDocumentPath === undefined) {

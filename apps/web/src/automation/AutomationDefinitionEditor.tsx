@@ -1,3 +1,4 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AutomationThreadDefinition,
   AutomationThreadDefinitionDraft,
@@ -103,7 +104,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         : ""
       : String(initial.hostId),
   );
-  const [mode, setMode] = useState<AutomationMode>(initial?.mode ?? "work");
+  const [mode, setMode] = useState<AutomationMode>(initial?.mode ?? THREAD_ROUTE.folder);
   const [projectId, setProjectId] = useState(
     initial === undefined ? "" : String(initial.projectId),
   );
@@ -184,7 +185,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     if (nextMode === mode) return;
     setMode(nextMode);
     if (
-      nextMode === "chat" &&
+      nextMode === THREAD_ROUTE.text &&
       (trigger.kind === "file-arrival" || trigger.kind === "integration-event")
     )
       setTrigger((previous) => ({ ...previous, kind: "once" }));
@@ -192,8 +193,8 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     setExecutionProfileId("");
     setAuthorityProfileId("");
     setTargetThreadId("");
-    if (nextMode === "chat")
-      setTargetPolicy(initial?.mode === "chat" ? initial.targetPolicy : "new-thread");
+    if (nextMode === THREAD_ROUTE.text)
+      setTargetPolicy(initial?.mode === THREAD_ROUTE.text ? initial.targetPolicy : "new-thread");
   }
 
   const inThread = targetPolicy === "same-thread";
@@ -344,7 +345,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
           }}
           value={[mode]}
         >
-          {(["chat", "work", "code"] as const).map((option) => (
+          {THREAD_ROUTES.map((option) => (
             <OctantToggleGroupItem
               className="automation-editor__mode-option"
               key={option}
@@ -444,10 +445,12 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         </p>
       ) : (
         <RoutineScheduleFields
-          fileMode={mode === "code" ? "code" : "work"}
-          allowIntegrationEvents={mode === "work" || mode === "code"}
+          fileMode={mode === THREAD_ROUTE.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder}
+          allowIntegrationEvents={mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout}
           eventSources={catalog.eventSources ?? []}
-          allowFileArrivals={(mode === "work" || mode === "code") && !onServer}
+          allowFileArrivals={
+            (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout) && !onServer
+          }
           missedRunPolicy={missedRunPolicy}
           onMissedRunPolicyChange={setMissedRunPolicy}
           onTriggerChange={setTrigger}
@@ -511,7 +514,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         </>
       ) : null}
 
-      {mode === "chat" ? (
+      {mode === THREAD_ROUTE.text ? (
         <p className="automation-editor__note">
           This automation runs without access to files, commands or Git. There is no access level to
           choose.
@@ -536,11 +539,11 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         </div>
       )}
 
-      {mode !== "chat" ? (
+      {mode !== THREAD_ROUTE.text ? (
         <QuietRoutineSetting checked={quietWhenNothingToDo} onChange={setQuietWhenNothingToDo} />
       ) : null}
 
-      {mode === "code" ? (
+      {mode === THREAD_ROUTE.checkout ? (
         <>
           <div className="automation-editor__field automation-editor__confirmation">
             <OctantCheckbox

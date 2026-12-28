@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { PickerGroup } from "@octant/domain";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 
@@ -13,10 +15,11 @@ export const SERVER_FOLDER_THREAD_PROVIDER_UNAVAILABLE =
  * Whether a runtime runs in a server Project: the Octant Harness, whose hands
  * are on the server, or a runtime that reports it runs on the server itself.
  */
-function runsInServerProject(group: PickerGroup, mode: "code" | "work"): boolean {
+function runsInServerProject(group: PickerGroup, mode: FolderBoundRoute): boolean {
   // A folder thread on a server runs on the Octant Harness only.
   return (
-    group.runtime === "octant-harness" || (mode === "code" && group.serverPlacement === "supported")
+    group.runtime === "octant-harness" ||
+    (mode === THREAD_ROUTE.checkout && group.serverPlacement === "supported")
   );
 }
 
@@ -29,10 +32,10 @@ function runsInServerProject(group: PickerGroup, mode: "code" | "work"): boolean
  */
 export function serverCheckoutThreadProviderGroups(
   groups: ReadonlyArray<PickerGroup>,
-  mode: "code" | "work" = "code",
+  mode: FolderBoundRoute = THREAD_ROUTE.checkout,
 ): ReadonlyArray<PickerGroup> {
   const reason =
-    mode === "work"
+    mode === THREAD_ROUTE.folder
       ? SERVER_FOLDER_THREAD_PROVIDER_UNAVAILABLE
       : SERVER_CHECKOUT_THREAD_PROVIDER_UNAVAILABLE;
   return groups.map((group) =>
@@ -76,7 +79,7 @@ export function serverCodeSelectionRefusal(
   if (group === undefined || picker === undefined)
     return SERVER_CHECKOUT_THREAD_PROVIDER_UNAVAILABLE;
   if (picker.unavailableReason !== undefined) return picker.unavailableReason;
-  return runsInServerProject(group, "code")
+  return runsInServerProject(group, THREAD_ROUTE.checkout)
     ? undefined
     : SERVER_CHECKOUT_THREAD_PROVIDER_UNAVAILABLE;
 }

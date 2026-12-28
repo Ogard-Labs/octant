@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeMentionableThreadId,
   decodeSiblingThreadId,
@@ -40,7 +41,7 @@ export function workSiblingThreadSource(
   const snapshot = (thread: ThreadWithFolderGrant): SiblingThreadSnapshot => ({
     threadId: decodeSiblingThreadId(String(thread.id)),
     projectId: thread.projectId,
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     // Done by a person, archived, or on its way to deletion: none is a
     // thread another one should be reading or waiting on.
     closed:

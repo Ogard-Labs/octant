@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { INDEFINITE_SNOOZE_UNTIL, snoozeWakeLabel, threadShelf, threadWoke } from "@octant/domain";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectThreadsAccess } from "../projects/ProjectThreadsSection";
@@ -106,7 +107,7 @@ export function threadSearchContentListingForStatus(
 
 export function projectThreadsAccessForMode(input: {
   readonly activeMode: ThreadRoute;
-  readonly chat: {
+  readonly [THREAD_ROUTE.text]: {
     readonly status: string;
     readonly errorMessage?: string;
     readonly onRetry: () => void;
@@ -115,14 +116,14 @@ export function projectThreadsAccessForMode(input: {
     readonly onPinThread?: (threadId: string, pinned: boolean) => void;
     readonly threads: ReadonlyArray<ThreadNavigationItem>;
   };
-  readonly code: {
+  readonly [THREAD_ROUTE.checkout]: {
     readonly status: string;
     readonly errorMessage?: string;
     readonly onRetry: () => void;
     readonly onSelectThread: (navigationId: string) => void;
     readonly threads: ReadonlyArray<ThreadNavigationItem>;
   };
-  readonly work: {
+  readonly [THREAD_ROUTE.folder]: {
     readonly status: string;
     readonly errorMessage?: string;
     readonly onRetry: () => void;
@@ -132,7 +133,7 @@ export function projectThreadsAccessForMode(input: {
     readonly threads: ReadonlyArray<ThreadNavigationItem>;
   };
 }): ProjectThreadsAccess {
-  if (input.activeMode === "chat") {
+  if (input.activeMode === THREAD_ROUTE.text) {
     return {
       ...(input.chat.status === "disconnected" && input.chat.errorMessage !== undefined
         ? { errorMessage: input.chat.errorMessage }
@@ -149,7 +150,7 @@ export function projectThreadsAccessForMode(input: {
       threads: input.chat.threads,
     };
   }
-  if (input.activeMode === "code") {
+  if (input.activeMode === THREAD_ROUTE.checkout) {
     return {
       ...(input.code.status === "disconnected" && input.code.errorMessage !== undefined
         ? { errorMessage: input.code.errorMessage }
@@ -193,10 +194,10 @@ export function sidebarThreadGroupsForMode(input: {
       readonly unfiled: ReadonlyArray<ThreadNavigationItem>;
     }
   | undefined {
-  if (input.activeMode === "code") {
+  if (input.activeMode === THREAD_ROUTE.checkout) {
     return { recents: input.checkoutThreads, all: input.checkoutThreads, unfiled: [] };
   }
-  if (input.activeMode === "work") {
+  if (input.activeMode === THREAD_ROUTE.folder) {
     return { recents: input.folderThreads, all: input.folderThreads, unfiled: [] };
   }
   return undefined;

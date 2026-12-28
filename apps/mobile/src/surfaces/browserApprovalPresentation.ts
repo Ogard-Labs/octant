@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   BrowserToolApproval,
   BrowserToolApprovalDecision,
@@ -214,7 +215,7 @@ function browserApprovalViewOf(
   // A terminal's grant reaches Private pages only, so a checkout thread's site ask
   // that names no profile came from a program in one of its terminals, not from
   // the thread's agent. It is never offered a profile-wide answer.
-  if (approval.mode === "code" && approval.profile === undefined) {
+  if (approval.mode === THREAD_ROUTE.checkout && approval.profile === undefined) {
     const title = options.threadTitle === undefined ? t("this thread") : `“${options.threadTitle}”`;
     return {
       kind: "terminal",

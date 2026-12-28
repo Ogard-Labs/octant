@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/work-list.css";
 import "../styles/inbox.css";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
@@ -371,7 +372,7 @@ export function InboxView(props: InboxViewProps) {
         ? pairedSource.asks
         : pairedOpen.filter(({ item }) => matchesInboxFilter(item, filter)).map(({ ask }) => ask),
     onOpen(hostId, threadId) {
-      remember("code", threadId, hostId);
+      remember(THREAD_ROUTE.checkout, threadId, hostId);
       pairedSource.onOpen(hostId, threadId);
     },
   };

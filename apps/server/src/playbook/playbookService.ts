@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { EventActor, UtcTimestamp } from "@octant/contracts";
 import {
   decodeAgentRunId,
@@ -152,13 +153,17 @@ export class PlaybookService {
    * it; the role is read again on every call.
    */
   portForTurn(input: {
-    readonly mode: "code" | "chat";
+    readonly mode: typeof THREAD_ROUTE.checkout | typeof THREAD_ROUTE.text;
     readonly threadId: string;
     readonly projectId: string | null;
     readonly isCoordinator: (threadId: string) => boolean;
   }): PlatformPlaybooksHostPort | undefined {
     const { projectId, threadId } = input;
-    if (input.mode !== "code" || projectId === null || !input.isCoordinator(threadId)) {
+    if (
+      input.mode !== THREAD_ROUTE.checkout ||
+      projectId === null ||
+      !input.isCoordinator(threadId)
+    ) {
       return undefined;
     }
     return this.portFor({

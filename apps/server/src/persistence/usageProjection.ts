@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type ThreadRoute, type ThreadStream } from "@octant/contracts/thread-route";
 import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 import {
@@ -50,13 +51,13 @@ const usageEventNames = new Set(["context.usage-reconciled@1"]);
 export function deriveModeFromSubjectType(subjectType: string): string | undefined {
   switch (subjectType) {
     case "thread.text":
-      return "chat";
+      return THREAD_ROUTE.text;
     case "thread.folder":
-      return "work";
+      return THREAD_ROUTE.folder;
     case "thread.checkout":
     // Spend of a Code Project that no thread made, such as a suggested branch name.
     case "code-project":
-      return "code";
+      return THREAD_ROUTE.checkout;
     default:
       return undefined;
   }
@@ -720,13 +721,14 @@ export function usageModeCondition(
   mode: string,
   options: UsageScopeOptions = {},
 ): { readonly sql: string; readonly params: ReadonlyArray<string> } | undefined {
-  if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+  if (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+    return undefined;
   // A child run is in its parent thread's mode, the one its request records,
   // so a mode's total still adds up to the unfiltered one. An image job is in
   // its thread's mode for the dashboard only.
   const imageJobs = options.includeImageJobs === true;
   return {
-    sql: `(subject_type = ?${mode === "code" ? " OR subject_type = 'code-project'" : ""}${
+    sql: `(subject_type = ?${mode === THREAD_ROUTE.checkout ? " OR subject_type = 'code-project'" : ""}${
       imageJobs
         ? `
     OR (subject_type IN ('image-job', 'video-job') AND subject_id IN (
@@ -878,8 +880,8 @@ function shieldReviewedThreadType(
 /** Which mode's thread a distillation was for, by the thread's own history or its tombstone. */
 function distilledThreadType(connection: SqliteConnection, threadId: string): ThreadStream {
   for (const [mode, type] of [
-    ["chat", "thread.text"],
-    ["work", "thread.folder"],
+    [THREAD_ROUTE.text, "thread.text"],
+    [THREAD_ROUTE.folder, "thread.folder"],
   ] as const) {
     const present =
       connection
@@ -930,11 +932,11 @@ function subjectPurged(
 function usageSubjectMode(aggregateType: string): ThreadRoute | undefined {
   switch (aggregateType) {
     case "thread.text":
-      return "chat";
+      return THREAD_ROUTE.text;
     case "thread.folder":
-      return "work";
+      return THREAD_ROUTE.folder;
     case "thread.checkout":
-      return "code";
+      return THREAD_ROUTE.checkout;
     default:
       return undefined;
   }
@@ -974,6 +976,7 @@ export function readImageJobThread(
     | undefined;
   if (row === undefined || row.scope_id === null || row.thread_kind === null) return undefined;
   const mode = deriveModeFromSubjectType(row.thread_kind);
-  if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+  if (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+    return undefined;
   return { mode, threadId: row.scope_id };
 }

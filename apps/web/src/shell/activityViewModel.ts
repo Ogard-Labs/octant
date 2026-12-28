@@ -1,3 +1,4 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolveSidebarThreadStatus } from "@octant/domain/sidebar-thread-status-policy";
 import type { ThreadBoardPullRequestSummaries } from "@octant/contracts";
 import {
@@ -10,12 +11,12 @@ import {
 import { isFinishedThread } from "./runningNow";
 
 export const ACTIVITY_VIEW_STORAGE_KEY = "octant.sidebar.activity-view.v1";
-export const ALL_ACTIVITY_VIEW_MODES = ["chat", "work", "code"] as const;
+export const ALL_ACTIVITY_VIEW_MODES = THREAD_ROUTES;
 export type SidebarActivityMode = (typeof ALL_ACTIVITY_VIEW_MODES)[number];
 
 export type SidebarListScope = SidebarActivityMode | "all";
 
-function activityViewStorageKey(mode: SidebarListScope = "chat"): string {
+function activityViewStorageKey(mode: SidebarListScope = THREAD_ROUTE.text): string {
   return `${ACTIVITY_VIEW_STORAGE_KEY}.${mode}`;
 }
 
@@ -135,7 +136,7 @@ export function resolveThreadArrangement(
 export function readThreadArrangement(
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
   storageHolder: { readonly localStorage?: Storage } = globalThis,
-  mode: SidebarListScope = "chat",
+  mode: SidebarListScope = THREAD_ROUTE.text,
 ): SidebarThreadArrangement {
   try {
     const resolved = resolveStorage(storage, storageHolder);
@@ -144,7 +145,9 @@ export function readThreadArrangement(
     // The unified list has one arrangement. Reuse an existing choice until
     // the person changes it here, leaving the earlier preferences intact.
     const scopes: ReadonlyArray<SidebarListScope> =
-      mode === "all" ? ["all", "work", "code", "chat"] : [mode];
+      mode === "all"
+        ? ["all", THREAD_ROUTE.folder, THREAD_ROUTE.checkout, THREAD_ROUTE.text]
+        : [mode];
     for (const scope of scopes) {
       const saved = resolved.getItem(activityViewStorageKey(scope));
       if (saved !== null) return STORED_ARRANGEMENT[saved] ?? "status";
@@ -159,7 +162,7 @@ export function writeThreadArrangement(
   arrangement: SidebarThreadArrangement,
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
   storageHolder: { readonly localStorage?: Storage } = globalThis,
-  mode: SidebarListScope = "chat",
+  mode: SidebarListScope = THREAD_ROUTE.text,
 ): void {
   try {
     const resolved = resolveStorage(storage, storageHolder);

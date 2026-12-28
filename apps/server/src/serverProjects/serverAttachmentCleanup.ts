@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   AggregateId,
@@ -255,7 +256,7 @@ export class ServerAttachmentCleanup {
     readonly mode: ThreadRoute;
     readonly threadId: string;
   }): Promise<ServerAttachmentThreadCleanupOutcome> {
-    if (input.mode === "chat") return { status: "skipped" };
+    if (input.mode === THREAD_ROUTE.text) return { status: "skipped" };
     const project = this.#options.serverProjectForThread(input.mode, input.threadId);
     if (project === undefined) return { status: "skipped" };
     return this.removeForThread({ project, threadId: input.threadId });
@@ -490,7 +491,7 @@ export class ServerAttachmentCleanup {
       } catch {
         continue;
       }
-      if (!mark.leavesNoTrace || mark.mode === "chat") continue;
+      if (!mark.leavesNoTrace || mark.mode === THREAD_ROUTE.text) continue;
       const project = this.#options.serverProjectForThread(mark.mode, String(mark.threadId));
       if (project === undefined) continue;
       this.#trackBackground(this.removeForThread({ project, threadId: String(mark.threadId) }));

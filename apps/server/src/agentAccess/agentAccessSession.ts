@@ -1,4 +1,4 @@
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import {
   AGENT_GRANT_LEVELS,
@@ -98,19 +98,19 @@ export function folderlessTurnProviders(input: {
 /** What a thread is and runs on now: its mode (`kind`), model, and access. */
 export type AgentThreadAccess = (
   | {
-      readonly kind: "code";
+      readonly kind: typeof THREAD_ROUTE.checkout;
       readonly modelId: string;
       readonly executionPolicy: string;
       readonly autoApprove: boolean;
       readonly fullAccessSandbox: boolean;
     }
   | {
-      readonly kind: "work";
+      readonly kind: typeof THREAD_ROUTE.folder;
       readonly modelId: string;
       readonly access: string;
       readonly fullAccessSandbox: boolean;
     }
-  | { readonly kind: "chat"; readonly modelId: string }
+  | { readonly kind: typeof THREAD_ROUTE.text; readonly modelId: string }
 ) & {
   /**
    * Why the thread's provider takes no turn an outside agent sends, as its
@@ -408,7 +408,7 @@ export function guardAgentRequest(input: {
   if (path === "/api/chat/commands") {
     if (kind === THREAD_COMMAND.text.create) {
       if (body["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
-      if (!scope.modes.includes("chat"))
+      if (!scope.modes.includes(THREAD_ROUTE.text))
         return refused("This agent cannot access text conversations.");
       const projectId = body["projectId"];
       if (projectId !== undefined && !projectAllowed(grant, projectId)) {
@@ -417,7 +417,7 @@ export function guardAgentRequest(input: {
       return {
         kind: "allowed",
         recordsThread: {
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           ...(typeof projectId === "string" ? { projectId } : {}),
         },
       };
@@ -460,7 +460,8 @@ export function guardAgentRequest(input: {
         !folderThreadAccessAllowed(scope.highestLevel, body["access"])
       )
         return refused(`This agent's grant allows at most ${scope.highestLevel}.`);
-      if (!scope.modes.includes("work")) return refused("This agent cannot access folder threads.");
+      if (!scope.modes.includes(THREAD_ROUTE.folder))
+        return refused("This agent cannot access folder threads.");
       if (!projectAllowed(grant, body["projectId"])) {
         return refused("That Project is not in this agent's grant.");
       }
@@ -476,7 +477,7 @@ export function guardAgentRequest(input: {
       return {
         kind: "allowed",
         recordsThread: {
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           projectId: String(body["projectId"]),
           ...(typeof body["threadId"] === "string" ? { threadId: body["threadId"] } : {}),
         },
@@ -501,7 +502,7 @@ export function guardAgentRequest(input: {
     return thread(body["threadId"]);
   if (path === "/api/code/commands") {
     if (kind === "prepare-code-project-checkout") {
-      if (!scope.modes.includes("code"))
+      if (!scope.modes.includes(THREAD_ROUTE.checkout))
         return refused("This agent cannot access general threads.");
       return projectAllowed(grant, body["projectId"])
         ? { kind: "allowed" }
@@ -512,7 +513,7 @@ export function guardAgentRequest(input: {
       if (created["fullAccessRunFlag"] !== undefined)
         return refused("The per-run Full access flag stays with the person.");
       if (created["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
-      if (!scope.modes.includes("code"))
+      if (!scope.modes.includes(THREAD_ROUTE.checkout))
         return refused("This agent cannot access general threads.");
       if (!projectAllowed(grant, created["projectId"])) {
         return refused("That Project is not in this agent's grant.");
@@ -536,7 +537,7 @@ export function guardAgentRequest(input: {
       return {
         kind: "allowed",
         recordsThread: {
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           projectId: String(created["projectId"]),
           ...(typeof created["id"] === "string" ? { threadId: created["id"] } : {}),
         },
@@ -622,15 +623,15 @@ function threadInScope(
   const project = deps.threadProject(threadId);
   if (project === undefined) return false;
   return project.projectId === undefined
-    ? owner !== undefined && mode === "chat"
+    ? owner !== undefined && mode === THREAD_ROUTE.text
     : projectAllowed(grant, project.projectId);
 }
 
 function withinCeiling(grant: AgentGrant, access: AgentThreadAccess | undefined): boolean {
   if (access === undefined) return false;
-  if (access.kind === "chat") return true;
+  if (access.kind === THREAD_ROUTE.text) return true;
   if (access.fullAccessSandbox && grant.scope.highestLevel !== "full-access") return false;
-  return access.kind === "code"
+  return access.kind === THREAD_ROUTE.checkout
     ? codeAccessAllowed(grant.scope.highestLevel, access.executionPolicy, access.autoApprove)
     : folderThreadAccessAllowed(grant.scope.highestLevel, access.access);
 }
@@ -698,7 +699,7 @@ function createdThreadId(body: unknown): string | undefined {
 function startedTurn(mode: AgentGrantMode, turnKey: string, body: unknown): boolean {
   if (typeof body !== "object" || body === null) return false;
   const answer = body as Readonly<Record<string, unknown>>;
-  if (mode === "code") {
+  if (mode === THREAD_ROUTE.checkout) {
     return (
       answer["operationId"] === turnKey &&
       (answer["kind"] === "operation-accepted" ||
@@ -710,11 +711,12 @@ function startedTurn(mode: AgentGrantMode, turnKey: string, body: unknown): bool
   // Chat answers `turn-created` with the turn, also when replaying one.
   const turn = answer["turn"];
   return (
-    answer["kind"] === (mode === "work" ? "accepted" : "turn-created") &&
+    answer["kind"] === (mode === THREAD_ROUTE.folder ? "accepted" : "turn-created") &&
     typeof turn === "object" &&
     turn !== null &&
-    (turn as Readonly<Record<string, unknown>>)[mode === "work" ? "turnId" : "submissionId"] ===
-      turnKey
+    (turn as Readonly<Record<string, unknown>>)[
+      mode === THREAD_ROUTE.folder ? "turnId" : "submissionId"
+    ] === turnKey
   );
 }
 

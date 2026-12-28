@@ -13,7 +13,7 @@ import type { ChatModelChoice } from "./useFolderlessThread";
 
 type OpenSheet =
   | {
-      readonly kind: "chat";
+      readonly kind: "folderless";
       readonly choice: ChatModelChoice | undefined;
       readonly search: RefObject<ModelSearch | undefined>;
     }

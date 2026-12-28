@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   THREAD_RETENTION_EVENT_NAMES,
   decodeThreadRetentionThreadPurged,
@@ -75,7 +76,7 @@ export class ThreadRetentionProjection implements Projection {
     }
     if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       const payload = decodeThreadRetentionThreadPurged(event.payload);
-      if (payload.mode === "code" || payload.mode === "work")
+      if (payload.mode === THREAD_ROUTE.checkout || payload.mode === THREAD_ROUTE.folder)
         connection
           .prepare("DELETE FROM chat_content_store WHERE thread_id=?")
           .run(payload.threadId);
@@ -194,7 +195,9 @@ function isTombstoneRow(value: unknown): value is TombstoneRow {
   if (!("purged_at" in value)) return false;
   const mode = value.mode;
   return (
-    (mode === "chat" || mode === "work" || mode === "code") &&
+    (mode === THREAD_ROUTE.text ||
+      mode === THREAD_ROUTE.folder ||
+      mode === THREAD_ROUTE.checkout) &&
     typeof value.thread_id === "string" &&
     (value.project_id === null || typeof value.project_id === "string") &&
     typeof value.purged_at === "string"

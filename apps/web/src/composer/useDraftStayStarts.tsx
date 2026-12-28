@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { composerTextReplaced } from "@octant/client-runtime/typed-composer-text";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -63,11 +64,11 @@ interface Submission {
 function newIdentity(submission: Submission): FirstSendIdentity {
   const { mode } = submission;
   switch (mode) {
-    case "code":
+    case THREAD_ROUTE.checkout:
       return { mode, operationId: crypto.randomUUID() };
-    case "chat":
+    case THREAD_ROUTE.text:
       return { mode, submissionId: crypto.randomUUID() };
-    case "work":
+    case THREAD_ROUTE.folder:
       return {
         mode,
         requestId: crypto.randomUUID(),

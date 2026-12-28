@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   FolderlessAttachmentId,
   ThreadId,
@@ -45,7 +46,7 @@ const chatReference = Schema.Struct({
 });
 const privateContext = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     threadId: ThreadId,
     messageId: ThreadQueueMessageId,
     attachments: Schema.Array(chatReference).pipe(
@@ -53,7 +54,7 @@ const privateContext = Schema.Union([
     ),
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     threadId: ThreadId,
     messageId: ThreadQueueMessageId,
     attachments: Schema.Array(CheckoutAttachmentReference).pipe(
@@ -61,7 +62,7 @@ const privateContext = Schema.Union([
     ),
   }),
   Schema.Struct({
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     threadId: ThreadId,
     messageId: ThreadQueueMessageId,
     attachments: Schema.Array(FolderAttachmentReference).pipe(
@@ -110,7 +111,7 @@ function matches(input: ThreadMessageQueueResource, context: PrivateContext): bo
   )
     return false;
   const ids =
-    context.mode === "chat"
+    context.mode === THREAD_ROUTE.text
       ? context.attachments.map((ref) => String(ref.folderlessAttachmentId))
       : context.attachments.map((ref) => String(ref.attachmentId));
   const expected = input.payload.attachmentIds?.map(String) ?? [];
@@ -118,7 +119,7 @@ function matches(input: ThreadMessageQueueResource, context: PrivateContext): bo
     new Set(ids).size === ids.length &&
     ids.length === expected.length &&
     ids.every((id, index) => id === expected[index]) &&
-    (context.mode !== "chat" ||
+    (context.mode !== THREAD_ROUTE.text ||
       context.attachments.every(
         (ref) => String(ref.folderlessThreadId) === String(context.threadId),
       ))
@@ -147,7 +148,7 @@ export function createThreadMessageQueueAttachments(
   function capture(input: ThreadMessageQueueResource): PrivateContext | undefined {
     const messageId = input.messageId;
     switch (input.payload.mode) {
-      case "chat": {
+      case THREAD_ROUTE.text: {
         const threadId = decodeThreadId(input.scope.threadId);
         const attachments: Array<typeof chatReference.Type> = [];
         for (const id of input.payload.attachmentIds ?? []) {
@@ -168,20 +169,20 @@ export function createThreadMessageQueueAttachments(
             finalizedAt: ref.createdAt,
           });
         }
-        return { mode: "chat", threadId, messageId, attachments };
+        return { mode: THREAD_ROUTE.text, threadId, messageId, attachments };
       }
-      case "code": {
+      case THREAD_ROUTE.checkout: {
         const threadId = decodeThreadId(input.scope.threadId);
         const found = options.codeStore.peek(threadId, input.payload.attachmentIds ?? []);
         return found.status === "ok"
-          ? { mode: "code", threadId, messageId, attachments: found.attachments }
+          ? { mode: THREAD_ROUTE.checkout, threadId, messageId, attachments: found.attachments }
           : undefined;
       }
-      case "work": {
+      case THREAD_ROUTE.folder: {
         const threadId = decodeThreadId(input.scope.threadId);
         const found = options.workStore.peek(threadId, input.payload.attachmentIds ?? []);
         return found.status === "ok"
-          ? { mode: "work", threadId, messageId, attachments: found.attachments }
+          ? { mode: THREAD_ROUTE.folder, threadId, messageId, attachments: found.attachments }
           : undefined;
       }
     }
@@ -193,11 +194,11 @@ export function createThreadMessageQueueAttachments(
   ): ManagedAttachmentQueueResult {
     const owner = String(context.messageId);
     switch (context.mode) {
-      case "chat":
+      case THREAD_ROUTE.text:
         return reason === "enqueue"
           ? options.chatStore.claimQueued(context.threadId, owner, context.attachments)
           : options.chatStore.restoreQueuedOwnership(context.threadId, owner, context.attachments);
-      case "code":
+      case THREAD_ROUTE.checkout:
         return reason === "enqueue"
           ? options.codeStore.claimQueued(
               context.threadId,
@@ -205,7 +206,7 @@ export function createThreadMessageQueueAttachments(
               context.attachments.map((ref) => ref.attachmentId),
             )
           : options.codeStore.restoreQueuedOwnership(context.threadId, owner, context.attachments);
-      case "work":
+      case THREAD_ROUTE.folder:
         return reason === "enqueue"
           ? options.workStore.claimQueued(
               context.threadId,
@@ -236,9 +237,9 @@ export function createThreadMessageQueueAttachments(
     if (context === undefined)
       throw new Error("A committed queue message must have retained attachment metadata.");
     const result =
-      context.mode === "code"
+      context.mode === THREAD_ROUTE.checkout
         ? options.codeStore.commitQueued(context.threadId, String(input.messageId))
-        : context.mode === "work"
+        : context.mode === THREAD_ROUTE.folder
           ? options.workStore.commitQueued(context.threadId, String(input.messageId))
           : { status: "ok" };
     if (result.status !== "ok")
@@ -249,7 +250,7 @@ export function createThreadMessageQueueAttachments(
     const context = parse(input);
     if (context === undefined) return { status: "refused" };
     const discardFolderlessAttachment =
-      context.mode === "chat" && input.reason === "removed"
+      context.mode === THREAD_ROUTE.text && input.reason === "removed"
         ? options.discardFolderlessAttachment
         : undefined;
     const disposition: QueuedAttachmentRelease<string> =
@@ -263,13 +264,13 @@ export function createThreadMessageQueueAttachments(
             };
     const owner = String(input.messageId);
     const result =
-      context.mode === "chat"
+      context.mode === THREAD_ROUTE.text
         ? await options.chatStore.releaseQueued(context.threadId, owner, disposition)
-        : context.mode === "code"
+        : context.mode === THREAD_ROUTE.checkout
           ? await options.codeStore.releaseQueued(context.threadId, owner, disposition)
           : await options.workStore.releaseQueued(context.threadId, owner, disposition);
     if (result.status !== "ok") return { status: "refused" };
-    if (context.mode === "chat" && discardFolderlessAttachment !== undefined) {
+    if (context.mode === THREAD_ROUTE.text && discardFolderlessAttachment !== undefined) {
       // The service owns Chat's journal and bytes. Keep bytes until it can recheck admission.
       try {
         for (const ref of context.attachments) {
@@ -282,7 +283,7 @@ export function createThreadMessageQueueAttachments(
             attachment.status === "purged" ||
             attachment.turnId !== undefined ||
             options.chatStore.isQueued(context.threadId, ref.folderlessAttachmentId) ||
-            options.isTurnOwned("chat", input.scope.threadId, ref.folderlessAttachmentId)
+            options.isTurnOwned(THREAD_ROUTE.text, input.scope.threadId, ref.folderlessAttachmentId)
           )
             continue;
           await discardFolderlessAttachment(context.threadId, ref.folderlessAttachmentId);
@@ -304,9 +305,9 @@ export function createThreadMessageQueueAttachments(
       if (context === undefined) return false;
       const owner = String(input.messageId);
       const result =
-        context.mode === "chat"
+        context.mode === THREAD_ROUTE.text
           ? await options.chatStore.prepareQueued(context.threadId, owner)
-          : context.mode === "code"
+          : context.mode === THREAD_ROUTE.checkout
             ? await options.codeStore.prepareQueued(context.threadId, owner)
             : await options.workStore.prepareQueued(context.threadId, owner);
       return result.status === "ok";

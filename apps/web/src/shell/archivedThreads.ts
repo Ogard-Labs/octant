@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   FolderlessArchivedThreads,
   CheckoutArchivedThreads,
@@ -115,7 +116,11 @@ function useArchivePages<T>(
 }
 
 // Match the phone's host order. Within a mode the host already breaks ties by id.
-const MODE_ORDER: Readonly<Record<ThreadRoute, number>> = { chat: 0, work: 1, code: 2 };
+const MODE_ORDER: Readonly<Record<ThreadRoute, number>> = {
+  [THREAD_ROUTE.text]: 0,
+  [THREAD_ROUTE.folder]: 1,
+  [THREAD_ROUTE.checkout]: 2,
+};
 
 function compareArchiveRows(left: ArchiveRow, right: ArchiveRow): number {
   const a = threadActivityTime(left);
@@ -169,7 +174,7 @@ export function useArchivedThreads(
   readonly loadOlder: () => void;
 } {
   const chat = useArchivePages(readers.folderlessThreadClient, revision, (thread) => ({
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     threadId: String(thread.id),
     title: thread.title,
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
@@ -177,7 +182,7 @@ export function useArchivedThreads(
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
   }));
   const code = useArchivePages(readers.checkoutThreadClient, revision, (thread) => ({
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: String(thread.id),
     title: thread.title,
     projectId: String(thread.projectId),
@@ -185,7 +190,7 @@ export function useArchivedThreads(
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
   }));
   const work = useArchivePages(readers.folderArchiveClient, revision, (thread) => ({
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: String(thread.id),
     title: thread.title,
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),

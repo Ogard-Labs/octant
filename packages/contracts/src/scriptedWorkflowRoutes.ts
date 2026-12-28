@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { THREAD_ROUTE } from "./threadProtocol";
 import {
   ScriptedWorkflowTriggerChoices,
@@ -465,7 +466,7 @@ export const ScriptedWorkflowRouteRunSummary = Schema.Struct({
       until: Schema.optional(Schema.String),
       threadId: Schema.optional(Schema.String),
       /** The mode of `threadId`; an older host sends none and ran only Work steps. */
-      mode: Schema.optional(Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout])),
+      mode: Schema.optional(FolderBoundRoute),
     }),
   ),
   /** The buttons the host's command rule admits now. A missing list means none. */
@@ -523,7 +524,7 @@ export const ScriptedWorkflowRouteStepSummary = Schema.Struct({
       since: Schema.optional(Schema.String),
       thread: Schema.optional(
         Schema.Struct({
-          mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+          mode: FolderBoundRoute,
           threadId: Schema.String,
         }),
       ),

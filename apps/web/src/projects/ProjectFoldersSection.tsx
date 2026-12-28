@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type {
@@ -16,7 +18,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { FolderPicker } from "./FolderPicker";
 import type { ExtraFolderChange, ProjectChange } from "./useProjectController";
 
-type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+type BoundProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 export interface ProjectFoldersSectionProps {
   readonly project: BoundProjectSummary;
@@ -71,12 +73,15 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
   >();
   const extras = props.project.extraFolders ?? [];
   const extraRootsKey = extras.map((folder) => folder.canonicalRoot).join("\0");
-  const mode = props.project.type === "code" ? "code" : "work";
+  const mode =
+    props.project.type === THREAD_ROUTE.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
   const editable = props.disabled !== true;
   const canAdd = editable && onAdd !== undefined;
   const canRemove = editable && onRemove !== undefined;
   const extraFoldersRule =
-    props.project.type === "code" ? CODE_EXTRA_FOLDERS_RULE : WORK_EXTRA_FOLDERS_RULE;
+    props.project.type === THREAD_ROUTE.checkout
+      ? CODE_EXTRA_FOLDERS_RULE
+      : WORK_EXTRA_FOLDERS_RULE;
 
   useEffect(() => {
     alive.current = true;
@@ -86,7 +91,7 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
   }, []);
 
   useEffect(() => {
-    if (props.project.type !== "code" || listRepositories === undefined) {
+    if (props.project.type !== THREAD_ROUTE.checkout || listRepositories === undefined) {
       setDiscovered(undefined);
       return;
     }
@@ -177,7 +182,7 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
   const discoveredRepos = discovered?.repositories ?? [];
   const workspaceFolders = discovered?.workspaceFolders ?? [];
   const mainIsPlainMultiRepo =
-    props.project.type === "code" &&
+    props.project.type === THREAD_ROUTE.checkout &&
     discoveredRepos.length > 0 &&
     !discoveredRepos.some((repo) => repo.source === "main-folder");
   // When the main folder is the one repository found, the list under it would
@@ -198,7 +203,7 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
       <ul aria-label="Project folders" className="project-folders__list">
         <FolderRow
           label={
-            props.project.type === "code"
+            props.project.type === THREAD_ROUTE.checkout
               ? mainIsPlainMultiRepo
                 ? "Main folder"
                 : "Main repository"

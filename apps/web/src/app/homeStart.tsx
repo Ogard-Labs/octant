@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { PairedWaitingRow, UnlistedWaitingThread } from "../notifications/nextWaitingThread";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
@@ -120,7 +121,7 @@ export interface HomeStartInput {
   readonly pinnableThreads?: ReadonlyArray<WorkingNowThread> | undefined;
   /** Active Code Projects on this computer: their repositories, and the GitHub login of each. */
   readonly codeProjects?:
-    | ReadonlyArray<Extract<ProjectSummary, { readonly type: "code" }>>
+    | ReadonlyArray<Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>>
     | undefined;
   readonly checkoutThreads: ReadonlyArray<ThreadWithCheckout>;
   /** The sum of every mode's navigation revision: when a turn starts or ends. */
@@ -510,7 +511,7 @@ function buildHomeReadSources(
   // A Chat or Work row is already the sidebar's own row, so its state is read
   // the way the sidebar reads it.
   const pinnedModeThreads: ReadonlyArray<PinnedThreadEntry> = (input.pinnableThreads ?? [])
-    .filter(({ mode, thread }) => mode !== "code" && thread.pinned === true)
+    .filter(({ mode, thread }) => mode !== THREAD_ROUTE.checkout && thread.pinned === true)
     .map(({ mode, thread }) => ({
       mode,
       threadId: thread.threadId,
@@ -560,7 +561,7 @@ function buildHomeReadSources(
       ? {
           gitHandovers: {
             open: (threadId, checkpoint) => {
-              if (!checkpoint) return openThread("code", threadId);
+              if (!checkpoint) return openThread(THREAD_ROUTE.checkout, threadId);
               // Activation can finish before the sidebar has received its new row.
               actions.closeWorkspaceReaders();
               actions.openThreadRecord({ threadId, ...checkpoint });
@@ -723,7 +724,7 @@ function buildHomeReadSources(
       ...(input.githubCloneClient === undefined ? {} : { cloneClient: input.githubCloneClient }),
       localRepositoryKeys,
       onClone: (repository) => {
-        actions.openProjectCreate("code", {
+        actions.openProjectCreate(THREAD_ROUTE.checkout, {
           source: "github",
           bulk: true,
           initialRepository: repository,
@@ -732,7 +733,7 @@ function buildHomeReadSources(
       ...(githubPluginEffective
         ? {
             onOpenAll: () => {
-              actions.openProjectCreate("code", { source: "github", bulk: true });
+              actions.openProjectCreate(THREAD_ROUTE.checkout, { source: "github", bulk: true });
             },
           }
         : {}),
@@ -750,7 +751,7 @@ function buildHomeReadSources(
           });
           return;
         }
-        void actions.openProject(branch.projectId, "code", branch.projectName);
+        void actions.openProject(branch.projectId, THREAD_ROUTE.checkout, branch.projectName);
       },
     },
     pinnedThreads: {
@@ -775,7 +776,7 @@ function buildHomeReadSources(
           }),
       onStartFix: (fix) => {
         // A draft only. The person sends it; this never starts a turn.
-        void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
+        void afterDraftKept(actions.resetNewTaskDraft(THREAD_ROUTE.checkout), () => {
           actions.closeWorkspaceReaders();
           actions.setDraftError(undefined);
           actions.setDraftPendingMessage(undefined);
@@ -783,7 +784,7 @@ function buildHomeReadSources(
           actions.setPendingDraftPrompt(fix.prompt);
           actions.setPendingDraftBranch(fix.branch);
           actions.setDraftProjectSelection((current) => ({ ...current, code: fix.projectId }));
-          void actions.openDraftThread("code", fix.projectId);
+          void actions.openDraftThread(THREAD_ROUTE.checkout, fix.projectId);
         });
       },
     },

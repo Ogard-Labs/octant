@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodePreviewTextRequest, decodePreviewTextReply } from "@octant/contracts/previews";
 import {
   decodePreviewCancelReply,
@@ -103,11 +104,11 @@ export function resolvePreviewActiveContext(
   const mode = workspace.activeMode;
   const active = activePaneContext(workspace, mode);
   const activePaneThreadId =
-    mode === "code"
+    mode === THREAD_ROUTE.checkout
       ? findActiveCheckoutThreadId(workspace.layouts.code, workspace.activePaneIds.code)
       : undefined;
   if (target !== undefined && windowAdmitsProject(workspace, mode, target.projectId)) {
-    if (mode !== "code") {
+    if (mode !== THREAD_ROUTE.checkout) {
       return { mode, projectId: target.projectId };
     }
     const activeMatchesTarget =
@@ -146,7 +147,7 @@ function findVisibleCheckoutThreadInProject(
     // Opening a full tab replaces the conversation in this pane. Only that
     // exact preview may stand in for the thread that authorized it.
     if (surface.kind === "preview") {
-      return surface.mode === "code" &&
+      return surface.mode === THREAD_ROUTE.checkout &&
         surface.projectId === targetProjectId &&
         surface.checkoutThreadId === target?.checkoutThreadId &&
         surface.targetKind === target?.kind &&
@@ -156,7 +157,11 @@ function findVisibleCheckoutThreadInProject(
         ? surface.checkoutThreadId
         : undefined;
     }
-    if (surface.kind === "browser" || !("threadId" in surface) || surface.mode !== "code") {
+    if (
+      surface.kind === "browser" ||
+      !("threadId" in surface) ||
+      surface.mode !== THREAD_ROUTE.checkout
+    ) {
       return undefined;
     }
     const paneContext = activePaneContext(
@@ -164,7 +169,7 @@ function findVisibleCheckoutThreadInProject(
         ...workspace,
         activePaneIds: { ...workspace.activePaneIds, code: layout.paneId },
       },
-      "code",
+      THREAD_ROUTE.checkout,
     );
     if (
       paneContext.projectId === null ||
@@ -192,7 +197,11 @@ function findActiveCheckoutThreadId(
   }
   if (layout.paneId !== activePaneId) return undefined;
   const surface = layout.surface;
-  if (surface.kind !== "browser" && "threadId" in surface && surface.mode === "code") {
+  if (
+    surface.kind !== "browser" &&
+    "threadId" in surface &&
+    surface.mode === THREAD_ROUTE.checkout
+  ) {
     return surface.threadId;
   }
   return undefined;
@@ -275,7 +284,7 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
         const body = decodePreviewCodeFileRequest(decoded.value);
         const active = await dependencies.activeContextResolver(authenticatedWindowId);
         if (
-          active?.mode !== "code" ||
+          active?.mode !== THREAD_ROUTE.checkout ||
           active.projectId !== body.projectId ||
           active.activeThreadId !== body.threadId
         ) {
@@ -590,9 +599,12 @@ async function resolvePersonPreviewAuthority(
   if (target.hostId !== dependencies.hostId) return { kind: "unavailable" };
   const bootstrap = await dependencies.projects.bootstrap(scopeId);
   const project = bootstrap.active.find((candidate) => candidate.id === target.projectId);
-  if (project === undefined || project.type === "chat") return { kind: "unavailable" };
+  if (project === undefined || project.type === THREAD_ROUTE.text) return { kind: "unavailable" };
   if (target.checkoutThreadId !== undefined) {
-    if (project.type !== "code" || dependencies.checkoutThreadResolver === undefined) {
+    if (
+      project.type !== THREAD_ROUTE.checkout ||
+      dependencies.checkoutThreadResolver === undefined
+    ) {
       return { kind: "unavailable" };
     }
     const thread = await dependencies.checkoutThreadResolver(target.checkoutThreadId);
@@ -608,8 +620,8 @@ async function resolvePersonPreviewAuthority(
     return {
       kind: "ok",
       context: {
-        mode: "code",
-        projectType: "code",
+        mode: THREAD_ROUTE.checkout,
+        projectType: THREAD_ROUTE.checkout,
         activeProjectId: project.id,
         activeHostId: dependencies.hostId,
         activeThreadId: target.checkoutThreadId,

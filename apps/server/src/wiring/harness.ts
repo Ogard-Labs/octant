@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { hasThreadFolder } from "@octant/domain/thread-policy";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
@@ -1370,14 +1371,14 @@ export function wireHarness(deps: HarnessDependencies) {
     readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
     chosenReviewer: (thread) => {
       const project = persistence.readProject(thread.projectId);
-      if (project?.type === "work") {
+      if (project?.type === THREAD_ROUTE.folder) {
         return chosenAutoReviewer({
           project,
           settings: folderThreadProjection.settings(),
         });
       }
       return chosenAutoReviewer({
-        project: project?.type === "code" ? project : undefined,
+        project: project?.type === THREAD_ROUTE.checkout ? project : undefined,
         settings: persistence.readCheckoutSettings()?.settings,
       });
     },
@@ -1484,8 +1485,8 @@ export function wireHarness(deps: HarnessDependencies) {
         folderTurnProjection.listForThread(decodeThreadId(threadId)),
         limit,
         ({ turnId, began }) =>
-          personMemory.countsAsPersonWords({ mode: "work", threadId, turnId, began }),
-        (turnId) => personMemory.isTurnTyped({ mode: "work", threadId, turnId }),
+          personMemory.countsAsPersonWords({ mode: THREAD_ROUTE.folder, threadId, turnId, began }),
+        (turnId) => personMemory.isTurnTyped({ mode: THREAD_ROUTE.folder, threadId, turnId }),
       ),
     workLastMessageAt: (threadId) =>
       workLastMessageAt(folderTurnProjection.listForThread(decodeThreadId(threadId))),
@@ -1501,8 +1502,14 @@ export function wireHarness(deps: HarnessDependencies) {
         readPrompt: (prompt) => codeEvidence.read(prompt),
         limit,
         counts: ({ turnId, began }) =>
-          personMemory.countsAsPersonWords({ mode: "code", threadId, turnId, began }),
-        typed: (turnId) => personMemory.isTurnTyped({ mode: "code", threadId, turnId }),
+          personMemory.countsAsPersonWords({
+            mode: THREAD_ROUTE.checkout,
+            threadId,
+            turnId,
+            began,
+          }),
+        typed: (turnId) =>
+          personMemory.isTurnTyped({ mode: THREAD_ROUTE.checkout, threadId, turnId }),
       }),
     codeLastMessageAt: (threadId) =>
       codeLastMessageAt(
@@ -1593,7 +1600,8 @@ export function wireHarness(deps: HarnessDependencies) {
           return checkoutThreadBranches(persistence, threadId);
         const project = persistence.readProject(decodeProjectId(projectId));
         return {
-          agentsMayMerge: project?.type === "work" || codeProjectAgentsMayMerge(project),
+          agentsMayMerge:
+            project?.type === THREAD_ROUTE.folder || codeProjectAgentsMayMerge(project),
           otherThreadBranches: persistence
             .readThreadsWithCheckout()
             .filter(
@@ -1627,7 +1635,7 @@ export function wireHarness(deps: HarnessDependencies) {
       const project = persistence.readProject(decodeProjectId(input.projectId));
       if (
         !project ||
-        project.type === "chat" ||
+        project.type === THREAD_ROUTE.text ||
         project.lifecycle !== "active" ||
         serverProjectStore.project(input.projectId) !== undefined
       )
@@ -1645,7 +1653,7 @@ export function wireHarness(deps: HarnessDependencies) {
           keepSandbox: defaultFullAccessSandboxFor({
             project,
             settings:
-              project.type === "code"
+              project.type === THREAD_ROUTE.checkout
                 ? persistence.readCheckoutSettings()?.settings
                 : folderThreadProjection.settings(),
           }),
@@ -1653,7 +1661,7 @@ export function wireHarness(deps: HarnessDependencies) {
       }
       const thread = persistence.readThreadWithCheckout(decodeThreadId(input.threadId));
       if (
-        project.type !== "code" ||
+        project.type !== THREAD_ROUTE.checkout ||
         !thread ||
         thread.lifecycle !== "active" ||
         String(thread.projectId) !== input.projectId
@@ -1812,7 +1820,7 @@ export function wireHarness(deps: HarnessDependencies) {
               ...(windowsHarnessOptions ?? fullAccessOptions()),
               githubLaunch: projectGithubLaunch(() => {
                 const project = persistence.readProject(decodeProjectId(id));
-                if (project?.type !== "code" || project.lifecycle !== "active")
+                if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active")
                   throw new ProjectGithubLoginUnavailable();
                 return project.githubProfile;
               }, deps.projectGithubAccounts),

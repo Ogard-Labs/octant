@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   MobileContextMeter,
   MobileDiffFile,
@@ -29,8 +30,9 @@ export function listMobileThreadPanes(
     { id: "context", label: t("Context") },
     { id: "agents", label: t("Agents") },
   ];
-  if (mode === "chat") return every;
-  if (mode === "work" || !hasGitCheckout) return [{ id: "files", label: t("Files") }, ...every];
+  if (mode === THREAD_ROUTE.text) return every;
+  if (mode === THREAD_ROUTE.folder || !hasGitCheckout)
+    return [{ id: "files", label: t("Files") }, ...every];
   // Short labels fit a five-segment bar on a phone; the sheet's title names
   // each pane in full.
   return [
@@ -55,7 +57,7 @@ export function listMobileThreadTools(input: {
   readonly hasSavedActions?: boolean;
 }): ReadonlyArray<"actions" | "terminal" | "page" | "import-html"> {
   if (!input.actsAsHostPerson) return [];
-  if (input.mode === "chat") return ["import-html"];
+  if (input.mode === THREAD_ROUTE.text) return ["import-html"];
   if (input.projectId === undefined) return [];
   return input.hasSavedActions === true ? ["actions", "terminal", "page"] : ["terminal", "page"];
 }

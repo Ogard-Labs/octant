@@ -1,4 +1,4 @@
-import { THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { decodeHostAnswer, type ThreadId, type ThreadWakeupMode } from "@octant/contracts";
 import type { ThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import type {
@@ -95,9 +95,10 @@ export function createUnifiedThreadWaitsClient(options: {
   async function readLegacy(mode: ThreadWakeupMode, threadId: string): Promise<ThreadWaits> {
     const [{ ThreadWakeupList }, liveContracts] = await Promise.all([
       loadWakeupContracts(),
-      mode === "code" ? loadCodeSessionContracts() : loadWorkSessionContracts(),
+      mode === THREAD_ROUTE.checkout ? loadCodeSessionContracts() : loadWorkSessionContracts(),
     ]);
-    const tasksPath = mode === "code" ? "/api/code-live-tasks" : "/api/work-live-tasks";
+    const tasksPath =
+      mode === THREAD_ROUTE.checkout ? "/api/code-live-tasks" : "/api/work-live-tasks";
     const taskQuery = new URLSearchParams({ threadId });
     const wakeupQuery = new URLSearchParams({ mode, threadId });
     const [liveRes, wakeupRes, prRes] = await Promise.allSettled([
@@ -111,7 +112,9 @@ export function createUnifiedThreadWaitsClient(options: {
       call(`/api/thread-wakeups?${wakeupQuery}`, { headers, cache: "no-store" }).then(async (res) =>
         res.ok ? decodeHostAnswer(ThreadWakeupList)(await res.json()).wakeups : [],
       ),
-      mode === "code" ? legacyPullRequests.waits(threadId as ThreadId) : Promise.resolve([]),
+      mode === THREAD_ROUTE.checkout
+        ? legacyPullRequests.waits(threadId as ThreadId)
+        : Promise.resolve([]),
     ]);
     const live = liveRes.status === "fulfilled" ? liveRes.value : undefined;
     return {
@@ -162,12 +165,17 @@ export function createUnifiedThreadWaitsClient(options: {
     }
     if (command.kind === "stop-live-tasks") {
       const path =
-        command.mode === "code" ? "/api/code-live-tasks/stop" : "/api/work-live-tasks/stop";
+        command.mode === THREAD_ROUTE.checkout
+          ? "/api/code-live-tasks/stop"
+          : "/api/work-live-tasks/stop";
       const res = await call(path, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({
-          kind: command.mode === "code" ? "stop-code-live-tasks" : "stop-work-live-tasks",
+          kind:
+            command.mode === THREAD_ROUTE.checkout
+              ? "stop-code-live-tasks"
+              : "stop-work-live-tasks",
           threadId: command.threadId,
         }),
       });

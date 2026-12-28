@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { isComputerUseSelection } from "@octant/plugin-host/computer-use";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
@@ -63,7 +64,7 @@ export function useExtensionDraftSelections(options: {
    */
   readonly serverReach?: ServerConnectorReach;
 }) {
-  const mode = options.mode ?? "chat";
+  const mode = options.mode ?? THREAD_ROUTE.text;
   const projectId = options.thread?.projectId ?? options.projectId ?? null;
   const threadId = options.thread?.id ?? options.threadId ?? null;
   const scopeKey = JSON.stringify([mode, options.providerFamily, projectId, threadId]);

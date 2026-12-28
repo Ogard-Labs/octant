@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { ProviderInstance, ProviderModel } from "@octant/contracts/providers";
 import { isProviderAllowedByProjectPolicy } from "@octant/domain/project-provider-policy";
@@ -93,7 +94,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
   >(undefined);
 
   const bound = (project: ProjectSummary) =>
-    project.type === "chat" ? undefined : project.binding.canonicalRoot;
+    project.type === THREAD_ROUTE.text ? undefined : project.binding.canonicalRoot;
   const current = props.projects.find((project) => String(project.id) === props.currentProjectId);
   const currentFolder = current === undefined ? undefined : bound(current);
 
@@ -114,7 +115,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
     // whatever the destination — the same string it answers with.
     if (props.threadWorkingFolderId !== undefined) return WORKING_FOLDER_BOUND;
     if (
-      props.mode === "code" &&
+      props.mode === THREAD_ROUTE.checkout &&
       (props.threadCheckoutKind === "remote-root" ||
         props.threadCheckoutAvailability === "unavailable")
     ) {
@@ -131,10 +132,11 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
       },
     });
     if (decision.status === "refused") return THREAD_MOVE_REFUSALS[decision.reason];
-    if (props.mode === "code" && !folderContains(currentFolder, folder)) return CODE_SAME_FOLDER;
+    if (props.mode === THREAD_ROUTE.checkout && !folderContains(currentFolder, folder))
+      return CODE_SAME_FOLDER;
     if (
       props.threadProvider !== undefined &&
-      project.type !== "chat" &&
+      project.type !== THREAD_ROUTE.text &&
       !isProviderAllowedByProjectPolicy(project, props.threadProvider, props.threadModel)
     ) {
       // A refusal against an unknown model may only be missing data, not a
@@ -206,7 +208,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
         {/* A title's own closing stop inside the quotes read as two sentences. */}
         &ldquo;{props.threadTitle.replace(/[.。]+$/u, "")}&rdquo; keeps its history and its access
         level.{" "}
-        {props.mode === "work"
+        {props.mode === THREAD_ROUTE.folder
           ? "Choose a Project whose folder is the same as or contains this thread's folder."
           : "Choose a Project with the same repository folder."}
       </p>

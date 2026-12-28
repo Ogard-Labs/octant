@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -84,11 +85,11 @@ async function stepDigest(
   windowId: WindowId,
   request: Pick<ConnectorAppRunRequest, "mode" | "threadId" | "turnId" | "toolCallId">,
 ): Promise<string | undefined> {
-  if (request.mode === "chat") {
+  if (request.mode === THREAD_ROUTE.text) {
     const steps = dependencies.chatSteps(decodeThreadId(request.threadId), request.turnId);
     return steps?.find((step) => step.toolCallId === request.toolCallId)?.connectorApp?.pageDigest;
   }
-  if (request.mode === "work") {
+  if (request.mode === THREAD_ROUTE.folder) {
     const turns = await dependencies.folderTurns(windowId, decodeThreadId(request.threadId));
     const turn = turns.find((candidate) => String(candidate.requestId) === request.turnId);
     return turn?.toolSteps?.find((step) => step.toolCallId === request.toolCallId)?.connectorApp

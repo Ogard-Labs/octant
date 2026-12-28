@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AgentRunCenterSummary, CodeBoardCard, ThreadRoute } from "@octant/contracts";
 import { isAgentRunActiveStatus } from "@octant/domain";
 import { isLoopbackHostname } from "../shell/capabilityTransport";
@@ -145,7 +146,8 @@ export function buildWorkingNowRows(input: WorkingNowInput): ReadonlyArray<Worki
 
   const rows: WorkingNowRow[] = [];
   for (const { mode, thread } of running) {
-    const facts = mode === "code" ? input.boardFacts.get(thread.threadId) : undefined;
+    const facts =
+      mode === THREAD_ROUTE.checkout ? input.boardFacts.get(thread.threadId) : undefined;
     const own = runsByThread.get(`${mode}:${thread.threadId}`) ?? [];
     const latestRun = own.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
     // The most live line the host has: the turn's own step, then its activity

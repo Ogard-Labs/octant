@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowId } from "@octant/contracts";
 import type {
   ConnectorAppToolCallOutcome,
@@ -160,7 +161,7 @@ export function connectorAppCallThread(
   },
 ): ExtensionToolThread | undefined {
   try {
-    if (mode === "chat") {
+    if (mode === THREAD_ROUTE.text) {
       const thread = reads.readThreadWithoutFolder(threadId);
       if (thread === undefined || thread.toolsOff === true) return undefined;
       return {
@@ -168,7 +169,7 @@ export function connectorAppCallThread(
         ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
       };
     }
-    if (mode === "work") {
+    if (mode === THREAD_ROUTE.folder) {
       const thread = reads.readThreadWithFolderGrant(threadId);
       return thread === undefined
         ? undefined

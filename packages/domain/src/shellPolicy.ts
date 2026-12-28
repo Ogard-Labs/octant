@@ -1,3 +1,4 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
@@ -124,17 +125,17 @@ export class ShellPolicyRejected extends Error {
 }
 
 const DEFAULT_IDS = {
-  chat: {
+  [THREAD_ROUTE.text]: {
     nodeId: decodeLayoutNodeId("01000000-0000-4000-8000-000000000001"),
     paneId: decodePaneId("01000000-0000-4000-8000-000000000002"),
     tabId: decodeWorkspaceTabId("01000000-0000-4000-8000-000000000003"),
   },
-  work: {
+  [THREAD_ROUTE.folder]: {
     nodeId: decodeLayoutNodeId("02000000-0000-4000-8000-000000000001"),
     paneId: decodePaneId("02000000-0000-4000-8000-000000000002"),
     tabId: decodeWorkspaceTabId("02000000-0000-4000-8000-000000000003"),
   },
-  code: {
+  [THREAD_ROUTE.checkout]: {
     nodeId: decodeLayoutNodeId("03000000-0000-4000-8000-000000000001"),
     paneId: decodePaneId("03000000-0000-4000-8000-000000000002"),
     tabId: decodeWorkspaceTabId("03000000-0000-4000-8000-000000000003"),
@@ -187,9 +188,9 @@ export function workspaceWelcomeSurface(mode: ThreadRoute, id: WorkspaceTabId): 
 }
 
 const LEGACY_WELCOME_TITLES: Readonly<Record<ThreadRoute, ReadonlyArray<string>>> = {
-  chat: ["Welcome to Chat"],
-  work: ["Welcome to Work"],
-  code: ["Welcome to Code", "New task"],
+  [THREAD_ROUTE.text]: ["Welcome to Chat"],
+  [THREAD_ROUTE.folder]: ["Welcome to Work"],
+  [THREAD_ROUTE.checkout]: ["Welcome to Code", "New task"],
 };
 
 /** Display the current name for a built-in welcome pane without rewriting a saved layout. */
@@ -385,7 +386,7 @@ export function filterEnvironmentSections(
   mode: ThreadRoute,
   capabilities: EnvironmentSectionCapabilities,
 ): ReadonlyArray<EnvironmentSectionDescriptor> {
-  if (mode === "chat") {
+  if (mode === THREAD_ROUTE.text) {
     const hasAuthoritativeContext = capabilities.hasAuthoritativeContext ?? true;
     const hasProjectMemory = capabilities.hasProjectMemory ?? true;
     const contextUnavailableReason = "Thread context is unavailable.";
@@ -409,7 +410,7 @@ export function filterEnvironmentSections(
       section("recap", "Recap", hasAuthoritativeContext, contextUnavailableReason),
     ];
   }
-  if (mode === "work") {
+  if (mode === THREAD_ROUTE.folder) {
     return [
       section(
         "confined-root",
@@ -527,7 +528,7 @@ export function deriveChatEnvironmentProjection(
   const hasAuthoritativeContext = identity.status === "available";
   return {
     identity,
-    sections: filterEnvironmentSections("chat", {
+    sections: filterEnvironmentSections(THREAD_ROUTE.text, {
       hasBoundRoot: false,
       hasAuthoritativeContext,
       hasProjectMemory:
@@ -631,7 +632,7 @@ export function deriveCodeEnvironmentProjection(
   const hasGitCheckout = input.observation?.status === "ready";
   const verifiedPlainFolder =
     input.observation?.status === "unavailable" && input.observation.verifiedPlainFolder === true;
-  const sections = filterEnvironmentSections("code", {
+  const sections = filterEnvironmentSections(THREAD_ROUTE.checkout, {
     hasBoundRoot: hasGitCheckout || verifiedPlainFolder,
     hasGitCheckout,
   });
@@ -658,7 +659,7 @@ export function deriveWorkEnvironmentProjection(
 ): WorkEnvironmentProjection {
   const boundRoot = input.boundRoot?.trim();
   const hasBoundRoot = boundRoot !== undefined && boundRoot.length > 0;
-  const sections = filterEnvironmentSections("work", { hasBoundRoot });
+  const sections = filterEnvironmentSections(THREAD_ROUTE.folder, { hasBoundRoot });
   if (!hasBoundRoot || boundRoot === undefined) {
     return {
       identity: buildCompactIdentity({
@@ -751,21 +752,21 @@ function codeEnvironmentDetail(
 export function defaultWindowWorkspace(windowId: WindowId): WindowWorkspace {
   return {
     windowId,
-    activeMode: "chat",
+    activeMode: THREAD_ROUTE.text,
     layouts: {
-      chat: defaultLayout("chat"),
-      work: defaultLayout("work"),
-      code: defaultLayout("code"),
+      [THREAD_ROUTE.text]: defaultLayout(THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: defaultLayout(THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: defaultLayout(THREAD_ROUTE.checkout),
     },
     activePaneIds: {
-      chat: DEFAULT_IDS.chat.paneId,
-      work: DEFAULT_IDS.work.paneId,
-      code: DEFAULT_IDS.code.paneId,
+      [THREAD_ROUTE.text]: DEFAULT_IDS.chat.paneId,
+      [THREAD_ROUTE.folder]: DEFAULT_IDS.work.paneId,
+      [THREAD_ROUTE.checkout]: DEFAULT_IDS.code.paneId,
     },
     contextByMode: {
-      chat: defaultContextKey("chat"),
-      work: defaultContextKey("work"),
-      code: defaultContextKey("code"),
+      [THREAD_ROUTE.text]: defaultContextKey(THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: defaultContextKey(THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: defaultContextKey(THREAD_ROUTE.checkout),
     },
     stowedLayouts: [],
     version: 0 as WindowWorkspace["version"],
@@ -1151,7 +1152,7 @@ function validateTabContext(
     // every Project; it rests in Chat whatever Project the context binds,
     // because the Canvas itself has none to match.
     if (tab.projectId === null) {
-      if (mode !== "chat") {
+      if (mode !== THREAD_ROUTE.text) {
         reject("invalid-layout", "an artifact tab naming no Project rests only in the chat layout");
       }
     } else if (context.projectId === null) {
@@ -1173,7 +1174,7 @@ export function validateWorkspace(workspace: WindowWorkspace): WindowWorkspace {
   const activeModePaneIds = new Set<PaneId>();
   let totalPanes = 0;
 
-  for (const mode of ["chat", "work", "code"] as const) {
+  for (const mode of THREAD_ROUTES) {
     const context = workspace.contextByMode[mode];
     const stats = validateLayout(
       mode,
@@ -1561,7 +1562,7 @@ export function resolveWorkspaceContext(
     }
     if (
       candidate === undefined ||
-      (candidate.projectId === null && operation.mode !== "chat") ||
+      (candidate.projectId === null && operation.mode !== THREAD_ROUTE.text) ||
       candidate.mode !== operation.mode ||
       ("mode" in operation.surface && operation.surface.mode !== operation.mode)
     ) {
@@ -1603,7 +1604,7 @@ export function resolveWorkspaceContext(
   if (tab.kind === "files") {
     if (current.boundRoot === null) {
       throw new WorkspaceContextRejected(
-        `${tab.kind} surfaces require a bound ${mode === "work" ? "folder" : "repository"} Project. Open a Project first.`,
+        `${tab.kind} surfaces require a bound ${mode === THREAD_ROUTE.folder ? "folder" : "repository"} Project. Open a Project first.`,
       );
     }
     return workspace;
@@ -1773,9 +1774,9 @@ export function buildSurfaceCatalog(
   contextByMode: WindowWorkspace["contextByMode"],
 ): WorkspaceSurfaceCatalog {
   return {
-    chat: resolveSurfaceDescriptors(contextByMode.chat),
-    work: resolveSurfaceDescriptors(contextByMode.work),
-    code: resolveSurfaceDescriptors(contextByMode.code),
+    [THREAD_ROUTE.text]: resolveSurfaceDescriptors(contextByMode.chat),
+    [THREAD_ROUTE.folder]: resolveSurfaceDescriptors(contextByMode.work),
+    [THREAD_ROUTE.checkout]: resolveSurfaceDescriptors(contextByMode.code),
   };
 }
 
@@ -1802,9 +1803,7 @@ function hasSurfaceId(layout: WorkspaceLayoutNode, id: WorkspaceTabId): boolean 
 }
 
 function hasSurfaceIdInWorkspace(workspace: WindowWorkspace, id: WorkspaceTabId): boolean {
-  return (["chat", "work", "code"] as const).some((mode) =>
-    hasSurfaceId(workspace.layouts[mode], id),
-  );
+  return THREAD_ROUTES.some((mode) => hasSurfaceId(workspace.layouts[mode], id));
 }
 
 function hasNodeId(layout: WorkspaceLayoutNode, nodeId: LayoutNodeId): boolean {
@@ -1815,15 +1814,11 @@ function hasNodeId(layout: WorkspaceLayoutNode, nodeId: LayoutNodeId): boolean {
 }
 
 function hasNodeIdInWorkspace(workspace: WindowWorkspace, nodeId: LayoutNodeId): boolean {
-  return (["chat", "work", "code"] as const).some((mode) =>
-    hasNodeId(workspace.layouts[mode], nodeId),
-  );
+  return THREAD_ROUTES.some((mode) => hasNodeId(workspace.layouts[mode], nodeId));
 }
 
 function hasPaneIdInWorkspace(workspace: WindowWorkspace, paneId: PaneId): boolean {
-  return (["chat", "work", "code"] as const).some(
-    (mode) => findPane(workspace.layouts[mode], paneId) !== undefined,
-  );
+  return THREAD_ROUTES.some((mode) => findPane(workspace.layouts[mode], paneId) !== undefined);
 }
 
 function mapPane(
@@ -1943,7 +1938,7 @@ function finishLayout(workspace: WindowWorkspace, validate: boolean): WindowWork
     focusedPaneId === undefined ||
     findPane(workspace.layouts[workspace.activeMode], focusedPaneId) !== undefined;
   const activePaneIds = { ...workspace.activePaneIds };
-  for (const mode of ["chat", "work", "code"] as const) {
+  for (const mode of THREAD_ROUTES) {
     if (findPane(workspace.layouts[mode], activePaneIds[mode]) === undefined) {
       activePaneIds[mode] = firstPane(workspace.layouts[mode]).paneId;
     }
@@ -2004,7 +1999,8 @@ export function sameWorkspaceSurface(a: WorkspaceTab, b: WorkspaceTab): boolean 
         a.threadId === b.threadId &&
         // A checkout can move between hosts. Selecting it again activates
         // the committed pane without replacing its host binding.
-        (a.mode !== "work" || (b.mode === "work" && sameOptionalId(a.hostId, b.hostId)))
+        (a.mode !== THREAD_ROUTE.folder ||
+          (b.mode === THREAD_ROUTE.folder && sameOptionalId(a.hostId, b.hostId)))
       );
     case "code-git":
     case "code-local-review":

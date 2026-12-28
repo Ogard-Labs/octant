@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { useEffect, useRef, useState } from "react";
 import { inboxAttentionState, inboxThreadKey } from "../../../inbox/inboxModel";
@@ -161,7 +162,7 @@ export function useWaitingRequestsReading(
       custom: (held) => (
         <PendingRequestRow
           coordinatorTitle={
-            request.mode === "code"
+            request.mode === THREAD_ROUTE.checkout
               ? source.coordinatorTitles?.get(String(request.threadId))
               : undefined
           }

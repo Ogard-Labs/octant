@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import {
   decodeThreadId,
@@ -56,10 +57,15 @@ const decodeDeliveryFactMetadata = Schema.decodeUnknownSync(
 );
 const decodeRunFactMetadata = Schema.decodeUnknownSync(
   Schema.Struct({
-    source: Schema.Literals(["code", "chat", "work", "agent-run"]),
+    source: Schema.Literals([
+      THREAD_ROUTE.checkout,
+      THREAD_ROUTE.text,
+      THREAD_ROUTE.folder,
+      "agent-run",
+    ]),
     runId: Schema.Trimmed.check(Schema.isNonEmpty()),
     finish: Schema.Literals(["successful", "failed", "canceled"]),
-    mode: Schema.Literals(["chat", "work", "code"]),
+    mode: Schema.Literals([THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   }),
 );
 
@@ -524,7 +530,7 @@ export class CodeHomeActivityService {
     const authorityOf = new Map<string, ThreadWitness>();
     for (const row of byId.values()) {
       authorityOf.set(row.record.id, {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         threadId: undefined,
         projectId: row.projectId,
       });
@@ -732,7 +738,7 @@ export class CodeHomeActivityService {
   /** The thread a fact witnessed, for authority. Malformed facts read nothing. */
   #witness(fact: ActivityFact): ThreadWitness | undefined {
     if (!RUN_IDENTITY.test(fact.identity)) {
-      return { mode: "code", threadId: fact.threadId, projectId: fact.projectId };
+      return { mode: THREAD_ROUTE.checkout, threadId: fact.threadId, projectId: fact.projectId };
     }
     try {
       const metadata = decodeRunFactMetadata(JSON.parse(fact.metadataJson));
@@ -750,7 +756,7 @@ export class CodeHomeActivityService {
   ): Promise<boolean> {
     // Work and Code facts have no life outside a Project: a null Project can
     // never admit them, and only Chat's own personal scope may.
-    if (witness.projectId === null && witness.mode !== "chat") return false;
+    if (witness.projectId === null && witness.mode !== THREAD_ROUTE.text) return false;
     if (witness.projectId !== null && !admitted.has(witness.projectId)) return false;
     if (witness.threadId === undefined) return false;
     const key = `${witness.mode}:${witness.threadId}:${witness.projectId ?? ""}`;

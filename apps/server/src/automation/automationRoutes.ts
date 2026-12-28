@@ -1,4 +1,5 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   isAgentGrantSession,
   principalActsAsHostPerson,
@@ -147,7 +148,7 @@ export interface AutomationRouteDependencies {
    */
   readonly serverProjects?: () => ReadonlyArray<{
     readonly id: string;
-    readonly mode: "code" | "work";
+    readonly mode: FolderBoundRoute;
   }>;
   /** The identity of the host that owns every Automation this server holds. */
   readonly hostId: string;
@@ -458,7 +459,12 @@ async function handleList(
   }
   const includeThreadFinished = readsThreadFinished(url);
   const mode = url.searchParams.get("mode") ?? "all";
-  if (mode !== "all" && mode !== "chat" && mode !== "work" && mode !== "code") {
+  if (
+    mode !== "all" &&
+    mode !== THREAD_ROUTE.text &&
+    mode !== THREAD_ROUTE.folder &&
+    mode !== THREAD_ROUTE.checkout
+  ) {
     return failureResponse("Automation list mode is invalid.", 400, origin);
   }
   let projectId: ProjectId | undefined;
@@ -2503,7 +2509,7 @@ function routineRunsAboveDeviceGrant(
   >,
   threadId: string | undefined,
 ): DeviceGrantExcess {
-  if (principalActsAsHostPerson(principal) || routine.mode === "chat") return undefined;
+  if (principalActsAsHostPerson(principal) || routine.mode === THREAD_ROUTE.text) return undefined;
   if (routine.targetPolicy === "workflow-run" || routine.authorityProfile === undefined)
     return undefined;
   const levels = routineRunLevels({

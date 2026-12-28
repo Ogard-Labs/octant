@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectHooks } from "@octant/contracts";
 import type {
   DiscoveredProviderFolderId,
@@ -46,7 +47,7 @@ import {
   type CreatedScratchProject,
   type ProjectClient,
 } from "@octant/client-runtime/project-client";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
 import type { FolderAddOutcome, ReceiptedFolder } from "./addSeveralFolders";
@@ -60,7 +61,9 @@ export type ProjectChange =
   | { readonly status: "refused"; readonly message: string };
 
 /** Result of creating a scratch Project for a thread started with No Project. */
-export type CreateScratchProjectOutcome<T extends BoundProject["type"] = "work"> =
+export type CreateScratchProjectOutcome<
+  T extends BoundProject["type"] = typeof THREAD_ROUTE.folder,
+> =
   | {
       readonly status: "created";
       readonly project: Extract<BoundProject, { readonly type: T }>;
@@ -297,7 +300,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     codeAccessPersistence: CodeAccessPersistence,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project?.type !== THREAD_ROUTE.checkout) return false;
     if (project.codeAccessPersistence === codeAccessPersistence) return true;
     return execute(
       {
@@ -334,7 +337,8 @@ export function useProjectController(options: ProjectControllerOptions) {
     strict: boolean | "inherit" | "keep" = "keep",
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "work" && project?.type !== "code") return false;
+    if (project?.type !== THREAD_ROUTE.folder && project?.type !== THREAD_ROUTE.checkout)
+      return false;
     const selectedStrict =
       strict === "keep" ? project.defaultStrict : strict === "inherit" ? undefined : strict;
     if (
@@ -349,7 +353,7 @@ export function useProjectController(options: ProjectControllerOptions) {
         ? {}
         : { fullAccessSandbox: project.defaultFullAccessSandbox }),
     };
-    if (project.type === "work") {
+    if (project.type === THREAD_ROUTE.folder) {
       return execute(
         {
           kind: "change-work-project-permission-mode",
@@ -379,7 +383,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     accessLimit: ProjectAccessLimit | undefined,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project === undefined || project.type === "chat") return false;
+    if (project === undefined || project.type === THREAD_ROUTE.text) return false;
     if (project.accessLimit === accessLimit) return true;
     return execute(
       {
@@ -400,9 +404,9 @@ export function useProjectController(options: ProjectControllerOptions) {
     autoReviewer: AutoReviewer | undefined,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project === undefined || project.type === "chat") return false;
+    if (project === undefined || project.type === THREAD_ROUTE.text) return false;
     if (project.autoReviewer === autoReviewer) return true;
-    if (project.type === "work") {
+    if (project.type === THREAD_ROUTE.folder) {
       return execute(
         {
           kind: "change-work-project-auto-reviewer",
@@ -429,7 +433,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     githubProfile: import("@octant/contracts").GithubProfileRef | null,
   ) {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project?.type !== THREAD_ROUTE.checkout) return false;
     return execute(
       {
         kind: "change-code-project-github-profile",
@@ -446,7 +450,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     newThreadWorkspace: CodeNewThreadWorkspace,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project?.type !== THREAD_ROUTE.checkout) return false;
     if ((project.newThreadWorkspace ?? "current-checkout") === newThreadWorkspace) return true;
     return execute(
       {
@@ -468,7 +472,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     pullRequestBackgroundRefresh: CodeProjectPullRequestBackgroundRefresh,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project?.type !== THREAD_ROUTE.checkout) return false;
     if ((project.pullRequestBackgroundRefresh ?? "disabled") === pullRequestBackgroundRefresh) {
       return true;
     }
@@ -496,7 +500,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     agentMerge: CodeProjectAgentMerge,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project?.type !== THREAD_ROUTE.checkout) return false;
     if ((project.agentMerge ?? "enabled") === agentMerge) return true;
     return execute(
       {
@@ -521,7 +525,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     ownToolchain: CodeProjectOwnToolchain,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project?.type !== THREAD_ROUTE.checkout) return false;
     if ((project.ownToolchain ?? "disabled") === ownToolchain) return true;
     return execute(
       {
@@ -546,7 +550,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     agentPullRequestComments: CodeProjectAgentPullRequestComments,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project?.type !== THREAD_ROUTE.checkout) return false;
     if ((project.agentPullRequestComments ?? "enabled") === agentPullRequestComments) return true;
     return execute(
       {
@@ -571,7 +575,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     agentDefaultBranchPush: CodeProjectAgentDefaultBranchPush,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project?.type !== THREAD_ROUTE.checkout) return false;
     if ((project.agentDefaultBranchPush ?? "disabled") === agentDefaultBranchPush) return true;
     return execute(
       {
@@ -599,7 +603,7 @@ export function useProjectController(options: ProjectControllerOptions) {
       | { readonly agentsMayUpdateIssues: boolean },
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project?.type !== THREAD_ROUTE.checkout) return false;
     const keep = "keepLinkedIssuesCurrent" in change;
     const enabled = keep ? change.keepLinkedIssuesCurrent : change.agentsMayUpdateIssues;
     // Agents may update linked issues reads as on until the person turns it off.
@@ -633,7 +637,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     statusFile: WorkProjectStatusFile,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "work") return false;
+    if (project?.type !== THREAD_ROUTE.folder) return false;
     if ((project.statusFile ?? "disabled") === statusFile) return true;
     return execute(
       {
@@ -721,7 +725,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     designSystem: DesignSystemChoice | null,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project === undefined || project.type === "chat") return false;
+    if (project === undefined || project.type === THREAD_ROUTE.text) return false;
     return execute(
       {
         kind: "change-project-design-system",
@@ -746,7 +750,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     linearTarget: ProjectLinearTarget | null,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project === undefined || project.type === "chat") return false;
+    if (project === undefined || project.type === THREAD_ROUTE.text) return false;
     return execute(
       {
         kind: "change-project-linear-target",
@@ -773,11 +777,12 @@ export function useProjectController(options: ProjectControllerOptions) {
     key?: DesktopRecipeKeyChange,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code" && project?.type !== "work") return false;
+    if (project?.type !== THREAD_ROUTE.checkout && project?.type !== THREAD_ROUTE.folder)
+      return false;
     return execute(
       {
         kind:
-          project.type === "work"
+          project.type === THREAD_ROUTE.folder
             ? "change-work-project-desktop-recipe"
             : "change-code-project-desktop-recipe",
         projectId,
@@ -801,7 +806,8 @@ export function useProjectController(options: ProjectControllerOptions) {
    */
   async function setHooks(projectId: ProjectId, hooks: ProjectHooks): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "work" && project?.type !== "code") return false;
+    if (project?.type !== THREAD_ROUTE.folder && project?.type !== THREAD_ROUTE.checkout)
+      return false;
     return execute(
       { kind: "set-project-hooks", projectId, expectedVersion: project.version, hooks },
       "Project hooks saved.",
@@ -813,11 +819,14 @@ export function useProjectController(options: ProjectControllerOptions) {
     actions: ReadonlyArray<ProjectAction>,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code" && project?.type !== "work") return false;
+    if (project?.type !== THREAD_ROUTE.checkout && project?.type !== THREAD_ROUTE.folder)
+      return false;
     return execute(
       {
         kind:
-          project.type === "code" ? "change-code-project-actions" : "change-work-project-actions",
+          project.type === THREAD_ROUTE.checkout
+            ? "change-code-project-actions"
+            : "change-work-project-actions",
         projectId,
         expectedVersion: project.version,
         actions,
@@ -833,7 +842,7 @@ export function useProjectController(options: ProjectControllerOptions) {
    */
   async function setWorkDeveloperTools(projectId: ProjectId, enabled: boolean): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "work") return false;
+    if (project?.type !== THREAD_ROUTE.folder) return false;
     if ((project.developerTools?.enabled ?? false) === enabled) return true;
     return execute(
       {
@@ -852,7 +861,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     providerPolicy: ProjectProviderPolicy,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project === undefined || project.type === "chat") return false;
+    if (project === undefined || project.type === THREAD_ROUTE.text) return false;
     const current = project.providerPolicy ?? { mode: "all" as const, providerInstanceIds: [] };
     if (
       current.mode === providerPolicy.mode &&
@@ -880,7 +889,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     enabled: boolean,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project === undefined || project.type === "chat") return false;
+    if (project === undefined || project.type === THREAD_ROUTE.text) return false;
     const crossProjectThreadReads = enabled ? "enabled" : "disabled";
     if (project.crossProjectThreadReads === crossProjectThreadReads) return true;
     return execute(
@@ -902,7 +911,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     providers: KeyProviderDriverKinds,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project === undefined || project.type === "chat") return false;
+    if (project === undefined || project.type === THREAD_ROUTE.text) return false;
     const current = project.nativeProviders ?? [];
     if (current.length === providers.length && current.every((kind) => providers.includes(kind))) {
       return true;
@@ -928,9 +937,9 @@ export function useProjectController(options: ProjectControllerOptions) {
     const projectId = decodeProjectId(crypto.randomUUID());
     const base = { projectId, expectedVersion: 0 as AggregateVersion, name, hostId };
     let command: Parameters<ProjectClient["executeProject"]>[0];
-    if (type === "chat") {
+    if (type === THREAD_ROUTE.text) {
       command = { kind: "create-chat-project", ...base };
-    } else if (type === "work") {
+    } else if (type === THREAD_ROUTE.folder) {
       if (receiptId === undefined) throw new Error("A native root selection is required.");
       command = {
         kind: "create-work-project",
@@ -987,7 +996,7 @@ export function useProjectController(options: ProjectControllerOptions) {
    * so the result is the Project to select, created or not.
    */
   async function ensureDefault(
-    type: "work" | "code",
+    type: FolderBoundRoute,
     hostId: HostId = LOCAL_HOST_ID,
   ): Promise<{ readonly projectId: ProjectId; readonly name: string } | undefined> {
     setErrorMessage(undefined);
@@ -1019,14 +1028,14 @@ export function useProjectController(options: ProjectControllerOptions) {
     title: string,
     hostId: HostId = LOCAL_HOST_ID,
   ): Promise<CreateScratchProjectOutcome> {
-    return createScratchFor("work", title, hostId);
+    return createScratchFor(THREAD_ROUTE.folder, title, hostId);
   }
 
   function createCodeScratch(
     title: string,
     hostId: HostId = LOCAL_HOST_ID,
-  ): Promise<CreateScratchProjectOutcome<"code">> {
-    return createScratchFor("code", title, hostId);
+  ): Promise<CreateScratchProjectOutcome<typeof THREAD_ROUTE.checkout>> {
+    return createScratchFor(THREAD_ROUTE.checkout, title, hostId);
   }
 
   /** Every thread started with No Project gets its own host-created folder. */
@@ -1040,7 +1049,7 @@ export function useProjectController(options: ProjectControllerOptions) {
       projectId,
       hostId,
       title: title.trim().slice(0, 200).trimEnd() || "Untitled thread",
-      ...(projectType === "code" ? { projectType } : {}),
+      ...(projectType === THREAD_ROUTE.checkout ? { projectType } : {}),
     };
     setErrorMessage(undefined);
     try {
@@ -1090,7 +1099,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     const project = projectById.get(projectId);
     if (
       project === undefined ||
-      project.type === "chat" ||
+      project.type === THREAD_ROUTE.text ||
       project.origin !== "scratch" ||
       project.lifecycle !== "active"
     ) {
@@ -1112,7 +1121,7 @@ export function useProjectController(options: ProjectControllerOptions) {
       if (fallbackClient.promoteScratchProject !== undefined) {
         promoted = await fallbackClient.promoteScratchProject({
           ...input,
-          ...(project.type === "code" ? { projectType: project.type } : {}),
+          ...(project.type === THREAD_ROUTE.checkout ? { projectType: project.type } : {}),
         });
       } else {
         const result = await fallbackClient.executeProject({
@@ -1144,7 +1153,11 @@ export function useProjectController(options: ProjectControllerOptions) {
     }
 
     let developerToolsWarning: string | undefined;
-    if (initializeGit && promoted.type === "work" && promoted.developerTools?.enabled !== true) {
+    if (
+      initializeGit &&
+      promoted.type === THREAD_ROUTE.folder &&
+      promoted.developerTools?.enabled !== true
+    ) {
       try {
         await fallbackClient.executeProject({
           kind: "change-work-project-developer-tools",
@@ -1227,7 +1240,7 @@ export function useProjectController(options: ProjectControllerOptions) {
 
   async function relink(projectId: ProjectId, receiptId: string): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project === undefined || project.type === "chat") return false;
+    if (project === undefined || project.type === THREAD_ROUTE.text) return false;
     return execute(
       {
         kind: "relink-project",
@@ -1250,7 +1263,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     confirmHomeFolder = false,
   ): Promise<ExtraFolderChange> {
     const project = projectById.get(projectId);
-    if (project === undefined || project.type === "chat") {
+    if (project === undefined || project.type === THREAD_ROUTE.text) {
       return {
         status: "refused",
         message: "Choose a Project with a folder before adding extra folders.",
@@ -1282,7 +1295,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     canonicalRoot: string,
   ): Promise<ProjectChange> {
     const project = projectById.get(projectId);
-    if (project === undefined || project.type === "chat") {
+    if (project === undefined || project.type === THREAD_ROUTE.text) {
       return {
         status: "refused",
         message: "Choose a Project with a folder before adding extra folders.",

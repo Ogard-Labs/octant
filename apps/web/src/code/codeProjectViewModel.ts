@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectType } from "@octant/contracts/projects";
 import type { MobileThreadViews } from "@octant/contracts/shell";
 import {
@@ -123,7 +125,7 @@ export interface ProjectViewPreferences {
   readonly filters: ProjectViewFilters;
 }
 
-export type ProjectViewMode = "code" | "work" | "all";
+export type ProjectViewMode = FolderBoundRoute | "all";
 
 export interface SharedProjectViews {
   readonly views: MobileThreadViews | undefined;
@@ -228,7 +230,8 @@ export function withSharedProjectViews(
     if (mode === "all" || filter.mode === "all") {
       const available = (projectIds ??= new Set(projects.map((project) => project.id)));
       if (!filter.projectIds.some((id) => available.has(id))) continue;
-    } else if ((filter.mode === "code") !== (mode === "code")) continue;
+    } else if ((filter.mode === THREAD_ROUTE.checkout) !== (mode === THREAD_ROUTE.checkout))
+      continue;
     const id = SHARED_VIEW_PREFIX + filter.id;
     views.push({
       icon: DEFAULT_CODE_PROJECT_VIEW_ICON,
@@ -254,12 +257,14 @@ export function withSharedProjectViews(
 
 function projectViewStorageKey(mode: ProjectViewMode): string {
   if (mode === "all") return ALL_PROJECT_VIEWS_STORAGE_KEY;
-  return mode === "code" ? CODE_PROJECT_VIEWS_STORAGE_KEY : WORK_PROJECT_VIEWS_STORAGE_KEY;
+  return mode === THREAD_ROUTE.checkout
+    ? CODE_PROJECT_VIEWS_STORAGE_KEY
+    : WORK_PROJECT_VIEWS_STORAGE_KEY;
 }
 
 function projectViewPreferencesStorageKey(mode: ProjectViewMode): string {
   if (mode === "all") return ALL_PROJECT_VIEW_PREFERENCES_STORAGE_KEY;
-  return mode === "code"
+  return mode === THREAD_ROUTE.checkout
     ? CODE_PROJECT_VIEW_PREFERENCES_STORAGE_KEY
     : WORK_PROJECT_VIEW_PREFERENCES_STORAGE_KEY;
 }
@@ -280,7 +285,7 @@ export function defaultCodeProjectViewState(): CodeProjectViewState {
 export function readCodeProjectViewState(
   storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
 ): CodeProjectViewState {
-  return readProjectViewState("code", storage);
+  return readProjectViewState(THREAD_ROUTE.checkout, storage);
 }
 
 export function readProjectViewState(
@@ -297,8 +302,8 @@ export function readProjectViewState(
     return normalizeCodeProjectViewState(saved);
   }
   return combineProjectViews(
-    readProjectViewState("code", storage),
-    readProjectViewState("work", storage),
+    readProjectViewState(THREAD_ROUTE.checkout, storage),
+    readProjectViewState(THREAD_ROUTE.folder, storage),
   );
 }
 
@@ -306,7 +311,7 @@ export function writeCodeProjectViewState(
   state: CodeProjectViewState,
   storage: Pick<Storage, "setItem"> | undefined = defaultStorage(),
 ): void {
-  writeProjectViewState("code", state, storage);
+  writeProjectViewState(THREAD_ROUTE.checkout, state, storage);
 }
 
 export function writeProjectViewState(
@@ -374,8 +379,8 @@ export function readProjectViewPreferences(
   if (mode !== "all") return defaultProjectViewPreferences();
   return {
     filters: combineProjectViewFilters(
-      readProjectViewPreferences("code", storage).filters,
-      readProjectViewPreferences("work", storage).filters,
+      readProjectViewPreferences(THREAD_ROUTE.checkout, storage).filters,
+      readProjectViewPreferences(THREAD_ROUTE.folder, storage).filters,
     ),
   };
 }
@@ -634,7 +639,10 @@ function normalizeView(value: unknown): CodeProjectView | undefined {
     icon: icon ?? DEFAULT_CODE_PROJECT_VIEW_ICON,
     color: color ?? DEFAULT_CODE_PROJECT_VIEW_COLOR,
     ...(record.id.startsWith(SHARED_VIEW_PREFIX) &&
-    (mode === "all" || mode === "code" || mode === "work" || mode === "chat")
+    (mode === "all" ||
+      mode === THREAD_ROUTE.checkout ||
+      mode === THREAD_ROUTE.folder ||
+      mode === THREAD_ROUTE.text)
       ? { sharedMode: mode }
       : {}),
     ...(legacyFilters === undefined ? {} : { filters }),

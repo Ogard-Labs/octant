@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { compactRelativeTimeLabel, elapsedLabel } from "../lib/relativeTime";
 import {
   PULL_REQUEST_PRESENTATION,
@@ -21,7 +22,10 @@ export function pullRequestListId(owner: string, name: string, number: number): 
 }
 
 /** Reads on this computer can only deduplicate a thread of the same kind. */
-export function threadListId(threadId: string, mode: WorkingNowRow["mode"] = "code"): string {
+export function threadListId(
+  threadId: string,
+  mode: WorkingNowRow["mode"] = THREAD_ROUTE.checkout,
+): string {
   return `thread:${mode}:${threadId}`;
 }
 

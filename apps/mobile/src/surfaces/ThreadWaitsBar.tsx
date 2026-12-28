@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
@@ -95,7 +96,7 @@ function pullRequestEntry(wait: PullRequestWait, index: number, threadId: string
         testID: `mobile-thread-wait-pr-stop-${String(index)}`,
         command: {
           kind: "stop-pull-request-wait",
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: decodeThreadId(threadId),
           wait: wait.kind === "watch" ? "watch" : "auto-fix",
           target,

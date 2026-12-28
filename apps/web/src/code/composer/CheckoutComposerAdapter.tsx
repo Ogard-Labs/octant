@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useProjectDeveloperControls } from "../../projects/projectDeveloperControls";
 import { useArtifactCommandRequest } from "../../composer/artifactCommands";
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
@@ -168,7 +169,10 @@ export interface CheckoutComposerAdapterProps {
   readonly projectId?: ProjectId;
   /** The create path can bind a private scratch folder on send. */
   readonly allowNoProject?: boolean;
-  readonly draftProject?: Extract<ProjectSummary, { readonly type: "code" }> | null;
+  readonly draftProject?: Extract<
+    ProjectSummary,
+    { readonly type: typeof THREAD_ROUTE.checkout }
+  > | null;
   /** False when the server says the selected Code Project is unavailable. */
   readonly projectAvailable?: boolean;
   readonly projectName?: string;
@@ -447,7 +451,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
     ...(serverReach === undefined ? {} : { serverReach }),
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: props.projectId ?? null,
     ...(selectedFamily === undefined ? {} : { providerFamily: selectedFamily }),
     ...(storedExtensionReceipts.length === 0 ? {} : { initialReceipts: storedExtensionReceipts }),
@@ -595,13 +599,13 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
   });
   const providerMentions = useThreadProviderMentions(providerGroups, {
     kind: "draft",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: isServer ? undefined : props.projectId,
     providerInstanceId: props.selectedProviderInstanceId,
     executionPolicy,
   });
   const atMenu = useComposerAtMenu({
-    agentScope: isServer ? undefined : { mode: "code", projectId: props.projectId },
+    agentScope: isServer ? undefined : { mode: THREAD_ROUTE.checkout, projectId: props.projectId },
     modelGroups: isServer ? undefined : props.providerGroups,
     provider: providerMentions,
     textarea: () => textareaRef.current,
@@ -799,7 +803,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
     !worktreeUnavailable &&
     serverRefusal === undefined;
   const stash = useNewTaskComposerStash({
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
     host: hostId,
     projectId: props.projectId,
@@ -1223,7 +1227,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
       const staged = images.filesForSend();
       const stays = startsInBackground && (how === "stay" || fanningOut);
       const sentPrompt = sent;
-      const draftGeneration = drafts?.generation(draftScope ?? "code");
+      const draftGeneration = drafts?.generation(draftScope ?? THREAD_ROUTE.checkout);
       const resolveSemanticBranch = async (): Promise<string> => {
         if (
           (workspace !== "managed-worktree" && !fanningOut) ||
@@ -1313,7 +1317,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
             const created = await props.onCreateThread(input(threadMentionIds, branchIntent));
             // A refused creation may mean the branch name was taken meanwhile.
             if (created === false) loadBranchNames();
-            else if (draftGeneration === drafts?.generation(draftScope ?? "code"))
+            else if (draftGeneration === drafts?.generation(draftScope ?? THREAD_ROUTE.checkout))
               images.consume(staged);
             // A new thread starts at Use Settings: the choice leaves with the
             // thread that was started with it.
@@ -1334,7 +1338,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
       const sentSource = props.stashSource?.current;
       stayStarts.enqueue(
         {
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           projectId: props.projectId,
           prompt: sentPrompt,
           images: staged,
@@ -1667,7 +1671,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
         : { lastSelectedHealthyHostId: props.lastSelectedHealthyHostId })}
       {...(props.viewScope === undefined ? {} : { viewScope: props.viewScope })}
       {...(props.onSelectHost === undefined ? {} : { onSelectHost: props.onSelectHost })}
-      requiredCapability="code"
+      requiredCapability={THREAD_ROUTE.checkout}
     />
   );
   return (
@@ -1988,7 +1992,8 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
                   if (attachFromTransfer(event.clipboardData)) event.preventDefault();
                 }}
                 placeholder={
-                  props.placeholder ?? draftThreadModePresentation("code").composerPlaceholder
+                  props.placeholder ??
+                  draftThreadModePresentation(THREAD_ROUTE.checkout).composerPlaceholder
                 }
                 ref={textareaRef}
                 value={prompt}
@@ -2054,7 +2059,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
                   ariaLabel="Provider and model"
                   groups={providerGroups}
                   projectScope={{
-                    mode: "code",
+                    mode: THREAD_ROUTE.checkout,
                     projectId: isServer ? undefined : props.projectId,
                     executionPolicy,
                   }}

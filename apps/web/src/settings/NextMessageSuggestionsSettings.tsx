@@ -1,10 +1,15 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NextMessageSuggestionsSetting } from "@octant/contracts/shell";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow } from "./primitives";
 
-const ALL_MODES: ReadonlyArray<ThreadRoute> = ["chat", "work", "code"];
+const ALL_MODES: ReadonlyArray<ThreadRoute> = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+];
 
 const MODE_ROWS: Readonly<
   Record<
@@ -12,17 +17,17 @@ const MODE_ROWS: Readonly<
     { readonly label: string; readonly where: string; readonly settingId: string }
   >
 > = {
-  chat: {
+  [THREAD_ROUTE.text]: {
     label: "Suggest my next message",
     where: "in text conversations",
     settingId: "next-message-suggestions-chat",
   },
-  work: {
+  [THREAD_ROUTE.folder]: {
     label: "Suggest my next message",
     where: "in folder threads",
     settingId: "next-message-suggestions-work",
   },
-  code: {
+  [THREAD_ROUTE.checkout]: {
     label: "In general threads",
     where: "in general threads",
     settingId: "next-message-suggestions-code",
@@ -74,7 +79,7 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
           }
         />
       </SettingRow>
-      <NextMessageSuggestionsModeSetting {...props} mode="code" />
+      <NextMessageSuggestionsModeSetting {...props} mode={THREAD_ROUTE.checkout} />
     </>
   );
 }

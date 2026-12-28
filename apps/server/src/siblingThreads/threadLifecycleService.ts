@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -533,7 +533,7 @@ export function createCheckoutThreadLifecyclePort(
   };
 
   const queueScopeOf = (threadId: ThreadId): ThreadMessageQueueScope => ({
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: decodeMentionableThreadId(String(threadId)),
   });
 
@@ -734,7 +734,7 @@ export function createCheckoutThreadLifecyclePort(
             requestId: decodeQueueRequestId(deps.uuid()),
             expectedVersion: decodeAggregateVersion(snap.version),
             messageId,
-            payload: { mode: "code", prompt: promptText },
+            payload: { mode: THREAD_ROUTE.checkout, prompt: promptText },
             ...(input.mode === "queue" ? { timing: "next-turn" as const } : {}),
           },
           prepared.sender,
@@ -816,7 +816,7 @@ export function createCheckoutThreadLifecyclePort(
               requestId: decodeQueueRequestId(deps.uuid()),
               expectedVersion: decodeAggregateVersion(snap.version),
               messageId,
-              payload: { mode: "code", prompt: promptText },
+              payload: { mode: THREAD_ROUTE.checkout, prompt: promptText },
               timing: "next-turn",
             },
             prepared.sender,

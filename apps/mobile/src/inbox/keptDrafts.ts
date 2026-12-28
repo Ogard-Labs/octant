@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Option, Schema } from "effect";
 import { SideChatDraftReturnReferences } from "@octant/contracts";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
@@ -17,7 +18,11 @@ interface StoredDraft extends KeptDraft {
   readonly keyId: string;
 }
 
-const MODES: ReadonlySet<unknown> = new Set<DraftMode>(["chat", "work", "code"]);
+const MODES: ReadonlySet<unknown> = new Set<DraftMode>([
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+]);
 const isText = (value: unknown): value is string => typeof value === "string";
 
 /** Draft keys begin with the computer's key and id, which binds them to it. */
@@ -106,7 +111,9 @@ function asDraft(value: unknown): StoredDraft | undefined {
     ...(files === undefined || files.length === 0 ? {} : { fileMentions: files }),
     ...(returns === undefined || returns.length === 0 ? {} : { sideChatReturns: returns }),
     ...(MODES.has(mode) ? { mode: mode as DraftMode } : {}),
-    ...(isText(projectId) && (mode === "work" || mode === "code") ? { projectId } : {}),
+    ...(isText(projectId) && (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout)
+      ? { projectId }
+      : {}),
     ...(pending !== undefined && isText(pending.words) && isText(pending.id)
       ? { unanswered: { words: pending.words, id: pending.id } }
       : {}),

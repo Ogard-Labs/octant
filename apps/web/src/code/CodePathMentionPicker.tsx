@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createFileMentionClient,
   type CodeFileListingClient,
@@ -116,7 +117,7 @@ export function useCodePathMentions(options: CodePathMentionsOptions): CodePathM
       try {
         const hits = await mentionClient.complete(
           decodeFileMentionRequestId(globalThis.crypto.randomUUID()),
-          { mode: "code", threadId: mentionThreadId, checkoutId: mentionCheckoutId },
+          { mode: THREAD_ROUTE.checkout, threadId: mentionThreadId, checkoutId: mentionCheckoutId },
           debouncedMention.query,
           controller.signal,
         );

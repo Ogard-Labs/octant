@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunParentThreadId,
   type NativeHarnessRouteDecision,
@@ -145,7 +146,8 @@ export function agentRunDelegationGates(
     // Shield reviews a Code helper's prompts in its own worktree; a Work
     // helper's prompts reach its person, so none keeps Shield.
     shieldReviewsHelpers: (target) =>
-      scope.mode === "code" && host.shieldReviewsAsAuto(scope.parentThreadId, target),
+      scope.mode === THREAD_ROUTE.checkout &&
+      host.shieldReviewsAsAuto(scope.parentThreadId, target),
     routing: {
       // A coordinator's own choice for a role is read before the Project's,
       // for its helpers and for those of the workers it started.

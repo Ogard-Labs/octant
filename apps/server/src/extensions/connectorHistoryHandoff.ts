@@ -1,4 +1,9 @@
-import { THREAD_STREAM_BY_ROUTE, ThreadStream } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import {
+  type FolderBoundRoute,
+  THREAD_STREAM_BY_ROUTE,
+  ThreadStream,
+} from "@octant/contracts/thread-route";
 import {
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
@@ -33,8 +38,11 @@ export const CONNECTOR_HISTORY_HANDOFF_REFUSAL =
   "This provider has no permission to receive the conversation's connector data. Review sharing in the connector's settings or start a fresh conversation.";
 
 type HistoryPoint =
-  | { readonly mode: "chat"; readonly id: string; readonly sourceVersion: number }
-  | { readonly mode: "work" | "code"; readonly id: string };
+  | { readonly mode: typeof THREAD_ROUTE.text; readonly id: string; readonly sourceVersion: number }
+  | {
+      readonly mode: FolderBoundRoute;
+      readonly id: string;
+    };
 
 interface HistoryScope {
   readonly through?: HistoryPoint;
@@ -116,15 +124,21 @@ export function connectorHistoryAncestor(
   if (branch !== undefined)
     return {
       threadId: branch.threadId,
-      through: { mode: "chat", id: branch.turnId, sourceVersion: branch.sourceVersion },
+      through: { mode: THREAD_ROUTE.text, id: branch.turnId, sourceVersion: branch.sourceVersion },
       copiedTurnCount: branch.carriedTurnCount,
     };
   const code = readers.code(decodeThreadId(threadId))?.forkedFrom;
   if (code !== undefined)
-    return { threadId: code.threadId, through: { mode: "code", id: code.throughOperationId } };
+    return {
+      threadId: code.threadId,
+      through: { mode: THREAD_ROUTE.checkout, id: code.throughOperationId },
+    };
   const work = readers.work(decodeThreadId(threadId))?.forkedFrom;
   if (work !== undefined)
-    return { threadId: work.threadId, through: { mode: "work", id: work.throughRequestId } };
+    return {
+      threadId: work.threadId,
+      through: { mode: THREAD_ROUTE.folder, id: work.throughRequestId },
+    };
   return undefined;
 }
 
@@ -259,7 +273,7 @@ function historyEnd(connection: SqliteConnection, slice: HistorySlice): number |
   if (point === undefined) return before;
   let row: unknown;
   switch (point.mode) {
-    case "chat":
+    case THREAD_ROUTE.text:
       row = connection
         .prepare(`
         SELECT MAX(global_sequence) AS sequence FROM event_journal
@@ -270,7 +284,7 @@ function historyEnd(connection: SqliteConnection, slice: HistorySlice): number |
       `)
         .get(slice.threadId, before, point.sourceVersion, point.id, point.id);
       break;
-    case "work":
+    case THREAD_ROUTE.folder:
       row = connection
         .prepare(`
         SELECT MAX(global_sequence) AS sequence FROM event_journal
@@ -280,7 +294,7 @@ function historyEnd(connection: SqliteConnection, slice: HistorySlice): number |
       `)
         .get(point.id, before, slice.threadId);
       break;
-    case "code":
+    case THREAD_ROUTE.checkout:
       row = connection
         .prepare(`
         SELECT MAX(global_sequence) AS sequence FROM event_journal
@@ -343,7 +357,7 @@ function inheritedPoint(
 ): HistoryPoint | undefined {
   const inherited = ancestor.through;
   // A fork made from a copied turn can end earlier than its parent's own fork.
-  if (slice.through?.mode === "work" && inherited.mode === "work") {
+  if (slice.through?.mode === THREAD_ROUTE.folder && inherited.mode === THREAD_ROUTE.folder) {
     const copy = connection
       .prepare(`
       SELECT json_extract(payload_json, '$.carriedFrom.requestId') AS source
@@ -358,11 +372,11 @@ function inheritedPoint(
       "source" in copy &&
       typeof copy.source === "string"
     )
-      return { mode: "work", id: copy.source };
+      return { mode: THREAD_ROUTE.folder, id: copy.source };
   }
   if (
-    slice.through?.mode === "chat" &&
-    inherited.mode === "chat" &&
+    slice.through?.mode === THREAD_ROUTE.text &&
+    inherited.mode === THREAD_ROUTE.text &&
     ancestor.copiedTurnCount !== undefined
   ) {
     // The branch journals its copied prefix first, in the source's visible order.
@@ -418,7 +432,7 @@ function deliveredMerges(
       return undefined;
     merges.push({
       threadId: row.source,
-      through: { mode: "code", id: row.turn },
+      through: { mode: THREAD_ROUTE.checkout, id: row.turn },
       before: sequence,
     });
   }

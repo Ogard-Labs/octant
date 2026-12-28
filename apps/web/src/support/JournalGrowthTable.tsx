@@ -1,3 +1,4 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import { useEffect, useState, type ReactNode } from "react";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type { JournalGrowth } from "@octant/contracts";
@@ -144,7 +145,7 @@ function JournalGrowthFold(props: {
 /** The host counts all threads together. Earlier hosts can still report the individual scopes. */
 function kindName(kind: string): string {
   let name = kind;
-  for (const mode of ["chat", "work", "code"] as const) {
+  for (const mode of THREAD_ROUTES) {
     if (!kind.startsWith(mode + "-")) continue;
     name = kind.slice(mode.length + 1);
     if (name === "thread") return THREAD_SCOPE_LABEL[mode];

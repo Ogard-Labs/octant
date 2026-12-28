@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { personDecides } from "./hostAnswer";
@@ -96,7 +96,7 @@ export type BrowserCredentialCandidateList = typeof BrowserCredentialCandidateLi
 export const BrowserCredentialTarget = Schema.Struct({
   contextId: BrowserContextId,
   threadId: BrowserThreadId,
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
   projectId: ProjectId,
   profile: BrowserProfile,
   topOrigin: BrowserCredentialOrigin,
@@ -135,7 +135,7 @@ export type BrowserCredentialGrant = typeof BrowserCredentialGrant.Type;
 const Context = {
   contextId: BrowserContextId,
   threadId: BrowserThreadId,
-  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+  mode: FolderBoundRoute,
 };
 export const BrowserCredentialCommand = Schema.Union([
   Schema.Struct({

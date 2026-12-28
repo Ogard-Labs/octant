@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createFileMentionClient, type FileMentionClient } from "@octant/client-runtime";
 import {
   decodeFileMentionRequestId,
@@ -72,7 +73,7 @@ export function useWorkFileMentions(options: WorkFileMentionsOptions): WorkFileM
 
   const scope = useMemo((): FileMentionScope | undefined => {
     if (options.threadId === undefined) return undefined;
-    return { mode: "work", threadId: options.threadId };
+    return { mode: THREAD_ROUTE.folder, threadId: options.threadId };
   }, [options.threadId]);
 
   useEffect(() => {

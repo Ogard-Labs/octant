@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { HostId } from "@octant/contracts/host";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeWorkspaceTabId, type WorkspaceTab } from "@octant/contracts/shell";
@@ -20,6 +21,6 @@ export function threadSurface(
     threadId,
     title,
     mode,
-    ...(mode === "chat" || hostId === undefined ? {} : { hostId }),
+    ...(mode === THREAD_ROUTE.text || hostId === undefined ? {} : { hostId }),
   };
 }

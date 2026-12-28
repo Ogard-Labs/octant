@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import {
   decodeDesktopMachineId,
@@ -29,7 +30,7 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
 
-type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
+type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 export interface ProjectDesktopRecipeSectionProps {
   readonly project: DesktopRecipeProjectSummary;

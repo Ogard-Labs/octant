@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ForgeAccount } from "@octant/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
@@ -395,7 +396,7 @@ export function PullRequestsScreen(props: {
         const found = threadRows.find(
           (entry) =>
             entry.hostId === pullRequest.hostId &&
-            entry.mode === "code" &&
+            entry.mode === THREAD_ROUTE.checkout &&
             entry.threadId === String(linked.threadId),
         );
         if (found !== undefined) return found;

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   createHash,
@@ -1044,11 +1045,11 @@ export class AgentAccessService {
     for (const projectId of scope.projects) {
       const type = this.#options.projectType(String(projectId));
       if (type === undefined) return `No active Project has the id ${String(projectId)}.`;
-      if (type !== "chat" && !scope.modes.includes(type)) {
+      if (type !== THREAD_ROUTE.text && !scope.modes.includes(type)) {
         return `A ${type} Project needs the ${type} mode in the grant.`;
       }
     }
-    if (scope.projects.length === 0 && scope.modes.some((mode) => mode !== "chat")) {
+    if (scope.projects.length === 0 && scope.modes.some((mode) => mode !== THREAD_ROUTE.text)) {
       return "Grant access to at least one Project to include folder or general threads.";
     }
     return undefined;

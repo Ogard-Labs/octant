@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ThreadWithCheckout,
   CheckoutSettings,
@@ -67,11 +68,11 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
           : {
               default: {
                 mode: defaultPermissionModeFor({
-                  project: project?.type === "code" ? project : undefined,
+                  project: project?.type === THREAD_ROUTE.checkout ? project : undefined,
                   settings,
                 }),
                 scope:
-                  project?.type === "code" &&
+                  project?.type === THREAD_ROUTE.checkout &&
                   (project.defaultPermissionMode !== undefined ||
                     project.codeAccessPersistence === "project-default" ||
                     !levelWithinProjectLimit(
@@ -89,7 +90,7 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
     if (thread === undefined) return undefined;
     const onServer = deps.holdsServerFolderThread?.(thread) === true;
     const local = onServer ? undefined : deps.project(thread.projectId);
-    const project = local?.type === "work" ? local : undefined;
+    const project = local?.type === THREAD_ROUTE.folder ? local : undefined;
     if (!onServer && project?.lifecycle !== "active") return undefined;
     const settings = deps.folderSettings();
     const access = deps.runningWork(id) ?? thread.access;

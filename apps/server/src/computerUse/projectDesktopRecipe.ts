@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { DesktopLeaseOwner, DesktopRecipe, Project, ProjectId } from "@octant/contracts";
 
 /**
@@ -14,13 +15,15 @@ export function readProjectDesktopRecipe(input: {
   readonly readProject: (projectId: ProjectId) => Project | undefined;
 }): DesktopRecipe | undefined {
   const projectId =
-    input.owner.mode === "code"
+    input.owner.mode === THREAD_ROUTE.checkout
       ? input.checkoutThreadProject(input.owner.threadId)
       : input.folderThreadProject?.(input.owner.threadId);
   if (projectId === undefined) return undefined;
   const project = input.readProject(projectId);
   if (project === undefined || project.lifecycle !== "active") return undefined;
-  if (input.owner.mode === "code" && project.type === "code") return project.desktopRecipe;
-  if (input.owner.mode === "work" && project.type === "work") return project.desktopRecipe;
+  if (input.owner.mode === THREAD_ROUTE.checkout && project.type === THREAD_ROUTE.checkout)
+    return project.desktopRecipe;
+  if (input.owner.mode === THREAD_ROUTE.folder && project.type === THREAD_ROUTE.folder)
+    return project.desktopRecipe;
   return undefined;
 }

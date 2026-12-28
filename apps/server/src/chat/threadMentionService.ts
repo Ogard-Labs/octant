@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   prepareSideChatReturnedText,
   readSideChatReturnAnswer,
@@ -400,7 +400,7 @@ export class ThreadMentionService {
     windowId: WindowId,
     threadIds: ReadonlyArray<MentionableThreadId>,
   ): Promise<ReadonlyArray<ThreadMentionDirectoryThread>> {
-    const directory = this.#directories.find((candidate) => candidate.mode === "chat");
+    const directory = this.#directories.find((candidate) => candidate.mode === THREAD_ROUTE.text);
     if (directory === undefined || threadIds.length === 0) return [];
     const allowed = new Set(threadIds.map((threadId) => String(threadId)));
     // A sidecar is not mentionable, so it is not a dialogue target either:
@@ -930,14 +930,14 @@ export function createFolderlessThreadMentionDirectory(input: {
   readonly projectLabel?: (projectId: string) => string | undefined;
 }): ThreadMentionDirectory {
   return {
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     async listOpenable() {
       const bootstrap = await input.bootstrap();
       return bootstrap.threads
         .filter((thread) => thread.lifecycle === "active" && thread.toolsOff !== true)
         .map((thread) => ({
           threadId: decodeMentionableThreadId(String(thread.id)),
-          mode: "chat" as const,
+          mode: THREAD_ROUTE.text,
           title: thread.title,
           placement: threadPlacement(thread.projectId, input.projectLabel),
           ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
@@ -1133,14 +1133,14 @@ export function createFolderThreadMentionDirectory(input: {
   readonly projectLabel?: (projectId: string) => string | undefined;
 }): ThreadMentionDirectory {
   return {
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     async listOpenable(windowId) {
       const bootstrap = await input.bootstrap(windowId);
       return bootstrap.threads
         .filter((thread) => thread.lifecycle === "active")
         .map((thread) => ({
           threadId: decodeMentionableThreadId(String(thread.id)),
-          mode: "work" as const,
+          mode: THREAD_ROUTE.folder,
           title: thread.title,
           placement: threadPlacement(thread.projectId, input.projectLabel),
           ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
@@ -1249,14 +1249,14 @@ export function createCheckoutThreadMentionDirectory(input: {
   readonly projectLabel?: (projectId: string) => string | undefined;
 }): ThreadMentionDirectory {
   return {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     async listOpenable(windowId) {
       const bootstrap = await input.bootstrap(windowId);
       return bootstrap.threads
         .filter((thread) => thread.lifecycle !== "archived")
         .map((thread) => ({
           threadId: decodeMentionableThreadId(String(thread.id)),
-          mode: "code" as const,
+          mode: THREAD_ROUTE.checkout,
           title: thread.title,
           placement: threadPlacement(thread.projectId, input.projectLabel),
           ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),

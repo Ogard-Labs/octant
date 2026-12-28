@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ConflictScope } from "./BoardBranchConflicts";
 import { useBoardBranchPreview, type PreviewBranches } from "./BoardBranchPreview";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -356,7 +357,7 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
         }}
         onOpenThread={onOpenThread}
         onSettle={settleListed({
-          mode: "binding" in card ? "work" : "code",
+          mode: "binding" in card ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
           threadId: String(card.threadId),
         })}
         title={card.title}

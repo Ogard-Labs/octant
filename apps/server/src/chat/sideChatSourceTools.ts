@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_SIDE_CHAT_TOOL_LIST_ENTRIES,
   MAX_SIDE_CHAT_TOOL_READ_CHARACTERS,
@@ -89,12 +91,12 @@ export type SideChatWorkFileRead =
 
 export type SideChatFileSource =
   | {
-      readonly mode: "code";
+      readonly mode: typeof THREAD_ROUTE.checkout;
       readonly threadId: ThreadId;
       readonly reads: SideChatCodeSourceReads;
     }
   | {
-      readonly mode: "work";
+      readonly mode: typeof THREAD_ROUTE.folder;
       readonly threadId: ThreadId;
       readonly reads: SideChatWorkSourceReads;
     };
@@ -152,7 +154,7 @@ export function createSideChatSourceTools(input: {
       }
       const source = input.source;
       try {
-        if (source.mode === "code") {
+        if (source.mode === THREAD_ROUTE.checkout) {
           const checkout = await availableCheckout(source, sleep, signal);
           if (checkout === undefined) {
             return refused(
@@ -171,7 +173,7 @@ export function createSideChatSourceTools(input: {
 
 /** The read-only tools a Side Chat about a thread of this mode is offered. */
 export function sideChatSourceToolDefinitions(
-  mode: "code" | "work",
+  mode: FolderBoundRoute,
 ): ReadonlyArray<ProviderToolDefinition> {
   const list: ProviderToolDefinition = {
     name: SIDE_CHAT_LIST_FILES_TOOL_NAME,
@@ -207,7 +209,7 @@ export function sideChatSourceToolDefinitions(
       additionalProperties: false,
     },
   };
-  if (mode === "work") return [list, read];
+  if (mode === THREAD_ROUTE.folder) return [list, read];
   const search: ProviderToolDefinition = {
     name: SIDE_CHAT_SEARCH_FILES_TOOL_NAME,
     description:
@@ -234,7 +236,7 @@ const CHECKOUT_WAIT_ATTEMPTS = 20;
 const CHECKOUT_WAIT_INTERVAL_MS = 250;
 
 async function availableCheckout(
-  source: Extract<SideChatFileSource, { mode: "code" }>,
+  source: Extract<SideChatFileSource, { mode: typeof THREAD_ROUTE.checkout }>,
   sleep: (milliseconds: number) => Promise<void>,
   signal: AbortSignal | undefined,
 ): Promise<CodeCheckoutId | undefined> {
@@ -248,7 +250,7 @@ async function availableCheckout(
 }
 
 async function executeCode(
-  source: Extract<SideChatFileSource, { mode: "code" }>,
+  source: Extract<SideChatFileSource, { mode: typeof THREAD_ROUTE.checkout }>,
   checkoutId: CodeCheckoutId,
   name: string,
   args: ReadonlyMap<string, unknown>,
@@ -340,7 +342,7 @@ async function executeCode(
 const MAX_SIDE_CHAT_CODE_READ_BYTES = 2 * 1024 * 1024;
 
 async function executeWork(
-  source: Extract<SideChatFileSource, { mode: "work" }>,
+  source: Extract<SideChatFileSource, { mode: typeof THREAD_ROUTE.folder }>,
   name: string,
   args: ReadonlyMap<string, unknown>,
   signal: AbortSignal | undefined,

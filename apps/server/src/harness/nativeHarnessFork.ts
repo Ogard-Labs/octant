@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeProviderSessionId,
   type CheckoutConversationTurn,
@@ -173,7 +174,7 @@ export async function seedCodeForkHarnessSession(
     transcript === undefined ||
     String(transcript.binding.instanceId) !== String(input.fork.providerInstanceId) ||
     String(transcript.binding.modelId) !== String(input.fork.modelId) ||
-    transcript.binding.mode !== "code"
+    transcript.binding.mode !== THREAD_ROUTE.checkout
   ) {
     return undefined;
   }
@@ -193,7 +194,7 @@ export async function seedCodeForkHarnessSession(
       instanceId: transcript.binding.instanceId,
       modelId: transcript.binding.modelId,
       projectRoot: input.checkoutRoot,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
     },
     { sessionId: sourceSession, turns: prefix.turns },
   );

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { EventEnvelope } from "@octant/contracts";
 import {
   SCRIPTED_WORKFLOW_AGGREGATE_TYPES,
@@ -207,10 +208,10 @@ export class ScriptedWorkflowProjection implements Projection {
     entry.folded = undefined;
     if (decoded.name === "launch-claimed") {
       const identity = decoded.payload.identity;
-      if (identity.mode === "work") {
+      if (identity.mode === THREAD_ROUTE.folder) {
         this.#identities.set(`work-request:${identity.requestId}`, runId);
         this.#identities.set(`work-turn:${identity.turnId}`, runId);
-      } else if (identity.mode === "code") {
+      } else if (identity.mode === THREAD_ROUTE.checkout) {
         this.#identities.set(`code-operation:${identity.operationId}`, runId);
       }
     }

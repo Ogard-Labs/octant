@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   localHostDisplayName,
   readRemoteSessionStanding,
@@ -46,7 +47,7 @@ const PairComputer = lazy(() =>
     default: module.PairedComputersSettingsSection,
   })),
 );
-type CodeProject = Extract<ProjectSummary, { readonly type: "code" }>;
+type CodeProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
 
 interface DestinationProps {
   readonly host: FederatedHostLifecycleSnapshot;
@@ -159,7 +160,7 @@ function ReadyComputer({
   // for unconnected folders, but never overrides contradictory Git identities.
   const matches = reading.active.filter(
     (other): other is CodeProject =>
-      other.type === "code" &&
+      other.type === THREAD_ROUTE.checkout &&
       other.lifecycle === "active" &&
       canLinkProjects(project, other) &&
       (link
@@ -330,7 +331,8 @@ export default function CodeDraftComputer(props: {
                           project={props.project}
                           capable={props.hosts.some(
                             (item) =>
-                              item.hostId === host.hostId && item.capabilities.includes("code"),
+                              item.hostId === host.hostId &&
+                              item.capabilities.includes(THREAD_ROUTE.checkout),
                           )}
                           blocked={props.hasLocalContext}
                         />

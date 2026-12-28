@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { actsAsHostPerson, type PrincipalKind } from "./remoteAccessPolicy";
 import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type {
@@ -142,7 +143,8 @@ export function decideDebugSessionStart(
   }
   // The component kind is Code only, and Chat and Work have no checkout a
   // session could run in.
-  if (request.mode !== "code") return { status: "refused", reason: "mode-prohibited" };
+  if (request.mode !== THREAD_ROUTE.checkout)
+    return { status: "refused", reason: "mode-prohibited" };
   if (request.posture === "plan") return { status: "refused", reason: "plan-read-only" };
   // Starting runs the program on the host. Only the host's own person, at the
   // machine or on a device they paired, or the thread's agent at the thread's

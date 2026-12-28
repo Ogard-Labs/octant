@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ClosedToolCatalogEntry,
   ExtensionCapability,
@@ -223,7 +224,7 @@ export function resolveToolCall(input: ToolCallPolicyInput): ToolCallPolicyDecis
     mode: input.mode,
   });
   const asksNobody =
-    input.mode !== "chat" &&
+    input.mode !== THREAD_ROUTE.text &&
     guardrail.status === "supported" &&
     guardrail.outsideContent === "recorded";
   const outsideContentGates = input.thread.externalContentIngested && !asksNobody;

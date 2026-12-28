@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { mobileThreadShelf } from "./threadArrangement";
@@ -122,7 +123,7 @@ export function activityPullRequests(
     group.rows.flatMap((row) => {
       const pull = row.pullRequests;
       if (
-        row.mode !== "code" ||
+        row.mode !== THREAD_ROUTE.checkout ||
         !pull ||
         (pull.state !== "open" && pull.state !== "draft") ||
         hidden.get(row.hostId)?.includes("pullRequest")

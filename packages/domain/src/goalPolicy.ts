@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AggregateVersion,
   ThreadGoal,
@@ -172,7 +174,7 @@ export function applyThreadGoalCommand(
   aggregate: GoalAggregate,
   command: ThreadGoalCommand,
   now: UtcTimestamp,
-  mode?: "code" | "work",
+  mode?: FolderBoundRoute,
 ): GoalAggregate {
   switch (command.kind) {
     case "create-thread-goal": {
@@ -290,7 +292,11 @@ export function applyThreadGoalCommand(
       assertVersion(current, command.expectedVersion);
       if (current.status === "complete")
         reject("goal-already-complete", "Goal is already complete.");
-      if (mode === "code" && current.criteria?.length && !threadGoalCriteriaMet(current)) {
+      if (
+        mode === THREAD_ROUTE.checkout &&
+        current.criteria?.length &&
+        !threadGoalCriteriaMet(current)
+      ) {
         reject("criteria-not-met", "Meet every goal criterion before marking the goal complete.");
       }
       const evidence: ReadonlyArray<ThreadGoalEvidenceRef> = [

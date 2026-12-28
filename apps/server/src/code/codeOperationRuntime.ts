@@ -1,4 +1,5 @@
 import {
+  THREAD_ROUTE,
   THREAD_NAVIGATION_TOPIC,
   THREAD_COMMAND,
   THREAD_PROTOCOL,
@@ -2018,7 +2019,7 @@ export function createCodeOperationRuntime(
     githubLaunch: (projectId) =>
       projectGithubLaunch(() => {
         const project = options.readProject?.(projectId);
-        return project?.type === "code" ? project.githubProfile : undefined;
+        return project?.type === THREAD_ROUTE.checkout ? project.githubProfile : undefined;
       }, options.githubAccounts)(new AbortController().signal),
     inheritedEnvironment: options.inheritedEnvironment ?? process.env,
     credentials: {
@@ -2351,7 +2352,7 @@ export function createCodeOperationRuntime(
             if (binding !== undefined) {
               if (
                 String(binding.instanceId) !== String(thread.providerInstanceId) ||
-                binding.mode !== "code" ||
+                binding.mode !== THREAD_ROUTE.checkout ||
                 (providerRoot !== undefined && binding.projectRoot !== providerRoot)
               )
                 return false;
@@ -2484,7 +2485,7 @@ export function createCodeOperationRuntime(
     const history = readJournaledSessionHistory(
       options.persistence.journal,
       String(threadId),
-      "code",
+      THREAD_ROUTE.checkout,
     );
     return {
       nativeSessionId: decodeCodeNativeSessionId(nativeSessionId),
@@ -2840,7 +2841,9 @@ export function createCodeOperationRuntime(
   ) => {
     if (!(await options.windowAccess.canAccessProject(windowId, projectId))) return undefined;
     const project = options.readProject?.(projectId);
-    return project?.type === "code" && project.lifecycle === "active" ? project : undefined;
+    return project?.type === THREAD_ROUTE.checkout && project.lifecycle === "active"
+      ? project
+      : undefined;
   };
   const firstRunListed = async (
     windowId: WindowId,
@@ -3355,7 +3358,7 @@ export function createCodeOperationRuntime(
             ? undefined
             : options.nativeHarness?.admitTurn?.({
                 threadId: String(thread.id),
-                mode: "code",
+                mode: THREAD_ROUTE.checkout,
                 providerInstanceId: thread.providerInstanceId,
                 modelId: thread.modelId,
                 projectId: thread.projectId,
@@ -3574,7 +3577,7 @@ export function createCodeOperationRuntime(
         return {
           acquire: {
             instanceId: thread.providerInstanceId,
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             projectRoot:
               stored.workingFolderId === undefined
                 ? root.checkoutRoot
@@ -3649,7 +3652,7 @@ export function createCodeOperationRuntime(
               target.nativeSessions.adopt({
                 instanceId: target.thread.providerInstanceId,
                 projectRoot: target.projectRoot,
-                mode: "code",
+                mode: THREAD_ROUTE.checkout,
                 sessionId,
                 nativeSessionId,
                 modelId: target.thread.modelId,
@@ -3746,7 +3749,7 @@ export function createCodeOperationRuntime(
                 options.persistence.journal.append(
                   nativeSessionHistoryAppend({
                     threadId: String(thread.id),
-                    mode: "code",
+                    mode: THREAD_ROUTE.checkout,
                     providerInstanceId: thread.providerInstanceId,
                     nativeSessionId,
                     history,
@@ -4161,7 +4164,7 @@ async function resolveDeviceApprovalScope(
     thread.lifecycle !== "active" ||
     !decidesCodeEffectsByApproval(effectiveThread(thread).executionPolicy) ||
     checkout.availability !== "available" ||
-    request.authority.mode !== "code" ||
+    request.authority.mode !== THREAD_ROUTE.checkout ||
     request.authority.extension.kind !== "core" ||
     !(await options.windowAccess.canAccessProject(windowId, thread.projectId))
   ) {
@@ -5346,7 +5349,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const mergeConnectorSources: ReadonlyArray<ConnectorHistoryHandoffSource> =
       forkMerges.sources.map(({ forkThreadId, throughOperationId }) => ({
         threadId: String(forkThreadId),
-        through: { mode: "code", id: String(throughOperationId) },
+        through: { mode: THREAD_ROUTE.checkout, id: String(throughOperationId) },
         previousProviderInstanceId: this.#recordedForkProvider({
           threadId: forkThreadId,
           throughOperationId,
@@ -5580,7 +5583,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           resumeCursor: providerSwitch.resumeCursor,
           sessionId: decodeProviderSessionId(input.sessionId),
           projectRoot: input.providerRoot ?? input.checkoutRoot,
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           modelId: input.thread.modelId,
         })
         .catch(() => ({ status: "text", cause: "session-not-copied" }) as const);
@@ -5730,7 +5733,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             : "provider-switch");
       const prepared = await transfer.prepare({
         owner: {
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: String(input.thread.id),
           projectId: String(input.thread.projectId),
         },
@@ -5793,7 +5796,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       }
       const prepared = await transfer.prepare({
         owner: {
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: String(input.thread.id),
           projectId: String(input.thread.projectId),
         },
@@ -5971,7 +5974,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // counts it, before its provider reports a start.
     const acceptance = this.#options.nativeHarness?.acceptTurn?.({
       threadId: String(input.thread.id),
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       providerInstanceId: input.thread.providerInstanceId,
       modelId: input.thread.modelId,
       projectId: input.thread.projectId,
@@ -6081,7 +6084,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       !remoteThread &&
       input.thread.executionPolicy !== "plan" &&
       this.#options.onProjectHookTurnSettled !== undefined &&
-      projectAtStart?.type === "code" &&
+      projectAtStart?.type === THREAD_ROUTE.checkout &&
       projectAtStart.hooks?.some((hook) => hook.enabled && hook.event === "after-turn") === true;
     const hookRootCurrent = runProjectHooks
       ? threadWorkingDirectoryCurrent(input.checkoutRoot, input.checkoutRoot)
@@ -6166,7 +6169,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(input.rootIdentity === undefined ? {} : { rootIdentity: input.rootIdentity }),
       extraFolders,
       ...(sessionTerms === undefined ? {} : { sessionTerms }),
-      ...(!remoteThread && projectAtStart?.type === "code" && projectAtStart.githubProfile
+      ...(!remoteThread &&
+      projectAtStart?.type === THREAD_ROUTE.checkout &&
+      projectAtStart.githubProfile
         ? { githubProfile: projectAtStart.githubProfile }
         : {}),
       ...(runtimeTurn ? { runtimeTurn: true as const } : {}),
@@ -6441,7 +6446,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // The selector is handed this thread, but what it read is checked here too:
     // a handoff is the thread's own conversation, never another thread's or
     // another Project's that a reader happened to return.
-    if (selection.source.mode !== "code" || selection.source.threadId !== String(thread.id))
+    if (
+      selection.source.mode !== THREAD_ROUTE.checkout ||
+      selection.source.threadId !== String(thread.id)
+    )
       return refused({ subject: own, reason: "foreign-thread" });
     if (selection.source.projectId !== String(thread.projectId))
       return refused({ subject: own, reason: "foreign-project" });
@@ -6451,7 +6459,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (origin !== undefined) {
       if (
         inherited === undefined ||
-        inherited.source.mode !== "code" ||
+        inherited.source.mode !== THREAD_ROUTE.checkout ||
         inherited.source.threadId !== String(origin.threadId)
       )
         return refused({ subject: "inherited", reason: "foreign-thread" });
@@ -6672,7 +6680,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             source: anchor.resumeCursor,
             anchor: anchor.anchor,
             projectRoot: input.checkoutRoot,
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             modelId: input.fork.modelId,
           }),
         ).catch(() => undefined);
@@ -8026,7 +8034,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         continue;
       for (const requestId of active.toolApprovals.keys()) {
         pending.push({
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: active.thread.id,
           requestId: OwnerApprovalId.make(requestId),
           identity: String(active.operationId),
@@ -8037,7 +8045,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       }
       for (const [requestId, callback] of active.approvals) {
         pending.push({
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: active.thread.id,
           requestId: OwnerApprovalId.make(requestId),
           root: active.checkoutRoot,
@@ -9529,7 +9537,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                         return undefined;
                       }
                       return {
-                        mode: "code" as const,
+                        mode: THREAD_ROUTE.checkout,
                         strict: browserSecret.resolveStrict(String(active.thread.id)),
                         commandsConfined: false,
                         fullAccess: current.executionPolicy === "full-access",
@@ -9654,7 +9662,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           !isRoutineHostScope(active.windowId) &&
           this.#options.planService !== undefined
           ? createPlanProposalTools({
-              mode: "code",
+              mode: THREAD_ROUTE.checkout,
               threadId: String(active.thread.id),
               readPosture: () =>
                 activeTurnLevel(
@@ -9743,7 +9751,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     active.cursor = replay.nextCursor;
     const harnessScope: NativeHarnessTurnScope = {
       threadId: String(active.thread.id),
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       providerInstanceId: active.thread.providerInstanceId,
       modelId: active.thread.modelId,
       projectId: active.thread.projectId,
@@ -9759,7 +9767,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         : undefined;
     delete active.releaseDrain;
     if (active.firstTurn && active.runtimeTurn !== true && !isRoutineHostScope(active.windowId)) {
-      void this.#options.nativeHarness?.titleFirstTurn?.("code", String(active.thread.id), prompt);
+      void this.#options.nativeHarness?.titleFirstTurn?.(
+        THREAD_ROUTE.checkout,
+        String(active.thread.id),
+        prompt,
+      );
     }
     let endedTurn: TurnEndSummary | undefined;
     const appManagedTools = this.#appManagedTools(active);
@@ -9773,7 +9785,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const artifactToolName =
       active.thread.documentDelivery === "native-artifacts"
         ? active.driver.nativeArtifactTool?.({
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             executionPolicy: active.thread.executionPolicy,
           })
         : undefined;
@@ -10138,7 +10150,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   ? projectGithubLaunch(
                       () => {
                         const project = this.#options.readProject?.(active.thread.projectId);
-                        return project?.type === "code" ? project.githubProfile : undefined;
+                        return project?.type === THREAD_ROUTE.checkout
+                          ? project.githubProfile
+                          : undefined;
                       },
                       this.#options.githubAccounts,
                       profile,
@@ -10254,7 +10268,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   readonly app: ConnectorAppCapture;
                 }) =>
                   this.#options.keepConnectorApp?.({
-                    mode: "code",
+                    mode: THREAD_ROUTE.checkout,
                     threadId: String(active.thread.id),
                     turnId: String(active.operationId),
                     toolCallId: call.toolCallId,
@@ -10621,7 +10635,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (harness === undefined) return;
     const scope: NativeHarnessTurnScope = {
       threadId: String(active.thread.id),
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       providerInstanceId: active.thread.providerInstanceId,
       modelId: active.thread.modelId,
       projectId: active.thread.projectId,
@@ -11737,7 +11751,7 @@ export function codeSessionTerms(
   // `waiting` and `interrupted` are a turn's state after a restart; the
   // thread still runs turns.
   if (thread.lifecycle === "archived") return undefined;
-  if (project?.type !== "code" || project.lifecycle !== "active") return undefined;
+  if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") return undefined;
   let workingFolder: string | undefined;
   try {
     workingFolder = approvedWorkingFolderRoot(project, thread.workingFolderId);

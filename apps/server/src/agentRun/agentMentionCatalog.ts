@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunParentThreadId,
   decodeProjectId,
@@ -176,7 +177,7 @@ function sourceFor(
         : decodeProjectId(parent.parentRoute.projectId);
     const tools = deps.parentTools(request.threadId, request.mode);
     if (!tools?.carriesTools) return undefined;
-    if (request.mode !== "chat" && !tools.inPlan) {
+    if (request.mode !== THREAD_ROUTE.text && !tools.inPlan) {
       ceiling = folderThreadAccessOfPosture(parent.liveAuthority.executionPolicy);
     }
   } else if (projectId !== undefined && !device) {

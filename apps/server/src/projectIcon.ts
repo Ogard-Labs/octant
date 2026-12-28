@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { constants } from "node:fs";
 import { open, realpath, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
@@ -362,7 +363,7 @@ export function createProjectIconReader(dependencies: {
       const project = bootstrap.active.find((candidate) => candidate.id === projectId);
       if (project === undefined) return { status: "none" };
       const found: ProjectIconLookup =
-        project.type === "chat"
+        project.type === THREAD_ROUTE.text
           ? { status: "none" }
           : await find(project.binding.canonicalRoot, accepted);
       const chosen = (await dependencies.custom?.read(projectId)) ?? { status: "none" };

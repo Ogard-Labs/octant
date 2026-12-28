@@ -6,6 +6,7 @@
  * result's is, so it never advances the parent's or the turn's version; each
  * mode's transcript read attaches it to the turn it names.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId,
   AggregateVersion,
@@ -43,7 +44,7 @@ export function steeredRecordTurnKey(
   turnKey: string,
   folderTurns: ReadonlyArray<{ readonly turnId: string; readonly requestId: string }>,
 ): string | undefined {
-  if (mode !== "work") return turnKey;
+  if (mode !== THREAD_ROUTE.folder) return turnKey;
   return folderTurns.find((turn) => turn.turnId === turnKey)?.requestId;
 }
 

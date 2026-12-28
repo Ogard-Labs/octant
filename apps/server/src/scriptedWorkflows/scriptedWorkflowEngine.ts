@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import {
@@ -123,7 +125,7 @@ export interface ScriptedWorkflowEngineDependencies {
   readonly windowHoldsProject: (
     windowId: WindowId,
     projectId: ProjectId,
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ) => boolean;
   /** The settings as stored, or the defaults. */
   readonly readSettings: () => ShellSettings;
@@ -361,10 +363,10 @@ export function createScriptedWorkflowEngine(
         }),
   };
   /** A Project's mode, by its type; a Project that is neither, or cannot be read, has none. */
-  const projectMode = (projectId: string): "work" | "code" | undefined => {
+  const projectMode = (projectId: string): FolderBoundRoute | undefined => {
     try {
       const type = persistence.readProject(decodeProjectId(projectId))?.type;
-      return type === "work" || type === "code" ? type : undefined;
+      return type === THREAD_ROUTE.folder || type === THREAD_ROUTE.checkout ? type : undefined;
     } catch {
       return undefined;
     }
@@ -398,7 +400,7 @@ export function createScriptedWorkflowEngine(
     providerRefusesUnattended,
     // The stopped turn's own identity says which receiver it ran on.
     predecessorHolds: (run, claim, phase) =>
-      stoppedClaim(run, claim)?.identity.mode === "code"
+      stoppedClaim(run, claim)?.identity.mode === THREAD_ROUTE.checkout
         ? (codePredecessorHolds?.(run, claim, phase) ?? false)
         : workPredecessorHolds(run, claim, phase),
     ingestionRecorded: scriptedWorkflowReceiptRecorded(store, outsideContent),
@@ -533,7 +535,7 @@ export function createScriptedWorkflowEngine(
       deps.windowHoldsProject(
         decodeWindowId(windowId),
         decodeProjectId(projectId),
-        projectMode(projectId) ?? "work",
+        projectMode(projectId) ?? THREAD_ROUTE.folder,
       ),
     switchedOn: () => settings().switchedOn,
     logLines: (runId) => activations.log(runId),

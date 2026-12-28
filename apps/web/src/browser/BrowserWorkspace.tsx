@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/browser-feedback.css";
 import "../styles/browser-workspace.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -184,7 +186,7 @@ export interface BrowserWorkspaceProps {
    */
   readonly onDockResearch?: (request: {
     readonly threadId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
   }) => void;
   /** Reports the isolated context created by a repeatable dock tab. */
   readonly onContextCreated?: (contextId: BrowserContextId) => void;
@@ -837,7 +839,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const pointingAny = feedbackPointing.pointing || elementPicking.pointing;
   const checkoutThreadId = useMemo(
     () =>
-      props.tab.mode === "code" && props.tab.threadId !== undefined
+      props.tab.mode === THREAD_ROUTE.checkout && props.tab.threadId !== undefined
         ? decodeThreadId(String(props.tab.threadId))
         : undefined,
     [props.tab.mode, props.tab.threadId],
@@ -2321,7 +2323,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     activeContext &&
     props.client.manageCredentialUse !== undefined &&
     snapshot?.context !== undefined &&
-    (snapshot.context.authority.mode === "work" || snapshot.context.authority.mode === "code")
+    (snapshot.context.authority.mode === THREAD_ROUTE.folder ||
+      snapshot.context.authority.mode === THREAD_ROUTE.checkout)
       ? {
           contextId: snapshot.context.contextId,
           threadId: snapshot.context.threadId,

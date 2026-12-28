@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -158,9 +159,13 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
   // that card for an advertised file capability, or to recover a held draft.
   const questions = pending.filter((question) => {
     if (question.secret === true) return false;
-    if (props.mode === undefined || props.mode === "work" || question.source !== undefined)
+    if (
+      props.mode === undefined ||
+      props.mode === THREAD_ROUTE.folder ||
+      question.source !== undefined
+    )
       return true;
-    if (props.mode !== "code" || question.questionnaire === undefined) return false;
+    if (props.mode !== THREAD_ROUTE.checkout || question.questionnaire === undefined) return false;
     return (
       (question.attachmentKinds?.length ?? 0) > 0 ||
       heldQuestionnaireDraft(draftKey(String(question.id)), question.questionnaire) !== undefined
@@ -172,7 +177,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
     .join("\n");
   const report = props.onCodeFileQuestions;
   useEffect(() => {
-    if (props.mode === "code") report?.(mirrored === "" ? [] : mirrored.split("\n"));
+    if (props.mode === THREAD_ROUTE.checkout) report?.(mirrored === "" ? [] : mirrored.split("\n"));
   }, [props.mode, report, mirrored]);
 
   const resume = () => {
@@ -351,7 +356,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
             draftKey={draftKey(String(question.id))}
             fileContext={
               question.source === undefined &&
-              props.mode !== "chat" &&
+              props.mode !== THREAD_ROUTE.text &&
               question.questionnaire !== undefined
                 ? {
                     threadId,

@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileHostHealthKind } from "./session/MobileHostSessionHub";
 import { t, tNumber, tSense, tShared } from "./language/translate";
 
@@ -1229,8 +1231,10 @@ export const MOBILE_COPY = {
  * on the host under the thread's own authority, and the parts a phone cannot do
  * — approvals, file edits, shell — are named rather than implied.
  */
-export function mobileThreadHint(mode: "work" | "code"): string {
-  return mode === "code" ? MOBILE_COPY.codeFollowUpHint : MOBILE_COPY.workFollowUpHint;
+export function mobileThreadHint(mode: FolderBoundRoute): string {
+  return mode === THREAD_ROUTE.checkout
+    ? MOBILE_COPY.codeFollowUpHint
+    : MOBILE_COPY.workFollowUpHint;
 }
 
 export function collectMobileUserFacingCopy(): string {

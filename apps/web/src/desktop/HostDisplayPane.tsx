@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { DesktopLeaseMode, DesktopViewId, HostDisplayRequest } from "@octant/contracts";
@@ -46,7 +47,7 @@ export function HostDisplayPane({
   readonly threadId: string;
   readonly mode?: DesktopLeaseMode;
 }) {
-  const modeField = mode === "work" ? { mode: "work" as const } : {};
+  const modeField = mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {};
   const [view, setView] = useState<DesktopViewId>();
   const [control, setControl] = useState(false);
   const [pending, setPending] = useState(false);

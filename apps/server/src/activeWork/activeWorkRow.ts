@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_ACTIVE_WORK_LINKS,
   MAX_ACTIVE_WORK_TITLE_LENGTH,
@@ -30,12 +31,13 @@ export interface ActiveWorkProject {
 export function activeWorkProject(project: ProjectSummary | undefined): {
   readonly project?: ActiveWorkProject;
 } {
-  if (project === undefined || (project.type !== "chat" && project.origin === "scratch")) return {};
+  if (project === undefined || (project.type !== THREAD_ROUTE.text && project.origin === "scratch"))
+    return {};
   return {
     project: {
       id: String(project.id),
       name: project.name,
-      ...(project.type !== "code" || project.connectedRepository === undefined
+      ...(project.type !== THREAD_ROUTE.checkout || project.connectedRepository === undefined
         ? {}
         : { repository: project.connectedRepository }),
     },
@@ -126,7 +128,7 @@ export function codeActiveWork(input: {
 }): ActiveWorkFacts {
   const { card, runtime } = input;
   return {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: String(card.threadId),
     title: card.title,
     board: { status: card.status, reason: card.statusReason },
@@ -158,7 +160,7 @@ export function workActiveWork(input: {
 }): ActiveWorkFacts {
   const { card } = input;
   return {
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: String(card.threadId),
     title: card.title,
     board: { status: card.status, reason: card.statusReason },
@@ -182,7 +184,7 @@ export function chatActiveWork(
   const awaitingInput = thread.awaitingInput === true;
   if (thread.completedAt !== undefined || (!thread.executing && !awaitingInput)) return undefined;
   return {
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     threadId: String(thread.id),
     title: thread.title,
     board: deriveThreadBoardStatus({

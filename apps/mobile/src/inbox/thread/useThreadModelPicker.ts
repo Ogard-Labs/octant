@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   changeMobileThreadModel,
@@ -24,8 +25,16 @@ import type { LiveRefreshOutcome, ThreadHookInput } from "./threadTypes";
 import { t } from "../../language/translate";
 
 type Subject =
-  | { readonly mode: "work"; readonly thread: ThreadWithFolderGrant; readonly started: boolean }
-  | { readonly mode: "code"; readonly thread: ThreadWithCheckout; readonly started: boolean };
+  | {
+      readonly mode: typeof THREAD_ROUTE.folder;
+      readonly thread: ThreadWithFolderGrant;
+      readonly started: boolean;
+    }
+  | {
+      readonly mode: typeof THREAD_ROUTE.checkout;
+      readonly thread: ThreadWithCheckout;
+      readonly started: boolean;
+    };
 
 export interface ModelDraft {
   readonly transport: MobileRemoteTransport;
@@ -71,7 +80,7 @@ export function useThreadModelPicker(
     const selection = { providerInstanceId: thread.providerInstanceId, modelId: thread.modelId };
     const available = !started
       ? groups
-      : mode === "work"
+      : mode === THREAD_ROUTE.folder
         ? startedConversationPickerGroups(groups, selection)
         : startedCheckoutThreadPickerGroups(groups, selection);
     const byId = new Map(options.map((option) => [option.id, option]));
@@ -79,7 +88,7 @@ export function useThreadModelPicker(
       if (
         onServer &&
         group.runtime !== "octant-harness" &&
-        !(mode === "code" && group.serverPlacement === "supported")
+        !(mode === THREAD_ROUTE.checkout && group.serverPlacement === "supported")
       )
         return [];
       return group.sections.flatMap((section) =>
@@ -94,7 +103,7 @@ export function useThreadModelPicker(
   const active =
     thread?.lifecycle === "active" &&
     thread.completedAt === undefined &&
-    (subject?.mode === "work"
+    (subject?.mode === THREAD_ROUTE.folder
       ? subject.thread.completionConfirmed !== true
       : subject?.thread.markedDoneAt === undefined);
   const alternatives = choices.some((choice) => choice !== current);

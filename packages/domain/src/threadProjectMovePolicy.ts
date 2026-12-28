@@ -1,4 +1,4 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 /**
  * Pure policy for moving a folder or checkout thread into another Project.
  *
@@ -8,7 +8,7 @@ import type { ThreadRoute } from "@octant/contracts/thread-route";
  * Nothing here reads a filesystem — callers pass canonical folders.
  */
 
-export type MovableThreadRoute = "work" | "code";
+export type MovableThreadRoute = FolderBoundRoute;
 
 export type ThreadMoveRefusalReason =
   | "archived-thread"

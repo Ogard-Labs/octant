@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHostDisplay, nativeHostDisplay } from "./hostDisplay";
 import { join } from "node:path";
 import type {
@@ -285,7 +286,7 @@ export function createComputerUseDesktopService(options: {
       replacing ||
       !settings.enabled ||
       (!options.isWindowAvailable(String(owner.windowId)) &&
-        (owner.mode !== "code" ||
+        (owner.mode !== THREAD_ROUTE.checkout ||
           display.agentLifetime(String(owner.windowId), owner.threadId) === undefined))
     )
       return false;
@@ -353,7 +354,7 @@ export function createComputerUseDesktopService(options: {
       if (options.isWindowAvailable(String(owner.windowId)))
         return controls.execute(owner, command, signal);
       const lifetime = display.agentLifetime(String(owner.windowId), owner.threadId);
-      if (!lifetime || owner.mode !== "code")
+      if (!lifetime || owner.mode !== THREAD_ROUTE.checkout)
         return {
           kind: "refused" as const,
           reason: "view-ended",
@@ -380,7 +381,7 @@ export function createComputerUseDesktopService(options: {
       if (options.isWindowAvailable(String(owner.windowId)))
         return controls.inspectSecretTarget(owner, target, signal);
       const lifetime = display.agentLifetime(String(owner.windowId), owner.threadId);
-      if (!lifetime || owner.mode !== "code")
+      if (!lifetime || owner.mode !== THREAD_ROUTE.checkout)
         return {
           kind: "refused" as const,
           reason: "view-ended",
@@ -407,7 +408,7 @@ export function createComputerUseDesktopService(options: {
       if (options.isWindowAvailable(String(owner.windowId)))
         return controls.typeSecret(owner, input, signal);
       const lifetime = display.agentLifetime(String(owner.windowId), owner.threadId);
-      if (!lifetime || owner.mode !== "code")
+      if (!lifetime || owner.mode !== THREAD_ROUTE.checkout)
         return {
           kind: "refused" as const,
           reason: "view-ended",

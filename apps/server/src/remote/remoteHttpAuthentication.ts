@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { permitsPush, type PushAudience } from "../push/pushAudience";
 import { createHash } from "node:crypto";
 import type {
@@ -1331,7 +1332,7 @@ async function handlePushTokenRoute(
         !current ||
         current.updatedAt !== expectedUpdatedAt ||
         !mode ||
-        (condition?.kind === "merge-ready" && mode !== "code") ||
+        (condition?.kind === "merge-ready" && mode !== THREAD_ROUTE.checkout) ||
         (condition &&
           (status?.status !== "available" || status.platforms?.[current.platform] === false))
       ) {

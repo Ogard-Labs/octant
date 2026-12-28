@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { sameThreadViews } from "@octant/domain/shell-policy";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ProjectSummary } from "@octant/contracts/projects";
@@ -63,7 +64,7 @@ function sharedFilterMode(
   previous: SharedFilter | undefined,
 ): SharedFilter["mode"] {
   if (previous?.mode === "all") return "all";
-  if (scope === "code") return "code";
+  if (scope === "code") return THREAD_ROUTE.checkout;
   // Renaming a view or changing its appearance keeps the host's filter.
   if (
     previous &&

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CodeCheckoutIdentity, ThreadWithCheckout, WindowId } from "@octant/contracts";
 import type { ProjectService } from "../projectService";
 import type {
@@ -80,7 +81,7 @@ export function createRunningServiceScopeResolver(
       const projects = new Map<string, { readonly name: string; readonly root: string }>();
       const origins: RunningServiceOrigin[] = [];
       for (const project of bootstrap.active) {
-        if (project.type !== "code" || project.lifecycle !== "active") continue;
+        if (project.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") continue;
         const root = project.binding.canonicalRoot;
         projects.set(String(project.id), { name: project.name, root });
         origins.push({

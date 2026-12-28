@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -69,7 +70,7 @@ export function commandCredentialContext(options: {
       if (checkout === undefined || checkout.kind === "remote-root") return undefined;
       const projectAuthority = () => {
         const project = options.persistence.readProject(thread.projectId);
-        return project?.type !== "code"
+        return project?.type !== THREAD_ROUTE.checkout
           ? undefined
           : JSON.stringify([
               project.id,

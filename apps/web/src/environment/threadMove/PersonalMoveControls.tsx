@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { directTransport } from "./directMoveTransport";
 import { MoveLinkReview } from "../../host/MoveLinkReview";
@@ -118,20 +119,21 @@ export function PersonalMoveControls({
       {result.status === "refused" ? (
         <>
           {result.message}
-          {mode === "code" &&
+          {mode === THREAD_ROUTE.checkout &&
             result.setup &&
             directTransport(federation, result.setup.destination) && (
               <SetupProject setup={result.setup} transfer={transfer} />
             )}
-          {mode === "code" && transfer.handover ? null : back}
+          {mode === THREAD_ROUTE.checkout && transfer.handover ? null : back}
         </>
       ) : null}
-      {mode === "code" && transfer.handover && (
+      {mode === THREAD_ROUTE.checkout && transfer.handover && (
         <Suspense fallback={back}>
           <GitHandover transfer={transfer} target={transfer.handover} back={back} />
         </Suspense>
       )}
-      {result.status === "projects" || (mode === "work" && result.status === "scratch") ? (
+      {result.status === "projects" ||
+      (mode === THREAD_ROUTE.folder && result.status === "scratch") ? (
         <>
           <MoveProjectPicker
             result={result}
@@ -161,8 +163,8 @@ export function PersonalMoveControls({
             transfer={transfer}
             back={back}
             stack={
-              (mode === "code") !== Boolean(result.code) ||
-              (mode === "work") !== Boolean(result.work)
+              (mode === THREAD_ROUTE.checkout) !== Boolean(result.code) ||
+              (mode === THREAD_ROUTE.folder) !== Boolean(result.work)
                 ? undefined
                 : federation
             }
@@ -319,7 +321,11 @@ function ConfirmMove({
     if (!continuing) return void run(action);
     if (!ready || !instruction || exceedsLimit) return;
     void run(action, {
-      mode: preview.code ? "code" : preview.work ? "work" : "chat",
+      mode: preview.code
+        ? THREAD_ROUTE.checkout
+        : preview.work
+          ? THREAD_ROUTE.folder
+          : THREAD_ROUTE.text,
       send: async (threadId, next, signal) => {
         const { sendMovedMessage } =
           await import("@octant/client-runtime/thread-move-request-client");

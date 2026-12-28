@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   LOCAL_HOST_ID,
@@ -37,8 +39,8 @@ export function createCloudDocumentScopeResolver(input: {
     "readWindowWorkspace" | "readProject" | "readThreadWithCheckout" | "readCodeCheckout"
   >;
   readonly canUseWindow: (id: WindowId) => boolean;
-  readonly canOpen: (id: WindowId, mode: "work" | "code", threadId: string) => boolean;
-  readonly modeEnabled: (mode: "work" | "code") => boolean;
+  readonly canOpen: (id: WindowId, mode: FolderBoundRoute, threadId: string) => boolean;
+  readonly modeEnabled: (mode: FolderBoundRoute) => boolean;
   readonly readWork: (id: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly runningWork: (id: string) => FolderThreadAccess | undefined;
   readonly effectiveCode: (id: WindowId, thread: ThreadWithCheckout) => ProviderExecutionPolicy;
@@ -84,7 +86,7 @@ export function createCloudDocumentScopeResolver(input: {
         return undefined;
       const revision = project.bindingHistory.at(-1);
       const thread =
-        context.mode === "work"
+        context.mode === THREAD_ROUTE.folder
           ? input.readWork(context.threadId)
           : persistence.readThreadWithCheckout(context.threadId);
       if (
@@ -123,7 +125,8 @@ export function createCloudDocumentScopeResolver(input: {
         | { readonly thread: ThreadWithCheckout; readonly checkout: CodeCheckoutIdentity }
         | undefined;
       if ("checkoutId" in thread) {
-        if (context.mode !== "code" || thread.checkoutId !== context.checkoutId) return undefined;
+        if (context.mode !== THREAD_ROUTE.checkout || thread.checkoutId !== context.checkoutId)
+          return undefined;
         const checkout = persistence.readCodeCheckout(thread.checkoutId);
         if (
           checkout?.availability !== "available" ||
@@ -145,7 +148,8 @@ export function createCloudDocumentScopeResolver(input: {
         if (!validPolicy(effective) || !validPolicy(thread.executionPolicy)) return undefined;
         plan = thread.executionPolicy === "plan" || effective === "plan";
       } else {
-        if (context.mode !== "work" || thread.completionConfirmed === true) return undefined;
+        if (context.mode !== THREAD_ROUTE.folder || thread.completionConfirmed === true)
+          return undefined;
         const running = input.runningWork(thread.id);
         if (!validAccess(thread.access) || (running !== undefined && !validAccess(running)))
           return undefined;

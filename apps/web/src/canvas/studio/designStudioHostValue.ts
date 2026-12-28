@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_MAX_BLOCKS,
   decodeCanvasBlockId,
@@ -314,7 +315,7 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
     message: "This design is no longer on the artifact.",
   };
   const send = input.send;
-  const workLike = input.mode === "work" || input.mode === "code";
+  const workLike = input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout;
   const host: {
     -readonly [Key in keyof DesignStudioHost]: DesignStudioHost[Key];
   } = {

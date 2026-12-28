@@ -1,4 +1,9 @@
-import { THREAD_COMMAND, THREAD_HEADERS, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+  THREAD_PROTOCOL,
+} from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
 import type { CheckWaitSession } from "./code/codeCheckWaits";
@@ -1158,7 +1163,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         request,
         answer.activity,
         (entry) => String(entry.threadId),
-        () => dependencies.readPositions?.("code"),
+        () => dependencies.readPositions?.(THREAD_ROUTE.checkout),
       ),
     });
 

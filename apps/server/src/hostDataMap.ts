@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { join } from "node:path";
 import { decodeProjectId } from "@octant/contracts";
 import { CLAUDE_ACCOUNT_PROFILE, CODEX_ACCOUNT_PROFILE } from "@octant/domain";
@@ -209,7 +210,7 @@ function composeProject(
   if (name.length === 0) return [];
 
   const boundRoot =
-    project.type === "chat"
+    project.type === THREAD_ROUTE.text
       ? undefined
       : project.boundRoot === undefined
         ? { kind: "unknown" as const }

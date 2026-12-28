@@ -14,6 +14,7 @@
  * typed failures onto the same refusal reasons.
  */
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ThreadCheckpointAnchor,
   ThreadCheckpointAnchorRequest,
@@ -21,7 +22,7 @@ import type {
 } from "@octant/contracts/thread-checkpoints";
 
 export interface CheckpointFolderlessThreadFacts {
-  readonly mode: "chat";
+  readonly mode: typeof THREAD_ROUTE.text;
   readonly threadId: string;
   readonly lifecycle: "active" | "archived" | "deleting" | "deleted";
   /** Whether the marked turn is still part of the thread's active conversation. */
@@ -31,7 +32,7 @@ export interface CheckpointFolderlessThreadFacts {
 }
 
 export interface CheckpointCheckoutThreadFacts {
-  readonly mode: "code";
+  readonly mode: typeof THREAD_ROUTE.checkout;
   readonly threadId: string;
   readonly lifecycle: "active" | "archived" | "waiting" | "interrupted";
   readonly carriesAnchor: boolean;
@@ -77,7 +78,9 @@ const refuses = (reason: ThreadCheckpointRefusalReason) => ({ status: "refuses",
  * step that makes it possible again.
  */
 function usable(thread: CheckpointThreadFacts): boolean {
-  return thread.mode === "chat" ? thread.lifecycle === "active" : thread.lifecycle !== "archived";
+  return thread.mode === THREAD_ROUTE.text
+    ? thread.lifecycle === "active"
+    : thread.lifecycle !== "archived";
 }
 
 function projectUnavailable(thread: CheckpointThreadFacts): boolean {
@@ -99,21 +102,21 @@ export function planThreadCheckpointMark(input: {
   }
   if (!thread.carriesAnchor) return refuses("anchor-unavailable");
 
-  if (anchor.mode === "chat") {
+  if (anchor.mode === THREAD_ROUTE.text) {
     return {
       status: "marks",
-      anchor: { mode: "chat", threadId: anchor.threadId, turnId: anchor.turnId },
+      anchor: { mode: THREAD_ROUTE.text, threadId: anchor.threadId, turnId: anchor.turnId },
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
     };
   }
   // A Code checkpoint that names no revision would be a point the user could
   // never return to, so it is refused at marking rather than at restore.
-  const revision = thread.mode === "code" ? thread.revision : undefined;
+  const revision = thread.mode === THREAD_ROUTE.checkout ? thread.revision : undefined;
   if (revision === undefined) return refuses("revision-unavailable");
   return {
     status: "marks",
     anchor: {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId: anchor.threadId,
       operationId: anchor.operationId,
       revision,
@@ -140,7 +143,7 @@ export function planThreadCheckpointRestore(input: {
   if (!thread.carriesAnchor) return refuses("anchor-unavailable");
   if (projectUnavailable(thread)) return refuses("project-unavailable");
 
-  if (anchor.mode === "chat") {
+  if (anchor.mode === THREAD_ROUTE.text) {
     return {
       status: "branches-thread",
       threadId: String(anchor.threadId),
@@ -149,7 +152,7 @@ export function planThreadCheckpointRestore(input: {
   }
   // Code binds a Project before it may hold a checkout, so a Code checkpoint
   // whose thread reports none is a thread the host can no longer place.
-  if (thread.mode !== "code") return refuses("thread-unavailable");
+  if (thread.mode !== THREAD_ROUTE.checkout) return refuses("thread-unavailable");
   return {
     status: "creates-thread-with-checkout",
     sourceThreadId: String(anchor.threadId),

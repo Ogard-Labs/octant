@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeHostAnswer, type ThreadRoute } from "@octant/contracts";
 import {
   decodeThreadFolderCommand,
@@ -9,7 +10,7 @@ import { changeMobileHostSettings } from "./mobileThreadViewsClient";
 
 const PATH = "/api/thread-folders";
 /** A computer files text threads in the Work list. */
-const LISTS: ReadonlyArray<ThreadRoute> = ["work", "code"];
+const LISTS: ReadonlyArray<ThreadRoute> = [THREAD_ROUTE.folder, THREAD_ROUTE.checkout];
 
 export type MobileThreadFolders =
   /** Checkout threads have folders of their own; Chat and Work share theirs. */

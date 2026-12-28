@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProjectAccessLimit, ProjectSummary } from "@octant/contracts/projects";
 import type { FolderThreadAccess } from "@octant/contracts";
@@ -40,18 +42,18 @@ export function guardrailDefaultsOf(input: {
   const overrides: Array<[string, PermissionMode | undefined]> = [];
   const limits: Array<[string, ProjectAccessLimit]> = [];
   for (const project of input.projects) {
-    if (project.type === "chat") continue;
+    if (project.type === THREAD_ROUTE.text) continue;
     if (project.accessLimit !== undefined) limits.push([String(project.id), project.accessLimit]);
     // A Code Project that remembered Full access before Project modes existed
     // starts threads in Full access, as it always did.
     const own =
       project.defaultPermissionMode ??
-      (project.type === "code" && project.codeAccessPersistence === "project-default"
+      (project.type === THREAD_ROUTE.checkout && project.codeAccessPersistence === "project-default"
         ? "full-access"
         : undefined);
     // Where the person's default is above the Project's highest level, the
     // Project is what gives its threads their level.
-    const start = own ?? (project.type === "code" ? code : work);
+    const start = own ?? (project.type === THREAD_ROUTE.checkout ? code : work);
     const held = start === undefined ? undefined : clampToProjectLimit(start, project.accessLimit);
     overrides.push([String(project.id), held === start ? own : held]);
   }
@@ -85,12 +87,12 @@ const SCOPE_WORDS: Readonly<Record<GuardrailLevelScope, string>> = {
 
 /** Where a thread's level in force comes from, or undefined when the defaults are unknown. */
 export function useGuardrailScope(input: {
-  readonly surface: "code" | "work";
+  readonly surface: FolderBoundRoute;
   readonly projectId: string;
   readonly mode: PermissionMode;
 }): GuardrailLevelScope | undefined {
   const defaults = useContext(GuardrailDefaultsContext);
-  const globalDefault = input.surface === "code" ? defaults?.code : defaults?.work;
+  const globalDefault = input.surface === THREAD_ROUTE.checkout ? defaults?.code : defaults?.work;
   if (defaults === undefined || globalDefault === undefined) return undefined;
   return guardrailScopeOf({
     mode: input.mode,
@@ -101,7 +103,7 @@ export function useGuardrailScope(input: {
 
 /** The first row of a thread's info panel: its level and where the level came from. */
 export function ThreadGuardrailLevel(props: {
-  readonly surface: "code" | "work";
+  readonly surface: FolderBoundRoute;
   readonly projectId: string;
   readonly mode: PermissionMode;
   /**

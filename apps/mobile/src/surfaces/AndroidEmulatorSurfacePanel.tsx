@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -138,7 +139,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
   const authority = useMemo(
     () => ({
       hostId: LOCAL_TOOL_HOST_ID,
-      mode: "code" as const,
+      mode: THREAD_ROUTE.checkout,
       projectId: thread.projectId,
       providerInstanceId: thread.providerInstanceId,
       extension: { kind: "core" as const },

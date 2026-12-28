@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
   CorrelationId,
@@ -182,10 +183,12 @@ export class ThreadRetentionService {
     return {
       windows: state.windows.filter(
         ({ scope }) =>
-          scope.kind !== "thread" || scope.mode !== "chat" || scope.threadId !== navigator,
+          scope.kind !== "thread" ||
+          scope.mode !== THREAD_ROUTE.text ||
+          scope.threadId !== navigator,
       ),
       tombstones: state.tombstones.filter(
-        (entry) => entry.mode !== "chat" || entry.threadId !== navigator,
+        (entry) => entry.mode !== THREAD_ROUTE.text || entry.threadId !== navigator,
       ),
     };
   }
@@ -385,7 +388,8 @@ export class ThreadRetentionService {
       });
       this.#forgetErasedAggregates?.(aggregates);
       if (canvasIds.length > 0) this.#forgetCanvases?.(canvasIds);
-      if (subject.mode === "work") this.#forgetFolderThread?.(String(subject.threadId));
+      if (subject.mode === THREAD_ROUTE.folder)
+        this.#forgetFolderThread?.(String(subject.threadId));
     } finally {
       quiet?.end();
     }
@@ -394,7 +398,7 @@ export class ThreadRetentionService {
   #subjects(): ReadonlyArray<ThreadRetentionSubject> {
     const navigator = this.#navigatorThreadId?.();
     return listProjectedThreadSubjects(this.#connection).filter(
-      (thread) => thread.mode !== "chat" || thread.threadId !== navigator,
+      (thread) => thread.mode !== THREAD_ROUTE.text || thread.threadId !== navigator,
     );
   }
 
@@ -414,7 +418,7 @@ export class ThreadRetentionService {
         return { projectExists: false };
       }
     }
-    if (scope.mode === "chat" && scope.threadId === this.#navigatorThreadId?.()) {
+    if (scope.mode === THREAD_ROUTE.text && scope.threadId === this.#navigatorThreadId?.()) {
       return { threadExists: false };
     }
     if (readThreadPurgeTombstone(this.#connection, scope.mode, scope.threadId) !== undefined) {

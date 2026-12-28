@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   decodeEventActor,
@@ -1409,7 +1410,7 @@ export function createPullRequestExtendedPort(
                 return fail("pull-request-merge-follow-up-unavailable");
               }
               const followUp = {
-                mode: "code" as const,
+                mode: THREAD_ROUTE.checkout,
                 threadId: thread.id,
                 prompt: input.prompt,
                 ...(input.current === undefined ? {} : { current: input.current }),

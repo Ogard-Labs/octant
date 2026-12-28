@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { AGENT_MEMORY_WRITES_COPY, OWN_TOOLCHAIN_COPY } from "./projectAuthorityCopy";
 import "../styles/code-overview.css";
 import "../styles/project-overview.css";
@@ -302,20 +303,22 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const connectionStale = props.connectionStale === true;
   // Review flows reach only a Code Project's coordinators and workers.
   const reviewFlows =
-    props.project.type === "code" && props.reviewFlowsSettings !== undefined
+    props.project.type === THREAD_ROUTE.checkout && props.reviewFlowsSettings !== undefined
       ? codeProjectReviewFlows(props.reviewFlowsSettings, props.project.id)
       : undefined;
   const allowRootRelink = props.allowRootRelink !== false;
   const { onAddExtraFolder, onRemoveExtraFolder } = props;
-  const unavailable = props.project.type !== "chat" && props.availability?.status === "unavailable";
+  const unavailable =
+    props.project.type !== THREAD_ROUTE.text && props.availability?.status === "unavailable";
   const unavailableTitle = archived ? "Unavailable while archived" : "Relink required";
   const unavailableReason =
     props.availability?.status === "unavailable"
       ? reasonBeyondTitle(unavailableTitle, props.availability.reason)
       : undefined;
-  const boundMode = props.project.type === "code" ? "code" : "work";
+  const boundMode =
+    props.project.type === THREAD_ROUTE.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
   const canRelink =
-    props.project.type !== "chat" && !archived && !connectionStale && allowRootRelink;
+    props.project.type !== THREAD_ROUTE.text && !archived && !connectionStale && allowRootRelink;
   // Relink and Archive are occasional; New thread is the page's one action.
   // An unavailable root is the exception: choosing a new one is then the
   // remedy, so it stays beside New thread instead of waiting in the menu.
@@ -347,7 +350,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const contextAddToAnotherComputer = useContext(AddRepositoryToComputerContext);
   const onAddToAnotherComputer = props.onAddToAnotherComputer ?? contextAddToAnotherComputer;
   const canAddToAnotherComputer =
-    props.project.type === "code" &&
+    props.project.type === THREAD_ROUTE.checkout &&
     !archived &&
     !connectionStale &&
     !unavailable &&
@@ -359,7 +362,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
       : []),
     ...(canRelink && !unavailable ? [{ label: "Relink folder", value: "relink" }] : []),
     {
-      label: props.project.type === "chat" ? "Archive" : "Archive Project",
+      label: props.project.type === THREAD_ROUTE.text ? "Archive" : "Archive Project",
       value: "archive",
     },
   ];
@@ -490,7 +493,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
 
   async function relink() {
     const operation = ++relinkGeneration.current;
-    if (props.project.type === "chat") {
+    if (props.project.type === THREAD_ROUTE.text) {
       setRelinkFailed(true);
       setRelinkStatus("Folder selection is unavailable.");
       return;
@@ -645,7 +648,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
           {picking &&
           props.folderBrowseClient !== undefined &&
           props.hostId !== undefined &&
-          props.project.type !== "chat" ? (
+          props.project.type !== THREAD_ROUTE.text ? (
             <FolderPicker
               client={props.folderBrowseClient}
               hostId={props.hostId}
@@ -705,35 +708,38 @@ export function ProjectOverview(props: ProjectOverviewProps) {
               list owns the page and the generic section stands down.
             */}
               <div className="project-overview__primary">
-                {(props.project.type === "chat" && props.chatOverview !== undefined) ||
-                (props.project.type === "code" && props.codeOverview !== undefined) ? null : (
+                {(props.project.type === THREAD_ROUTE.text && props.chatOverview !== undefined) ||
+                (props.project.type === THREAD_ROUTE.checkout &&
+                  props.codeOverview !== undefined) ? null : (
                   <ProjectThreadsSection project={props.project} />
                 )}
-                {props.project.type === "chat" && props.chatOverview !== undefined ? (
+                {props.project.type === THREAD_ROUTE.text && props.chatOverview !== undefined ? (
                   props.chatOverview
-                ) : props.project.type === "code" && props.codeOverview !== undefined ? (
+                ) : props.project.type === THREAD_ROUTE.checkout &&
+                  props.codeOverview !== undefined ? (
                   <ProjectSettingRowSlotContext.Provider value={modeRows}>
                     <ProjectDecisionsWaitingContext.Provider value={setWaiting}>
                       {props.codeOverview}
                     </ProjectDecisionsWaitingContext.Provider>
                   </ProjectSettingRowSlotContext.Provider>
-                ) : props.project.type === "work" && props.workOverview !== undefined ? (
+                ) : props.project.type === THREAD_ROUTE.folder &&
+                  props.workOverview !== undefined ? (
                   <div className="project-overview__stack">
                     {props.workOverview}
                     {props.workPromotion}
                   </div>
-                ) : props.project.type === "work" ? (
+                ) : props.project.type === THREAD_ROUTE.folder ? (
                   props.workPromotion
                 ) : null}
               </div>
-              {props.project.type !== "chat" ? (
+              {props.project.type !== THREAD_ROUTE.text ? (
                 <section
                   className="project-overview__context project-overview__repo"
                   aria-label="Project binding"
                 >
                   <header className="project-overview__card-header">
                     <h2 className="project-overview__card-title">
-                      {props.project.type === "code" && developerControls
+                      {props.project.type === THREAD_ROUTE.checkout && developerControls
                         ? "Repository"
                         : "Folders"}
                     </h2>
@@ -789,7 +795,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                             onRemoveExtraFolder(props.project.id, canonicalRoot),
                         })}
                     {...(() => {
-                      if (props.project.type !== "code") return {};
+                      if (props.project.type !== THREAD_ROUTE.checkout) return {};
                       const list =
                         props.projectClient?.listRepositories ??
                         (projectRepositoriesClient === undefined
@@ -859,10 +865,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
               <ProjectOverviewGroup label="Agents and models">
                 {/* The Code overview draws Coordinator and workers here, first
                   among the settings; it opens itself while a proposal waits. */}
-                {props.project.type === "code" && props.codeOverview !== undefined ? (
+                {props.project.type === THREAD_ROUTE.checkout &&
+                props.codeOverview !== undefined ? (
                   <div className="project-overview__mode-rows" ref={setModeRows} />
                 ) : null}
-                {props.project.type !== "chat" &&
+                {props.project.type !== THREAD_ROUTE.text &&
                 (props.modelRoles !== undefined || reviewFlows !== undefined) ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-models`}
@@ -888,7 +895,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     )}
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type !== "chat" && props.onProviderPolicyChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text &&
+                props.onProviderPolicyChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-providers`}
                     label="Provider access"
@@ -904,7 +912,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type !== "chat" && props.onNativeProvidersChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text &&
+                props.onNativeProvidersChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-native-providers`}
                     label="Trusted providers"
@@ -939,7 +948,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     })}
               </ProjectOverviewGroup>
               <ProjectOverviewGroup label="Access and limits">
-                {props.project.type !== "chat" && props.onPermissionModeChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text &&
+                props.onPermissionModeChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-mode`}
                     label="Default access"
@@ -961,7 +971,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type !== "chat" && props.onAccessLimitChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text &&
+                props.onAccessLimitChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-access-limit`}
                     label="Highest access"
@@ -976,7 +987,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type !== "chat" && props.onAutoReviewerChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text &&
+                props.onAutoReviewerChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-auto-reviewer`}
                     label="Auto reviewer"
@@ -991,7 +1003,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type === "chat" ||
+                {props.project.type === THREAD_ROUTE.text ||
                 props.onCrossProjectThreadReadsChange === undefined ? null : (
                   <CrossProjectThreadReadsSetting
                     disabled={archived || connectionStale}
@@ -1016,14 +1028,14 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 )}
               </ProjectOverviewGroup>
               <ProjectOverviewGroup label="Tools and checks">
-                {props.project.type === "code" ? (
+                {props.project.type === THREAD_ROUTE.checkout ? (
                   <DeveloperToolsSetting
                     disabled={false}
                     enabled={developerControls}
                     local
                     onChange={(enabled) => setProjectDeveloperControls(props.project.id, enabled)}
                   />
-                ) : props.project.type === "work" &&
+                ) : props.project.type === THREAD_ROUTE.folder &&
                   props.onWorkDeveloperToolsChange !== undefined ? (
                   <DeveloperToolsSetting
                     disabled={archived || connectionStale}
@@ -1033,8 +1045,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     }
                   />
                 ) : null}
-                {((props.project.type === "code" && developerControls) ||
-                  (props.project.type === "work" &&
+                {((props.project.type === THREAD_ROUTE.checkout && developerControls) ||
+                  (props.project.type === THREAD_ROUTE.folder &&
                     props.project.developerTools?.enabled === true)) &&
                 props.onActionsChange !== undefined ? (
                   <ProjectOverviewInspector
@@ -1054,7 +1066,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type !== "chat" && props.onHooksChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text && props.onHooksChange !== undefined ? (
                   <ProjectOverviewInspector
                     label="Hooks"
                     summary="Checks and prompts for this Project"
@@ -1078,7 +1090,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type === "code" &&
+                {props.project.type === THREAD_ROUTE.checkout &&
                 developerControls &&
                 props.onOwnToolchainChange !== undefined ? (
                   <OwnToolchainSetting
@@ -1087,7 +1099,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     onChange={(enabled) => props.onOwnToolchainChange?.(props.project.id, enabled)}
                   />
                 ) : null}
-                {(props.project.type === "code" || props.project.type === "work") &&
+                {(props.project.type === THREAD_ROUTE.checkout ||
+                  props.project.type === THREAD_ROUTE.folder) &&
                 props.onDesktopRecipeChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-desktop-recipe`}
@@ -1106,7 +1119,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type === "work" &&
+                {props.project.type === THREAD_ROUTE.folder &&
                 props.project.origin !== "default-folder" &&
                 props.onWorkStatusFileChange !== undefined ? (
                   <WorkStatusFileSetting
@@ -1119,7 +1132,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 ) : null}
               </ProjectOverviewGroup>
               <ProjectOverviewGroup label="Issues and pull requests">
-                {props.project.type === "code" &&
+                {props.project.type === THREAD_ROUTE.checkout &&
                 props.projectClient?.githubLogins &&
                 props.onGithubProfileChange &&
                 (props.project.connectedRepository || props.project.githubProfile) ? (
@@ -1143,7 +1156,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     </Suspense>
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.linearClient === undefined || props.project.type === "chat" ? null : (
+                {props.linearClient === undefined ||
+                props.project.type === THREAD_ROUTE.text ? null : (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-linear-target`}
                     label="Linear"
@@ -1171,7 +1185,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     </Suspense>
                   </ProjectOverviewInspector>
                 )}
-                {props.project.type === "code" &&
+                {props.project.type === THREAD_ROUTE.checkout &&
                 developerControls &&
                 props.onCodeIssueUpdatesChange !== undefined ? (
                   <LinkedIssueSettings
@@ -1183,7 +1197,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     }
                   />
                 ) : null}
-                {props.project.type === "code" &&
+                {props.project.type === THREAD_ROUTE.checkout &&
                 developerControls &&
                 props.pullRequestReviewClient !== undefined ? (
                   <ProjectOverviewInspector
@@ -1201,7 +1215,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 ) : null}
               </ProjectOverviewGroup>
               <ProjectOverviewGroup label="Design">
-                {props.projectClient === undefined || props.project.type === "chat" ? null : (
+                {props.projectClient === undefined ||
+                props.project.type === THREAD_ROUTE.text ? null : (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-design-system`}
                     label="Design system"
@@ -1226,7 +1241,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     key={`${String(props.project.id)}-brand-kit`}
                     label="Brand kit"
                     summary={
-                      props.project.type === "chat"
+                      props.project.type === THREAD_ROUTE.text
                         ? "Colors and fonts your designs can use"
                         : "Colors and fonts for designs without a DESIGN.md"
                     }
@@ -1561,8 +1576,8 @@ function reasonBeyondTitle(title: string, reason: string): string | undefined {
 }
 
 function authorityCopy(type: ProjectSummary["type"]): string {
-  if (type === "chat")
+  if (type === THREAD_ROUTE.text)
     return "A virtual organization with approved memory. No automatic access to this computer.";
-  if (type === "work") return "Stays inside the Project's folders.";
+  if (type === THREAD_ROUTE.folder) return "Stays inside the Project's folders.";
   return "Each thread’s access setting controls file changes and commands.";
 }

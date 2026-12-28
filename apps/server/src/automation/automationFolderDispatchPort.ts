@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   automationDispatchPromptText,
   automationFileContext,
@@ -135,7 +135,7 @@ async function createFolderThread(
   }
 
   const snapshot = input.run.definitionSnapshot;
-  if (snapshot.binding.kind !== "work") {
+  if (snapshot.binding.kind !== THREAD_ROUTE.folder) {
     return {
       kind: "failed",
       reason: "thread-creation-failed",
@@ -201,7 +201,7 @@ async function startOrRecover(
   },
 ): Promise<AutomationFirstTurnLaunchOutcome> {
   const snapshot = input.run.definitionSnapshot;
-  if (snapshot.binding.kind !== "work") {
+  if (snapshot.binding.kind !== THREAD_ROUTE.folder) {
     return {
       kind: "failed",
       reason: "provider-launch-failed",

@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -23,7 +24,7 @@ export type ThreadWakeupId = typeof ThreadWakeupId.Type;
 export const decodeThreadWakeupId = Schema.decodeUnknownSync(ThreadWakeupId, STRICT_DECODE_OPTIONS);
 
 /** A wake-up's thread: Work and Code start turns this way; Chat has none. */
-export const ThreadWakeupMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
+export const ThreadWakeupMode = FolderBoundRoute;
 export type ThreadWakeupMode = typeof ThreadWakeupMode.Type;
 
 export { DEFAULT_THREAD_WAKEUPS_WAITING, MAX_THREAD_WAKEUPS_WAITING_SETTING } from "./octantLimits";
@@ -125,7 +126,7 @@ export const ThreadWakeup = Schema.Struct({
 }).check(
   Schema.makeFilter(
     ({ schedule, mode, threadId }) =>
-      !("forge" in schedule) || (mode === "code" && isThreadId(threadId)),
+      !("forge" in schedule) || (mode === THREAD_ROUTE.checkout && isThreadId(threadId)),
   ),
 );
 export type ThreadWakeup = typeof ThreadWakeup.Type;

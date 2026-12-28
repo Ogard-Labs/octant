@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentRunAuthority } from "./agentRun";
@@ -57,8 +58,8 @@ function modeMatchesWorkspace(
   mode: ThreadRoute,
   workspaceKind: "chat-virtual" | "work-root" | "code-worktree",
 ): boolean {
-  if (mode === "chat") return workspaceKind === "chat-virtual";
-  if (mode === "work") return workspaceKind === "work-root";
+  if (mode === THREAD_ROUTE.text) return workspaceKind === "chat-virtual";
+  if (mode === THREAD_ROUTE.folder) return workspaceKind === "work-root";
   return workspaceKind === "code-worktree";
 }
 
@@ -93,8 +94,8 @@ export const CanvasScope = Schema.Struct({
   workspace: CanvasWorkspaceScope,
 }).check(
   Schema.makeFilter((scope) => {
-    if (scope.mode === "chat") return scope.workspace.kind === "chat-virtual";
-    if (scope.mode === "work") return scope.workspace.kind === "work-root";
+    if (scope.mode === THREAD_ROUTE.text) return scope.workspace.kind === "chat-virtual";
+    if (scope.mode === THREAD_ROUTE.folder) return scope.workspace.kind === "work-root";
     return scope.workspace.kind === "code-worktree";
   }),
 );

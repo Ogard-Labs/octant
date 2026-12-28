@@ -11,7 +11,7 @@
  * What it holds lives in memory: a restart settles every waiting question,
  * so nothing is delivered for one asked before boot.
  */
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -110,9 +110,9 @@ export interface HelperQuestionDeliveryServiceOptions {
     message: string,
   ) => Promise<"steered" | "not-steered" | "turn-changed">;
   readonly ports: {
-    readonly chat: HelperQuestionDeliveryModePort;
-    readonly work: HelperQuestionDeliveryModePort;
-    readonly code: HelperQuestionDeliveryModePort;
+    readonly [THREAD_ROUTE.text]: HelperQuestionDeliveryModePort;
+    readonly [THREAD_ROUTE.folder]: HelperQuestionDeliveryModePort;
+    readonly [THREAD_ROUTE.checkout]: HelperQuestionDeliveryModePort;
   };
   readonly clock: () => Date;
   readonly schedule?: (atEpochMs: number, fire: () => void) => unknown;
@@ -231,7 +231,7 @@ export function helperQuestionNote(
     // A Work helper's task is shown as its card shows it, redacted of paths
     // and links; Code and Chat show it as written, as their cards do.
     const written =
-      run.routingReceipt.mode === "work"
+      run.routingReceipt.mode === THREAD_ROUTE.folder
         ? sanitizeRequestText(run.task, "Subagent task")
         : run.task;
     // The task is the parent's own brief, but it is shown inside the note
@@ -472,9 +472,9 @@ export class HelperQuestionDeliveryService {
       if ([...parent.questions.values()].some((question) => question.dispatching)) return;
       const mode = first.run.workspaceReceipt.mode;
       const port =
-        mode === "chat"
+        mode === THREAD_ROUTE.text
           ? this.#options.ports.chat
-          : mode === "work"
+          : mode === THREAD_ROUTE.folder
             ? this.#options.ports.work
             : this.#options.ports.code;
       const untold: Array<HelperQuestionEntry & WaitingQuestion> = [];

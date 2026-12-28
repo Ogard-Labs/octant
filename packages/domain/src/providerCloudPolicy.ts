@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 import { actsAsHostPerson, type PrincipalKind } from "./remoteAccessPolicy";
@@ -30,7 +31,7 @@ export function decideProviderCloudSubmission(input: {
   if (!actsAsHostPerson(input.principalKind) || !input.personOwned || !input.current) {
     return { status: "refused", reason: "unauthorized" };
   }
-  if (input.mode !== "code" || !input.supported) {
+  if (input.mode !== THREAD_ROUTE.checkout || !input.supported) {
     return { status: "refused", reason: "unavailable" };
   }
   if (input.executionPolicy === "plan") return { status: "refused", reason: "plan" };

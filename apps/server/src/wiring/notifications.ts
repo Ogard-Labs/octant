@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { projectConversationId } from "../code/projectConversationBinding";
 import { randomUUID } from "node:crypto";
@@ -120,7 +121,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       if (chat !== undefined) {
         if (
           chat.toolsOff === true ||
-          !modes.includes("chat") ||
+          !modes.includes(THREAD_ROUTE.text) ||
           chatHiddenThreadIds().has(threadId)
         )
           return undefined;
@@ -129,7 +130,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           chat.projectId === undefined ? undefined : String(chat.projectId),
         );
         return {
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           title: chat.title,
           filters,
           ...(chat.projectId === undefined ? {} : { projectId: String(chat.projectId) }),
@@ -139,14 +140,14 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       const workId = decoded(decodeThreadId, threadId);
       const work = workId === undefined ? undefined : folderThreadProjection.read(workId);
       if (work !== undefined) {
-        if (!modes.includes("work")) return undefined;
+        if (!modes.includes(THREAD_ROUTE.folder)) return undefined;
         if (work.lifecycle === "deleting" || work.lifecycle === "deleted") return undefined;
         const projectName = projectNameFor(String(work.projectId));
         const designation = needsCoordinator
           ? workCoordinatorProjection.readDesignation(work.projectId)
           : undefined;
         return {
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           title: work.title,
           filters,
           projectId: String(work.projectId),
@@ -162,10 +163,10 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       }
       const codeId = decoded(decodeThreadId, threadId);
       const code = codeId === undefined ? undefined : persistence.readThreadWithCheckout(codeId);
-      if (code !== undefined && modes.includes("code")) {
+      if (code !== undefined && modes.includes(THREAD_ROUTE.checkout)) {
         const projectName = projectNameFor(String(code.projectId));
         return {
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           title: code.title,
           filters,
           projectId: String(code.projectId),
@@ -561,7 +562,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       );
       const byThreadId = new Map<string, LiveStatusRowInput>();
 
-      if (modes.includes("chat")) {
+      if (modes.includes(THREAD_ROUTE.text)) {
         for (const thread of persistence.readFolderlessThreadNavigation()) {
           const id = String(thread.id);
           if (hidden.has(id)) continue;
@@ -586,7 +587,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             continue;
           byThreadId.set(id, {
             threadId: id,
-            mode: "chat",
+            mode: THREAD_ROUTE.text,
             status,
             ...liveStatusProgress(running ?? {}, status, Date.now()),
             title: thread.title,
@@ -598,7 +599,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         }
       }
 
-      if (modes.includes("work")) {
+      if (modes.includes(THREAD_ROUTE.folder)) {
         for (const thread of folderThreadProjection.list()) {
           if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") continue;
           const id = String(thread.id);
@@ -614,7 +615,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           const projectName = projectNames.get(String(thread.projectId));
           byThreadId.set(id, {
             threadId: id,
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             status,
             ...liveStatusProgress(running ?? {}, status, Date.now()),
             title: thread.title,
@@ -627,7 +628,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         }
       }
 
-      if (modes.includes("code")) {
+      if (modes.includes(THREAD_ROUTE.checkout)) {
         for (const thread of persistence.readThreadsWithCheckout()) {
           const id = String(thread.id);
           const request = escalationWait(unansweredRequestsOf(id));
@@ -649,7 +650,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           const projectName = projectNames.get(String(thread.projectId));
           byThreadId.set(id, {
             threadId: id,
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             status,
             ...liveStatusProgress(running ?? {}, status, Date.now()),
             title: thread.title,

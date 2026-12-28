@@ -1,4 +1,5 @@
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
@@ -196,11 +197,11 @@ export function questionnaireAnswerText(
       kind: "refused",
       message: `This asks ${String(questionnaire.questions.length)} questions at once. Answer them together as one response ({"version":1,"answers":[…]}), or in Octant.`,
     };
-  const first = stepWorkQuestionnaire(questionnaire, [], text, "chat");
+  const first = stepWorkQuestionnaire(questionnaire, [], text, THREAD_ROUTE.text);
   // The optional comment comes after the last question; one line sends none.
   const step =
     first.kind === "asking" && first.note === undefined
-      ? stepWorkQuestionnaire(questionnaire, first.answers, "", "chat")
+      ? stepWorkQuestionnaire(questionnaire, first.answers, "", THREAD_ROUTE.text)
       : first;
   return step.kind === "complete"
     ? { kind: "answer", text: JSON.stringify(step.response) }
@@ -212,7 +213,7 @@ export function snapshotFromChat(view: FolderlessThreadView): AgentThreadSnapsho
   const pendingQuestion = pendingQuestionOf(view);
   return {
     id: String(view.thread.id),
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     title: view.thread.title,
     ...(view.thread.projectId === undefined ? {} : { projectId: String(view.thread.projectId) }),
     providerInstanceId: String(view.thread.providerInstanceId),
@@ -252,8 +253,8 @@ export function agentThreadPort(
   mode: ThreadRoute,
   threadId: string,
 ): AgentThreadPort {
-  if (mode === "work") return folderThreadPort(session, threadId);
-  if (mode === "code") return checkoutThreadPort(session, threadId);
+  if (mode === THREAD_ROUTE.folder) return folderThreadPort(session, threadId);
+  if (mode === THREAD_ROUTE.checkout) return checkoutThreadPort(session, threadId);
   return folderlessThreadPort(session, threadId);
 }
 
@@ -281,7 +282,7 @@ function folderlessThreadPort(
     return view;
   };
   return {
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     threadId,
     read: async () => {
       const loaded = await load();
@@ -361,14 +362,14 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
       : undefined;
   };
   return {
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId,
     read: async () => {
       const [current, turns] = await Promise.all([loadThread(), transcript()]);
       if (current === undefined || turns === undefined) return undefined;
       return {
         id: threadId,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         title: current.title,
         projectId: String(current.projectId),
         providerInstanceId: String(current.providerInstanceId),
@@ -409,7 +410,7 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
               (entry) => String(entry.id) === String(current.projectId),
             )
           : undefined;
-      if (project === undefined || project.type !== "work") {
+      if (project === undefined || project.type !== THREAD_ROUTE.folder) {
         return { kind: "refused", message: "The Project is unavailable." };
       }
       const response = await session.send({
@@ -552,7 +553,7 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
   };
   const texts = new Map<string, string>();
   return {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId,
     read: async () => {
       const [current, page] = await Promise.all([view(), conversation()]);
@@ -585,7 +586,7 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
       }
       return {
         id: threadId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         title: current.thread.title,
         projectId: String(current.thread.projectId),
         checkoutId: String(current.checkout.id),
@@ -781,10 +782,11 @@ export async function createAgentThread(
   // Code or Work Project that holds the working directory is where the
   // thread goes; anywhere else is a text thread.
   const folder = input.cwd ?? process.cwd();
-  if (project === undefined && input.mode !== "chat") project = projectHolding(active, folder);
+  if (project === undefined && input.mode !== THREAD_ROUTE.text)
+    project = projectHolding(active, folder);
   const mode: ThreadRoute =
-    input.mode !== "auto" ? input.mode : project === undefined ? "chat" : project.type;
-  if (mode !== "chat" && (project === undefined || project.type !== mode)) {
+    input.mode !== "auto" ? input.mode : project === undefined ? THREAD_ROUTE.text : project.type;
+  if (mode !== THREAD_ROUTE.text && (project === undefined || project.type !== mode)) {
     return {
       kind: "refused",
       message:
@@ -793,14 +795,15 @@ export async function createAgentThread(
           : `"${project.name}" cannot be used with --mode ${mode}. Use --mode auto to follow the Project.`,
     };
   }
-  if (mode === "chat") {
+  if (mode === THREAD_ROUTE.text) {
     if (input.access !== undefined) {
       return {
         kind: "refused",
         message: "--access requires a thread with folder access. Omit it for a text conversation.",
       };
     }
-    const models = input.model === undefined ? [] : await listAgentModels(session, "chat");
+    const models =
+      input.model === undefined ? [] : await listAgentModels(session, THREAD_ROUTE.text);
     const model = input.model === undefined ? undefined : pickAgentModel(models, input.model);
     if (input.model !== undefined && model === undefined) {
       return {
@@ -836,7 +839,7 @@ export async function createAgentThread(
     // The harness session routes (questions, pause, follow-ups) answer only a
     // window that has the thread open, a text thread included.
     const threadOpened = await openAgentWindow(session, {
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       ...(project === undefined ? {} : { project: { id: String(project.id), name: project.name } }),
       thread: { id: String(created.thread.id), title: input.title },
     });
@@ -845,16 +848,19 @@ export async function createAgentThread(
       : {
           kind: "created",
           threadId: String(created.thread.id),
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           ...(project === undefined ? {} : { projectName: project.name }),
         };
   }
   if (project === undefined || project.type !== mode) {
     return { kind: "refused", message: "The Project for this thread is unavailable." };
   }
-  const models = await listAgentModels(session, mode === "work" ? "work" : "coding");
+  const models = await listAgentModels(
+    session,
+    mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : "coding",
+  );
   let model = input.model === undefined ? undefined : pickAgentModel(models, input.model);
-  if (input.model === undefined && mode === "code") {
+  if (input.model === undefined && mode === THREAD_ROUTE.checkout) {
     const selected = (await readHostCheckoutSettings(session)).settings?.defaultModel;
     if (selected !== undefined)
       model = models.find(
@@ -863,7 +869,7 @@ export async function createAgentThread(
           entry.modelId === String(selected.modelId),
       );
   }
-  if (input.model === undefined && mode === "work") {
+  if (input.model === undefined && mode === THREAD_ROUTE.folder) {
     const settings = (await readHostFolderSettings(session)).settings;
     if (settings?.defaultProviderInstanceId !== undefined)
       model = models.find(
@@ -894,7 +900,7 @@ export async function createAgentThread(
     projectName: project.name,
   });
   if (projectOpened.kind === "refused") return projectOpened;
-  if (mode === "work") {
+  if (mode === THREAD_ROUTE.folder) {
     // A folder thread takes every level a checkout thread does, Plan included.
     const folderThreadAccess =
       input.access === undefined ? undefined : folderAccessOfMode(input.access);
@@ -957,7 +963,7 @@ export async function createAgentThread(
     });
     return threadOpened.kind === "refused"
       ? threadOpened
-      : { kind: "created", threadId, mode: "work", projectName: project.name };
+      : { kind: "created", threadId, mode: THREAD_ROUTE.folder, projectName: project.name };
   }
   const prepared = await session.send({
     path: "/api/code/commands",
@@ -988,7 +994,7 @@ export async function createAgentThread(
   // the host refuses a remembered request the Project no longer backs.
   let remembered =
     (input.fullAccessScope === undefined || input.fullAccessScope === "project") &&
-    project.type === "code" &&
+    project.type === THREAD_ROUTE.checkout &&
     project.codeAccessPersistence === "project-default";
   let rememberedNow = false;
   const requested = input.access === undefined ? undefined : threadAccessOf(input.access);
@@ -1087,7 +1093,7 @@ export async function createAgentThread(
     : {
         kind: "created",
         threadId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectName: project.name,
         ...(rememberedNow ? { projectRemembersFullAccess: true as const } : {}),
       };
@@ -1114,7 +1120,7 @@ export async function attachAgentThread(
   | {
       readonly kind: "attached";
       readonly threadId: string;
-      readonly mode: "work" | "code";
+      readonly mode: FolderBoundRoute;
       readonly projectName: string;
     }
 > {
@@ -1127,7 +1133,7 @@ export async function attachAgentThread(
   }
   const active = decodeHostAnswer(ProjectBootstrap)(projects.body).active.filter(
     (entry) =>
-      (entry.type === "code" || entry.type === "work") &&
+      (entry.type === THREAD_ROUTE.checkout || entry.type === THREAD_ROUTE.folder) &&
       (input.mode === "auto" || input.mode === entry.type),
   );
   const wanted = input.projectName?.trim().toLowerCase();
@@ -1143,7 +1149,7 @@ export async function attachAgentThread(
         : [first]
       : [...(first === undefined ? [] : [first]), ...active.filter((entry) => entry !== first)];
   for (const project of candidates) {
-    if (project.type !== "code" && project.type !== "work") continue;
+    if (project.type !== THREAD_ROUTE.checkout && project.type !== THREAD_ROUTE.folder) continue;
     const mode = project.type;
     const opened = await openAgentWindow(session, {
       mode,
@@ -1203,7 +1209,7 @@ export async function openChatAgentThread(
     project = { id: String(found.id), name: found.name };
   }
   return await openAgentWindow(session, {
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     ...(project === undefined ? {} : { project }),
     thread: { id: threadId, title: thread.title },
   });
@@ -1227,28 +1233,30 @@ export async function openAgentThreadById(
     return { kind: "opened", mode: attached.mode, projectName: attached.projectName };
   }
   const opened = await openChatAgentThread(session, threadId);
-  return opened.kind === "refused" ? opened : { kind: "opened", mode: "chat" };
+  return opened.kind === "refused" ? opened : { kind: "opened", mode: THREAD_ROUTE.text };
 }
 
 /** A Project's active threads in this mode, most recently updated first. */
 async function projectThreads(
   session: OpenedLocalControlSession,
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
   projectId: string,
 ): Promise<ReadonlyArray<{ readonly id: string; readonly title: string }>> {
   // Code's navigation lists the same threads without reading their checkouts.
   const response = await session.send({
-    path: mode === "code" ? "/api/code/navigation" : "/api/work/threads/bootstrap",
+    path: mode === THREAD_ROUTE.checkout ? "/api/code/navigation" : "/api/work/threads/bootstrap",
     method: "GET",
   });
   if (response.status !== 200) return [];
   const view =
-    mode === "code"
+    mode === THREAD_ROUTE.checkout
       ? decodeHostAnswer(CheckoutThreadNavigation)(response.body)
       : decodeHostAnswer(FolderThreadBootstrap)(response.body);
   // A turn is journaled beside its thread, so its last turn is listed apart:
   // in a Code read's activity, and on a Work read's runtime rows.
-  const lastTurns = lastTurnTimes<string>(mode === "code" ? (view.activity ?? []) : view.runtime);
+  const lastTurns = lastTurnTimes<string>(
+    mode === THREAD_ROUTE.checkout ? (view.activity ?? []) : view.runtime,
+  );
   const movedAt = (thread: (typeof view.threads)[number]) =>
     threadActivityTime<string>({
       updatedAt: thread.updatedAt,
@@ -1294,7 +1302,10 @@ export function projectHolding<
   }
   const holding = active
     .flatMap((entry) => {
-      if ((entry.type !== "code" && entry.type !== "work") || entry.binding === undefined)
+      if (
+        (entry.type !== THREAD_ROUTE.checkout && entry.type !== THREAD_ROUTE.folder) ||
+        entry.binding === undefined
+      )
         return [];
       let root: string;
       try {

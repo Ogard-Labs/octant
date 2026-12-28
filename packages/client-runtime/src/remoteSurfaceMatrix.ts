@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   RemoteOwnDeviceMetadataV1,
   decodeHostAnswer,
@@ -78,9 +80,7 @@ export async function askRemoteSessionStanding(
 }
 
 export type RemoteShellSurfaceKind =
-  | "chat"
-  | "work"
-  | "code"
+  | ThreadRoute
   | "preview"
   | "provider-models"
   | "settings-read"
@@ -120,22 +120,22 @@ export interface RemoteShellSurfaceDescriptor {
 
 const REMOTE_SHELL_SURFACES: ReadonlyArray<RemoteShellSurfaceDescriptor> = [
   {
-    id: "chat",
-    label: THREAD_SCOPE_LABELS.chat,
+    id: THREAD_ROUTE.text,
+    label: THREAD_SCOPE_LABELS[THREAD_ROUTE.text],
     description: "Send messages and read the Project overview remotely.",
     availability: "remote",
     catalogAction: "chat.send-turn",
   },
   {
-    id: "work",
-    label: THREAD_SCOPE_LABELS.work,
+    id: THREAD_ROUTE.folder,
+    label: THREAD_SCOPE_LABELS[THREAD_ROUTE.folder],
     description: "Use threads and the documents you have permission to edit remotely.",
     availability: "remote",
     catalogAction: "work.update-document",
   },
   {
-    id: "code",
-    label: THREAD_SCOPE_LABELS.code,
+    id: THREAD_ROUTE.checkout,
+    label: THREAD_SCOPE_LABELS[THREAD_ROUTE.checkout],
     description: "Plan turns and read thread details remotely.",
     availability: "remote",
     catalogAction: "code.plan-turn",
@@ -330,7 +330,7 @@ export function listRemoteShellSurfacesByAvailability(
  * conversation itself, and the running product behind it.
  */
 export type RemoteThreadSurfaceKind =
-  | "chat"
+  | "conversation"
   | "browser"
   | "terminal"
   | "simulator"
@@ -362,7 +362,7 @@ export interface RemoteThreadSurfaceDescriptor {
 
 const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
   {
-    id: "chat",
+    id: "conversation",
     label: "Conversation",
     description: "The thread's messages, and the composer that adds to them.",
     observeAction: "project.overview.read",

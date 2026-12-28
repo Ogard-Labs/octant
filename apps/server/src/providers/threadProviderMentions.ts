@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { lstat } from "node:fs/promises";
 import { Effect } from "effect";
 import {
@@ -88,7 +90,7 @@ export interface ThreadProviderMentionsAccessOptions {
  */
 export function createThreadProviderMentionsAccess(
   options: ThreadProviderMentionsAccessOptions,
-): (windowId: WindowId, projectId: ProjectId, mode: "work" | "code") => boolean {
+): (windowId: WindowId, projectId: ProjectId, mode: FolderBoundRoute) => boolean {
   const hostPersonScopes = createHostPersonScopes({
     localWindows: options.listLiveWindowIds,
     devices: options.readDevices,
@@ -97,11 +99,11 @@ export function createThreadProviderMentionsAccess(
     // `isRestrictedDeviceScope` below.
     hasFullAccess: () => true,
   });
-  const isActiveProject = (projectId: ProjectId, mode: "work" | "code"): boolean => {
+  const isActiveProject = (projectId: ProjectId, mode: FolderBoundRoute): boolean => {
     const project = options.readProject(projectId);
     return project !== undefined && project.type === mode && project.lifecycle === "active";
   };
-  return createPersonProjectReach<ProjectId, "work" | "code">({
+  return createPersonProjectReach<ProjectId, FolderBoundRoute>({
     windowHoldsProject: (scopeId, projectId, mode) => {
       const live = options
         .listLiveWindowIds()
@@ -121,7 +123,7 @@ export interface ThreadProviderMentionsSources {
   readonly canAccessProject: (
     windowId: WindowId,
     projectId: ProjectId,
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ) => Promise<boolean> | boolean;
   readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
@@ -144,7 +146,7 @@ export interface ThreadProviderMentionsSources {
   readonly resolveCheckoutRoot?: (
     thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
-    project: Extract<Project, { readonly type: "code" }>,
+    project: Extract<Project, { readonly type: typeof THREAD_ROUTE.checkout }>,
   ) => Promise<string | undefined>;
   readonly resolveWorkingDirectory?: (
     root: string,
@@ -220,7 +222,7 @@ export async function readThreadProviderMentions(
     }
     projectRoot = await verifiedDirectory(project.binding.canonicalRoot);
     const executionPolicy =
-      request.mode === "code"
+      request.mode === THREAD_ROUTE.checkout
         ? (request.executionPolicy ?? "approval-gated")
         : request.executionPolicy === "auto-accept-edits"
           ? "auto-accept-edits"
@@ -231,21 +233,22 @@ export async function readThreadProviderMentions(
       mode: request.mode,
       executionPolicy,
     });
-  } else if (request.mode === "code") {
+  } else if (request.mode === THREAD_ROUTE.checkout) {
     const thread = sources.readThreadWithCheckout(decodeThreadId(request.threadId));
     if (thread === undefined || thread.lifecycle === "archived") {
       return { status: "ok", mentions: [] };
     }
-    if (!(await sources.canAccessProject(windowId, thread.projectId, "code"))) {
+    if (!(await sources.canAccessProject(windowId, thread.projectId, THREAD_ROUTE.checkout))) {
       return { status: "unauthorized" };
     }
     instanceId = request.modelsFor ?? thread.providerInstanceId;
     project = sources.readProject(thread.projectId);
     const checkout = sources.readCodeCheckout(thread.checkoutId);
-    const latest = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
+    const latest =
+      project?.type === THREAD_ROUTE.checkout ? project.bindingHistory.at(-1) : undefined;
     if (
       project === undefined ||
-      project.type !== "code" ||
+      project.type !== THREAD_ROUTE.checkout ||
       project.lifecycle !== "active" ||
       sources.isServerProject(project.id) ||
       checkout === undefined ||
@@ -298,7 +301,7 @@ export async function readThreadProviderMentions(
       providerInstanceId: instanceId,
       projectId: thread.projectId,
       threadId: String(thread.id),
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       executionPolicy: thread.executionPolicy,
     });
   } else {
@@ -306,15 +309,16 @@ export async function readThreadProviderMentions(
     if (thread === undefined || thread.lifecycle !== "active") {
       return { status: "ok", mentions: [] };
     }
-    if (!(await sources.canAccessProject(windowId, thread.projectId, "work"))) {
+    if (!(await sources.canAccessProject(windowId, thread.projectId, THREAD_ROUTE.folder))) {
       return { status: "unauthorized" };
     }
     instanceId = request.modelsFor ?? thread.providerInstanceId;
     project = sources.readProject(thread.projectId);
-    const latest = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
+    const latest =
+      project?.type === THREAD_ROUTE.folder ? project.bindingHistory.at(-1) : undefined;
     if (
       project === undefined ||
-      project.type !== "work" ||
+      project.type !== THREAD_ROUTE.folder ||
       project.lifecycle !== "active" ||
       sources.isServerProject(project.id) ||
       thread.bindingRevisionId === undefined ||
@@ -335,7 +339,7 @@ export async function readThreadProviderMentions(
       providerInstanceId: instanceId,
       projectId: thread.projectId,
       threadId: String(thread.id),
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       // Matches FolderTurnService's launch policy so `@` never offers skills a turn switches off.
       executionPolicy:
         thread.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",

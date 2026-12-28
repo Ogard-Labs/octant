@@ -14,6 +14,7 @@
  * continuations keep being cut off, or a provider that cannot resume the
  * session.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationId,
   decodeUtcTimestamp,
@@ -261,7 +262,7 @@ export async function continueCheckoutTurnsCutOffByRestart(
     const hold = restartHold(ports, thread, turn.operationId, works);
     if (hold !== undefined) {
       ports.settleCutOffTurns(thread.id);
-      held.push({ mode: "code", threadId: String(thread.id), ...hold });
+      held.push({ mode: THREAD_ROUTE.checkout, threadId: String(thread.id), ...hold });
       continue;
     }
     candidates.push({ thread, operationId: turn.operationId });
@@ -273,11 +274,11 @@ export async function continueCheckoutTurnsCutOffByRestart(
     const continuation = decodeCodeOperationId(restartContinuationId(operationId));
     const outcome = await continueThread(ports, thread, operationId, continuation);
     if (outcome === undefined) {
-      continued.push({ mode: "code", threadId: String(thread.id) });
+      continued.push({ mode: THREAD_ROUTE.checkout, threadId: String(thread.id) });
       // A queue that cannot be released keeps its restart hold for the person.
       await ports.releaseQueue(thread.id).catch(() => undefined);
     } else {
-      held.push({ mode: "code", threadId: String(thread.id), ...outcome });
+      held.push({ mode: THREAD_ROUTE.checkout, threadId: String(thread.id), ...outcome });
     }
   }
   return continued.length + held.length === 0

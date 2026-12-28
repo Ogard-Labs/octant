@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CodeCheckChoice } from "../code/checkoutThreadCommands";
 import { DiffStat } from "../ui/DiffStat";
 import { SnoozeChoices } from "../projects/ThreadSnoozeDialog";
@@ -289,7 +290,7 @@ export function ReviewPage(props: ReviewPageProps) {
   const access = props.codeProjectAccess;
   const projectClosed =
     access !== undefined &&
-    selected?.mode === "code" &&
+    selected?.mode === THREAD_ROUTE.checkout &&
     (selected.projectId === undefined ||
       access.boundProjectId === undefined ||
       String(selected.projectId) !== String(access.boundProjectId));
@@ -466,7 +467,7 @@ export function ReviewPage(props: ReviewPageProps) {
   }, [selectedEntryKey]);
 
   const checkChoices: SnoozeTarget["checkChoices"] =
-    snoozeOpen && selected?.mode === "code" && props.loadPendingChecks
+    snoozeOpen && selected?.mode === THREAD_ROUTE.checkout && props.loadPendingChecks
       ? {
           threadId: selected.threadId,
           load: props.loadPendingChecks,
@@ -576,7 +577,7 @@ export function ReviewPage(props: ReviewPageProps) {
                             {rowMeta(entry, entryFacts)}
                           </span>
                           <span className="oct-meta review-row__state">
-                            {entryFacts !== undefined && entry.mode !== "chat" ? (
+                            {entryFacts !== undefined && entry.mode !== THREAD_ROUTE.text ? (
                               <>
                                 <span className="review-check">
                                   <CheckMark kind={entryFacts.check} />
@@ -775,7 +776,7 @@ export function ReviewPage(props: ReviewPageProps) {
                     </div>
                   )}
                   <LastReply reply={reply} />
-                  {selected.mode === "chat" ? null : (
+                  {selected.mode === THREAD_ROUTE.text ? null : (
                     <Checks facts={selectedFacts} octant={octantCheck} />
                   )}
                   <ChangedFiles
@@ -791,7 +792,7 @@ export function ReviewPage(props: ReviewPageProps) {
                         : setFileId({ key: selectedEntryKey, id })
                     }
                     reply={reply}
-                    workPaths={selected.mode === "work"}
+                    workPaths={selected.mode === THREAD_ROUTE.folder}
                   />
                 </>
               )}

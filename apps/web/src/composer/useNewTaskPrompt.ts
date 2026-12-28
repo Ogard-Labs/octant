@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { composerTextReplaced } from "@octant/client-runtime/typed-composer-text";
 import {
@@ -360,13 +361,13 @@ export function discardNewTaskDraftForPane(
 ): void {
   if (drafts === undefined) return;
   discardNewTaskDraftScope(drafts, `${mode}:${paneId}`);
-  if (mode === "chat") discardNewTaskDraftScope(drafts, `chat-welcome:${paneId}`);
+  if (mode === THREAD_ROUTE.text) discardNewTaskDraftScope(drafts, `chat-welcome:${paneId}`);
 }
 
 /** Drop a Chat or Work Project overview draft after that surface is closed. */
 export function discardNewTaskDraftForOverview(
   drafts: NewTaskDrafts | undefined,
-  mode: "chat" | "work",
+  mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder,
   projectId: string,
 ): void {
   if (drafts === undefined) return;
@@ -374,7 +375,7 @@ export function discardNewTaskDraftForOverview(
 }
 
 export interface ProjectOverviewDraftRef {
-  readonly mode: "chat" | "work";
+  readonly mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder;
   readonly projectId: string;
 }
 

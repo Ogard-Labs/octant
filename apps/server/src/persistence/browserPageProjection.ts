@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   BROWSER_PAGE_CLOSED,
   BrowserAccountProfileId,
@@ -71,7 +72,7 @@ interface BrowserPageRow {
   readonly page_id: string;
   readonly thread_id: string;
   readonly window_id: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly profile_kind: BrowserPageOpened["profileKind"];
   readonly account_id: string | null;
   readonly project_id: string;
@@ -82,7 +83,7 @@ export interface OpenBrowserPage {
   readonly pageId: string;
   readonly threadId: string;
   readonly windowId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly profileKind: BrowserPageOpened["profileKind"];
   readonly accountId: BrowserPageOpened["accountId"];
   readonly projectId: BrowserPageOpened["projectId"];

@@ -1,4 +1,5 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { REMOTE_ACCESS_EVENT_NAMES } from "@octant/contracts/remote-access";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { BrowserDownloadPermissions } from "../browser/browserDownloadPermissions";
@@ -323,9 +324,11 @@ export function wireBrowser(deps: BrowserDependencies) {
       const profile = persistence.readAgentProfile(definition.executionProfile.profileId);
       const binding = definition.binding;
       const checkout =
-        binding.kind === "code" ? persistence.readCodeCheckout(binding.checkoutId) : undefined;
+        binding.kind === THREAD_ROUTE.checkout
+          ? persistence.readCodeCheckout(binding.checkoutId)
+          : undefined;
       if (
-        binding.kind === "code" &&
+        binding.kind === THREAD_ROUTE.checkout &&
         (checkout?.availability !== "available" ||
           String(checkout.repositoryId) !== String(binding.repositoryId))
       )
@@ -353,7 +356,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       if (recipient === undefined) return undefined;
       const projectId = recipient.target.authority.projectId;
       const project = projectId === undefined ? undefined : persistence.readProject(projectId);
-      if (project === undefined || project.type === "chat") return undefined;
+      if (project === undefined || project.type === THREAD_ROUTE.text) return undefined;
       return {
         recipient,
         folders: approvedWorkingFolderChoices(project),
@@ -361,7 +364,7 @@ export function wireBrowser(deps: BrowserDependencies) {
           approvedWorkingFolderRoot(project, folderId),
       };
     };
-    const personHoldsProject = createPersonProjectReach<ProjectId, "work" | "code">({
+    const personHoldsProject = createPersonProjectReach<ProjectId, FolderBoundRoute>({
       windowHoldsProject: (scopeId, projectId, mode) =>
         windowHoldsProject(scopeId, projectId, mode),
       isPersonPairedDevice: (scopeId) => hostPersonScopes.deviceActor(scopeId) !== undefined,
@@ -377,7 +380,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       uuid: randomUUID,
       isLocalWindow: hostPersonScopes.actsAsHostPerson,
       canReview: (windowId, target) =>
-        target.authority.mode !== "chat" &&
+        target.authority.mode !== THREAD_ROUTE.text &&
         personHoldsProject(windowId, target.authority.projectId, target.authority.mode),
       current: transferRecipient,
       targets: () =>
@@ -401,7 +404,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       uuid: randomUUID,
       isLocalWindow: hostPersonScopes.actsAsHostPerson,
       canReview: (windowId, target) =>
-        target.authority.mode !== "chat" &&
+        target.authority.mode !== THREAD_ROUTE.text &&
         personHoldsProject(windowId, target.authority.projectId, target.authority.mode),
       current: transferRecipient,
       targets: () =>
@@ -458,7 +461,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       canReview: (windowId, target) => {
         if (target.grantee.kind === "routine" || target.grantee.kind === "terminal")
           return (
-            target.authority.mode !== "chat" &&
+            target.authority.mode !== THREAD_ROUTE.text &&
             personHoldsProject(windowId, target.authority.projectId, target.authority.mode)
           );
         if (target.grantee.kind !== "child") return false;
@@ -475,7 +478,7 @@ export function wireBrowser(deps: BrowserDependencies) {
           target.authority.mode,
         )?.projectId;
         return (
-          target.authority.mode !== "chat" &&
+          target.authority.mode !== THREAD_ROUTE.text &&
           projectId !== undefined &&
           projectId !== null &&
           hostPersonScopes.deviceActor(windowId) !== undefined &&
@@ -557,7 +560,7 @@ export function wireBrowser(deps: BrowserDependencies) {
     const requestProfileSignIn =
       (threadId: BrowserThreadId, mode: ThreadRoute, projectId: ProjectId | undefined) =>
       async (origin: string, profile: StoredBrowserProfile, signal?: AbortSignal) => {
-        if (mode === "chat") return "denied" as const;
+        if (mode === THREAD_ROUTE.text) return "denied" as const;
         const authority = browserAuthority.resolve(threadId, mode);
         if (authority === undefined || projectId === undefined || authority.projectId !== projectId)
           return "denied" as const;
@@ -626,7 +629,7 @@ export function wireBrowser(deps: BrowserDependencies) {
           threadId: input.threadId,
           authority: input.currentAuthority(),
           codeExecution:
-            definition?.mode === "code"
+            definition?.mode === THREAD_ROUTE.checkout
               ? (() => {
                   const thread = persistence.readThreadWithCheckout(
                     decodeThreadId(String(input.threadId)),
@@ -739,7 +742,7 @@ export function wireBrowser(deps: BrowserDependencies) {
     const windowHoldsProject = (
       windowId: WindowId,
       projectId: ProjectId,
-      mode: "work" | "code",
+      mode: FolderBoundRoute,
     ): boolean => {
       const workspace = readWindowReach(windowId);
       const context = workspace?.contextByMode[mode];
@@ -801,7 +804,7 @@ export function wireBrowser(deps: BrowserDependencies) {
     // it can open a Browser again.
     const offeredPageIds = pageSessions.settleAtStart((page) => {
       const thread =
-        page.mode === "work"
+        page.mode === THREAD_ROUTE.folder
           ? folderThreadProjection.read(decodeThreadId(page.threadId))
           : persistence.readThreadWithCheckout(decodeThreadId(page.threadId));
       return thread === undefined || thread.lifecycle !== "active";
@@ -818,12 +821,12 @@ export function wireBrowser(deps: BrowserDependencies) {
       runtime: browserRuntime,
       pageScriptPolicy: (windowId, threadId, mode) => {
         if (
-          mode === "chat" ||
+          mode === THREAD_ROUTE.text ||
           isRoutineHostScope(windowId) ||
           !windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId))
         )
           return undefined;
-        if (mode === "work") {
+        if (mode === THREAD_ROUTE.folder) {
           // Below Full access the tool asks the one-use permission before it
           // dispatches; the service admits that only with its live answer.
           const work = folderThreadProjection.read(decodeThreadId(String(threadId)));

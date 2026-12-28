@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
@@ -227,9 +228,9 @@ export interface ThreadExportServiceOptions {
    * window-scoped `exportThread` or `readToolCallRecords`.
    */
   readonly hostExport?: {
-    readonly chat?: ThreadExportChatPort;
-    readonly work?: ThreadExportHostWorkPort;
-    readonly code?: ThreadExportHostCodePort;
+    readonly [THREAD_ROUTE.text]?: ThreadExportChatPort;
+    readonly [THREAD_ROUTE.folder]?: ThreadExportHostWorkPort;
+    readonly [THREAD_ROUTE.checkout]?: ThreadExportHostCodePort;
   };
   readonly canvases: Pick<CanvasProjection, "byThread">;
   readonly generatedImages?: {
@@ -334,7 +335,7 @@ export class ThreadExportService {
     const request = decodeThreadExportRequest(input);
     const changes: string[] = [];
     const source =
-      request.mode === "code"
+      request.mode === THREAD_ROUTE.checkout
         ? await this.#assembleCode(windowId, request.threadId, false, false, sharedWords, changes)
         : await this.#assemble(windowId, request, false, false, sharedWords);
     if (!source) return undefined;
@@ -348,7 +349,7 @@ export class ThreadExportService {
         title: bundle.octant.title,
         entries: bundle.transcript.entries.filter((entry) => entry.status !== "unreadable"),
         omissions: bundle.omissions,
-        ...(request.mode === "code" ? { changes: changes.join("\n\n") } : {}),
+        ...(request.mode === THREAD_ROUTE.checkout ? { changes: changes.join("\n\n") } : {}),
       }),
     };
   }
@@ -422,7 +423,7 @@ export class ThreadExportService {
       return notFound();
     }
     const readable =
-      request.mode === "chat"
+      request.mode === THREAD_ROUTE.text
         ? this.#assembleChat(request.threadId as ThreadExportId, false) !== undefined
         : (await this.#work.read(windowId, request.threadId)) !== undefined;
     if (!readable) return notFound();
@@ -439,9 +440,9 @@ export class ThreadExportService {
     hostExportScope: boolean,
     write: WriteMessage,
   ): Promise<ThreadExportSource | undefined> {
-    if (request.mode === "chat")
+    if (request.mode === THREAD_ROUTE.text)
       return this.#assembleChat(request.threadId, withCaptures, hostExportScope, write);
-    if (request.mode === "work") {
+    if (request.mode === THREAD_ROUTE.folder) {
       return this.#assembleWork(windowId, request.threadId, withCaptures, hostExportScope, write);
     }
     return this.#assembleCode(windowId, request.threadId, withCaptures, hostExportScope, write);
@@ -536,7 +537,7 @@ export class ThreadExportService {
           };
     return {
       threadId,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       title: view.thread.title,
       hostId: this.#hostId,
       ...(projectId === undefined ? {} : { projectId }),
@@ -549,10 +550,10 @@ export class ThreadExportService {
       updatedAt: view.thread.updatedAt,
       ...branched,
       transcript: transcriptWithCounts(entries, view.turns.length - active.length),
-      artifacts: this.#artifacts("chat", projectId, threadId),
+      artifacts: this.#artifacts(THREAD_ROUTE.text, projectId, threadId),
       attachments,
       citations,
-      ...this.#toolCallRecords("chat", threadId, withCaptures),
+      ...this.#toolCallRecords(THREAD_ROUTE.text, threadId, withCaptures),
       omissions: collectOmissions({
         "attachment-bytes": attachments.length,
         "superseded-turns": view.turns.length - active.length,
@@ -625,7 +626,7 @@ export class ThreadExportService {
         : { completion: read.thread.completionEvidence };
     return {
       threadId,
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       title: read.thread.title,
       hostId: this.#hostId,
       projectId: read.thread.projectId,
@@ -637,11 +638,11 @@ export class ThreadExportService {
       createdAt: read.thread.createdAt,
       updatedAt: read.thread.updatedAt,
       transcript: transcriptWithCounts(entries, 0),
-      artifacts: this.#artifacts("work", read.thread.projectId, threadId),
+      artifacts: this.#artifacts(THREAD_ROUTE.folder, read.thread.projectId, threadId),
       attachments,
       citations: [],
       ...completion,
-      ...this.#toolCallRecords("work", threadId, withCaptures),
+      ...this.#toolCallRecords(THREAD_ROUTE.folder, threadId, withCaptures),
       omissions: collectOmissions({
         "in-progress": inProgress,
         "attachment-bytes": attachments.length,
@@ -690,7 +691,7 @@ export class ThreadExportService {
           };
     return {
       threadId,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       title: thread.title,
       hostId: this.#hostId,
       projectId: thread.projectId,
@@ -703,7 +704,7 @@ export class ThreadExportService {
       updatedAt: thread.updatedAt,
       ...branched,
       transcript: transcriptWithCounts(conversation.entries, 0),
-      artifacts: this.#artifacts("code", thread.projectId, threadId),
+      artifacts: this.#artifacts(THREAD_ROUTE.checkout, thread.projectId, threadId),
       attachments,
       citations: [],
       omissions: collectOmissions({
@@ -924,7 +925,9 @@ export class ThreadExportService {
     // A text thread's export carries the Canvases it owns itself as well as
     // its Project's, the same set the thread shows.
     const entries = [
-      ...(mode === "chat" ? this.#canvases.byThread({ projectId: null, threadId, mode }) : []),
+      ...(mode === THREAD_ROUTE.text
+        ? this.#canvases.byThread({ projectId: null, threadId, mode })
+        : []),
       ...(projectId === undefined ? [] : this.#canvases.byThread({ projectId, threadId, mode })),
     ];
     return entries.map((entry: CanvasProjectionEntry) => ({

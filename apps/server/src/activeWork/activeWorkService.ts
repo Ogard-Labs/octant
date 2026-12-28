@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { MAX_ACTIVE_WORK_ROWS, type ActiveWork } from "@octant/contracts/active-work";
 import type { AgentRunLifecycleStatus, ProductSurfaceSettings, WindowId } from "@octant/contracts";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
@@ -65,10 +66,10 @@ export class ActiveWorkService {
   async list(windowId: WindowId, principal: ClientPrincipal): Promise<ActiveWork> {
     const modes = enabledModes(this.#sources.readSettings());
     const [work, allCode] = await Promise.all([
-      modes.includes("work") ? this.#sources.work(windowId) : [],
-      modes.includes("code") ? this.#sources.code(windowId) : [],
+      modes.includes(THREAD_ROUTE.folder) ? this.#sources.work(windowId) : [],
+      modes.includes(THREAD_ROUTE.checkout) ? this.#sources.code(windowId) : [],
     ]);
-    const chat = modes.includes("chat")
+    const chat = modes.includes(THREAD_ROUTE.text)
       ? this.#sources.chat({ excludeToolsOff: !principalActsAsHostPerson(principal) })
       : [];
     const code = this.#insideAct(allCode, principal);
@@ -83,7 +84,7 @@ export class ActiveWorkService {
     for (const parent of [
       ...code,
       ...work,
-      ...chat.map(({ facts: _facts, ...thread }) => ({ ...thread, mode: "chat" as const })),
+      ...chat.map(({ facts: _facts, ...thread }) => ({ ...thread, mode: THREAD_ROUTE.text })),
     ])
       parents.set(parent.threadId, parent);
     const subagents = this.#sources.subagents().flatMap((subagent): ActiveWorkFacts[] => {
@@ -92,7 +93,7 @@ export class ActiveWorkService {
       const readable = principal.kind === "local-window" && subagent.readableBy(windowId);
       // A Work or Code board already counts this subagent for the reader; a
       // Text thread's subagents show only to a window that may read them.
-      if (subagent.mode === "chat" && !readable) return [];
+      if (subagent.mode === THREAD_ROUTE.text && !readable) return [];
       return [
         {
           mode: subagent.mode,

@@ -1,4 +1,4 @@
-import { MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { lstat, realpath, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -151,7 +151,7 @@ export function personalWorkMoves(options: {
     if (!move.work) return false;
     const { project } = move.work;
     const bound = persistence.readProject(decodeProjectId(project.projectId));
-    if (bound?.type !== "work") return false;
+    if (bound?.type !== THREAD_ROUTE.folder) return false;
     if (
       move.work.source.scratch &&
       projection.list().some((t) => t.projectId === bound.id && t.id !== createdId)
@@ -206,7 +206,7 @@ export function personalWorkMoves(options: {
       const project = source && persistence.readProject(source.projectId);
       if (
         !source?.bindingRevisionId ||
-        project?.type !== "work" ||
+        project?.type !== THREAD_ROUTE.folder ||
         project.origin !== "scratch" ||
         bindingDigest(project, source.bindingRevisionId) !== expected.bindingDigest
       )
@@ -225,7 +225,7 @@ export function personalWorkMoves(options: {
       if (!move.work?.source.scratch || conversation.commits || !conversation.files) return false;
       const project = persistence.readProject(decodeProjectId(move.work.project.projectId));
       return (
-        project?.type === "work" &&
+        project?.type === THREAD_ROUTE.folder &&
         project.origin === "scratch" &&
         validScratchDocuments(project.binding.canonicalRoot, conversation.files)
       );
@@ -239,7 +239,8 @@ export function personalWorkMoves(options: {
       if (source.scratch && !choice) return;
       const matches = [];
       for (const project of persistence.readProjects()) {
-        if (project.type !== "work" || (choice && project.id !== choice.projectId)) continue;
+        if (project.type !== THREAD_ROUTE.folder || (choice && project.id !== choice.projectId))
+          continue;
         const candidate = match(source, project);
         if (!candidate || (choice && choice.bindingRevisionId !== candidate.revision.revisionId))
           continue;
@@ -318,7 +319,7 @@ export function personalWorkMoves(options: {
       const threadId = source.id;
       const project = persistence.readProject(source.projectId);
       if (
-        project?.type !== "work" ||
+        project?.type !== THREAD_ROUTE.folder ||
         !source.bindingRevisionId ||
         !compatible(project) ||
         project.bindingHistory.at(-1)?.revisionId !== source.bindingRevisionId ||
@@ -344,7 +345,7 @@ export function personalWorkMoves(options: {
       const exported = await options.exporter.exportThread(
         windowId,
         "local-window",
-        { mode: "work", threadId },
+        { mode: THREAD_ROUTE.folder, threadId },
         { storedPrompts: true },
       );
       const localTurns = turnProjection.listForThread(threadId);
@@ -438,7 +439,7 @@ export function personalWorkMoves(options: {
       if (move.work.source.scratch) {
         const project = persistence.readProject(decodeProjectId(move.work.project.projectId));
         if (
-          project?.type !== "work" ||
+          project?.type !== THREAD_ROUTE.folder ||
           !(await restoreScratchDocuments(
             project.binding.canonicalRoot,
             conversation.files ?? [],

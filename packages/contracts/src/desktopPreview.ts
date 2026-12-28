@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString } from "./schemaPrimitives";
 
@@ -7,7 +7,7 @@ const port = Schema.Int.check(Schema.isBetween({ minimum: 1024, maximum: 65535 }
 const fields = {
   threadId: id,
   leaseId: id,
-  mode: Schema.optional(Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout])),
+  mode: Schema.optional(FolderBoundRoute),
 };
 const grant = Schema.Struct({
   grantId: id,

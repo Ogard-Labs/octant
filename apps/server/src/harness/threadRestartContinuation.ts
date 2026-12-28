@@ -15,6 +15,7 @@
  * a tool call cut off in the middle is held like Code's, and for the rest the
  * continuation message tells the agent to inspect before repeating.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { HostRestartRecovery, HostRestartRecoveryHold } from "@octant/contracts";
 import {
   boundedRestartDetail,
@@ -48,7 +49,7 @@ export type RestartContinuationReadiness =
     };
 
 export interface ThreadRestartContinuationPorts {
-  readonly mode: "chat" | "work";
+  readonly mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder;
   /**
    * The previous host stopped because a person quit it, not because it
    * crashed or the system restarted (personQuit.ts).
@@ -104,7 +105,7 @@ export const HOLD_DETAIL: Record<"turned-off" | "opted-out" | "crash-loop", stri
  * repeated recovery lands on the turn the first one admitted.
  */
 export function threadRestartContinuationId(
-  mode: "chat" | "work",
+  mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder,
   turn: ThreadTurnCutOffByRestart,
 ): string {
   return restartContinuationId(`${mode}:${turn.turnId}`);

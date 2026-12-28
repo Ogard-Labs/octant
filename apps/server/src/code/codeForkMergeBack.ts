@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ConversationInputPolicy,
   ConversationInputReceipt,
@@ -176,7 +177,7 @@ export async function mergeForkConversation(
   if (selection.status === "unavailable") return refused(selectionRefusal(selection.reason));
   // What came back must be this fork's conversation, in this Project.
   if (
-    selection.source.mode !== "code" ||
+    selection.source.mode !== THREAD_ROUTE.checkout ||
     selection.source.threadId !== String(fork.id) ||
     selection.source.projectId !== String(fork.projectId)
   )
@@ -191,7 +192,11 @@ export async function mergeForkConversation(
         "Original fork inputs cannot be transferred on this host. Nothing was merged.",
       );
     const prepared = await ports.conversationInputTransfer.prepare({
-      owner: { mode: "code", threadId: String(source.id), projectId: String(source.projectId) },
+      owner: {
+        mode: THREAD_ROUTE.checkout,
+        threadId: String(source.id),
+        projectId: String(source.projectId),
+      },
       purpose: "fork-merge-back",
       selection,
       ...(input.contextInputPolicy === undefined ? {} : { policy: input.contextInputPolicy }),

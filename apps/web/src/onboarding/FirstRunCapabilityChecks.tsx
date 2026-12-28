@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ProjectTerminalClientFailure,
   type ProjectTerminalClient,
@@ -98,7 +99,7 @@ export function FirstRunCapabilityChecks(props: FirstRunCapabilityChecksProps) {
     { label: "Live Browser", value: browser },
     { label: "Terminal list", value: terminal },
   ];
-  if (mode === "code") {
+  if (mode === THREAD_ROUTE.checkout) {
     rows.push({
       label: "Git remote",
       value:

@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { storedBrowserProfileOfPartitionFolder } from "@octant/domain";
 import { createDesktopBrowserCredentialFill } from "./desktopBrowserCredentialFill";
 import { configureDesktopProcessErrorNet } from "./desktopProcessErrorNet";
@@ -535,7 +537,7 @@ type ProjectWindowTarget =
   | Readonly<{
       kind: "project-thread";
       projectId: string;
-      mode: "code" | "work";
+      mode: FolderBoundRoute;
       threadId: string;
     }>;
 
@@ -608,7 +610,7 @@ export function validateProjectWindowTarget(value: unknown): ProjectWindowTarget
     target.kind === "project-thread" &&
     Object.keys(target).sort().join("\0") ===
       ["kind", "mode", "projectId", "threadId"].sort().join("\0") &&
-    (target.mode === "code" || target.mode === "work") &&
+    (target.mode === THREAD_ROUTE.checkout || target.mode === THREAD_ROUTE.folder) &&
     typeof target.threadId === "string" &&
     PROVIDER_INSTANCE_ID_PATTERN.test(target.threadId)
   ) {

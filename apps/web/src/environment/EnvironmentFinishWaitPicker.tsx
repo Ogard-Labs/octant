@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import "../styles/environment.css";
 import type { AutomationClient } from "@octant/client-runtime";
@@ -345,7 +346,7 @@ export function EnvironmentFinishWaitPicker(props: {
         </OctantAlert>
       ) : null}
 
-      {mode === "chat" ? null : (
+      {mode === THREAD_ROUTE.text ? null : (
         <div className="environment-follow-up-picker__field">
           <label htmlFor={ids.action}>Then</label>
           <OctantSelectField
@@ -396,10 +397,10 @@ export function EnvironmentFinishWaitPicker(props: {
 
       <p className="environment-follow-up-picker__note">
         {selectedTarget?.memberId !== undefined
-          ? mode === "chat"
+          ? mode === THREAD_ROUTE.text
             ? "Checks that computer periodically. Runs once in this thread using its model and account. Expires after 7 days."
             : "Checks that computer periodically. Runs once at Ask first (no unattended Full access), using this thread's model and account. Expires after 7 days."
-          : mode === "chat"
+          : mode === THREAD_ROUTE.text
             ? "Runs once in this thread using its model and account. Expires after 7 days."
             : "Runs once at Ask first (no unattended Full access), using this thread's model and account. Expires after 7 days."}
       </p>

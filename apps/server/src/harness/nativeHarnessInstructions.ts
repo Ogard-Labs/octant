@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowsTerminalShell } from "@octant/contracts";
 import type { ThreadRoute, ProviderContextBlock } from "@octant/contracts";
 import { appToolHostLines, type OfferedAppTool } from "../providers/appToolHostLines";
@@ -41,9 +42,12 @@ const ABOUT_OCTANT = [
 ].join("\n");
 
 const MODE: Readonly<Record<ThreadRoute, string>> = {
-  chat: "This thread has no filesystem and no shell. Your tool definitions and the list of Octant tools in this session are exactly what you can call. Check them before saying a tool is unavailable.",
-  work: "This thread has a folder. Read, search, and edit files there and run commands with bash at the thread's access level. You may need the person's approval first. Document changes in files the user can open.",
-  code: "This thread has a checkout. Read, search, edit, and run commands in the checkout at the thread's access level. Prefer edit over write. Run the repository's own checks before saying work is done.",
+  [THREAD_ROUTE.text]:
+    "This thread has no filesystem and no shell. Your tool definitions and the list of Octant tools in this session are exactly what you can call. Check them before saying a tool is unavailable.",
+  [THREAD_ROUTE.folder]:
+    "This thread has a folder. Read, search, and edit files there and run commands with bash at the thread's access level. You may need the person's approval first. Document changes in files the user can open.",
+  [THREAD_ROUTE.checkout]:
+    "This thread has a checkout. Read, search, edit, and run commands in the checkout at the thread's access level. Prefer edit over write. Run the repository's own checks before saying work is done.",
 };
 
 export const NATIVE_HARNESS_INSTRUCTIONS_BLOCK: ProviderContextBlock = {
@@ -86,7 +90,7 @@ export function nativeHarnessInstructions(
     NATIVE_HARNESS_INSTRUCTIONS_BLOCK,
     { kind: "instructions", text: ABOUT_OCTANT },
     { kind: "instructions", text: MODE[mode] },
-    ...((host.platform ?? process.platform) === "win32" && mode !== "chat"
+    ...((host.platform ?? process.platform) === "win32" && mode !== THREAD_ROUTE.text
       ? [{ kind: "instructions" as const, text: windowsShellInstruction(host.windowsShell) }]
       : []),
   ];

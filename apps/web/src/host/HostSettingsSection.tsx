@@ -1,4 +1,5 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { isThreadRoute, type ThreadRoute } from "@octant/contracts/thread-route";
 import { Fragment, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Schema } from "effect";
 import type { HostControlClient } from "@octant/client-runtime/host-control-client";
@@ -824,10 +825,6 @@ function isRetentionScopeKind(value: string): value is RetentionScope["kind"] {
   return value === "host" || value === "project" || value === "thread";
 }
 
-function isThreadRoute(value: string): value is ThreadRoute {
-  return value === "chat" || value === "work" || value === "code";
-}
-
 /**
  * How long threads are kept, then Purge in a group of its own, last on the
  * page. Both act on the scope chosen here, so the purge says which it is.
@@ -850,7 +847,7 @@ function ThreadRetention({
   }>();
   const [state, setState] = useState<ThreadRetentionState | undefined>();
   const [scopeKind, setScopeKind] = useState<RetentionScope["kind"]>("host");
-  const [mode, setMode] = useState<ThreadRoute>("chat");
+  const [mode, setMode] = useState<ThreadRoute>(THREAD_ROUTE.text);
   const [threadQuery, setThreadQuery] = useState("");
   const [threadId, setThreadId] = useState("");
   const [projectQuery, setProjectQuery] = useState("");
@@ -881,7 +878,7 @@ function ThreadRetention({
       .then(({ removePurgedComposerDrafts }) => removePurgedComposerDrafts(LOCAL_HOST_ID, purged))
       .catch(() => undefined);
     const failedIds = purged
-      .filter((thread) => thread.mode === "code")
+      .filter((thread) => thread.mode === THREAD_ROUTE.checkout)
       .map((thread) => String(thread.threadId))
       .filter((id) => !breakpointStore.purgeThread(id));
     setBreakpointCleanup({ store: breakpointStore, threadIds: failedIds });

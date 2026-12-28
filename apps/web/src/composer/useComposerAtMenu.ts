@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createElement,
   lazy,
@@ -90,7 +92,7 @@ export function composerProviderMentions(
 export type ThreadProviderMentionsTarget =
   | {
       readonly kind: "thread";
-      readonly mode: "work" | "code";
+      readonly mode: FolderBoundRoute;
       readonly threadId: string;
       readonly projectId?: ProjectId | undefined;
       readonly providerInstanceId: ProviderInstanceId | undefined;
@@ -98,7 +100,7 @@ export type ThreadProviderMentionsTarget =
     }
   | {
       readonly kind: "draft";
-      readonly mode: "work" | "code";
+      readonly mode: FolderBoundRoute;
       readonly projectId: ProjectId | undefined;
       readonly providerInstanceId: ProviderInstanceId | undefined;
       readonly executionPolicy?: ProviderExecutionPolicy | undefined;
@@ -129,7 +131,7 @@ export function useThreadProviderMentions(
       ? undefined
       : services?.projects?.find((candidate) => String(candidate.id) === String(target.projectId));
   const trustedKey =
-    project !== undefined && project.type !== "chat"
+    project !== undefined && project.type !== THREAD_ROUTE.text
       ? (project.nativeProviders ?? []).join(",")
       : "";
   const request = useMemo<

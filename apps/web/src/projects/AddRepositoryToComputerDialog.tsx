@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/repository-bootstrap-dialog.css";
 import {
   RepositoryBootstrapClientFailure,
@@ -37,7 +38,7 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 const CLONE_POLL_INTERVAL_MS = 350;
 const LAND_BATCH_MAX_RAW_BYTES = 2 * 1024 * 1024;
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type CodeProjectSummary = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
 
 export interface AddRepositoryToComputerCompleted {
   readonly destinationHostId: HostId;

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { managedToolAnswer } from "./managedToolAnswer";
 import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
@@ -531,13 +532,14 @@ export function claudeExecutionOptions(
   // tools Octant names one by one rather than every tool a new runtime adds.
   const options: ClaudeExecutionOptions = {
     ...policyOptions,
-    fullToolSet: policyOptions.fullToolSet && (mode === "work" || mode === "code"),
+    fullToolSet:
+      policyOptions.fullToolSet && (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout),
   };
   // Elsewhere Chat's file and shell tools ask and are declined inside
   // Octant's sandbox. Windows has no such sandbox, so a Chat session there is
   // started without them: Claude Code then has no tool that reads a folder or
   // runs a command, whatever a hook or the gate would have answered.
-  if (mode === "chat" && platform === "win32") {
+  if (mode === THREAD_ROUTE.text && platform === "win32") {
     return {
       ...options,
       tools: options.tools.filter((tool) => !CLAUDE_FOLDER_AND_SHELL_TOOLS.has(tool)),
@@ -548,7 +550,7 @@ export function claudeExecutionOptions(
   // approvals, so the sandbox, not a person, is what keeps them read-only.
   if (
     policy === "plan" &&
-    (mode === "code" || mode === "work") &&
+    (mode === THREAD_ROUTE.checkout || mode === THREAD_ROUTE.folder) &&
     claudePlanRunsCommands(platform)
   ) {
     return { ...options, tools: [...options.tools, "Bash"] };
@@ -775,7 +777,7 @@ export function claudeOffersArtifacts(input: {
     input.threadChoseArtifacts &&
     !input.hostTrafficDisabled &&
     claudeArtifactsAvailable(input) &&
-    (input.mode === "work" || input.mode === "code") &&
+    (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout) &&
     input.executionPolicy !== "plan"
   );
 }
@@ -823,7 +825,7 @@ export function claudeOffersCodeMode(input: {
     input.codeMode &&
     input.authentication !== "gateway" &&
     !input.strict &&
-    (input.mode === "work" || input.mode === "code") &&
+    (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout) &&
     input.executionPolicy !== "plan" &&
     !input.singleUse &&
     !input.hostOptedOut &&
@@ -998,7 +1000,7 @@ export function claudeOwnPermissions(input: {
   return (
     !input.strict &&
     claudeReadsPersonSettings(input.setup) &&
-    (input.mode === "work" || input.mode === "code") &&
+    (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout) &&
     input.executionPolicy !== "plan"
   );
 }
@@ -1028,7 +1030,7 @@ export function claudeOctantConfiguresSandbox(input: {
     claudeRunsSandbox(input.executionPolicy) &&
     !input.ownPermissions &&
     !providerHoldsLevelWithoutSandbox({
-      mode: input.mode ?? "code",
+      mode: input.mode ?? THREAD_ROUTE.checkout,
       executionPolicy: input.executionPolicy,
       strict: input.strict,
       fullAccessSandbox: input.fullAccessSandbox,
@@ -1191,7 +1193,7 @@ export async function claudeSessionInstructions(input: {
   readonly onDiagnostic: (message: string) => void;
 }): Promise<string | undefined> {
   if (input.singleUse) return undefined;
-  const chat = input.mode === "chat";
+  const chat = input.mode === THREAD_ROUTE.text;
   const sources = claudeNativeQueryOptions(input.nativeSetup).settingSources;
   const ownAccountPaths = claudeOwnAccountPaths(input.environment);
   const accountDir = ownAccountPaths[0];
@@ -1491,7 +1493,7 @@ export function claudeMemoryWriteRefusal(input: {
   readonly workingDirectory: string;
   readonly configurationDirectory: string;
 }): string | undefined {
-  if (input.mode !== "chat" && input.executionPolicy !== "plan") return undefined;
+  if (input.mode !== THREAD_ROUTE.text && input.executionPolicy !== "plan") return undefined;
   if (!CLAUDE_EDIT_TOOLS.has(input.toolName)) return undefined;
   const configurations = new Set([
     resolve(input.configurationDirectory),
@@ -2640,9 +2642,9 @@ function observation(
               ? "supported"
               : "unsupported",
             sessionCompaction: {
-              chat: sessionCompaction,
-              work: sessionCompaction,
-              code: sessionCompaction,
+              [THREAD_ROUTE.text]: sessionCompaction,
+              [THREAD_ROUTE.folder]: sessionCompaction,
+              [THREAD_ROUTE.checkout]: sessionCompaction,
             },
             nativeArtifacts,
           }
@@ -4403,7 +4405,7 @@ function makeConnection(
       // starts with no file or shell tool (`claudeExecutionOptions`).
       if ((options.platform ?? process.platform) === "win32") {
         const windows = windowsProviderLaunch({
-          mode: mode ?? "code",
+          mode: mode ?? THREAD_ROUTE.checkout,
           executionPolicy: input.executionPolicy,
           fullAccessSandbox: input.fullAccessSandbox,
           strict: input.strict,
@@ -4818,7 +4820,7 @@ function makeConnection(
         // changes; asking changes nothing in this session. Plan holds
         // `ExitPlanMode` in its read-only list either way.
         const levelChanges =
-          input.levelChanges === true && input.singleUse !== true && mode !== "chat";
+          input.levelChanges === true && input.singleUse !== true && mode !== THREAD_ROUTE.text;
         const executionOptions: ClaudeExecutionOptions = offersArtifacts
           ? {
               ...baseExecutionOptions,
@@ -4850,7 +4852,7 @@ function makeConnection(
             projectRoot,
             isProjectConfinedPath: options.isProjectConfinedPath,
             strict,
-            readOnly: mode === "chat" || input.executionPolicy === "plan",
+            readOnly: mode === THREAD_ROUTE.text || input.executionPolicy === "plan",
           });
         // Claude Code has no command sandbox on Windows; an admitted turn
         // there runs on Claude's own permission modes alone.
@@ -5156,7 +5158,7 @@ function makeConnection(
             // ask again for every new command. The asks Octant keeps per call
             // carry none.
             ...(!strict &&
-            (mode === "work" || mode === "code") &&
+            (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout) &&
             executionPolicy !== "plan" &&
             request.sessionPermissions !== undefined &&
             grant.unsandboxed !== true &&
@@ -5261,7 +5263,7 @@ function makeConnection(
             outsideWorkingDirectory &&
             (strict ||
               sandboxedFullAccess ||
-              (mode !== "work" && mode !== "code") ||
+              (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout) ||
               claudeGateLevel(activeState, input.executionPolicy) === "plan")
           ) {
             return deny("Claude tool request is outside the Project.");
@@ -5829,7 +5831,7 @@ function makeConnection(
           serverPlacement === undefined || serverSources === undefined
             ? undefined
             : await readClaudeInstructionsOnServer(serverPlacement, {
-                project: mode !== "chat" && !serverSources.includes("project"),
+                project: mode !== THREAD_ROUTE.text && !serverSources.includes("project"),
                 account: !serverSources.includes("user"),
               });
         const instructions =
@@ -5855,7 +5857,7 @@ function makeConnection(
           serverPlacement === undefined &&
           options.authentication === "subscription" &&
           !strict &&
-          (mode === "work" || mode === "code") &&
+          (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout) &&
           input.executionPolicy !== "plan" &&
           input.singleUse !== true &&
           nativeSetup?.toolServers === true &&
@@ -6008,7 +6010,7 @@ function makeConnection(
         // A Work or Code session opens in its Project, so its list holds the
         // Project's own commands and skills that the probe's folder lacks.
         const announced = query.initialization.commands;
-        if (mode !== "chat" && announced !== undefined && announced.length > 0) {
+        if (mode !== THREAD_ROUTE.text && announced !== undefined && announced.length > 0) {
           options.runtimeRegistry.setObservedCommands(options.instanceId, announced);
         }
         state.activeSession = options.runtimeLifecycle?.beginActiveSession(options.instanceId);

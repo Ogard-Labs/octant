@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
@@ -94,7 +95,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
     threadScope === undefined
       ? undefined
       : (threadScope.workspace ??
-        (threadScope.mode === "chat"
+        (threadScope.mode === THREAD_ROUTE.text
           ? {
               kind: "chat-virtual",
               projectId:

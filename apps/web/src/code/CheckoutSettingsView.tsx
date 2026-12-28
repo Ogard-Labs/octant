@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProviderRegistrySnapshot } from "@octant/contracts";
 import { buildModelPickerGroups } from "@octant/domain";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
@@ -281,7 +282,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
             (state) => [state.instanceId, state] as const,
           ),
         ),
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         currentSelection: props.settings.defaultModel,
       }),
     [props.providerSnapshot, props.settings.defaultModel],

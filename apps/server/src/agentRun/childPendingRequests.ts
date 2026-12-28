@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowReach } from "@octant/domain/shell-policy";
 import { Schema } from "effect";
 import { validateQuestionnaireAnswer } from "@octant/domain";
@@ -67,7 +69,7 @@ export function windowMayListChildParent(input: {
   readonly workspace: WindowReach | undefined;
   readonly parent:
     | {
-        readonly mode: "code" | "work";
+        readonly mode: FolderBoundRoute;
         readonly projectId: ProjectId;
         readonly active: boolean;
       }
@@ -76,7 +78,7 @@ export function windowMayListChildParent(input: {
 }): boolean {
   const parent = input.parent;
   if (parent === undefined || !parent.active || !input.projectActive) return false;
-  if (parent.mode === "code") {
+  if (parent.mode === THREAD_ROUTE.checkout) {
     return windowCanAccessCodeProject({
       workspace: input.workspace,
       projectId: parent.projectId,
@@ -91,13 +93,15 @@ export interface ChildParentReads {
   /** A purged thread stays out even when a projection row lingers. */
   readonly purged: (threadId: string) => boolean;
   /** Only a unique parent with a bound folder can own this request. */
-  readonly thread: (
-    threadId: string,
-  ) =>
-    | { readonly mode: "work" | "code"; readonly projectId: ProjectId; readonly lifecycle: string }
+  readonly thread: (threadId: string) =>
+    | {
+        readonly mode: FolderBoundRoute;
+        readonly projectId: ProjectId;
+        readonly lifecycle: string;
+      }
     | undefined;
   readonly workspace: (windowId: string) => WindowReach | undefined;
-  readonly hasActiveProject: (projectId: ProjectId, mode: "code" | "work") => boolean;
+  readonly hasActiveProject: (projectId: ProjectId, mode: FolderBoundRoute) => boolean;
 }
 
 /**
@@ -159,7 +163,7 @@ export async function listChildPendingRequests(
     if (item === undefined) continue;
     const run = sources.getRun(item.source.runId);
     if (run === undefined || String(run.parentThreadId) !== wait.threadId) continue;
-    if (run.routingReceipt.mode === "chat") continue;
+    if (run.routingReceipt.mode === THREAD_ROUTE.text) continue;
     const title = sources.parentThreadTitle(run)?.trim();
     if (title === undefined || title.length === 0) continue;
     if (reader.kind === "remote-device") {
@@ -184,7 +188,7 @@ export async function listChildPendingRequests(
     const text = modeText(run.routingReceipt.mode, wait.kind, item.text);
     const questionnaire = modeQuestionnaire(run.routingReceipt.mode, item.questionnaire);
     const task = cut(
-      run.routingReceipt.mode === "work"
+      run.routingReceipt.mode === THREAD_ROUTE.folder
         ? sanitizeRequestText(run.task, "Subagent task")
         : run.task,
       MAX_CHILD_PENDING_REQUEST_TASK_LENGTH,
@@ -297,7 +301,8 @@ export function childWaitsOnPerson(
   if (waits.length === 0) return undefined;
   const view = sources.readSession(parentThreadId);
   if (view === undefined) return undefined;
-  const mode = run.routingReceipt.mode === "work" ? "work" : "code";
+  const mode =
+    run.routingReceipt.mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
   const items = waits
     .map((wait) => ({ wait, item: pendingItem(view, wait) }))
     .filter(
@@ -360,7 +365,8 @@ export function childQuestion(
     view === undefined ? undefined : pendingItem(view, { kind: "question", id: requestId });
   if (item === undefined || String(item.source.runId) !== String(run.id)) return undefined;
   if (item.secret) return { kind: "secret" };
-  const mode = run.routingReceipt.mode === "work" ? "work" : "code";
+  const mode =
+    run.routingReceipt.mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
   const questionnaire = modeQuestionnaire(mode, item.questionnaire);
   return {
     kind: "question",
@@ -466,10 +472,10 @@ export async function answerChildQuestionAsAgent(
  * out when its ids are not Work's; Code carries it as asked.
  */
 export function modeQuestionnaire(
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
   questionnaire: Questionnaire | undefined,
 ): Questionnaire | undefined {
-  if (questionnaire === undefined || mode === "code") return questionnaire;
+  if (questionnaire === undefined || mode === THREAD_ROUTE.checkout) return questionnaire;
   const redacted = sanitizedQuestionnaire(questionnaire);
   return isWorkQuestionnaire(redacted) ? redacted : undefined;
 }
@@ -482,11 +488,11 @@ const isWorkQuestionnaire = Schema.is(WorkQuestionnaire);
  * of a Code approval summary or question prompt.
  */
 export function modeText(
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
   kind: "approval" | "question",
   value: string,
 ): string | undefined {
-  if (mode === "work") {
+  if (mode === THREAD_ROUTE.folder) {
     return sanitizeRequestText(
       value,
       kind === "approval" ? "Approval requested" : "Input requested",

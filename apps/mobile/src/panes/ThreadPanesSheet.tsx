@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
@@ -259,7 +260,11 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
       {props.tools.length === 0 ? null : (
         <View style={styles.views}>
           <ListSection
-            title={props.mode === "chat" ? MOBILE_COPY.canvasSection : MOBILE_COPY.projectTools}
+            title={
+              props.mode === THREAD_ROUTE.text
+                ? MOBILE_COPY.canvasSection
+                : MOBILE_COPY.projectTools
+            }
           >
             {props.tools.map((tool, index) => (
               <ListRow
@@ -1256,7 +1261,7 @@ function AgentsPane(props: {
             testID="mobile-pane-agents-open"
           />
         </ListSection>
-      ) : refused && props.mode === "code" ? (
+      ) : refused && props.mode === THREAD_ROUTE.checkout ? (
         <CodeAgentCounts threadId={props.threadId} transport={props.transport} />
       ) : unanswered === "reading" ? (
         <Loading />
@@ -1334,17 +1339,17 @@ function FilesPane(props: {
   const [imageModal, setImageModal] = useState<ImagePreviewModalState | undefined>();
 
   const scope =
-    props.mode === "code"
+    props.mode === THREAD_ROUTE.checkout
       ? props.codeScope === undefined
         ? undefined
         : ({
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             threadId: props.codeScope.threadId,
             checkoutId: props.codeScope.checkoutId,
           } as const)
-      : props.mode === "work" && props.workProjectId !== undefined
+      : props.mode === THREAD_ROUTE.folder && props.workProjectId !== undefined
         ? ({
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             threadId: props.threadId,
             projectId: props.workProjectId,
           } as const)
@@ -1387,7 +1392,7 @@ function FilesPane(props: {
     setOpeningPath(entry.path);
     setPreviewError(undefined);
     let read: MobileFilePreviewRead;
-    if (scope.mode === "code") {
+    if (scope.mode === THREAD_ROUTE.checkout) {
       read = await loadMobileCodeFilePreview({
         transport: props.transport,
         threadId: scope.threadId,

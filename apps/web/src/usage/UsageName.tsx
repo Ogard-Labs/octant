@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { USAGE_ERASED_THREADS_KEY } from "@octant/contracts";
 import { THREAD_SCOPE_LABEL } from "../shell/threadScopeLabels";
 import { createContext, useContext, type ReactNode } from "react";
@@ -21,9 +22,9 @@ export function UsageNamesProvider(props: {
 
 const KIND_LABELS: Readonly<Record<string, string>> = {
   provider: "Provider",
-  "thread.text": THREAD_SCOPE_LABEL.chat,
-  "thread.folder": THREAD_SCOPE_LABEL.work,
-  "thread.checkout": THREAD_SCOPE_LABEL.code,
+  "thread.text": THREAD_SCOPE_LABEL[THREAD_ROUTE.text],
+  "thread.folder": THREAD_SCOPE_LABEL[THREAD_ROUTE.folder],
+  "thread.checkout": THREAD_SCOPE_LABEL[THREAD_ROUTE.checkout],
   "image-job": "Image job",
   project: "Project",
   "code-project": "Project",

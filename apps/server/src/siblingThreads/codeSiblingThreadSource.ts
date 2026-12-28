@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -47,7 +48,7 @@ export function codeSiblingThreadSource(
   const snapshot = (thread: ThreadWithCheckout): SiblingThreadSnapshot => ({
     threadId: decodeSiblingThreadId(String(thread.id)),
     projectId: thread.projectId,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     closed: thread.lifecycle === "archived" || thread.completedAt !== undefined,
     title: thread.title,
     ...codeSiblingThreadState(thread, evidence),

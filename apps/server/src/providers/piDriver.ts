@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { managedToolAnswer } from "./managedToolAnswer";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { basename, isAbsolute, join, resolve } from "node:path";
@@ -234,7 +235,11 @@ const capabilities = {
   ...unsupportedChatCapabilities,
   // Pi's RPC `compact` compacts the session it holds in every mode, outside a
   // turn (Pi's RPC command reference).
-  sessionCompaction: { chat: "supported", work: "supported", code: "supported" },
+  sessionCompaction: {
+    [THREAD_ROUTE.text]: "supported",
+    [THREAD_ROUTE.folder]: "supported",
+    [THREAD_ROUTE.checkout]: "supported",
+  },
   // A rewound checkout thread continues a new session file copied through the
   // last kept turn's entry, as Pi's own fork writes one (`forkPiSession`);
   // the source file is never written.
@@ -549,7 +554,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
           piHome: options.piHome,
           sessionDirectory: join(options.piHome, "sessions"),
           sessionId: sourceSessionId,
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           executionPolicy: "approval-gated",
           tools: [probeTool],
           ...(options.ohMyPi
@@ -630,7 +635,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
       // other attached file by its path in this folder, which Pi reads and
       // never writes. Chat has no folder, so it is granted none.
       const readOnlyFolders =
-        attachmentsFolder === undefined || mode === "chat" ? [] : [attachmentsFolder];
+        attachmentsFolder === undefined || mode === THREAD_ROUTE.text ? [] : [attachmentsFolder];
       if (
         [projectRoot, ...extraFolders, ...readOnlyFolders].some(
           (root) => !isAbsolute(root) || resolve(root) !== root,
@@ -646,7 +651,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
       return makeConnection(
         { ...options, ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }) },
         projectRoot,
-        mode === "chat" ? [] : extraFolders,
+        mode === THREAD_ROUTE.text ? [] : extraFolders,
         readOnlyFolders,
         mode,
         resumeIdentities,
@@ -852,7 +857,7 @@ function makeConnection(
                 ? {}
                 : { sandboxPolicy: options.sandboxPolicy }),
               binaryPath: options.binaryPath,
-              root: mode === "chat" ? options.piHome : projectRoot,
+              root: mode === THREAD_ROUTE.text ? options.piHome : projectRoot,
               ...(extraFolders.length === 0 ? {} : { extraFolders }),
               ...(readOnlyFolders.length === 0 ? {} : { readOnlyFolders }),
               piHome: options.piHome,
@@ -1448,7 +1453,7 @@ function makeConnection(
                       ? {}
                       : { sandboxPolicy: options.sandboxPolicy }),
                     binaryPath: options.binaryPath,
-                    root: mode === "chat" ? options.piHome : projectRoot,
+                    root: mode === THREAD_ROUTE.text ? options.piHome : projectRoot,
                     ...(extraFolders.length === 0 ? {} : { extraFolders }),
                     ...(readOnlyFolders.length === 0 ? {} : { readOnlyFolders }),
                     piHome: options.piHome,

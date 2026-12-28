@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -104,9 +105,9 @@ function checkoutIdUnder(
 function resolveCodeProject(
   deps: ManagedCheckoutThreadCreationDeps,
   input: ManagedCheckoutThreadCreationInput,
-): Extract<Project, { readonly type: "code" }> | undefined {
+): Extract<Project, { readonly type: typeof THREAD_ROUTE.checkout }> | undefined {
   const project = deps.readProject(input.projectId);
-  if (project?.type !== "code") return undefined;
+  if (project?.type !== THREAD_ROUTE.checkout) return undefined;
   const revision = project.bindingHistory.at(-1);
   if (revision === undefined || revision.revisionId !== input.bindingRevisionId) return undefined;
   return project;

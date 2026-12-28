@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { DiffStat } from "../ui/DiffStat";
 import { NEEDS_YOU_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
@@ -961,7 +962,7 @@ function CodeProjectQuickStart(props: {
   // Absence is not an error: a Project that never chose falls back to the
   // current checkout, which creates no worktree the user did not ask for.
   const habit = resolveCodeNewThreadWorkspace({
-    type: "code",
+    type: THREAD_ROUTE.checkout,
     ...(props.newThreadWorkspace === undefined
       ? {}
       : { newThreadWorkspace: props.newThreadWorkspace }),

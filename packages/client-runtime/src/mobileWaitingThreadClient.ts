@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
 import { fetchMobileCodeProjects, openMobileCheckoutThread } from "./mobileCodeCreateClient";
@@ -71,7 +72,7 @@ export async function openMobileWaitingThread(input: {
   try {
     const found = await threadExists(transport, thread);
     if (found !== undefined) {
-      if (found === "chat") await chooseChatModel(transport, thread);
+      if (found === THREAD_ROUTE.text) await chooseChatModel(transport, thread);
       return { status: "open", mode: found };
     }
     return { status: "open", mode: await makeThread(transport, thread, input.prompt) };
@@ -104,7 +105,10 @@ async function threadExists(
   transport: MobileRemoteTransport,
   thread: MobileWaitingThread,
 ): Promise<MobileWaitingThread["mode"] | undefined> {
-  const modes = thread.ownFolder === true ? (["code", "work"] as const) : [thread.mode];
+  const modes =
+    thread.ownFolder === true
+      ? ([THREAD_ROUTE.checkout, THREAD_ROUTE.folder] as const)
+      : [thread.mode];
   for (const mode of modes) {
     const response = await transport.authenticatedFetch({
       method: "GET",
@@ -122,14 +126,14 @@ async function makeThread(
   thread: MobileWaitingThread,
   prompt: string,
 ): Promise<MobileWaitingThread["mode"]> {
-  if (thread.mode === "chat") {
+  if (thread.mode === THREAD_ROUTE.text) {
     await createMobileFolderlessThread({
       transport,
       threadId: thread.threadId,
       title: threadTitle(prompt),
     });
     await chooseChatModel(transport, thread);
-    return "chat";
+    return THREAD_ROUTE.text;
   }
   const { projectId } = thread;
   const { modelId, providerInstanceId } = await modelFor(transport, thread);
@@ -143,13 +147,17 @@ async function makeThread(
   const findWork = async () =>
     (await fetchMobileWorkProjects(transport)).find((project) => project.projectId === projectId);
 
-  let code = thread.mode === "code" || thread.ownFolder === true ? await findCode() : undefined;
-  let work = code === undefined && thread.mode === "work" ? await findWork() : undefined;
+  let code =
+    thread.mode === THREAD_ROUTE.checkout || thread.ownFolder === true
+      ? await findCode()
+      : undefined;
+  let work =
+    code === undefined && thread.mode === THREAD_ROUTE.folder ? await findWork() : undefined;
   if (code === undefined && work === undefined && thread.ownFolder === true) {
     const made = await createMobileScratchProject(transport, {
       title: prompt,
       projectId,
-      projectType: "code",
+      projectType: THREAD_ROUTE.checkout,
     });
     if (made.status === "refused") throw new MobileInboxFailure("rejected", made.message);
     if ("root" in made.project) code = made.project;
@@ -166,7 +174,7 @@ async function makeThread(
       ...options,
       ...(thread.workspace === undefined ? {} : { workspace: thread.workspace }),
     });
-    return "code";
+    return THREAD_ROUTE.checkout;
   }
   if (work === undefined) throw new MobileInboxFailure("rejected", NO_PROJECT);
   await createMobileFolderThread({
@@ -179,7 +187,7 @@ async function makeThread(
     bindingRevisionId: work.bindingRevisionId,
     ...options,
   });
-  return "work";
+  return THREAD_ROUTE.folder;
 }
 
 /**

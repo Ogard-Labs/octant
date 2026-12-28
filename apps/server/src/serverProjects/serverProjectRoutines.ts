@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AutomationSourceBranch } from "../automation/automationCheckoutDispatchPort";
 import type { AutomationServerProjectBinding } from "../automation/resolveAutomationAuthorityLiveFacts";
 import type { AutomationServerReach } from "../automation/automationFolderDispatchPort";
@@ -32,10 +33,10 @@ export function serverRoutineBinding(
   const project = store.project(projectId);
   if (project === undefined) return store.wasRemoved(projectId) ? { kind: "removed" } : undefined;
   const serverRegistered = store.addressOf(projectId).kind === "address";
-  if (project.mode === "work") {
+  if (project.mode === THREAD_ROUTE.folder) {
     return {
       kind: "bound",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       serverRegistered,
       bindingRevisionId: String(serverWorkBindingRevisionId(project)),
     };
@@ -43,7 +44,7 @@ export function serverRoutineBinding(
   const derived = serverCodeCheckout(project);
   return {
     kind: "bound",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     serverRegistered,
     bindingRevisionId: String(derived.bindingRevisionId),
     repositoryId: String(derived.checkout.repositoryId),

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeBindingRevisionId,
   decodeProjectId,
@@ -102,17 +103,17 @@ function admitChat(input: {
   readonly issued: AgentRunIssuedWorkspaceGrant | undefined;
   readonly now: number;
 }): AgentRunWorkspaceAdmissionResult {
-  if (input.parent.mode !== "chat" || input.requested.kind !== "chat-virtual") {
+  if (input.parent.mode !== THREAD_ROUTE.text || input.requested.kind !== "chat-virtual") {
     return refuse("unsupported");
   }
   if (input.role !== "research") {
     return refuse("unsupported");
   }
   if (input.requested.receiptId !== undefined) {
-    const issued = requireIssued(input, String(input.requested.receiptId), "chat");
+    const issued = requireIssued(input, String(input.requested.receiptId), THREAD_ROUTE.text);
     if (issued.status === "refused") return issued;
   }
-  return { status: "admitted", workspace: { kind: "chat-virtual", mode: "chat" } };
+  return { status: "admitted", workspace: { kind: "chat-virtual", mode: THREAD_ROUTE.text } };
 }
 
 function admitWork(input: {
@@ -121,10 +122,10 @@ function admitWork(input: {
   readonly issued: AgentRunIssuedWorkspaceGrant | undefined;
   readonly now: number;
 }): AgentRunWorkspaceAdmissionResult {
-  if (input.parent.mode !== "work" || input.requested.kind !== "work-root") {
+  if (input.parent.mode !== THREAD_ROUTE.folder || input.requested.kind !== "work-root") {
     return refuse("unsupported");
   }
-  const issued = requireIssued(input, String(input.requested.receiptId), "work");
+  const issued = requireIssued(input, String(input.requested.receiptId), THREAD_ROUTE.folder);
   if (issued.status === "refused") return issued;
   const grant = issued.grant;
   if (
@@ -150,7 +151,7 @@ function admitWork(input: {
     status: "admitted",
     workspace: {
       kind: "work-root",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       projectId: decodeProjectId(input.parent.projectId),
       bindingRevisionId: decodeBindingRevisionId(input.parent.bindingRevisionId),
       canonicalRoot: input.parent.canonicalRoot,
@@ -165,13 +166,17 @@ function admitCode(input: {
   readonly issued: AgentRunIssuedWorkspaceGrant | undefined;
   readonly now: number;
 }): AgentRunWorkspaceAdmissionResult {
-  if (input.parent.mode !== "code" || input.requested.kind !== "code-worktree") {
+  if (input.parent.mode !== THREAD_ROUTE.checkout || input.requested.kind !== "code-worktree") {
     return refuse("unsupported");
   }
   if (input.role !== "implementation" && input.role !== "review") {
     return refuse("unsupported");
   }
-  const issued = requireIssued(input, String(input.requested.worktreeReceiptId), "code");
+  const issued = requireIssued(
+    input,
+    String(input.requested.worktreeReceiptId),
+    THREAD_ROUTE.checkout,
+  );
   if (issued.status === "refused") return issued;
   const grant = issued.grant;
   if (grant.confirmed !== true || grant.worktreeState !== "ready") {
@@ -202,7 +207,7 @@ function admitCode(input: {
     status: "admitted",
     workspace: {
       kind: "code-worktree",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: decodeProjectId(grant.projectId),
       checkoutRoot: grant.checkoutRoot,
       worktreeRoot: grant.worktreeRoot,
@@ -225,7 +230,8 @@ function requireIssued(
   | { readonly status: "refused"; readonly reason: AgentRunWorkspaceRefusalReason } {
   const grant = input.issued;
   if (grant === undefined) return { status: "refused", reason: "unavailable" };
-  const grantId = mode === "code" ? (grant.worktreeReceiptId ?? grant.receiptId) : grant.receiptId;
+  const grantId =
+    mode === THREAD_ROUTE.checkout ? (grant.worktreeReceiptId ?? grant.receiptId) : grant.receiptId;
   if (grantId !== expectedId) return { status: "refused", reason: "unavailable" };
   if (grant.mode !== mode) return { status: "refused", reason: "unsupported" };
   if (input.now >= grant.expiresAt) return { status: "refused", reason: "expired" };

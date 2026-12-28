@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createHash, randomUUID } from "node:crypto";
 import type { EventActor } from "@octant/contracts";
@@ -1370,7 +1371,7 @@ export class CodeProjectPullRequestService {
         (entry) => entry.projectId === projectId && entry.status !== "available",
       ) ||
       !project ||
-      project.type !== "code" ||
+      project.type !== THREAD_ROUTE.checkout ||
       project.connectedRepository !== undefined ||
       !project.binding
     )
@@ -1671,7 +1672,7 @@ export class CodeProjectPullRequestService {
     const project = bootstrap.active.find((entry) => String(entry.id) === String(projectId));
     if (
       project === undefined ||
-      project.type !== "code" ||
+      project.type !== THREAD_ROUTE.checkout ||
       project.connectedRepository !== undefined ||
       project.binding === undefined
     ) {
@@ -2485,7 +2486,8 @@ export class CodeProjectPullRequestService {
       candidates,
       GITHUB_READ_CONCURRENCY,
       async (project): Promise<CodeProjectPullRequestConnection | undefined> => {
-        if (project.type !== "code" || project.lifecycle !== "active") return undefined;
+        if (project.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active")
+          return undefined;
         // The bootstrap memo can outlive a binding or remote change. A check
         // snooze needs the same live root before each observation and delivery.
         if (options?.freshRemotes && options.signal) {

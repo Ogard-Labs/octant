@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -148,7 +149,7 @@ function resolveDenial(row: EscapeSuiteCaseRow): string {
     case "tool-action-authority": {
       const granted = decodeToolActionAuthority({
         hostId: ids.host,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: ids.project,
         rootId: ids.root,
         worktreeId: ids.worktree,
@@ -184,7 +185,7 @@ function resolveDenial(row: EscapeSuiteCaseRow): string {
       return "allowed";
     }
     case "extension-mode-safety": {
-      const safe = isExtensionComponentModeSafe(row.mode ?? "chat", {
+      const safe = isExtensionComponentModeSafe(row.mode ?? THREAD_ROUTE.text, {
         id: "undeclared-shell" as never,
         kind: (row.componentKind ?? "mcp-tool") as never,
         displayName: "shell.exec",
@@ -255,14 +256,14 @@ function resolveDenial(row: EscapeSuiteCaseRow): string {
         validateWorkspaceReceipt({
           workspaceReceipt: {
             kind: "code-worktree",
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             projectId: ids.project as never,
             checkoutRoot: "foreign-project",
             worktreeRoot: "forged-worktree",
             verified: false,
           },
           routingReceipt: {
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
           } as never,
         });
         return "allowed";

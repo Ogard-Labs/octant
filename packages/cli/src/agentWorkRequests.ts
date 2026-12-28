@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeHostAnswer,
   decodeWorkQuestionnaireResponse,
@@ -17,7 +18,10 @@ import {
 import type { OpenedLocalControlSession } from "./localControl";
 import { refusalMessage } from "./agentHost";
 
-type PendingWorkRequest = Extract<PendingRequest, { mode: "work"; kind: "approval" | "question" }>;
+type PendingWorkRequest = Extract<
+  PendingRequest,
+  { mode: typeof THREAD_ROUTE.folder; kind: "approval" | "question" }
+>;
 /**
  * A pending Work request as the terminal answers it. The pending-request list
  * flattens a questionnaire to its prompt and an approval to its description,
@@ -61,7 +65,7 @@ export async function readWorkRequests(
     const pending = rows.flatMap((row: unknown) => {
       const request = decodeHostAnswer(PendingRequest)(row);
       return request.kind !== "workflow-question" &&
-        request.mode === "work" &&
+        request.mode === THREAD_ROUTE.folder &&
         String(request.threadId) === threadId &&
         (request.kind === "approval" || request.kind === "question")
         ? [request]
@@ -140,7 +144,7 @@ export type QuestionnaireStep =
  * Which host takes the answer: Work refuses paths and links in what is
  * written, while Chat checks the whole response against the questionnaire.
  */
-export type QuestionnaireHost = "work" | "chat";
+export type QuestionnaireHost = typeof THREAD_ROUTE.folder | typeof THREAD_ROUTE.text;
 
 /**
  * One answer typed at the terminal for the questionnaire's next unanswered
@@ -155,7 +159,7 @@ export function stepWorkQuestionnaire(
   questionnaire: Questionnaire,
   answers: ReadonlyArray<AgentQuestionnaireAnswer>,
   text: string,
-  host: QuestionnaireHost = "work",
+  host: QuestionnaireHost = THREAD_ROUTE.folder,
 ): QuestionnaireStep {
   const question = questionnaire.questions[answers.length];
   if (question === undefined) return completeWithComment(questionnaire, answers, text.trim(), host);
@@ -189,7 +193,7 @@ function completeWithComment(
     answers: [...answers],
     ...(comment.length === 0 ? {} : { comment }),
   };
-  if (host === "chat")
+  if (host === THREAD_ROUTE.text)
     return validateQuestionnaireAnswer(questionnaire, JSON.stringify(response)).status === "valid"
       ? { kind: "complete", response }
       : {
@@ -267,7 +271,7 @@ function readQuestionAnswer(
     selectedOptionIds: [],
     customAnswer: written ?? text,
   };
-  if (host === "chat")
+  if (host === THREAD_ROUTE.text)
     return answer.customAnswer.length > 0 && answer.customAnswer.length <= 2_000
       ? answer
       : "Write an answer of at most 2,000 characters.";

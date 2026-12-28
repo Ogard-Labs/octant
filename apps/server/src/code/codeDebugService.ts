@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import {
   sandboxToolPolicy,
@@ -1393,7 +1394,7 @@ export class CodeDebugService {
     return decideDebugSessionStart({
       platform: this.#platform,
       // The authority reads checkout threads only.
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       posture: authorized.thread.executionPolicy,
       startedBy: caller.principal,
       checkoutId: authorized.checkout.id,

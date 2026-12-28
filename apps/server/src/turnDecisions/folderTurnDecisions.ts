@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   PendingRequest,
   ProjectId,
@@ -22,7 +23,12 @@ import { parseTurnDecision, turnDecisionIsOpen, type TurnDecision } from "@octan
 export function folderTurnDecision(
   thread: ThreadWithFolderGrant,
   turns: ReadonlyArray<FolderTurnState>,
-): Extract<PendingRequest, { readonly mode: "work"; readonly kind: "decision" }> | undefined {
+):
+  | Extract<
+      PendingRequest,
+      { readonly mode: typeof THREAD_ROUTE.folder; readonly kind: "decision" }
+    >
+  | undefined {
   const latest = turns.at(-1);
   if (
     latest === undefined ||
@@ -53,9 +59,9 @@ function workDecisionRow(
   thread: ThreadWithFolderGrant,
   latest: FolderTurnState,
   decision: TurnDecision,
-): Extract<PendingRequest, { mode: "work"; kind: "decision" }> {
+): Extract<PendingRequest, { mode: typeof THREAD_ROUTE.folder; kind: "decision" }> {
   return {
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     kind: "decision",
     projectId: thread.projectId,
     threadId: thread.id,
@@ -99,7 +105,7 @@ export function folderTurnDecisionHistory(
   history: DecisionHistoryRead,
 ) {
   return history.history.collect(
-    { ...thread, mode: "work" },
+    { ...thread, mode: THREAD_ROUTE.folder },
     turns.map((turn) => ({
       id: turn.turnId,
       requestedAt: turn.updatedAt,
@@ -139,7 +145,7 @@ export async function listFolderTurnDecisions(
   ]);
   const workProjects = new Set(
     projects.active
-      .filter((project) => project.type === "work")
+      .filter((project) => project.type === THREAD_ROUTE.folder)
       .map((project) => String(project.id)),
   );
   const pending: PendingRequest[] = [];

@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { THREAD_ROUTES, THREAD_ROUTE } from "./threadProtocol";
 import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -82,11 +82,10 @@ export const decodeCodeTranscriptSearch = Schema.decodeUnknownSync(
 );
 
 /**
- * Search across every mode: one host read that matches thread titles, the
- * person's prompts, the replies, and what tools did (a step's summary, the
- * files it wrote, a terminal's output) in Chat, Work and Code at once.
+ * One host read finds titles, messages and tool output across all threads,
+ * including step summaries, written files and terminal output.
  */
-export const THREAD_SEARCH_SCOPES = ["all", "chat", "work", "code"] as const;
+export const THREAD_SEARCH_SCOPES = ["all", ...THREAD_ROUTES] as const;
 export const ThreadSearchScope = Schema.Literals(THREAD_SEARCH_SCOPES);
 export type ThreadSearchScope = typeof ThreadSearchScope.Type;
 

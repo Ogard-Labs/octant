@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { CodeFilePreviews } from "../preview/codeFilePreviews";
 import { CheckoutThreadService } from "../code/checkoutThreadService";
 import { approvedWorkingFolderId, approvedWorkingFolderRoot } from "../approvedWorkingFolders";
@@ -181,7 +182,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     // panel calls Work's own is one this host recorded writing.
     artifactsForProject: (projectId) => {
       const project = persistence.readProject(projectId);
-      if (project?.type !== "work") return [];
+      if (project?.type !== THREAD_ROUTE.folder) return [];
       return [...workArtifactProjection.snapshot().values()].flatMap((entry) => {
         const source = workArtifactPreviewSource(project, entry);
         if (!source.ok) return [];
@@ -313,7 +314,11 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
             .catch(() => undefined);
           const project =
             thread === undefined ? undefined : persistence.readProject(thread.projectId);
-          if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
+          if (
+            project === undefined ||
+            project.type !== THREAD_ROUTE.folder ||
+            project.lifecycle !== "active"
+          ) {
             return {
               status: "refused",
               reason: "The Project is unavailable.",
@@ -354,7 +359,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       filesystem: liveWorkFilesystem,
       resolveProjectRoot: (projectId) => {
         const project = persistence.readProject(projectId);
-        if (project === undefined || project.type !== "work") return undefined;
+        if (project === undefined || project.type !== THREAD_ROUTE.folder) return undefined;
         if (project.lifecycle !== "active") return undefined;
         return project.binding.canonicalRoot;
       },
@@ -391,14 +396,15 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       const project = persistence.readProject(request.projectId);
       if (
         !(deps.checkoutThreadService instanceof CheckoutThreadService) ||
-        project?.type !== "code" ||
+        project?.type !== THREAD_ROUTE.checkout ||
         project.lifecycle !== "active"
       )
         return undefined;
       const source = await deps.checkoutThreadService.resolvePreviewFile(windowId, request);
       if (source === undefined) return undefined;
       const binding = (current: Project | undefined) => {
-        if (current?.type !== "code" || current.lifecycle !== "active") return undefined;
+        if (current?.type !== THREAD_ROUTE.checkout || current.lifecycle !== "active")
+          return undefined;
         return approvedWorkingFolderId(
           current,
           request.relativePath.startsWith("/") ? source.folder : current.binding.canonicalRoot,
@@ -421,7 +427,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       readThread: (id) => folderThreadProjection.read(id),
       runningAccess: (id) => deps.folderTurnService.runningTurnAccess(id),
       effectiveCode: (windowId, thread) => {
-        if (!deps.canOpenWorkspaceThread(windowId, "code", thread.id)) return;
+        if (!deps.canOpenWorkspaceThread(windowId, THREAD_ROUTE.checkout, thread.id)) return;
         const session = deps.codeSessionAuthority.effectiveThread(windowId, thread);
         return (deps.codeOperationRuntime?.threadWithActiveTurnPosture?.(session) ?? session)
           .executionPolicy;
@@ -463,7 +469,11 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     projectRootResolver: {
       async resolve(id) {
         const project = persistence.readProject(id);
-        if (project === undefined || project.type === "chat" || project.lifecycle !== "active") {
+        if (
+          project === undefined ||
+          project.type === THREAD_ROUTE.text ||
+          project.lifecycle !== "active"
+        ) {
           return { ok: false, code: "unavailable" };
         }
         return { ok: true, canonicalRoot: project.binding.canonicalRoot };
@@ -490,7 +500,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
         projectId,
       });
       const threadId = resolvedThreadId ?? activeContext.activeThreadId;
-      if (activeContext.mode !== "code" || threadId === undefined) {
+      if (activeContext.mode !== THREAD_ROUTE.checkout || threadId === undefined) {
         return "approval-gated";
       }
       const thread = persistence.readThreadWithCheckout(threadId);
@@ -547,7 +557,7 @@ export type WorkFilesWiring = ReturnType<typeof wireWorkFiles>;
 /** A saved artifact's root is its immutable recorded add/binding identity, never today's default. */
 export function workArtifactPreviewSource(project: Project | undefined, entry: WorkArtifactEntry) {
   if (
-    project?.type !== "work" ||
+    project?.type !== THREAD_ROUTE.folder ||
     project.lifecycle !== "active" ||
     String(project.id) !== String(entry.projectId) ||
     entry.deleted

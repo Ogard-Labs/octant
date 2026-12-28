@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { approvedWorkingFolderChoices, approvedWorkingFolderRoot } from "./approvedWorkingFolders";
 import {
   decodeWorkMutationReply,
@@ -150,7 +151,7 @@ export function createWorkMutationRouteHandler(dependencies: WorkMutationRouteDe
         }
         const current = dependencies.persistence.readProject(mutation.projectId);
         if (
-          current?.type !== "work" ||
+          current?.type !== THREAD_ROUTE.folder ||
           current.lifecycle !== "active" ||
           current.bindingHistory.at(-1)?.revisionId !== project.bindingHistory.at(-1)?.revisionId ||
           approvedWorkingFolderRoot(current, placement.workingFolderId) !== root
@@ -199,7 +200,7 @@ export function createWorkMutationRouteHandler(dependencies: WorkMutationRouteDe
 function mutationPlacement(
   dependencies: Pick<WorkMutationRouteDependencies, "readThread" | "readArtifact">,
   mutation: WorkMutationRequest,
-  project: Extract<Project, { readonly type: "work" }>,
+  project: Extract<Project, { readonly type: typeof THREAD_ROUTE.folder }>,
 ): { readonly directory?: string; readonly workingFolderId?: ProjectWorkingFolderId } {
   if (mutation.kind !== "create-artifact") {
     const artifact = dependencies.readArtifact?.(mutation.artifactId);
@@ -245,11 +246,19 @@ async function loadAccessibleWorkProject(
 ) {
   const bootstrap = await projects.bootstrap(authenticatedWindowId);
   const accessible = bootstrap.active.find((candidate) => candidate.id === projectId);
-  if (accessible === undefined || accessible.type !== "work" || accessible.lifecycle !== "active") {
+  if (
+    accessible === undefined ||
+    accessible.type !== THREAD_ROUTE.folder ||
+    accessible.lifecycle !== "active"
+  ) {
     throw new WorkMutationRouteRejected("Project is unavailable for this window.", 404);
   }
   const project = persistence.readProject(projectId);
-  if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
+  if (
+    project === undefined ||
+    project.type !== THREAD_ROUTE.folder ||
+    project.lifecycle !== "active"
+  ) {
     throw new WorkMutationRouteRejected("Project is unavailable for this window.", 404);
   }
   return project;

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   FolderlessTranscriptSearch,
@@ -46,7 +47,11 @@ type ModeSearch =
     }
   | { readonly status: "refused" | "unavailable" };
 
-const MODES: ReadonlyArray<MobileTranscriptMode> = ["chat", "work", "code"];
+const MODES: ReadonlyArray<MobileTranscriptMode> = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+];
 
 /**
  * Searches one host's text, folder and checkout threads at once: titles, messages,
@@ -119,7 +124,7 @@ async function searchAcrossModes(
       hits: result.hits
         .filter((entry) => entry.lifecycle === "active")
         .map((entry): MobileTranscriptHit => {
-          const turnId = entry.mode === "code" ? entry.operationId : entry.turnId;
+          const turnId = entry.mode === THREAD_ROUTE.checkout ? entry.operationId : entry.turnId;
           return {
             hostId: transport.hostId,
             mode: entry.mode,
@@ -162,7 +167,7 @@ async function searchMode(
     });
     // A phone list shows live threads only; an archived match stays on the
     // desktop's Archived group.
-    if (mode === "code") {
+    if (mode === THREAD_ROUTE.checkout) {
       const result = decodeHostAnswer(CodeTranscriptSearch)(body);
       return {
         status: "ready",
@@ -173,7 +178,7 @@ async function searchMode(
       };
     }
     const result =
-      mode === "work"
+      mode === THREAD_ROUTE.folder
         ? decodeHostAnswer(FolderTranscriptSearch)(body)
         : decodeHostAnswer(FolderlessTranscriptSearch)(body);
     return {

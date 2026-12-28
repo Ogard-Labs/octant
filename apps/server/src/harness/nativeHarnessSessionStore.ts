@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId,
   AggregateVersion,
@@ -728,7 +729,8 @@ export class NativeHarnessSessionStore {
       // restart and reads interrupted, so a card left pending could only be
       // answered against a turn that no longer exists.
       const endedWithRemoteFolder =
-        record.session.mode === "code" && this.#runsInRemoteFolder?.(threadId) === true;
+        record.session.mode === THREAD_ROUTE.checkout &&
+        this.#runsInRemoteFolder?.(threadId) === true;
       for (const approval of record.approvals.filter(
         (entry) =>
           (endedWithRemoteFolder || entry.source !== undefined) && entry.status === "pending",

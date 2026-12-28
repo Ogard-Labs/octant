@@ -1,3 +1,4 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import { useContext } from "react";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
@@ -54,7 +55,7 @@ function threadReferenceDirectory(lists: ThreadReferenceLists): ThreadReferences
     string,
     { readonly mode: ThreadRoute; readonly thread: ThreadNavigationItem }
   >();
-  for (const mode of ["chat", "work", "code"] as const) {
+  for (const mode of THREAD_ROUTES) {
     for (const thread of lists[mode]) rows.set(thread.threadId, { mode, thread });
   }
   const elsewhere = new Map(lists.elsewhere?.map((item) => [item.payload.threadId, item]));

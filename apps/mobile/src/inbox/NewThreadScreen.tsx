@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo, useState } from "react";
 import type { CodeNewThreadWorkspace } from "@octant/contracts";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -190,7 +191,8 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
   );
 
   const projectLabel =
-    page.projectLabel ?? (page.mode === "chat" ? t("No working folder") : t("Choose project"));
+    page.projectLabel ??
+    (page.mode === THREAD_ROUTE.text ? t("No working folder") : t("Choose project"));
   const [addingProject, setAddingProject] = useState(false);
   const projectComputers = useProjectComputers();
   const canAddProject = projectComputers.length > 0 && !page.creating;

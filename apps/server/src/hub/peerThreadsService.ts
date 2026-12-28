@@ -5,7 +5,8 @@
 // remote asking thread's model. Every authorization or existence refusal collapses
 // into one uniform `unauthorized` outcome so existence never leaks.
 
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   AggregateId,
   MAX_PEER_THREAD_ACT_BODY_BYTES,
@@ -138,12 +139,17 @@ export interface PeerThreadActionsHostPort {
   readonly thread: (
     projectId: ProjectId,
     threadId: SiblingThreadId,
-  ) => { readonly mode: "work" | "code"; readonly level: FolderThreadAccess } | undefined;
+  ) =>
+    | {
+        readonly mode: FolderBoundRoute;
+        readonly level: FolderThreadAccess;
+      }
+    | undefined;
   readonly startedBy: (threadId: string) => PeerThreadStart | undefined;
   readonly run: (input: {
     readonly operation: PeerThreadActOperation;
     readonly projectId: ProjectId;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId?: SiblingThreadId;
     readonly fields: Readonly<Record<string, unknown>>;
     readonly ceiling: FolderThreadAccess;
@@ -419,7 +425,7 @@ export class PeerThreadsService {
     const decision = sender.threadActions({ projectId, callerLevel: "full-access" });
     if (decision.status !== "allowed" || decision.ceiling === "plan") return undefined;
     const mode = this.#options.host.readProject(projectId)?.type;
-    return mode === "work" || mode === "code" ? mode : undefined;
+    return mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout ? mode : undefined;
   }
 
   grant(signed: MemberSignedRequest): PeerThreadsGrantOutcome {
@@ -591,7 +597,7 @@ export class PeerThreadsService {
     if (
       actions === undefined ||
       project === undefined ||
-      (project.type !== "work" && project.type !== "code") ||
+      (project.type !== THREAD_ROUTE.folder && project.type !== THREAD_ROUTE.checkout) ||
       !this.#projectAdmitted(request.projectId)
     ) {
       return refuse();
@@ -720,7 +726,12 @@ export class PeerThreadsService {
     sender: Extract<AuthenticatedMemberSender, { readonly status: "member" }>,
     request: ReturnType<typeof decodePeerThreadActRequest>,
     actions: PeerThreadActionsHostPort,
-    target: { readonly mode: "work" | "code"; readonly level: FolderThreadAccess } | undefined,
+    target:
+      | {
+          readonly mode: FolderBoundRoute;
+          readonly level: FolderThreadAccess;
+        }
+      | undefined,
     entry: Omit<HubThreadActionPayload, "occurredAt" | "outcome">,
     refuse: () => PeerThreadsActOutcome,
   ): Promise<PeerThreadsActOutcome> {
@@ -803,7 +814,8 @@ export class PeerThreadsService {
   #projectAdmitted(projectId: ProjectId): boolean {
     const project = this.#options.host.readProject(projectId);
     if (project === undefined) return false;
-    if (project.type !== "code" && project.type !== "work") return false;
+    if (project.type !== THREAD_ROUTE.checkout && project.type !== THREAD_ROUTE.folder)
+      return false;
     if (project.lifecycle !== "active") return false;
     return effectiveProjectProviderPolicy(project).mode === "all";
   }

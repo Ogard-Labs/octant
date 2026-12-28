@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_SIDE_CHAT_SOURCE_CHANGED_PATHS,
   MAX_SIDE_CHAT_SOURCE_STATE_CHARACTERS,
@@ -192,7 +193,7 @@ function fileToolsLine(
   readToolNames: ReadonlyArray<string>,
 ): string | undefined {
   // Chat has no filesystem, so there is nothing to read and nothing to excuse.
-  if (mode === "chat") return undefined;
+  if (mode === THREAD_ROUTE.text) return undefined;
   if (readToolNames.length === 0) {
     return "The thread's files cannot be read from this Side Chat with the current model. Answer from the conversation and state below, and say so when a question needs a file's contents.";
   }

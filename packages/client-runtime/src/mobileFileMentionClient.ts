@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CodeFileListingResult,
   CodeSearchResult,
@@ -9,12 +10,12 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 export type MobileMentionFileScope =
   | {
-      readonly mode: "code";
+      readonly mode: typeof THREAD_ROUTE.checkout;
       readonly threadId: string;
       readonly checkoutId: string;
     }
   | {
-      readonly mode: "work";
+      readonly mode: typeof THREAD_ROUTE.folder;
       readonly threadId: string;
       readonly projectId: string;
     };
@@ -69,7 +70,7 @@ export async function listMobileThreadMentionFiles(input: {
 }): Promise<MobileMentionFilesResult> {
   const trimmed = input.query.trim();
   try {
-    if (input.scope.mode === "code") {
+    if (input.scope.mode === THREAD_ROUTE.checkout) {
       return trimmed.length > 0
         ? await searchCodeMentionFiles(input.transport, input.scope, trimmed, input.signal)
         : await listCodeDirectory(input.transport, input.scope, undefined, input.signal, true);
@@ -91,7 +92,7 @@ export async function listMobileThreadDirectory(input: {
   readonly signal?: AbortSignal | undefined;
 }): Promise<MobileMentionFilesResult> {
   try {
-    if (input.scope.mode === "code") {
+    if (input.scope.mode === THREAD_ROUTE.checkout) {
       return await listCodeDirectory(
         input.transport,
         input.scope,
@@ -169,7 +170,7 @@ function sortDirectoriesFirst(
 
 async function searchCodeMentionFiles(
   transport: MobileRemoteTransport,
-  scope: Extract<MobileMentionFileScope, { readonly mode: "code" }>,
+  scope: Extract<MobileMentionFileScope, { readonly mode: typeof THREAD_ROUTE.checkout }>,
   query: string,
   signal: AbortSignal | undefined,
 ): Promise<MobileMentionFilesResult> {
@@ -217,7 +218,7 @@ async function searchCodeMentionFiles(
 
 async function listCodeDirectory(
   transport: MobileRemoteTransport,
-  scope: Extract<MobileMentionFileScope, { readonly mode: "code" }>,
+  scope: Extract<MobileMentionFileScope, { readonly mode: typeof THREAD_ROUTE.checkout }>,
   directory: string | undefined,
   signal: AbortSignal | undefined,
   filesOnlyForMentions: boolean,
@@ -265,7 +266,7 @@ async function listCodeDirectory(
 
 async function listWorkMentionFiles(
   transport: MobileRemoteTransport,
-  scope: Extract<MobileMentionFileScope, { readonly mode: "work" }>,
+  scope: Extract<MobileMentionFileScope, { readonly mode: typeof THREAD_ROUTE.folder }>,
   query: string,
   signal: AbortSignal | undefined,
 ): Promise<MobileMentionFilesResult> {

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeCanvasCreateReceipt,
@@ -63,11 +64,11 @@ function decodeOrReject<T>(
 function scopeMode(scope: CanvasWorkspaceScope): ThreadRoute {
   switch (scope.kind) {
     case "chat-virtual":
-      return "chat";
+      return THREAD_ROUTE.text;
     case "work-root":
-      return "work";
+      return THREAD_ROUTE.folder;
     case "code-worktree":
-      return "code";
+      return THREAD_ROUTE.checkout;
   }
 }
 
@@ -360,9 +361,9 @@ export function projectThreadReferenceCardFromVersion(input: {
   const provenance = version.definition.provenance;
   const workspace =
     input.workspace ??
-    (provenance.mode === "chat"
+    (provenance.mode === THREAD_ROUTE.text
       ? { kind: "chat-virtual" as const, projectId: provenance.projectId }
-      : provenance.mode === "work"
+      : provenance.mode === THREAD_ROUTE.folder
         ? {
             kind: "work-root" as const,
             projectId: provenance.projectId,

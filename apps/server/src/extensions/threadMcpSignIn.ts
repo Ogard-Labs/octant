@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ExtensionEffectiveSnapshot,
   ExtensionEffectiveStateQuery,
@@ -133,7 +134,7 @@ export function createThreadMcpSignInReader(options: {
     // Work and Code rebind a selection the new-task draft made, as their turn
     // does; Chat takes none over to a thread.
     const rebound =
-      mode === "chat"
+      mode === THREAD_ROUTE.text
         ? selections
         : rebindDraftSelections(selections, addressing.epoch, () =>
             draftAddressing(options.resolveEffectiveState, snapshot, effective, thread, mode),

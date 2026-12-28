@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import { autoReviewFor } from "../code/autoReview";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
@@ -102,7 +103,7 @@ function buildCardSurface(
   entry: ZenThreadCatalogEntry,
   clients: ZenLiveThreadClients,
 ): ReactNode | undefined {
-  if (sourceContext.threadKind === "chat") {
+  if (sourceContext.threadKind === THREAD_ROUTE.text) {
     const { folderlessThreadClient, folderlessThreadReadCursorStore } = clients;
     if (folderlessThreadClient === undefined || folderlessThreadReadCursorStore === undefined)
       return undefined;
@@ -117,7 +118,7 @@ function buildCardSurface(
       />
     );
   }
-  if (sourceContext.threadKind === "work") {
+  if (sourceContext.threadKind === THREAD_ROUTE.folder) {
     const { folderThreadClient } = clients;
     if (folderThreadClient === undefined) return undefined;
     return (
@@ -195,7 +196,7 @@ function ZenChatCardSurface(props: {
             observedByInstance: providerController.observedByInstance ?? new Map(),
             providerOrder: providerController.defaults?.providerOrder ?? [],
             hiddenModels: providerController.defaults?.hiddenModels ?? [],
-            mode: "chat",
+            mode: THREAD_ROUTE.text,
           }),
     [providerController],
   );
@@ -254,7 +255,7 @@ function ZenWorkCardSurface(props: {
             observedByInstance: providerController.observedByInstance ?? new Map(),
             providerOrder: providerController.defaults?.providerOrder ?? [],
             hiddenModels: providerController.defaults?.hiddenModels ?? [],
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
           }),
     [providerController],
   );
@@ -310,7 +311,7 @@ function ZenCodeCardSurface(props: {
             observedByInstance: providerController.observedByInstance ?? new Map(),
             providerOrder: providerController.defaults?.providerOrder ?? [],
             hiddenModels: providerController.defaults?.hiddenModels ?? [],
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
           }),
     [providerController],
   );

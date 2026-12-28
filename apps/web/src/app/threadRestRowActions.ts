@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
@@ -245,9 +245,9 @@ export function threadRestRowActions(
   // same menu item takes it back.
   const setAutoSettle = (mode: ThreadRoute, threadId: string, autoSettle: "default" | "never") => {
     const sent =
-      mode === "code"
+      mode === THREAD_ROUTE.checkout
         ? actions.setCheckoutThreadAutoSettle(decodeThreadId(threadId), autoSettle)
-        : mode === "chat"
+        : mode === THREAD_ROUTE.text
           ? actions.setFolderlessThreadAutoSettle(decodeThreadId(threadId), autoSettle)
           : actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
               kind: THREAD_COMMAND.folder.setAutoSettle,
@@ -272,11 +272,11 @@ export function threadRestRowActions(
     onArchiveThread: (threadId) => run(mode, threadId, { kind: "archive" }),
   });
   return {
-    code: {
-      ...rowActions("code"),
+    [THREAD_ROUTE.checkout]: {
+      ...rowActions(THREAD_ROUTE.checkout),
       checkChoicesFor: (threadId) => {
         const load = actions.loadPendingChecks;
-        const row = actions.threadRestRow("code", threadId);
+        const row = actions.threadRestRow(THREAD_ROUTE.checkout, threadId);
         if (!load || row?.checkWaitSupported !== true) return undefined;
         return {
           threadId,
@@ -284,7 +284,7 @@ export function threadRestRowActions(
           // Custom → Back reloads the request. Keep the version that opened
           // the chooser even if another window has since replaced the snooze.
           choose: (id, choice) =>
-            run("code", id, {
+            run(THREAD_ROUTE.checkout, id, {
               kind: "snooze-checks",
               target: choice.target,
               expectedVersion: row.codeVersion ?? choice.expectedVersion,
@@ -292,7 +292,7 @@ export function threadRestRowActions(
         };
       },
     },
-    chat: rowActions("chat"),
-    work: rowActions("work"),
+    [THREAD_ROUTE.text]: rowActions(THREAD_ROUTE.text),
+    [THREAD_ROUTE.folder]: rowActions(THREAD_ROUTE.folder),
   };
 }

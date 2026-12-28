@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { StableHostId } from "@octant/contracts/remote-access";
 import {
   TODO_MAX_TAGS,
@@ -912,7 +913,7 @@ function TodoStartControl(props: {
       ),
   );
   const targets: ReadonlyArray<TodoStartTarget> =
-    linked.length > 0 ? linked : [{ kind: "chat" }, ...all];
+    linked.length > 0 ? linked : [{ kind: THREAD_ROUTE.text }, ...all];
   const only = targets.length === 1 ? targets[0] : undefined;
   // A to-do an agent already has can be started once more, but that is not
   // the row's main answer.
@@ -940,13 +941,13 @@ function TodoStartControl(props: {
     );
   }
   const valueOf = (target: TodoStartTarget) =>
-    target.kind === "chat"
+    target.kind === THREAD_ROUTE.text
       ? "chat"
       : `project:${target.hostId ?? String(props.hostId)}:${target.projectId}`;
   return (
     <OctantMenu
       items={targets.map((target) => ({
-        label: target.kind === "chat" ? "No Project" : target.name,
+        label: target.kind === THREAD_ROUTE.text ? "No Project" : target.name,
         value: valueOf(target),
       }))}
       onValueChange={(value) => {

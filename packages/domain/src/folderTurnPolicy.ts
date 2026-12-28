@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderTurnAuthority } from "@octant/contracts/folder-turns";
 
 export type FolderTurnAuthorityDecision =
@@ -51,7 +52,7 @@ export function decideFolderTurnAuthority(input: {
       message: "This turn requires confinement to the Project folder.",
     };
   }
-  if (input.project === undefined || input.project.type !== "work") {
+  if (input.project === undefined || input.project.type !== THREAD_ROUTE.folder) {
     return {
       kind: "deny",
       category: "unauthorized",

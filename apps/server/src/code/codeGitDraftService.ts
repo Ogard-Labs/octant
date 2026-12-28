@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProviderInstanceId, ProviderModelId, ProviderSessionId } from "@octant/contracts";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Effect, Fiber, Stream, type Scope } from "effect";
@@ -96,7 +97,7 @@ function runDraft(
     const connection = yield* options.driver.acquire({
       instanceId: options.instanceId,
       projectRoot: options.projectRoot,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
     });
     yield* Effect.addFinalizer(() =>
       connection.stop(options.sessionId).pipe(

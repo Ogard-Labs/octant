@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ThreadRoute,
   ProjectMemoryProposal,
@@ -186,7 +187,7 @@ function browserApprovalWords(approval: BrowserToolApproval): AskWords {
   // In Code the thread's own agent asks for a site through its turn's
   // approval, so a site ask held here came from a program in one of the
   // thread's terminals. Who is asking is part of what the person approves.
-  if (approval.mode === "code") {
+  if (approval.mode === THREAD_ROUTE.checkout) {
     return {
       ...base,
       kind: "browser-approval",

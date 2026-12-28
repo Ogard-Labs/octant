@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ResultQuoteSource } from "../composer/resultQuoteDraft";
 import { followSelectionWithin } from "./selectionOwner";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -17,7 +18,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 
 export interface SelectionThreadRequest {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: ProjectId;
   readonly prompt: string;
 }
@@ -49,7 +50,7 @@ export function selectionAsBlockQuote(text: string): string {
  * offer nothing.
  */
 export function SelectionThreadScope(props: {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: ProjectId | undefined;
   /** Adds selected reply text to this thread's own composer as a quote chip. */
   readonly onAddToChat?: ((text: string, source?: ResultQuoteSource) => void) | undefined;

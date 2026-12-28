@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeConversationInputReference,
@@ -532,7 +533,7 @@ export function admittedParentWorkContext(
                 decodeConversationInputReference({
                   source: {
                     ...(attachment.source ?? {
-                      mode: "work",
+                      mode: THREAD_ROUTE.folder,
                       threadId: String(turn.threadId),
                       attachmentId: String(attachment.attachmentId),
                       projectId: String(turn.projectId),
@@ -567,7 +568,7 @@ export function admittedParentWorkContext(
     if (point === undefined) return { status: "unavailable", reason: "source-empty" };
     const result = selected.finish(
       {
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         threadId: String(thread.id),
         projectId: String(thread.projectId),
         threadVersion: thread.version,
@@ -695,7 +696,7 @@ export function admittedChatConversationContext(
               : [
                   decodeConversationInputReference({
                     source: {
-                      mode: "chat",
+                      mode: THREAD_ROUTE.text,
                       threadId: String(input.threadId),
                       attachmentId: String(attachment.id),
                       projectId: thread.projectId === undefined ? null : String(thread.projectId),
@@ -755,7 +756,7 @@ export function admittedChatConversationContext(
     if (point === undefined) return { status: "unavailable", reason: "source-empty" };
     const result = selected.finish(
       {
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         threadId: String(thread.id),
         ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
         threadVersion: thread.version,
@@ -932,7 +933,7 @@ function scanCodeConversation(
                 inputs: turn.attachments.map((attachment) =>
                   decodeConversationInputReference({
                     source: {
-                      mode: "code",
+                      mode: THREAD_ROUTE.checkout,
                       threadId: String(read.threadId),
                       attachmentId: String(attachment.attachmentId),
                       projectId: String(thread.projectId),
@@ -984,7 +985,7 @@ function codeSource(
   throughOperationId: string | undefined,
 ): ParentContextSource {
   return {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: String(scan.thread.id),
     projectId: String(scan.thread.projectId),
     threadVersion: scan.thread.version,

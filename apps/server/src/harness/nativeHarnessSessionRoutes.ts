@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   principalActsAsHostPerson,
   principalIsHubIntroduced,
@@ -249,7 +250,7 @@ export function createNativeHarnessSessionRouteHandler(
     // thread the host does not hold names no Project. Chat is not held to the
     // Act item.
     const hubActAnswerRefusal = (): string | undefined =>
-      hubIntroduced && rawView !== undefined && rawView.session.mode !== "chat"
+      hubIntroduced && rawView !== undefined && rawView.session.mode !== THREAD_ROUTE.text
         ? hubActRefusal(
             dependencies.hubActScope?.(),
             dependencies.threadProjectId?.(threadId),

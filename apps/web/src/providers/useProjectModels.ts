@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { useEffect, useMemo, useState } from "react";
 import {
   decodeProviderInstanceId,
@@ -9,7 +10,7 @@ import { type PickerGroup, type PickerModel } from "@octant/domain";
 import { useThreadNativeSetupServices } from "./ThreadNativeSetupContext";
 
 export interface ProjectPickerScope {
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly threadId?: string | undefined;
   readonly projectId?: ProjectId | undefined;
   readonly executionPolicy?: ProviderExecutionPolicy | undefined;

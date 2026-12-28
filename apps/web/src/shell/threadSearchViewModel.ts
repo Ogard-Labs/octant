@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { Thread } from "@octant/contracts/thread";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { matchesSidebarSearch, type SidebarActivityMode } from "./activityViewModel";
@@ -36,7 +37,9 @@ export function listedSearchThreads(input: {
   const { mode, current, archived } = input;
   const byId = new Map(current.map((thread) => [thread.id, thread]));
   const coordinators =
-    mode === "code" ? new Map(current.map((thread) => [thread.id, thread.title])) : undefined;
+    mode === THREAD_ROUTE.checkout
+      ? new Map(current.map((thread) => [thread.id, thread.title]))
+      : undefined;
   for (const thread of archived) byId.set(thread.id, thread);
   const rows: ThreadSearchThread[] = [];
   for (const thread of byId.values()) {

@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readRemoteSessionStanding, type MobileRemoteTransport } from "@octant/client-runtime";
 import { createMobileDesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import { createMobileProjectClient } from "@octant/client-runtime/project-client";
@@ -22,7 +24,7 @@ import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text, TextInput } from "../ui/Text";
 import { t, tShared, tSpan } from "../language/translate";
 
-type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
+type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 type SpendState =
   | { readonly status: "loading" }
@@ -326,7 +328,8 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
       if (bootstrapRes.status === "fulfilled") {
         const activeProjects = bootstrapRes.value.active.filter(
           (project): project is DesktopRecipeProjectSummary =>
-            (project.type === "code" || project.type === "work") && project.lifecycle === "active",
+            (project.type === THREAD_ROUTE.checkout || project.type === THREAD_ROUTE.folder) &&
+            project.lifecycle === "active",
         );
         setProjects(activeProjects);
       }
@@ -545,7 +548,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
             ? { action: "enter", key: trimmedKey }
             : undefined;
     try {
-      const isWork = activeProject.type === "work";
+      const isWork = activeProject.type === THREAD_ROUTE.folder;
       const result = await projectClient.executeProject({
         kind: isWork ? "change-work-project-desktop-recipe" : "change-code-project-desktop-recipe",
         projectId: activeProject.id,

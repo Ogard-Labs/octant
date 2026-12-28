@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   CodeOperationEventFrame,
   ProjectId,
@@ -43,7 +45,7 @@ export function makeClaudeLibraryPublishes(
     const records: PublishRecord[] = [];
     const record = (
       thread: LibraryThread,
-      mode: "work" | "code",
+      mode: FolderBoundRoute,
       toolCallId: string,
       page: ThreadPublishedPage,
       publishedAt: UtcTimestamp,
@@ -84,7 +86,7 @@ export function makeClaudeLibraryPublishes(
           if (step.published === undefined) continue;
           record(
             thread,
-            "work",
+            THREAD_ROUTE.folder,
             String(step.toolCallId),
             step.published,
             turn.updatedAt,
@@ -101,7 +103,7 @@ export function makeClaudeLibraryPublishes(
         if (event.kind !== "tool-activity" || event.published === undefined) continue;
         record(
           thread,
-          "code",
+          THREAD_ROUTE.checkout,
           String(event.toolCallId),
           event.published,
           frame.occurredAt,

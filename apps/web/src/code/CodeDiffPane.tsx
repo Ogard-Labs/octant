@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { useCodeReviewLineAttribution } from "./CodeReviewLineAttribution";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -540,7 +541,7 @@ function AvailableDiff(
           : {
               onPhone: () =>
                 toPhone({
-                  mode: "code",
+                  mode: THREAD_ROUTE.checkout,
                   threadId: String(props.diff.threadId),
                   diff: {
                     checkoutId: String(props.diff.checkoutId),

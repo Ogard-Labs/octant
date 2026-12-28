@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -36,15 +38,18 @@ export interface ThreadProjectCodeSources {
  */
 export async function readThreadProjectCode(
   sources: ThreadProjectCodeSources,
-  input: { readonly threadId: string; readonly mode: "work" | "code" },
+  input: {
+    readonly threadId: string;
+    readonly mode: FolderBoundRoute;
+  },
 ): Promise<ThreadProjectCode> {
   const thread =
-    input.mode === "work"
+    input.mode === THREAD_ROUTE.folder
       ? sources.readThreadWithFolderGrant(decodeThreadId(input.threadId))
       : sources.readThreadWithCheckout(decodeThreadId(input.threadId));
   if (thread === undefined) return { status: "none" };
   const project = sources.readProject(thread.projectId);
-  if (project === undefined || project.type === "chat") return { status: "none" };
+  if (project === undefined || project.type === THREAD_ROUTE.text) return { status: "none" };
   const instance = sources.readProviderInstance(thread.providerInstanceId);
   if (instance === undefined) return { status: "none" };
   const entries = projectCodeEntries(instance.driverKind);

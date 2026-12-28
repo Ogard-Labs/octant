@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { basename } from "node:path";
 import type { Project, ProjectId, ProjectWorkingFolderId, WorkProject } from "@octant/contracts";
 import type { PreviewTarget } from "@octant/contracts/previews";
@@ -26,7 +27,7 @@ export class WorkFilePreviewRefs extends FilePreviewRefs<{
 
   resolveFile(project: Project | undefined, target: PreviewTarget) {
     if (
-      project?.type !== "work" ||
+      project?.type !== THREAD_ROUTE.folder ||
       project.lifecycle !== "active" ||
       project.id !== target.projectId ||
       target.kind !== "file" ||

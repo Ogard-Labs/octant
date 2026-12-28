@@ -5,6 +5,7 @@
 // authority every Work turn holds (the shell and Git, asking first), and a
 // routine that is paused until the person resumes it.
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeAutomationCommand,
@@ -50,7 +51,7 @@ const failed: ApplyOutcome = { status: "failed", kind: "apply-failed" };
 export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
   return async (offer: RoutineOffer, projectId: string): Promise<ApplyOutcome> => {
     // A Code routine binds a checkout that only a window has prepared.
-    if (offer.mode !== "work") return { status: "failed", kind: "kind-unsupported" };
+    if (offer.mode !== THREAD_ROUTE.folder) return { status: "failed", kind: "kind-unsupported" };
     try {
       const project = deps.workProject(projectId);
       const model = deps.workModel();
@@ -58,7 +59,7 @@ export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
       const profile = (await deps.profiles()).find(
         (candidate) =>
           candidate.defaultExecutionPolicy === "approval-gated" &&
-          candidate.compatibleModes.includes("work") &&
+          candidate.compatibleModes.includes(THREAD_ROUTE.folder) &&
           (candidate.modelConstraints.length === 0 ||
             candidate.modelConstraints.map(String).includes(model.modelId)),
       );
@@ -79,11 +80,11 @@ export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
         displayName: offer.displayName,
         taskPrompt: offer.taskPrompt,
         hostId: deps.hostId,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectId: project.projectId,
         projectVersion: project.projectVersion,
         binding: {
-          kind: "work",
+          kind: THREAD_ROUTE.folder,
           hostId: deps.hostId,
           projectId: project.projectId,
           projectVersion: project.projectVersion,
@@ -94,7 +95,7 @@ export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
           profileId: profile.id,
           profileVersion: profile.version,
           hostId: deps.hostId,
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           projectId: project.projectId,
           providerInstanceId: model.instanceId,
           modelId: model.modelId,
@@ -113,7 +114,7 @@ export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
         deliveryTarget: {
           revisionId: deps.uuid(),
           revision: 1,
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           summary: `Each run of this routine from the hub starts a new thread in ${project.name}.`,
           confirmed: true,
           confirmedBy: deps.actorId,

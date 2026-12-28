@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -103,7 +104,7 @@ export function useCheckoutThread(
   const { transport, target, guard, ui, gate, prompt, setPrompt } = input;
   const identity = target?.identity;
   const threadId = target?.threadId;
-  const enabled = target?.mode === "code";
+  const enabled = target?.mode === THREAD_ROUTE.checkout;
   const [record, setRecord] = useState<{
     readonly identity: string;
     readonly thread: ThreadWithCheckout;
@@ -121,7 +122,7 @@ export function useCheckoutThread(
     awaitingSnapshot.current === undefined
       ? currentRecord &&
           liveConversation && {
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             thread: currentRecord.thread,
             checkoutKind: currentRecord.checkoutKind,
             conversation: liveConversation,
@@ -129,7 +130,7 @@ export function useCheckoutThread(
           }
       : undefined,
   );
-  const held = recent?.mode === "code" ? recent : undefined;
+  const held = recent?.mode === THREAD_ROUTE.checkout ? recent : undefined;
   const checkoutThread = currentRecord?.thread ?? held?.thread;
   const conversation = liveConversation ?? held?.conversation;
   const [toolsChanged, setToolsChanged] = useState(false);
@@ -144,7 +145,7 @@ export function useCheckoutThread(
   const followPlace = useRef<{ readonly operationId: string; readonly place: CodeFollowPlace }>(
     undefined,
   );
-  const attachments = useThreadAttachments("code", input);
+  const attachments = useThreadAttachments(THREAD_ROUTE.checkout, input);
   // What the last reads of this thread showed, so a live tick reads the
   // conversation alone and the record only when it can have changed.
   const checkoutThreadRef = useRef<ThreadWithCheckout | undefined>(undefined);

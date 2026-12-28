@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -82,7 +83,7 @@ export function useNewThreadDraftSession({
       // that starts over. Handed over at once, it reached the one being left
       // while its words were still being kept, and landed under them.
       setPendingSavedDraft(takeIn);
-      if (mode === "code") clearCodeSelection();
+      if (mode === THREAD_ROUTE.checkout) clearCodeSelection();
       clearLinkedModel(mode);
     };
     if (outcome === "keep") {
@@ -142,7 +143,7 @@ export function useNewThreadDraftSession({
     } else if (!sentDraft) {
       clearTodoStart();
       if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
-      if (mode === "code") clearCodeSelection();
+      if (mode === THREAD_ROUTE.checkout) clearCodeSelection();
     }
     return { status: "nothing" };
   }

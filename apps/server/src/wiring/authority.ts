@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WaitingAskListener } from "../waitingAsk";
 import {
   isAuthenticatedPairedDeviceSessionCurrent as checkAuthenticatedPairedDeviceSessionCurrent,
@@ -278,19 +279,21 @@ export function wireAuthority(deps: AuthorityDependencies) {
       const mode =
         scope.kind === "settings"
           ? scope.mode
-          : work !== undefined || project?.type === "work"
-            ? "work"
-            : "code";
+          : work !== undefined || project?.type === THREAD_ROUTE.folder
+            ? THREAD_ROUTE.folder
+            : THREAD_ROUTE.checkout;
       const checkoutSettings = persistence.readCheckoutSettings()?.settings;
       const folderSettings = deps.folderThreadProjection.settings();
-      const settings = mode === "work" ? folderSettings : checkoutSettings;
+      const settings = mode === THREAD_ROUTE.folder ? folderSettings : checkoutSettings;
       const defaultExecutionPolicy = accessWithinProjectLimit(
-        project?.type !== "chat" && project?.defaultPermissionMode !== undefined
+        project?.type !== THREAD_ROUTE.text && project?.defaultPermissionMode !== undefined
           ? threadAccessOf(project.defaultPermissionMode)
-          : mode === "work"
+          : mode === THREAD_ROUTE.folder
             ? folderAccessOf(folderSettings?.defaultAccess ?? "ask-first")
             : { executionPolicy: checkoutSettings?.defaultExecutionPolicy ?? "approval-gated" },
-        project === undefined || project.type === "chat" ? undefined : project.accessLimit,
+        project === undefined || project.type === THREAD_ROUTE.text
+          ? undefined
+          : project.accessLimit,
       ).executionPolicy;
       return {
         executionPolicy:
@@ -299,7 +302,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
             ? defaultExecutionPolicy
             : folderAccessOf(work.access).executionPolicy),
         ...(thread === undefined ? {} : { thread }),
-        ...(project === undefined || project.type === "chat" ? {} : { project }),
+        ...(project === undefined || project.type === THREAD_ROUTE.text ? {} : { project }),
         ...(settings === undefined ? {} : { settings }),
       };
     },
@@ -311,9 +314,12 @@ export function wireAuthority(deps: AuthorityDependencies) {
     project: (id) => persistence.readProject(decodeProjectId(id)),
     thread: (id) => {
       const code = persistence.readThreadWithCheckout(decodeThreadId(id));
-      if (code !== undefined) return { projectId: String(code.projectId), mode: "code" };
+      if (code !== undefined)
+        return { projectId: String(code.projectId), mode: THREAD_ROUTE.checkout };
       const work = deps.folderThreadProjection.read(decodeThreadId(id));
-      return work === undefined ? undefined : { projectId: String(work.projectId), mode: "work" };
+      return work === undefined
+        ? undefined
+        : { projectId: String(work.projectId), mode: THREAD_ROUTE.folder };
     },
   });
   configureSandboxRestrictionsAuthority(sandboxRestrictions);
@@ -478,7 +484,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
         return folderlessThreadStandsInProject(folderlessThread(), undefined);
       const project = persistence.readProject(decodeProjectId(projectId));
       if (project === undefined || project.lifecycle !== "active") return false;
-      if (project.type !== "work" && project.type !== "code") {
+      if (project.type !== THREAD_ROUTE.folder && project.type !== THREAD_ROUTE.checkout) {
         return folderlessThreadStandsInProject(folderlessThread(), projectId);
       }
       const authority = browserAuthority.resolve(decodeBrowserThreadId(threadId), project.type);

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type ThreadStream } from "@octant/contracts/thread-route";
 import {
   type ImageGenerationCustomSource,
@@ -192,10 +193,10 @@ export function createImageAgentTools(options: {
 }): AppManagedToolSet | undefined {
   const mode =
     options.threadKind === "thread.text"
-      ? "chat"
+      ? THREAD_ROUTE.text
       : options.threadKind === "thread.folder"
-        ? "work"
-        : "code";
+        ? THREAD_ROUTE.folder
+        : THREAD_ROUTE.checkout;
   const mediaPort: MediaToolHostPort = {
     turn: {
       mode,

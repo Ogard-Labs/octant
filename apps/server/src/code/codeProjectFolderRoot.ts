@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeRelativePath,
   type CodeCheckoutIdentity,
@@ -20,7 +21,7 @@ import {
 } from "./managedWorktreeSetReceiptStore";
 
 function projectCoversPath(
-  project: Extract<Project, { type: "code" }>,
+  project: Extract<Project, { type: typeof THREAD_ROUTE.checkout }>,
   targetPath: string,
 ): boolean {
   const grantedRoots = [project.binding.canonicalRoot, ...projectExtraFolderRoots(project)];
@@ -54,7 +55,7 @@ export async function resolveCheckoutThreadExtraFolders(input: {
   ) => void;
 }): Promise<ReadonlyArray<string>> {
   const { thread, project, setReceipts, onResolvedMemberWorktree } = input;
-  if (project === undefined || project.type !== "code") return [];
+  if (project === undefined || project.type !== THREAD_ROUTE.checkout) return [];
   const projectExtras = projectExtraFolderRoots(project);
   if (setReceipts === undefined) return projectExtras;
   const loaded = await setReceipts.loadSetForThread(String(thread.id)).catch(() => undefined);
@@ -103,7 +104,11 @@ export function createCheckoutThreadExtraFolderResolver(input: {
       }),
     isCurrent: (thread, folder) => {
       const project = input.readProject(thread.projectId);
-      if (project === undefined || project.type !== "code" || project.lifecycle !== "active") {
+      if (
+        project === undefined ||
+        project.type !== THREAD_ROUTE.checkout ||
+        project.lifecycle !== "active"
+      ) {
         return false;
       }
       const memberOriginal = memberOriginalByWorktree.get(folder);

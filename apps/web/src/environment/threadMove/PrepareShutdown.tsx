@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { requestPersonalMove } from "@octant/client-runtime/thread-move-request-client";
 import type {
   PersonalMoveCommand as MoveCommand,
@@ -76,8 +77,8 @@ function candidates(threads: ReadonlyArray<WorkingNowThread>) {
       row.projectConversation ||
       row.coordinator ||
       row.coordinatorThreadId ||
-      (mode === "work" && row.messageWake) ||
-      (mode === "code" && row.lifecycle !== "active")
+      (mode === THREAD_ROUTE.folder && row.messageWake) ||
+      (mode === THREAD_ROUTE.checkout && row.lifecycle !== "active")
     )
       continue;
     const { threadId, title, projectId } = row;
@@ -392,7 +393,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                 !(current.kind === "preview" && result?.status === "preview") ? (
                   <span role="status">{current.kind === "confirm" ? "Moving…" : "Checking…"}</span>
                 ) : result?.status === "projects" ||
-                  (thread.mode === "work" && result?.status === "scratch") ? (
+                  (thread.mode === THREAD_ROUTE.folder && result?.status === "scratch") ? (
                   <MoveProjectPicker
                     result={result}
                     disabled={busy}

@@ -1,4 +1,5 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   MAX_SCRIPTED_WORKFLOW_AGENT_OUTPUT_BYTES,
@@ -314,13 +315,13 @@ export function scriptedWorkflowWorkPredecessorHolds(
     // The attempt's own withdrawn continuations sent nothing; they are not "another turn".
     const withdrawnTurns = new Set(
       claims.flatMap((candidate) =>
-        candidate.identity.mode === "work" && withdrawn(candidate)
+        candidate.identity.mode === THREAD_ROUTE.folder && withdrawn(candidate)
           ? [candidate.identity.requestId]
           : [],
       ),
     );
     const stopped = stoppedClaim(run, claim);
-    if (stopped?.identity.mode !== "work") return false;
+    if (stopped?.identity.mode !== THREAD_ROUTE.folder) return false;
     const read = work.observeTurn(stopped.identity.requestId);
     if (read.status !== "found") return false;
     const predecessor = read.turn;
@@ -336,7 +337,9 @@ export function scriptedWorkflowWorkPredecessorHolds(
     const after = turns.slice(index + 1).filter((requestId) => !withdrawnTurns.has(requestId));
     if (phase === "before-acceptance") return after.length === 0;
     return (
-      own?.identity.mode === "work" && after.length === 1 && after[0] === own.identity.requestId
+      own?.identity.mode === THREAD_ROUTE.folder &&
+      after.length === 1 &&
+      after[0] === own.identity.requestId
     );
   };
 }
@@ -438,7 +441,7 @@ export function createScriptedWorkflowWorkLaunchPort(
       ?.workflowLinkedThreadId;
 
   const owner = (claim: ScriptedWorkflowLaunchClaim): StructuredOutputOwner | undefined =>
-    claim.identity.mode !== "work"
+    claim.identity.mode !== THREAD_ROUTE.folder
       ? undefined
       : {
           key: claimKey(claim),
@@ -450,7 +453,7 @@ export function createScriptedWorkflowWorkLaunchPort(
 
   return {
     prepareThread: async (input): Promise<ScriptedWorkflowPrepareThreadAnswer> => {
-      if (input.claim.identity.mode !== "work") {
+      if (input.claim.identity.mode !== THREAD_ROUTE.folder) {
         return { status: "refused", answer: "other-refusal", message: "Not a Work step." };
       }
       // A thread an earlier claim created is adopted; a continued one must still exist.
@@ -523,7 +526,7 @@ export function createScriptedWorkflowWorkLaunchPort(
 
     send: async (input): Promise<ScriptedWorkflowSendAnswer> => {
       const { claim } = input;
-      if (claim.identity.mode !== "work") {
+      if (claim.identity.mode !== THREAD_ROUTE.folder) {
         return { status: "refused", answer: "other-refusal", message: "Not a Work step." };
       }
       const identity = claim.identity;
@@ -577,7 +580,7 @@ export function createScriptedWorkflowWorkLaunchPort(
           return { status: "fenced", recorded: current.status === "refused" };
         }
         const stopped = stoppedClaim(input.run, claim);
-        if (stopped?.identity.mode === "work") {
+        if (stopped?.identity.mode === THREAD_ROUTE.folder) {
           const prepared = await work.prepareContinuation(
             input.threadId,
             stopped.identity.requestId,
@@ -588,7 +591,7 @@ export function createScriptedWorkflowWorkLaunchPort(
         }
       }
       const prompt = promptFor(input.run, claim, input.request, (previous) => {
-        if (previous.identity.mode !== "work") return undefined;
+        if (previous.identity.mode !== THREAD_ROUTE.folder) return undefined;
         const read = work.observeTurn(previous.identity.requestId);
         return read.status === "found" ? read.turn.prompt : undefined;
       });
@@ -679,7 +682,7 @@ export function createScriptedWorkflowWorkLaunchPort(
     },
 
     lookup: async (claim): Promise<ScriptedWorkflowLookupAnswer> => {
-      if (claim.identity.mode !== "work") return { status: "read-failed" };
+      if (claim.identity.mode !== THREAD_ROUTE.folder) return { status: "read-failed" };
       const identity = claim.identity;
       const read = work.observeTurn(identity.requestId);
       if (read.status === "read-failed") return { status: "read-failed" };
@@ -726,7 +729,7 @@ export function createScriptedWorkflowWorkLaunchPort(
     },
 
     interrupt: async (claim) => {
-      if (claim.identity.mode !== "work") return;
+      if (claim.identity.mode !== THREAD_ROUTE.folder) return;
       const read = work.observeTurn(claim.identity.requestId);
       if (read.status === "absent") return;
       // A failed read still stops the claim's turn by identity on its linked
@@ -797,12 +800,12 @@ function readThreadWaitFacts(
 export function createScriptedWorkflowLaunchPort(input: {
   readonly work: ScriptedWorkflowAgentLaunchPort;
   readonly code?: ScriptedWorkflowAgentLaunchPort;
-  readonly modeOf: (projectId: string) => "work" | "code" | undefined;
+  readonly modeOf: (projectId: string) => FolderBoundRoute | undefined;
 }): ScriptedWorkflowAgentLaunchPort {
   const { work, code } = input;
   const unavailable = "Code steps are unavailable on this host.";
   const of = (claim: ScriptedWorkflowLaunchClaim): ScriptedWorkflowAgentLaunchPort | undefined =>
-    claim.identity.mode === "code" ? code : work;
+    claim.identity.mode === THREAD_ROUTE.checkout ? code : work;
   const threadPort = (threadId: string): ScriptedWorkflowAgentLaunchPort =>
     code?.threadExists?.(threadId) === true ? code : work;
   return {
@@ -835,7 +838,7 @@ export function createScriptedWorkflowLaunchPort(input: {
     // A host with no Code adapter runs a Code Project's step as Work, which refuses it.
     modeOf: (projectId) => {
       const mode = input.modeOf(projectId);
-      return mode === "code" && code === undefined ? "work" : mode;
+      return mode === THREAD_ROUTE.checkout && code === undefined ? THREAD_ROUTE.folder : mode;
     },
     ...(code?.recoverCreation === undefined ? {} : { recoverCreation: code.recoverCreation }),
     readThreadWait: (wait) => work.readThreadWait(wait),

@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import type {
@@ -11,7 +13,7 @@ import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 /** The Canvas's own thread, as its provenance names it. */
 export interface CanvasProjectFileOwner {
   readonly projectId: ProjectId;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
 }
 
@@ -42,10 +44,10 @@ export async function canvasProjectFileRoot(
   if (project === undefined || project.type !== owner.mode || project.lifecycle !== "active") {
     return undefined;
   }
-  if (owner.mode === "code") {
+  if (owner.mode === THREAD_ROUTE.checkout) {
     return sources.codeCheckoutRoot(owner.threadId, String(owner.projectId));
   }
-  if (project.type !== "work") return undefined;
+  if (project.type !== THREAD_ROUTE.folder) return undefined;
   const thread = sources.readThreadWithFolderGrant(owner.threadId);
   if (thread === undefined || String(thread.projectId) !== String(owner.projectId)) {
     return undefined;

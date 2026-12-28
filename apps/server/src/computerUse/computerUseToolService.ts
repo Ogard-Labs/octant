@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import {
   decodeComputerUseOwner,
@@ -870,7 +871,8 @@ export function createComputerUseToolService(options: {
         "unsupported",
         "Typing a thread secret is not supported on disposable desktops.",
       );
-    if (owner.mode === "chat") return refused("unsupported", "This thread cannot hold secrets.");
+    if (owner.mode === THREAD_ROUTE.text)
+      return refused("unsupported", "This thread cannot hold secrets.");
     const authority = options.authority(owner);
     if (
       !options.settings().enabled ||
@@ -1385,7 +1387,7 @@ export function createComputerUseToolService(options: {
       };
       const supportsSecretTyping =
         !onDesktop &&
-        (owner.mode === "code" || owner.mode === "work") &&
+        (owner.mode === THREAD_ROUTE.checkout || owner.mode === THREAD_ROUTE.folder) &&
         options.threadSecrets?.() !== undefined &&
         options.desktop?.inspectSecretTarget !== undefined &&
         options.desktop?.typeSecret !== undefined;

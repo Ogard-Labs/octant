@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationId,
   decodeThreadId,
@@ -84,7 +85,7 @@ export class CodeTranscriptSearchProjection implements Projection {
   apply(connection: SqliteConnection, event: EventEnvelope): void {
     const steered = threadMessageSteeredFrom(event);
     if (steered !== undefined) {
-      if (steered.mode !== "code") return;
+      if (steered.mode !== THREAD_ROUTE.checkout) return;
       this.#statementsFor(connection).appendSteered.run(
         steered.body,
         steered.body.toLowerCase(),

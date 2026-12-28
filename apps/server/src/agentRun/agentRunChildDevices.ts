@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type {
@@ -223,7 +224,7 @@ function deviceTool(
   const { host, threads } = input;
   if (!host.authority.shell || !host.attended()) return undefined;
   const windowId = host.window();
-  const child = host.mode === "code" ? threads.read(host) : undefined;
+  const child = host.mode === THREAD_ROUTE.checkout ? threads.read(host) : undefined;
   const authority = childCodeAuthority(input);
   if (windowId === undefined || child === undefined || authority === undefined) return undefined;
   const platform = toolName === APPLE ? "apple" : "android";

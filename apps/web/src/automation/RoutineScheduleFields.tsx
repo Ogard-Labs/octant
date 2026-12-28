@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   MAX_AUTOMATION_INTERVAL_MINUTES,
   MIN_AUTOMATION_INTERVAL_MINUTES,
@@ -24,7 +25,7 @@ import { RoutineEventFields } from "./RoutineEventFields";
  * and validates the same wherever a person sets one.
  */
 export function RoutineScheduleFields(props: {
-  readonly fileMode?: "work" | "code";
+  readonly fileMode?: FolderBoundRoute;
   readonly workflow?: boolean;
   readonly allowIntegrationEvents?: boolean;
   readonly eventSources?: ReadonlyArray<AutomationEventSourceChoice>;

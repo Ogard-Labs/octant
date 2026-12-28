@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   deriveAutomationOccurrenceKey,
   decodeAutomationDefinition,
@@ -555,7 +556,7 @@ export class AutomationSchedulerService {
       if (!isAutomationRunLifecycleActive(candidate.lifecycle) || !quietResult(candidate))
         return false;
       const expected =
-        candidate.definitionSnapshot.mode === "work"
+        candidate.definitionSnapshot.mode === THREAD_ROUTE.folder
           ? automationFolderTurnId(candidate)
           : automationCodeOperationId(candidate);
       return turnId === String(expected);
@@ -586,8 +587,8 @@ export class AutomationSchedulerService {
     if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
-      snapshot.mode !== "work" ||
-      snapshot.binding.kind !== "work" ||
+      snapshot.mode !== THREAD_ROUTE.folder ||
+      snapshot.binding.kind !== THREAD_ROUTE.folder ||
       (run.lifecycle !== "running" && run.lifecycle !== "waiting") ||
       run.threadId === undefined ||
       run.firstTurnAcceptance === undefined ||
@@ -634,8 +635,8 @@ export class AutomationSchedulerService {
     if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
-      snapshot.mode !== "code" ||
-      snapshot.binding.kind !== "code" ||
+      snapshot.mode !== THREAD_ROUTE.checkout ||
+      snapshot.binding.kind !== THREAD_ROUTE.checkout ||
       (run.lifecycle !== "running" && run.lifecycle !== "waiting") ||
       run.threadId === undefined ||
       run.firstTurnAcceptance?.runtimeReceipt !== `code-operation:${automationCodeOperationId(run)}`
@@ -699,8 +700,8 @@ export class AutomationSchedulerService {
     if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
-      snapshot.mode !== "chat" ||
-      snapshot.binding.kind !== "chat" ||
+      snapshot.mode !== THREAD_ROUTE.text ||
+      snapshot.binding.kind !== THREAD_ROUTE.text ||
       (run.lifecycle !== "running" && run.lifecycle !== "waiting") ||
       run.threadId === undefined ||
       run.firstTurnAcceptance?.runtimeReceipt !== `chat-turn:${String(run.firstTurnRequestId)}`

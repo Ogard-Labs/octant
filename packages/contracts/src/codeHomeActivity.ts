@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
@@ -39,7 +40,12 @@ export const ActivityFinish = Schema.Literals(["successful", "failed", "canceled
 export type ActivityFinish = typeof ActivityFinish.Type;
 
 /** Which journaled record a `runs` fact came from; delivery kinds name themselves. */
-export const ActivityRunSource = Schema.Literals(["code", "chat", "work", "agent-run"]);
+export const ActivityRunSource = Schema.Literals([
+  THREAD_ROUTE.checkout,
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  "agent-run",
+]);
 export type ActivityRunSource = typeof ActivityRunSource.Type;
 
 export const CODE_HOME_DELIVERY_OBSERVED = "code.home-delivery-observed@1";

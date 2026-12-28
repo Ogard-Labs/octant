@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { ThreadId } from "@octant/contracts";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
@@ -35,7 +36,7 @@ export type HomeThreadStart =
       readonly projectId?: ProjectId;
     };
 
-type CodeProject = Extract<ProjectSummary, { readonly type: "code" }>;
+type CodeProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
 
 /** What Home's issue and checkout thread rows read from and open, beside the window's sources. */
 export interface HomePageRows {
@@ -126,7 +127,7 @@ export function HomePageContainer({
     ({ card }: BoardEntry) => {
       if ("binding" in card) {
         actions.closeWorkspaceReaders();
-        actions.selectThread("work", String(card.threadId));
+        actions.selectThread(THREAD_ROUTE.folder, String(card.threadId));
         return;
       }
       onOpenThread?.({ threadId: card.threadId, projectId: card.projectId });

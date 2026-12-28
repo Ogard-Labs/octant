@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
@@ -139,7 +140,7 @@ export function restartHandoffRecord(
 export function selectionBelongsToThread(
   selection: Available,
   thread: {
-    readonly mode: "chat" | "work";
+    readonly mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder;
     readonly id: string;
     readonly projectId: string | undefined;
   },

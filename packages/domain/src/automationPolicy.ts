@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeAgentRunAuthority, type AgentRunAuthority } from "@octant/contracts/agent-run";
 import {
   AUTOMATION_FOLLOW_UP_MISSED_WINDOW_MS,
@@ -748,7 +750,7 @@ export interface IntersectAutomationAuthorityInput {
   readonly modeProjectCeiling: AgentRunAuthority;
   readonly savedProfile: AgentRunAuthority;
   readonly providerCapability: AgentRunAuthority;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
 }
 
 /**
@@ -764,7 +766,7 @@ export function intersectAutomationAuthority(
   const modeProject = decodeAuthority(input.modeProjectCeiling, "Mode/Project");
   const saved = decodeAuthority(input.savedProfile, "Saved profile");
   const provider = decodeAuthority(input.providerCapability, "Provider");
-  if (input.mode !== "work" && input.mode !== "code") {
+  if (input.mode !== THREAD_ROUTE.folder && input.mode !== THREAD_ROUTE.checkout) {
     return reject("unsupported-mode", "This automation requires access to a folder.");
   }
   const ceilings = [host, modeProject, saved, provider];
@@ -808,7 +810,7 @@ export function isAutomationMutationAllowed(origin: AutomationOrigin): boolean {
 /** A folder or checkout thread's turn that reads or asks about routines, as the host knows it. */
 export interface RoutineAgentTurn {
   readonly threadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: string;
   /**
    * The host runs this turn with nobody present: a routine's run, a
@@ -1468,7 +1470,7 @@ export function routineRunLevels(input: {
   if (routine.projectLevel === "opted-in") return [input.projectLevel ?? "unknown"];
   if (routine.runLevel !== undefined) return [routine.runLevel];
   return [
-    routine.mode === "work" && routine.capturedExecutionPolicy === "auto-accept-edits"
+    routine.mode === THREAD_ROUTE.folder && routine.capturedExecutionPolicy === "auto-accept-edits"
       ? "auto-accept-edits"
       : "ask-first",
   ];

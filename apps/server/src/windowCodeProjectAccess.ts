@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectId } from "@octant/contracts";
 import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
 
@@ -21,7 +22,7 @@ export function windowCanAccessCodeProject(input: {
   const workspace = input.workspace;
   if (workspace === undefined) return false;
   return (
-    windowAdmitsProject(workspace, "code", input.projectId) &&
+    windowAdmitsProject(workspace, THREAD_ROUTE.checkout, input.projectId) &&
     input.hasActiveCodeProject(input.projectId)
   );
 }
@@ -36,6 +37,7 @@ export function windowCanAccessWorkProject(input: {
   readonly projectId: ProjectId;
 }): boolean {
   return (
-    input.workspace !== undefined && windowAdmitsProject(input.workspace, "work", input.projectId)
+    input.workspace !== undefined &&
+    windowAdmitsProject(input.workspace, THREAD_ROUTE.folder, input.projectId)
   );
 }

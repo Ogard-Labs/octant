@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { createDesktopComputerUsePort } from "../computerUse/desktopComputerUsePort";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
@@ -324,7 +325,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       }),
     thread: (owner) => {
       const current =
-        owner.mode === "code"
+        owner.mode === THREAD_ROUTE.checkout
           ? persistence.readThreadWithCheckout(decodeThreadId(owner.threadId))
           : folderThreadProjection.read(decodeThreadId(owner.threadId));
       if (current === undefined) return undefined;
@@ -348,7 +349,10 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     // active Code or Work Project's thread, as it does for other mode reads.
     callerMayOpen: (actor, owner, scopeId) => {
       if (actor.kind === "local-user" || actor.kind === "remote-device") {
-        if (scopeId === undefined || (owner.mode !== "code" && owner.mode !== "work")) {
+        if (
+          scopeId === undefined ||
+          (owner.mode !== THREAD_ROUTE.checkout && owner.mode !== THREAD_ROUTE.folder)
+        ) {
           return false;
         }
         const thread = decodeBrowserThreadId(owner.threadId);
@@ -365,7 +369,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       }
       if (actor.kind !== "agent") return false;
       const current =
-        owner.mode === "code"
+        owner.mode === THREAD_ROUTE.checkout
           ? persistence.readThreadWithCheckout(decodeThreadId(owner.threadId))
           : folderThreadProjection.read(decodeThreadId(owner.threadId));
       return (
@@ -380,11 +384,15 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     // transfer never reads from a folder the Project has since left. Work
     // threads also honor their own approved working folder and working directory.
     threadRoot: async (owner) => {
-      if (owner.mode === "work") {
+      if (owner.mode === THREAD_ROUTE.folder) {
         const thread = folderThreadProjection.read(decodeThreadId(owner.threadId));
         const project =
           thread === undefined ? undefined : persistence.readProject(thread.projectId);
-        if (thread === undefined || project?.type !== "work" || project.lifecycle !== "active") {
+        if (
+          thread === undefined ||
+          project?.type !== THREAD_ROUTE.folder ||
+          project.lifecycle !== "active"
+        ) {
           return undefined;
         }
         const revision = project.bindingHistory.at(-1)?.revisionId;
@@ -432,16 +440,17 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     holdsCredential: (credentialRef) => desktopLeases.holdsCredential(credentialRef),
     namedByRecipes: () => [
       ...persistence
-        .readProjects({ type: "code" })
+        .readProjects({ type: THREAD_ROUTE.checkout })
         .flatMap((project) =>
-          project.type === "code" && project.desktopRecipe?.credentialRef !== undefined
+          project.type === THREAD_ROUTE.checkout &&
+          project.desktopRecipe?.credentialRef !== undefined
             ? [project.desktopRecipe.credentialRef]
             : [],
         ),
       ...persistence
-        .readProjects({ type: "work" })
+        .readProjects({ type: THREAD_ROUTE.folder })
         .flatMap((project) =>
-          project.type === "work" && project.desktopRecipe?.credentialRef !== undefined
+          project.type === THREAD_ROUTE.folder && project.desktopRecipe?.credentialRef !== undefined
             ? [project.desktopRecipe.credentialRef]
             : [],
         ),
@@ -547,7 +556,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       : createComputerUseToolService({
           asksFromPairedWindow: (owner) =>
             childOwner(owner) !== undefined ||
-            ((owner.mode === "code" || owner.mode === "work") &&
+            ((owner.mode === THREAD_ROUTE.checkout || owner.mode === THREAD_ROUTE.folder) &&
               deps.isPairedDeviceScope(owner.windowId) &&
               !deps.isRestrictedDeviceScope(owner.windowId)),
           ...(computerUseDesktop === undefined ? {} : { desktop: computerUseDesktop }),
@@ -582,9 +591,9 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
                 child.executionPolicy === owner.executionPolicy
               );
             const current =
-              owner.mode === "chat"
+              owner.mode === THREAD_ROUTE.text
                 ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(owner.threadId))
-                : owner.mode === "code"
+                : owner.mode === THREAD_ROUTE.checkout
                   ? persistence.readThreadWithCheckout(decodeThreadId(owner.threadId))
                   : folderThreadProjection.read(decodeThreadId(owner.threadId));
             return (
@@ -607,7 +616,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
           },
           // A child's host has already applied its parent's profile.
           toolConstraints: (owner) =>
-            owner.mode === "code" && childOwner(owner) === undefined
+            owner.mode === THREAD_ROUTE.checkout && childOwner(owner) === undefined
               ? (persistence.readThreadWithCheckout(decodeThreadId(owner.threadId))
                   ?.toolConstraints ?? [])
               : [],
@@ -619,11 +628,11 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
           fullAccess: (owner) =>
             childOwner(owner) !== undefined
               ? owner.executionPolicy === "full-access"
-              : owner.mode === "code"
+              : owner.mode === THREAD_ROUTE.checkout
                 ? owner.executionPolicy === "full-access" &&
                   persistence.readThreadWithCheckout(decodeThreadId(owner.threadId))
                     ?.executionPolicy === "full-access"
-                : owner.mode === "work" &&
+                : owner.mode === THREAD_ROUTE.folder &&
                   folderThreadProjection.read(decodeThreadId(owner.threadId))?.access ===
                     "full-access" &&
                   (deps.runningFolderTurnAccess(owner.threadId) ?? "full-access") === "full-access",
@@ -667,9 +676,9 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
           threadTitle: (owner) => {
             const threadId = threadOf(owner);
             const title =
-              owner.mode === "chat"
+              owner.mode === THREAD_ROUTE.text
                 ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId))?.title
-                : owner.mode === "code"
+                : owner.mode === THREAD_ROUTE.checkout
                   ? persistence.readThreadWithCheckout(decodeThreadId(threadId))?.title
                   : folderThreadProjection.read(decodeThreadId(threadId))?.title;
             return childOwner(owner) === undefined
@@ -760,7 +769,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
         },
         (summary, signal) => host.ask({ summary, approvalClass: "child-computer", signal }),
         { executionPolicy: host.executionPolicy },
-        host.mode === "chat" ? undefined : host.runId,
+        host.mode === THREAD_ROUTE.text ? undefined : host.runId,
       ),
     });
   });
@@ -834,11 +843,11 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     ...(process.platform === "darwin" && computerUseDesktop?.hostDisplay !== undefined
       ? {
           hostDisplay: computerUseDesktop.hostDisplay,
-          mayUseHostDisplay: (threadId: string, mode: DesktopLeaseMode = "code") => {
+          mayUseHostDisplay: (threadId: string, mode: DesktopLeaseMode = THREAD_ROUTE.checkout) => {
             const enabled = (persistence.readShellSettings()?.settings ?? defaultShellSettings())
               .computerUse.enabled;
             if (!enabled) return false;
-            if (mode === "work") {
+            if (mode === THREAD_ROUTE.folder) {
               const current = folderThreadProjection.read(decodeThreadId(threadId));
               return (
                 current?.lifecycle === "active" &&
@@ -864,7 +873,9 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       const project = persistence.readProject(projectId);
       return desktopRecipeKeys.view(
         projectId,
-        project?.type === "code" || project?.type === "work" ? project.desktopRecipe : undefined,
+        project?.type === THREAD_ROUTE.checkout || project?.type === THREAD_ROUTE.folder
+          ? project.desktopRecipe
+          : undefined,
       );
     },
     localActorId: String(OCTANT_LOCAL_ACTOR_ID),
@@ -915,7 +926,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
      */
     threadDesktopDestination: (
       thread: { readonly id: unknown },
-      mode: DesktopLeaseMode = "code",
+      mode: DesktopLeaseMode = THREAD_ROUTE.checkout,
     ) => {
       if (desktopLeases.destination().status !== "leasable") return undefined;
       const running = persistence.desktopLeaseProjection

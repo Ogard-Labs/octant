@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 /**
  * Whether a device registration still pairs its device right now. The
  * projection's `state` moves to `expired` only when the expiry reconciliation
@@ -60,7 +62,7 @@ export function windowReachesPromptThread(
     /** Whether the asking window's own Project binding admits it to this thread. */
     readonly windowDrivesProjectThread: (
       threadId: string,
-      type: "work" | "code",
+      type: FolderBoundRoute,
       projectId: string,
     ) => boolean;
   },
@@ -71,12 +73,12 @@ export function windowReachesPromptThread(
   }
   const project = facts.readProject(projectId);
   if (project === undefined) return false;
-  if (project.type === "chat") {
+  if (project.type === THREAD_ROUTE.text) {
     return (
       project.lifecycle === "active" &&
       folderlessThreadStandsInProject(facts.readThreadWithoutFolder(threadId), projectId)
     );
   }
-  if (project.type !== "work" && project.type !== "code") return false;
+  if (project.type !== THREAD_ROUTE.folder && project.type !== THREAD_ROUTE.checkout) return false;
   return facts.windowDrivesProjectThread(threadId, project.type, projectId);
 }

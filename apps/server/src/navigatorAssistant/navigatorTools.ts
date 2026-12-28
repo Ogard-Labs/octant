@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   MAX_NAVIGATOR_SETTING_VALUE_TEXT_LENGTH,
   MAX_NAVIGATOR_START_THREADS,
@@ -37,7 +38,7 @@ import type {
  */
 export interface NavigatorStopSlot {
   current?: (input: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
   }) => Promise<boolean>;
 }
@@ -45,7 +46,7 @@ export interface NavigatorStopSlot {
 /** A folder or checkout thread Navigator named, as the host resolved its reference. */
 export interface NavigatorThreadTarget {
   readonly threadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly title: string;
   readonly projectTitle?: string;
 }
@@ -54,7 +55,7 @@ export interface NavigatorThreadTarget {
 export interface NavigatorProjectTarget {
   readonly projectId: string;
   readonly title: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
 }
 
 /** One thread a start-thread card shows, as the host resolved it when asked. */
@@ -83,14 +84,14 @@ export interface NavigatorToolsInput {
   /** Sends a message into a thread as the window that confirmed, through that mode's own send. */
   readonly sendTurn: (input: {
     readonly windowId: WindowId;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
     readonly prompt: string;
     readonly sender: MessageSender;
   }) => Promise<boolean>;
   /** The Stop a person presses on a thread; absent until the host has bound it. */
   readonly stopThread: () =>
-    | ((input: { readonly mode: "work" | "code"; readonly threadId: string }) => Promise<boolean>)
+    | ((input: { readonly mode: FolderBoundRoute; readonly threadId: string }) => Promise<boolean>)
     | undefined;
   readonly readSettings: () => {
     readonly settings: ShellSettings;
@@ -132,7 +133,7 @@ export interface NavigatorToolsInput {
    */
   readonly follow: (input: {
     readonly windowId: WindowId;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
     readonly title: string;
     readonly act: "started" | "messaged";

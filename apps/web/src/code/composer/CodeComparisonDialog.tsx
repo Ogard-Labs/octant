@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import {
   codeComparisonChoices,
@@ -23,7 +24,7 @@ import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { useProviderRooms } from "../../usage/useProviderRooms";
 
 interface CodeComparisonDialogProps {
-  readonly project: Extract<ProjectSummary, { readonly type: "code" }>;
+  readonly project: Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly initial: ReadonlyArray<CodeComparisonChoice>;
   /** Opens Settings at Providers; absent where the composer has no such route. */

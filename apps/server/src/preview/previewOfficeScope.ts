@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { closeSync, constants, fstatSync } from "node:fs";
 import { basename, join } from "node:path";
 import { Schema } from "effect";
@@ -41,12 +43,12 @@ function physicalFileIdentity(path: string): string | undefined {
 function activeThread(
   node: WorkspaceLayoutNode,
   id: PaneId,
-): Extract<WorkspaceTab, { kind: "thread"; mode: "work" | "code" }> | undefined {
+): Extract<WorkspaceTab, { kind: "thread"; mode: FolderBoundRoute }> | undefined {
   if (node.kind === "split") return activeThread(node.first, id) ?? activeThread(node.second, id);
   const { surface } = node;
   return node.paneId === id &&
     surface.kind === "thread" &&
-    surface.mode !== "chat" &&
+    surface.mode !== THREAD_ROUTE.text &&
     (surface.hostId === undefined || surface.hostId === LOCAL_HOST_ID)
     ? surface
     : undefined;
@@ -76,7 +78,8 @@ export function createOfficeScope(input: {
     path: string,
     checkout?: CodeCheckoutIdentity,
   ): string | undefined => {
-    const mode = target.checkoutThreadId === undefined ? "work" : "code";
+    const mode =
+      target.checkoutThreadId === undefined ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
     const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
     if (
       isRoutineHostScope(windowId) ||
@@ -106,7 +109,7 @@ export function createOfficeScope(input: {
       return;
     const revision = project.bindingHistory.at(-1);
     const thread =
-      surface.mode === "code"
+      surface.mode === THREAD_ROUTE.checkout
         ? persistence.readThreadWithCheckout(surface.threadId)
         : input.readThread(surface.threadId);
     if (
@@ -145,7 +148,7 @@ export function createOfficeScope(input: {
     } else {
       const running = input.runningAccess(thread.id);
       if (
-        mode !== "work" ||
+        mode !== THREAD_ROUTE.folder ||
         thread.completionConfirmed ||
         !validAccess(thread.access) ||
         thread.access === "plan" ||
@@ -167,7 +170,8 @@ export function createOfficeScope(input: {
       const owner =
         entry.projectId === project.id ? project : persistence.readProject(entry.projectId);
       const folder =
-        owner?.type === "work" && approvedWorkingFolderRoot(owner, entry.workingFolderId);
+        owner?.type === THREAD_ROUTE.folder &&
+        approvedWorkingFolderRoot(owner, entry.workingFolderId);
       if (!folder) continue;
       const recorded = join(folder, entry.relativePath);
       if (recorded === path) return;

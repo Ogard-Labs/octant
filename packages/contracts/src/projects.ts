@@ -15,7 +15,7 @@ import { ActorId, AggregateVersion, EventActor, EventActorDeviceId, UtcTimestamp
 import { HostId } from "./host";
 import { personDecides } from "./hostAnswer";
 import { ApprovalOutsideContent } from "./contentProvenance";
-import { ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import {
   KeyProviderDriverKinds,
   PermissionMode,
@@ -940,7 +940,7 @@ export const ProjectCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("ensure-default-project"),
     ...ProjectCommandFields,
-    projectType: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+    projectType: FolderBoundRoute,
     hostId: HostId,
   }),
   /**
@@ -951,7 +951,7 @@ export const ProjectCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("create-scratch-project"),
     ...ProjectCommandFields,
-    projectType: Schema.optional(Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout])),
+    projectType: Schema.optional(FolderBoundRoute),
     hostId: HostId,
     title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200)),
   }),

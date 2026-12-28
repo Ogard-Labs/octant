@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { OctantImportCopy, ThreadRoute } from "@octant/contracts";
 import { deterministicUuid } from "../deterministicUuid";
 import {
@@ -169,7 +170,7 @@ export function mergeOctantCopies(input: {
     const modes = input.octantThreads.get(thread) ?? [];
     const mode = modes.length === 1 ? modes[0] : undefined;
     const previous = current.get(thread);
-    if (mode === undefined || mode === "code" || refusesCopy(rows)) {
+    if (mode === undefined || mode === THREAD_ROUTE.checkout || refusesCopy(rows)) {
       if (previous === undefined) uncopied.add(thread);
       continue;
     }

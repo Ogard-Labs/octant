@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
@@ -34,7 +35,7 @@ export function createHostWorktreeBranchSuggester(deps: {
   readonly persistence: PersistenceService;
   readonly providerRuntimeRegistry: Pick<ProviderRuntimeRegistry, "observedState">;
   readonly isProjectPolicyTargetAllowed: (
-    project: Exclude<Project, { readonly type: "chat" }>,
+    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
     providerInstanceId: ProviderInstance["id"],
     modelId: ProviderModel["id"],
   ) => boolean;
@@ -65,7 +66,7 @@ export function createHostWorktreeBranchSuggester(deps: {
       }
       const project = persistence.readProject(input.projectId);
       if (
-        project?.type !== "code" ||
+        project?.type !== THREAD_ROUTE.checkout ||
         project.lifecycle !== "active" ||
         !deps.isProjectPolicyTargetAllowed(project, instance.id, model.id)
       ) {
@@ -163,7 +164,7 @@ export function createHostWorktreeBranchSuggester(deps: {
           threadTitleEndpointSource(instance) === titleSetting.source &&
           deps.providerRuntimeRegistry.observedState(choice.providerInstanceId)?.readiness ===
             "ready" &&
-          project?.type === "code" &&
+          project?.type === THREAD_ROUTE.checkout &&
           project.lifecycle === "active" &&
           deps.isProjectPolicyTargetAllowed(project, instance.id, model.id)
         ) {

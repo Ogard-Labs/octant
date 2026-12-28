@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   CodeBoardCard,
   CodeBoardQuery,
@@ -35,7 +36,7 @@ export interface BoardRead {
 }
 
 function slot(card: BoardEntry["card"], combined: boolean): BoardEntry {
-  const mode = "binding" in card ? "work" : "code";
+  const mode = "binding" in card ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
   return {
     threadId: combined ? `${mode}:${String(card.threadId)}` : String(card.threadId),
     projectId: card.projectId,

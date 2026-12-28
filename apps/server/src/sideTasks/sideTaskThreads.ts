@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
@@ -46,7 +47,7 @@ export function offeringTurnStanding(
   readers: SideTaskTurnReaders,
   input: { readonly mode: ThreadRoute; readonly threadId: string; readonly turnId: string },
 ): OfferingTurnStanding {
-  if (input.mode === "chat") {
+  if (input.mode === THREAD_ROUTE.text) {
     const offering = (readers.folderlessTurns(input.threadId) ?? []).find(
       (turn) => String(turn.id) === input.turnId,
     );
@@ -55,7 +56,7 @@ export function offeringTurnStanding(
     const waiting = offering.attempts.at(-1)?.outcome === "waiting";
     return inFlight || waiting ? "running" : "settled";
   }
-  if (input.mode === "work") {
+  if (input.mode === THREAD_ROUTE.folder) {
     const offering = readers
       .folderTurns(input.threadId)
       .find((turn) => String(turn.turnId) === input.turnId);
@@ -202,7 +203,7 @@ export function createSideTaskChildStanding(
   readonly threadId: string;
 }) => SideTaskChildState | "closed" {
   return ({ mode, threadId }) => {
-    if (mode === "chat") {
+    if (mode === THREAD_ROUTE.text) {
       const row = readers.chatRow(threadId);
       if (row === undefined) return "closed";
       return (
@@ -213,7 +214,7 @@ export function createSideTaskChildStanding(
         }) ?? "closed"
       );
     }
-    if (mode === "work") {
+    if (mode === THREAD_ROUTE.folder) {
       if (readers.folderThread(threadId)?.lifecycle !== "active") return "closed";
       const { executing, awaitingInput } = readers.workRuntime(threadId);
       return sideTaskChildState({ executing, awaitingInput: awaitingInput === true }) ?? "closed";

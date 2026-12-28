@@ -1,5 +1,9 @@
-import { THREAD_NAVIGATION_TOPIC, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import {
+  THREAD_ROUTE,
+  THREAD_NAVIGATION_TOPIC,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
+import { type FolderBoundRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
@@ -626,9 +630,11 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
   const admitComposerPrompt = createComposerPromptAdmission({
     canvases: persistence.canvasProjection,
     threadProjectId: composerThreadProjectId({
-      chat: (threadId) => persistence.readThreadWithoutFolder(decodeThreadId(threadId)),
-      work: (threadId) => folderThreadProjection.read(decodeThreadId(threadId)),
-      code: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
+      [THREAD_ROUTE.text]: (threadId) =>
+        persistence.readThreadWithoutFolder(decodeThreadId(threadId)),
+      [THREAD_ROUTE.folder]: (threadId) => folderThreadProjection.read(decodeThreadId(threadId)),
+      [THREAD_ROUTE.checkout]: (threadId) =>
+        persistence.readThreadWithCheckout(decodeThreadId(threadId)),
     }),
   });
   return Effect.gen(function* () {
@@ -644,8 +650,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     // The live tasks each thread's kept session runs, kept by the host so the
     // thread's next turn after a restart hears which ones it cut off. Rows
     // the last run left are marked cut off before this run records any.
-    const restartCutOffWorkTasks = createRestartCutOffTasks(persistence.connection, "work", () =>
-      new Date().toISOString(),
+    const restartCutOffWorkTasks = createRestartCutOffTasks(
+      persistence.connection,
+      THREAD_ROUTE.folder,
+      () => new Date().toISOString(),
     );
     restartCutOffWorkTasks.markCutOffAtStart();
     const outlivingWorkSessions = new OutlivingSessions({
@@ -751,7 +759,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       if (thread?.lifecycle !== "active") return undefined;
       const project = persistence.readProject(thread.projectId);
       if (
-        project?.type !== "work" ||
+        project?.type !== THREAD_ROUTE.folder ||
         project.lifecycle !== "active" ||
         project.bindingHistory.at(-1)?.revisionId !== thread.bindingRevisionId
       )
@@ -842,7 +850,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       workflowOwnerOfTurn: (threadId, turnId) => {
         const owner = scriptedWorkflowTurnOwner(
           persistence.scriptedWorkflowProjection,
-          { mode: "work", turnId },
+          { mode: THREAD_ROUTE.folder, turnId },
           threadId,
         );
         return owner.status === "owned" ? owner.workflow : undefined;
@@ -935,7 +943,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       turns: async (windowId, threadId) => await folderTurnService.turns(windowId, threadId),
       toolCallRecords: (threadId, requestId) =>
         readThreadToolCallRecords(persistence.connection, {
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId: String(threadId),
           turnId: requestId,
         }),
@@ -954,7 +962,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       (thread: ThreadWithFolderGrant) => async (summary: string, signal?: AbortSignal) => {
         const outcome = await nativeHarnessApprovals.ask({
           threadId: String(thread.id),
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           projectId: thread.projectId,
           lead: {
             hostId: LOCAL_HOST_ID,
@@ -1015,7 +1023,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         },
         createThread: async (windowId, thread) => {
           const project = persistence.readProject(thread.projectId);
-          const binding = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
+          const binding =
+            project?.type === THREAD_ROUTE.folder ? project.bindingHistory.at(-1) : undefined;
           if (binding === undefined) return false;
           const created = await folderThreadServiceWithWorkflows.execute(windowId, {
             kind: THREAD_COMMAND.folder.create,
@@ -1195,7 +1204,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           return first === undefined
             ? undefined
             : await nativeHarnessHooks.titleFirstTurn.regenerate(
-                "work",
+                THREAD_ROUTE.folder,
                 String(thread.id),
                 first.prompt,
               );
@@ -1241,7 +1250,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         windowId: input.windowId,
         thread: {
           id: String(input.thread.id),
-          mode: "work" as const,
+          mode: THREAD_ROUTE.folder,
           projectId: String(input.thread.projectId),
         },
         isAutomationOrigin: input.routineRun !== undefined || isRoutineHostScope(input.windowId),
@@ -1273,7 +1282,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                   String(current.projectId) !== String(input.thread.projectId)
                   ? undefined
                   : {
-                      mode: "work" as const,
+                      mode: THREAD_ROUTE.folder,
                       strict: resolveThreadStrict(String(input.thread.id)),
                       commandsConfined: false,
                       fullAccess: posture === "full-access",
@@ -1289,7 +1298,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         : async (summary: string, signal?: AbortSignal) => {
             const outcome = await nativeHarnessApprovals.ask({
               threadId: String(input.thread.id),
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               projectId: input.thread.projectId,
               lead: {
                 hostId: LOCAL_HOST_ID,
@@ -1308,10 +1317,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       const workRoutineLevels: Pick<RoutineToolPorts, "readProjectLevel" | "readThreadLevel"> = {
         // A Work routine runs in folder threads only.
         readProjectLevel: ({ mode, projectId }) => {
-          if (mode !== "work") return undefined;
+          if (mode !== THREAD_ROUTE.folder) return undefined;
           try {
             const project = persistence.readProject(decodeProjectId(projectId));
-            return project?.type === "work"
+            return project?.type === THREAD_ROUTE.folder
               ? workProjectNewThreadAccess(
                   project,
                   folderThreadProjection.settings()?.defaultAccess,
@@ -1322,7 +1331,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           }
         },
         readThreadLevel: ({ mode, threadId }) => {
-          if (mode !== "work") return undefined;
+          if (mode !== THREAD_ROUTE.folder) return undefined;
           const thread = folderThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined ||
             thread.lifecycle === "deleting" ||
@@ -1389,7 +1398,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       connectorHistory: deps.connectorHistory,
       olderFollowUpSenders: olderFollowUpSenders(persistence.automationProjection),
       // A Work session hands its runtime's wake-ups to the host's schedule.
-      wakeupsForThread: (threadId) => threadWakeups.service?.forSession("work", threadId),
+      wakeupsForThread: (threadId) =>
+        threadWakeups.service?.forSession(THREAD_ROUTE.folder, threadId),
       toolCallRecorders: threadToolCallRecorders({
         connection: persistence.connection,
         // The host setting, read at each write.
@@ -1407,12 +1417,12 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       recordAdoptedSession: (thread, adopted, history, actor) =>
         folderThreadService.recordAdoptedSession(thread, adopted, history, actor),
       readImportedSessionHistory: (threadId) =>
-        readJournaledSessionHistory(persistence.journal, String(threadId), "work"),
+        readJournaledSessionHistory(persistence.journal, String(threadId), THREAD_ROUTE.folder),
       readImportedConversationHistory: (threadId) =>
         readImportedConversationHistoryWithForkAncestors({
           journal: persistence.journal,
           threadId: String(threadId),
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           readThread: (candidateId) => {
             const candidate = folderThreadProjection.read(decodeThreadId(candidateId));
             return candidate === undefined
@@ -1433,7 +1443,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         connectorAppNotes: (threadId) =>
           connectorAppNotesContext(
             persistence.connection,
-            "work",
+            THREAD_ROUTE.folder,
             threadId,
             deps.connectorAppNoteOff,
           ),
@@ -1449,7 +1459,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       }),
       prepareProductFeedbackForTurn: (input) => {
         const scope = resolveFeedbackThread(input.windowId, input.threadId);
-        if (scope?.mode !== "work") return undefined;
+        if (scope?.mode !== THREAD_ROUTE.folder) return undefined;
         return feedbackTurns.prepare({
           ...input,
           current: () => input.current() && scope.current(),
@@ -1465,10 +1475,15 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       isCoordinatorThread: (threadId) => isWorkCoordinatorThread(threadId),
       coordinatorContext: (threadId) => workCoordinatorService.contextFor(threadId),
       markTurnTyped: ({ threadId, projectId, turnId }) =>
-        personMemoryAccess.markTurnTyped({ mode: "work", threadId, projectId, turnId }),
+        personMemoryAccess.markTurnTyped({
+          mode: THREAD_ROUTE.folder,
+          threadId,
+          projectId,
+          turnId,
+        }),
       personMemoryBlock: ({ thread, windowId, startsFreshSession }) =>
         personMemoryAccess.blockFor({
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId: String(thread.id),
           projectId: String(thread.projectId),
           createdAt: thread.createdAt,
@@ -1485,7 +1500,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       chosenAutoReviewer: (thread) => {
         const project = persistence.readProject(thread.projectId);
         return chosenAutoReviewer({
-          project: project?.type === "work" ? project : undefined,
+          project: project?.type === THREAD_ROUTE.folder ? project : undefined,
           settings: folderThreadProjection.settings(),
         });
       },
@@ -1509,7 +1524,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         const thread = input.thread;
         const project = persistence.readProject(thread.projectId);
         if (
-          project?.type !== "work" ||
+          project?.type !== THREAD_ROUTE.folder ||
           project.hooks === undefined ||
           thread.bindingRevisionId === undefined
         )
@@ -1523,7 +1538,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             liveThread.access !== "plan" &&
             liveThread.bindingRevisionId === thread.bindingRevisionId &&
             liveThread.projectId === thread.projectId &&
-            liveProject?.type === "work" &&
+            liveProject?.type === THREAD_ROUTE.folder &&
             liveProject.lifecycle === "active" &&
             liveProject.version === project.version &&
             liveProject.binding.canonicalRoot === input.root &&
@@ -1533,7 +1548,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         };
         await deps.projectHooks.afterTurn(
           {
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             threadId: String(thread.id),
             operationId: String(input.requestId),
             root: input.root,
@@ -1593,7 +1608,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         const handedOff = await folderThreadService.handOffAfterUsageLimit(threadId);
         if (handedOff === undefined) return;
         usageLimitHandoffContinuation.continueAfter?.({
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId: String(threadId),
           stopId: handedOff.stopId,
           turnId: handedOff.stopId,
@@ -1652,7 +1667,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               };
         },
       },
-      threadDesktopDestination: (thread) => threadDesktopDestination(thread, "work"),
+      threadDesktopDestination: (thread) => threadDesktopDestination(thread, THREAD_ROUTE.folder),
       admitsComputerUseDestination: ({ windowId, thread, turnAccess, destination, routineRun }) => {
         if (routineRun !== undefined) return false;
         const policy = folderAccessOf(turnAccess).executionPolicy;
@@ -1661,7 +1676,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             decodeComputerUseOwner({
               windowId,
               threadId: thread.id,
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               providerInstanceId: thread.providerInstanceId,
               modelId: thread.modelId,
               executionPolicy: policy,
@@ -1704,7 +1719,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                 ),
                 threadId: decodeBrowserThreadId(String(input.thread.id)),
                 currentAuthority: () =>
-                  browserAuthority.resolve(decodeBrowserThreadId(String(input.thread.id)), "work"),
+                  browserAuthority.resolve(
+                    decodeBrowserThreadId(String(input.thread.id)),
+                    THREAD_ROUTE.folder,
+                  ),
                 currentModelId: () => {
                   const current = folderThreadProjection.read(input.thread.id);
                   return current === undefined || current.access !== input.thread.access
@@ -1717,7 +1735,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           : createBrowserAppManagedTools({
               windowId: input.windowId,
               threadId: input.thread.id as never,
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               modelId: String(input.thread.modelId),
               resolveModelId: (threadId) => {
                 const current = folderThreadProjection.read(threadId as never);
@@ -1805,7 +1823,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                                   return undefined;
                                 }
                                 return {
-                                  mode: "work" as const,
+                                  mode: THREAD_ROUTE.folder,
                                   strict: resolveThreadStrict(String(input.thread.id)),
                                   commandsConfined: false,
                                   fullAccess: posture === "full-access",
@@ -1843,7 +1861,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           : createSideTaskTools({
               store: sideTasks,
               threadId: String(input.thread.id),
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               projectId: input.thread.projectId,
               turnId: String(input.turnId),
               suggestedBy: input.thread,
@@ -1885,7 +1903,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               windowId: input.windowId,
               parentThreadId: String(input.thread.id),
               parentTurnId: String(input.turnId),
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               projectId: input.thread.projectId,
               // A routine run has nobody to answer, and Plan asks for nothing:
               // its helpers run read-only, as its own grant does.
@@ -1905,7 +1923,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           ? undefined
           : createCanvasAgentTools({
               windowId: input.windowId,
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               thread: {
                 id: String(input.thread.id),
                 projectId: String(input.thread.projectId),
@@ -2141,7 +2159,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         const computerOwner = decodeComputerUseOwner({
           windowId: input.windowId,
           threadId: input.thread.id,
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           providerInstanceId: input.thread.providerInstanceId,
           modelId: input.thread.modelId,
           // Plan refuses every Computer action, as in Code.
@@ -2168,7 +2186,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         const pastThreads = !browserSupported
           ? undefined
           : personMemoryAccess.toolsFor({
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               threadId: String(input.thread.id),
               projectId: String(input.thread.projectId),
               createdAt: input.thread.createdAt,
@@ -2198,7 +2216,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           ? undefined
           : projectMemoryAccess.toolsFor({
               windowId: input.windowId,
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               threadId: String(input.thread.id),
               projectId: String(input.thread.projectId),
               writeRefusal: () => runningLevel().memoryRefusal,
@@ -2225,7 +2243,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           ? undefined
           : createReportFinishedTool({
               verificationScope: verification.scope,
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               threadId: String(input.thread.id),
               projectId: String(input.thread.projectId),
               turnId: String(input.turnId),
@@ -2241,7 +2259,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                     askPerson: async (summary, signal) => {
                       const outcome = await nativeHarnessApprovals.ask({
                         threadId: String(input.thread.id),
-                        mode: "work",
+                        mode: THREAD_ROUTE.folder,
                         projectId: input.thread.projectId,
                         lead: {
                           hostId: LOCAL_HOST_ID,
@@ -2293,7 +2311,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                 ask: async (summary, command, signal) => {
                   const outcome = await nativeHarnessApprovals.ask({
                     threadId: String(input.thread.id),
-                    mode: "work",
+                    mode: THREAD_ROUTE.folder,
                     projectId: input.thread.projectId,
                     lead: {
                       hostId: LOCAL_HOST_ID,
@@ -2318,7 +2336,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                       terminalId: workAgentTerminalId(String(input.thread.id)),
                       projectId: String(input.thread.projectId),
                       root,
-                      mode: "work",
+                      mode: THREAD_ROUTE.folder,
                       executionPolicy,
                       folderThreadId: String(input.thread.id),
                       outlivesParentTurn: true,
@@ -2382,7 +2400,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           isRoutineHostScope(input.windowId)
             ? undefined
             : createPlanProposalTools({
-                mode: "work",
+                mode: THREAD_ROUTE.folder,
                 threadId: String(input.thread.id),
                 readPosture: () => runningLevel().posture,
                 isUnattended: () =>
@@ -2405,7 +2423,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             ? undefined
             : createThreadFolderTools({
                 windowId: input.windowId,
-                defaultMode: "work",
+                defaultMode: THREAD_ROUTE.folder,
                 sourceThreadId: String(input.thread.id),
                 service: deps.threadFolderService,
               });
@@ -2460,7 +2478,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                 confirm: async (summary, signal) => {
                   const outcome = await nativeHarnessApprovals.ask({
                     threadId: String(input.thread.id),
-                    mode: "work",
+                    mode: THREAD_ROUTE.folder,
                     projectId: input.thread.projectId,
                     lead: {
                       hostId: LOCAL_HOST_ID,
@@ -2477,7 +2495,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                 },
               },
               context: {
-                mode: "work",
+                mode: THREAD_ROUTE.folder,
                 inPlan: () => runningLevel().posture === "plan",
                 fullAccess: () =>
                   runningFolderTurns.get(String(input.thread.id))?.access === "full-access",
@@ -2497,7 +2515,11 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           documentOwner &&
           documentToolsForTurn(deps.resolveDocumentAgentBinding, {
             windowId: input.windowId,
-            context: { mode: "work", threadId: input.thread.id, projectId: input.thread.projectId },
+            context: {
+              mode: THREAD_ROUTE.folder,
+              threadId: input.thread.id,
+              projectId: input.thread.projectId,
+            },
             turnId: String(input.turnId),
             providerInstanceId: input.thread.providerInstanceId,
             providerRevision: () => {
@@ -2505,7 +2527,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               return provider?.enabled ? String(provider.version) : undefined;
             },
             turn: {
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               inPlan: workInPlan,
               fullAccess: () =>
                 runningFolderTurns.get(String(input.thread.id))?.access === "full-access",
@@ -2553,7 +2575,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             confirm: async (summary, signal, operation) =>
               (await nativeHarnessApprovals.ask({
                 threadId: String(input.thread.id),
-                mode: "work",
+                mode: THREAD_ROUTE.folder,
                 projectId: input.thread.projectId,
                 lead: {
                   hostId: LOCAL_HOST_ID,
@@ -2679,7 +2701,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             readImportedConversationHistoryWithForkAncestors({
               journal: persistence.journal,
               threadId: String(id),
-              mode: "work",
+              mode: THREAD_ROUTE.folder,
               readThread: (candidateId) => {
                 const candidate = folderThreadProjection.read(decodeThreadId(candidateId));
                 return candidate === undefined
@@ -2749,7 +2771,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       resolveFileMentionContext: async ({ fileMentionPaths, windowId, threadId }) =>
         fileMentionContextBlocks(fileMentionService, {
           windowId,
-          scope: { mode: "work", threadId },
+          scope: { mode: THREAD_ROUTE.folder, threadId },
           paths: fileMentionPaths,
         }),
       uuid: randomUUID,
@@ -2771,8 +2793,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           if (
             project === undefined ||
             project.lifecycle !== "active" ||
-            project.type === "chat" ||
-            project.type !== (mode === "code-draft" ? "code" : "work")
+            project.type === THREAD_ROUTE.text ||
+            project.type !== (mode === "code-draft" ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder)
           )
             return { kind: "unauthorized" };
           const pinned = await pinFileMentionRoot(project.binding.canonicalRoot);
@@ -2795,7 +2817,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             );
             const owner = persistence.readProject(view.thread.projectId);
             const extraRoots = await pinFileMentionExtraRoots(
-              owner === undefined || owner.type === "chat" ? [] : projectExtraFolderRoots(owner),
+              owner === undefined || owner.type === THREAD_ROUTE.text
+                ? []
+                : projectExtraFolderRoots(owner),
             );
             if (rooted !== undefined) {
               return {
@@ -2810,9 +2834,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             // resolver so a missing external linked worktree never falls back
             // to the Project's own folder.
             const project = persistence.readProject(view.thread.projectId);
-            const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
+            const revision =
+              project?.type === THREAD_ROUTE.checkout ? project.bindingHistory.at(-1) : undefined;
             if (
-              project?.type !== "code" ||
+              project?.type !== THREAD_ROUTE.checkout ||
               project.lifecycle !== "active" ||
               revision?.revisionId !== view.thread.bindingRevisionId
             ) {
@@ -2857,7 +2882,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             const project = persistence.readProject(thread.projectId);
             if (
               project === undefined ||
-              project.type !== "work" ||
+              project.type !== THREAD_ROUTE.folder ||
               project.lifecycle !== "active"
             ) {
               return { kind: "unauthorized" };
@@ -2959,7 +2984,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         },
       },
       hostExport: {
-        chat: {
+        [THREAD_ROUTE.text]: {
           read: (threadId) => {
             try {
               return folderlessThreadService.read(decodeThreadId(threadId));
@@ -2968,7 +2993,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             }
           },
         },
-        work: {
+        [THREAD_ROUTE.folder]: {
           read: async (threadId) => {
             try {
               const id = decodeThreadId(threadId);
@@ -2982,7 +3007,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             }
           },
         },
-        code: {
+        [THREAD_ROUTE.checkout]: {
           readThread: async (threadId) => {
             try {
               const id = decodeThreadId(threadId);
@@ -3073,7 +3098,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       }
       const resolved = resolveCanvasWorkspace({ mode, threadId });
       const currentProjectId =
-        mode === "chat"
+        mode === THREAD_ROUTE.text
           ? (persistence.readThreadWithoutFolder(decodeThreadId(threadId))?.projectId ?? null)
           : resolved?.projectId;
       if (!resolved || currentProjectId !== projectId) {
@@ -3230,7 +3255,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     // pauses the loop and blocks a prepared round at turn admission.
     const goalLoopFolderThreadsEnabled = (): boolean =>
       enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
-        "work",
+        THREAD_ROUTE.folder,
       );
     const goalLoopEvents = new GoalLoopEventStore({
       journal: persistence.journal,
@@ -3375,7 +3400,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     }): Promise<boolean> => {
       const window = decodeWindowId(windowId);
       const sentBy = sender === undefined ? {} : { sender };
-      if (mode === "chat") {
+      if (mode === THREAD_ROUTE.text) {
         const thread = readFolderlessThreadHead(threadId);
         if (thread === undefined) return false;
         // A Chat send settles when the reply ends; the side task is started
@@ -3397,7 +3422,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             );
         });
       }
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         const thread = folderThreadProjection.read(decodeThreadId(threadId));
         if (thread === undefined || thread.bindingRevisionId === undefined) return false;
         const result = await folderTurnService.startFirstTurn(
@@ -3484,7 +3509,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     }): Promise<
       | {
           readonly status: "started";
-          readonly mode: "work" | "code";
+          readonly mode: FolderBoundRoute;
           readonly threadId: string;
           /** False when the thread exists and its first message did not go. */
           readonly messageSent: boolean;
@@ -3496,7 +3521,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       // say) is the thread's missing message, not a start that failed:
       // reporting nothing started would leave Navigator without the thread's
       // reference, and a retry would create a second one.
-      const sendFirstMessage = async (mode: "work" | "code", threadId: string) => {
+      const sendFirstMessage = async (mode: FolderBoundRoute, threadId: string) => {
         if (input.prompt === undefined) return false;
         try {
           return await sendSideTaskTurn({
@@ -3513,10 +3538,14 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       try {
         const window = decodeWindowId(input.windowId);
         const project = persistence.readProject(decodeProjectId(input.projectId));
-        if (project === undefined || project.lifecycle !== "active" || project.type === "chat") {
+        if (
+          project === undefined ||
+          project.lifecycle !== "active" ||
+          project.type === THREAD_ROUTE.text
+        ) {
           return notStarted("That Project is unavailable.");
         }
-        if (project.type === "code") {
+        if (project.type === THREAD_ROUTE.checkout) {
           if (checkoutThreadService.startProjectThread === undefined) {
             return notStarted("This host cannot start a new thread here.");
           }
@@ -3547,9 +3576,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           });
           return {
             status: "started",
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             threadId: String(thread.id),
-            messageSent: await sendFirstMessage("code", String(thread.id)),
+            messageSent: await sendFirstMessage(THREAD_ROUTE.checkout, String(thread.id)),
           };
         }
         // A launch that names its provider and model needs no default of
@@ -3589,9 +3618,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         }
         return {
           status: "started",
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId,
-          messageSent: await sendFirstMessage("work", threadId),
+          messageSent: await sendFirstMessage(THREAD_ROUTE.folder, threadId),
         };
       } catch (error) {
         return notStarted(
@@ -3614,9 +3643,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       // Code's start refuses a window its own check refuses; Work's create
       // admits any window that reaches the Project, which the tool checked.
       windowMayStartIn: (windowId, project) =>
-        project.type !== "code" || canAccessCodeProject(decodeWindowId(windowId), project.id),
+        project.type !== THREAD_ROUTE.checkout ||
+        canAccessCodeProject(decodeWindowId(windowId), project.id),
       defaultModel: (mode) => {
-        if (mode === "code") {
+        if (mode === THREAD_ROUTE.checkout) {
           const model = persistence.readCheckoutSettings()?.settings.defaultModel;
           return model === undefined
             ? undefined
@@ -3689,7 +3719,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       );
       const askApproval = caller.askApproval ?? (async () => "unavailable" as const);
       return createThreadsTools({
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         ...(caller.operationId === undefined ? {} : { operationId: caller.operationId }),
         windowId,
         ...(caller.helper === true ? { helper: true } : {}),
@@ -3701,7 +3731,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             ? fallbackWorkSource
             : hostSiblingThreadSource({
                 slot: deps.hostSiblingThreadsSlot,
-                callerMode: "work",
+                callerMode: THREAD_ROUTE.folder,
                 windowId,
                 widerView: !isRestrictedDeviceScope(windowId),
                 hubReads: caller.hubReads,
@@ -3789,13 +3819,13 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       discardFolderlessAttachment: (threadId, attachmentId) =>
         folderlessThreadService.discardAttachment(threadId, attachmentId).then(() => undefined),
       isTurnOwned: (mode, threadId, attachmentId) => {
-        if (mode === "chat")
+        if (mode === THREAD_ROUTE.text)
           return (
             readToolEnabledChatView(persistence, decodeThreadId(threadId))?.turns.some((turn) =>
               turn.attachmentIds.some((id) => String(id) === String(attachmentId)),
             ) ?? false
           );
-        if (mode === "work")
+        if (mode === THREAD_ROUTE.folder)
           return folderTurnProjection
             .listForThread(decodeThreadId(threadId))
             .some((turn) =>
@@ -3834,19 +3864,19 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       readonly sender?: MessageSender | undefined;
     }): boolean => {
       if (
-        input.mode === "chat" &&
+        input.mode === THREAD_ROUTE.text &&
         readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(input.threadId)) ===
           undefined
       )
         return false;
       const turnKey =
         input.turnKey ??
-        (input.mode === "chat"
+        (input.mode === THREAD_ROUTE.text
           ? // The turn holding the running attempt: Regenerate can run an older one.
             folderlessTurnRunning(
               persistence.readFolderlessThreadView(decodeThreadId(input.threadId))?.turns ?? [],
             )?.id
-          : input.mode === "work"
+          : input.mode === THREAD_ROUTE.folder
             ? folderTurnProjection.latestForThread(decodeThreadId(input.threadId))?.requestId
             : persistence.journal.latestThreadEvents({
                 aggregateType: "code-operation",
@@ -3867,7 +3897,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         actor: input.actor ?? { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
       });
       // Work keeps its turns in memory; the journal rebuilds them at start.
-      if (input.mode === "work") folderTurnService.showSteeredMessage(record);
+      if (input.mode === THREAD_ROUTE.folder) folderTurnService.showSteeredMessage(record);
       return true;
     };
     declineReasonHolder.record = recordDeclineReasonAsMessageSent({
@@ -3890,11 +3920,11 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       code: routeCheckoutThreadService,
       turnUnderWay: ({ mode, threadId }) => {
         switch (mode) {
-          case "chat":
+          case THREAD_ROUTE.text:
             return folderlessThreadService.turnUnderWay(decodeThreadId(threadId));
-          case "work":
+          case THREAD_ROUTE.folder:
             return folderTurnService.turnUnderWay(decodeThreadId(threadId));
-          case "code":
+          case THREAD_ROUTE.checkout:
             return deps.codeOperationRuntime?.turnUnderWay?.(threadId) === true;
         }
       },
@@ -3924,12 +3954,18 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             ? readDeviceAccessLevel(persistence.connection, String(windowId))
             : undefined,
         localWindowCanAccess: (windowId, mode, projectId) => {
-          if (isRoutineHostScope(windowId) && mode === "work")
-            return projectId !== undefined && persistence.readProject(projectId)?.type === "work";
-          if (mode === "chat")
-            return projectId === undefined || persistence.readProject(projectId)?.type === "chat";
+          if (isRoutineHostScope(windowId) && mode === THREAD_ROUTE.folder)
+            return (
+              projectId !== undefined &&
+              persistence.readProject(projectId)?.type === THREAD_ROUTE.folder
+            );
+          if (mode === THREAD_ROUTE.text)
+            return (
+              projectId === undefined ||
+              persistence.readProject(projectId)?.type === THREAD_ROUTE.text
+            );
           if (projectId === undefined) return false;
-          return mode === "code"
+          return mode === THREAD_ROUTE.checkout
             ? canAccessCodeProject(windowId, projectId)
             : windowHoldsProject(windowId, projectId, mode);
         },
@@ -3952,8 +3988,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           isPairedDevice: isPairedDeviceScope,
           isRestrictedDevice: isRestrictedDeviceScope,
           levels: (scope, windowId) => {
-            if (scope.mode === "chat") return "none";
-            if (scope.mode === "work") {
+            if (scope.mode === THREAD_ROUTE.text) return "none";
+            if (scope.mode === THREAD_ROUTE.folder) {
               const running = folderTurnService.runningTurnAccess(String(scope.threadId));
               const own = folderThreadProjection.read(decodeThreadId(scope.threadId))?.access;
               return running === undefined || own === undefined ? undefined : { running, own };
@@ -4068,7 +4104,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         let code: ReturnType<typeof readCode> | undefined;
         return async ({ mode, threadId }) => {
           try {
-            if (mode === "chat") {
+            if (mode === THREAD_ROUTE.text) {
               const navigation = await (chat ??= readChat());
               const thread = navigation.threads.find((t) => String(t.id) === threadId);
               if (thread === undefined) return undefined;
@@ -4078,7 +4114,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                 followUp: thread.followUpOpen,
               });
             }
-            if (mode === "work") {
+            if (mode === THREAD_ROUTE.folder) {
               const navigation = await (work ??= readWork());
               const thread = navigation.threads.find((t) => String(t.id) === threadId);
               const runtime = navigation.runtime.find(
@@ -4132,7 +4168,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         ),
     });
     restartContinuation.current = async ({ threadId, windowId, mode }) => {
-      if (mode === "chat") folderlessThreadService.settleCutOffTurns(decodeThreadId(threadId));
+      if (mode === THREAD_ROUTE.text)
+        folderlessThreadService.settleCutOffTurns(decodeThreadId(threadId));
       const recoveryIdentity = nativeHarnessSessions.recoveryIdentity(threadId);
       return recoveryIdentity === undefined
         ? {
@@ -4153,7 +4190,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     });
     guardFolderlessAttachmentPurge(async (threadId) => {
       const result = await threadMessageQueue.purgeThread(
-        decodeThreadMessageQueueScope({ mode: "chat", threadId }),
+        decodeThreadMessageQueueScope({ mode: THREAD_ROUTE.text, threadId }),
       );
       if (result.status !== "released")
         throw new Error("Queued attachments could not be released.");
@@ -4191,7 +4228,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         if (
           !enabledModes(
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-          ).includes("work")
+          ).includes(THREAD_ROUTE.folder)
         ) {
           return { status: "refused", message: "Folder threads are turned off on this host." };
         }
@@ -4252,7 +4289,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         return { status: "refused", message: "That provider session belongs to another thread." };
       if (
         !enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
-          "work",
+          THREAD_ROUTE.folder,
         )
       )
         return { status: "refused", message: "Folder threads are turned off on this host." };
@@ -4313,8 +4350,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           const thread = folderThreadProjection.read(threadId);
           if (thread === undefined) return false;
           return device
-            ? persistence.readProject(thread.projectId)?.type === "work"
-            : windowHoldsProject(windowId, thread.projectId, "work");
+            ? persistence.readProject(thread.projectId)?.type === THREAD_ROUTE.folder
+            : windowHoldsProject(windowId, thread.projectId, THREAD_ROUTE.folder);
         } catch {
           return false;
         }
@@ -4446,8 +4483,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       readSettings: () => folderThreadProjection.settings(),
       canAccessProject: (windowId, projectId) =>
         isPairedDeviceScope(windowId)
-          ? persistence.readProject(projectId)?.type === "work"
-          : windowHoldsProject(windowId, projectId, "work"),
+          ? persistence.readProject(projectId)?.type === THREAD_ROUTE.folder
+          : windowHoldsProject(windowId, projectId, THREAD_ROUTE.folder),
       providerKnown: (providerInstanceId) => {
         try {
           return (
@@ -4551,18 +4588,18 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     // its own send would: any Work Project's, any active Code Project's.
     const canOpenWorkspaceThread = (
       windowId: WindowId,
-      mode: "work" | "code",
+      mode: FolderBoundRoute,
       threadId: string,
     ): boolean => {
       const device = isPairedDeviceScope(windowId);
       if (device && isRestrictedDeviceScope(windowId)) return false;
       try {
-        if (mode === "work") {
+        if (mode === THREAD_ROUTE.folder) {
           const thread = folderThreadProjection.read(decodeThreadId(threadId));
           if (thread === undefined) return false;
           return device
-            ? persistence.readProject(thread.projectId)?.type === "work"
-            : windowHoldsProject(windowId, thread.projectId, "work");
+            ? persistence.readProject(thread.projectId)?.type === THREAD_ROUTE.folder
+            : windowHoldsProject(windowId, thread.projectId, THREAD_ROUTE.folder);
         }
         const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         if (thread === undefined) return false;

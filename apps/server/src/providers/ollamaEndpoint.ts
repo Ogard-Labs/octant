@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   decodeProviderFailure,
@@ -265,7 +266,11 @@ export async function probeOllama(endpoint: OllamaEndpoint): Promise<OllamaProbe
       // Octant Harness keeps a Code session's transcript and compacts it. Chat and
       // Work continue their journaled session too, but the host plans and compacts
       // their history and rebuilds a fresh session from it after a compaction.
-      sessionCompaction: { chat: "unsupported", work: "unsupported", code: "supported" },
+      sessionCompaction: {
+        [THREAD_ROUTE.text]: "unsupported",
+        [THREAD_ROUTE.folder]: "unsupported",
+        [THREAD_ROUTE.checkout]: "supported",
+      },
       compactionPoint: "supported",
       // A rewound checkout thread continues a copy of its own transcript cut back at
       // the last kept turn, so the removed turns never reach the model.

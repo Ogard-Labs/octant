@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { execFile as nodeExecFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
@@ -515,7 +516,7 @@ export class ScratchFolderCleanup {
     await this.#finishLeftovers(root, findRemover, record);
     for (const project of this.#options.readProjects()) {
       if (this.#stopped) break;
-      if (project.type !== "work" || project.origin !== "scratch") continue;
+      if (project.type !== THREAD_ROUTE.folder || project.origin !== "scratch") continue;
       if (project.lifecycle !== "active") continue;
       try {
         record(await this.#consider(project, root, findRemover));
@@ -543,7 +544,7 @@ export class ScratchFolderCleanup {
     if ((await this.#options.archive(project)) !== "archived") return kept("changed");
     const archived = this.#read(project.id);
     if (
-      archived?.type !== "work" ||
+      archived?.type !== THREAD_ROUTE.folder ||
       archived.lifecycle !== "archived" ||
       archived.version !== project.version + 1 ||
       archived.binding.canonicalRoot !== project.binding.canonicalRoot
@@ -600,7 +601,7 @@ export class ScratchFolderCleanup {
       const project = match === null ? undefined : this.#read(match[1] as ProjectId);
       if (
         match === null ||
-        project?.type !== "work" ||
+        project?.type !== THREAD_ROUTE.folder ||
         project.origin !== "scratch" ||
         project.lifecycle !== "archived" ||
         String(project.version) !== match[2]
@@ -639,7 +640,8 @@ export class ScratchFolderCleanup {
     if (folder.status === "refused") return folder.reason;
     // The walk can take a while; anything that started meanwhile counts.
     const latest = this.#read(project.id);
-    if (latest?.type !== "work" || latest.version !== project.version) return "changed";
+    if (latest?.type !== THREAD_ROUTE.folder || latest.version !== project.version)
+      return "changed";
     return this.#stillRemovable(latest);
   }
 

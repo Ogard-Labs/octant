@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_SCOPE_LABELS } from "@octant/domain/thread-scope-labels";
 import { browserProfileFromChoice, browserProfileChoiceOf } from "@octant/domain";
 import { createHash } from "node:crypto";
@@ -434,7 +435,7 @@ export class ProjectBrowserService {
 
   #authority(windowId: WindowId, projectId: ProjectId): Authority {
     const project = this.#options.readProject(projectId);
-    if (project === undefined || project.type === "chat") {
+    if (project === undefined || project.type === THREAD_ROUTE.text) {
       return {
         kind: "refused",
         reason: "unavailable",

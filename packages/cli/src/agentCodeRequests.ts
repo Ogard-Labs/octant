@@ -1,4 +1,4 @@
-import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { CodeEvidenceReference, decodeHostAnswer } from "@octant/contracts";
 import {
@@ -10,7 +10,7 @@ import { refusalMessage } from "./agentHost";
 
 export type AgentCodeRequest = Extract<
   PendingRequest,
-  { mode: "code"; kind: "approval" | "question" }
+  { mode: typeof THREAD_ROUTE.checkout; kind: "approval" | "question" }
 >;
 export type AgentCodeRequestRead =
   | { readonly kind: "ready"; readonly requests: readonly AgentCodeRequest[] }
@@ -61,7 +61,7 @@ export async function readCodeRequests(
     const requests = rows.flatMap((row: unknown) => {
       const request = decodeHostAnswer(PendingRequest)(row);
       return request.kind !== "workflow-question" &&
-        request.mode === "code" &&
+        request.mode === THREAD_ROUTE.checkout &&
         String(request.threadId) === threadId &&
         (request.kind === "question" ||
           (request.kind === "approval" && request.browserOrigin === undefined))

@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import type { MobileCodeProjectOption } from "./mobileCodeCreateClient";
 import { postWithTypedClaim } from "./typedClaim";
@@ -80,7 +80,7 @@ function workRow(
 ): MobileInboxRow {
   return {
     hostId,
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: thread.id,
     title: thread.title,
     status: thread.lifecycle,
@@ -105,8 +105,10 @@ export function listMobileWorkProjects(
 ): ReadonlyArray<MobileWorkProjectOption> {
   return projects
     .filter(
-      (project): project is Extract<ProjectSummary, { readonly type: "work" }> =>
-        project.type === "work" && project.lifecycle === "active",
+      (
+        project,
+      ): project is Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.folder }> =>
+        project.type === THREAD_ROUTE.folder && project.lifecycle === "active",
     )
     .map((project) => ({
       projectId: String(project.id),
@@ -147,7 +149,7 @@ export type MobileScratchProjectPromoteResult =
 function scratchOptionFromProject(
   project: Project,
 ): MobileWorkProjectOption | MobileCodeProjectOption | undefined {
-  if (project.type === "code") {
+  if (project.type === THREAD_ROUTE.checkout) {
     return {
       projectId: String(project.id),
       name: project.name,
@@ -160,7 +162,7 @@ function scratchOptionFromProject(
 }
 
 function workOptionFromProject(project: Project): MobileWorkProjectOption | undefined {
-  if (project.type !== "work") return undefined;
+  if (project.type !== THREAD_ROUTE.folder) return undefined;
   const bindingRevisionId = project.bindingHistory.at(-1)?.revisionId;
   if (bindingRevisionId === undefined) return undefined;
   return {
@@ -257,7 +259,7 @@ interface MobileScratchInput {
 
 export function createMobileScratchProject(
   transport: MobileRemoteTransport,
-  input: MobileScratchInput & { readonly projectType: "code" },
+  input: MobileScratchInput & { readonly projectType: typeof THREAD_ROUTE.checkout },
 ): Promise<MobileScratchProjectCreateResult<MobileCodeProjectOption | MobileWorkProjectOption>>;
 export function createMobileScratchProject(
   transport: MobileRemoteTransport,
@@ -265,7 +267,7 @@ export function createMobileScratchProject(
 ): Promise<MobileScratchProjectCreateResult>;
 export async function createMobileScratchProject(
   transport: MobileRemoteTransport,
-  input: MobileScratchInput & { readonly projectType?: "code" },
+  input: MobileScratchInput & { readonly projectType?: typeof THREAD_ROUTE.checkout },
 ): Promise<MobileScratchProjectCreateResult<MobileCodeProjectOption | MobileWorkProjectOption>> {
   const trimmed = input.title.replace(/\s+/g, " ").trim();
   const title = trimmed.length === 0 ? NEW_THREAD_TITLE : trimmed.slice(0, 200);
@@ -276,7 +278,7 @@ export async function createMobileScratchProject(
     expectedVersion: 0,
     hostId: LOCAL_HOST_ID,
     title,
-    ...(input.projectType === "code" ? { projectType: "code" } : {}),
+    ...(input.projectType === THREAD_ROUTE.checkout ? { projectType: THREAD_ROUTE.checkout } : {}),
   });
   const response = await transport.authenticatedFetch({
     method: "POST",
@@ -289,7 +291,7 @@ export async function createMobileScratchProject(
     // Older hosts reject the extra command field at decode time, before
     // attempting creation. Never retry a policy refusal or ambiguous response.
     if (
-      input.projectType === "code" &&
+      input.projectType === THREAD_ROUTE.checkout &&
       response.status === 400 &&
       typeof body === "object" &&
       body !== null &&
@@ -329,7 +331,7 @@ export async function createMobileScratchProject(
     project === undefined ||
     project.origin !== "scratch" ||
     project.projectId !== projectId ||
-    decoded.project.type !== (input.projectType ?? "work")
+    decoded.project.type !== (input.projectType ?? THREAD_ROUTE.folder)
   ) {
     return {
       status: "refused",
@@ -464,7 +466,7 @@ export async function fetchMobileWorkProjects(
   const seen = new Set(local.map((project) => project.projectId));
   const remote: MobileWorkProjectOption[] = [];
   for (const entry of serverProjects) {
-    if (entry.mode !== "work" || entry.workBindingRevisionId === undefined) continue;
+    if (entry.mode !== THREAD_ROUTE.folder || entry.workBindingRevisionId === undefined) continue;
     const projectId = String(entry.id);
     if (seen.has(projectId)) continue;
     seen.add(projectId);

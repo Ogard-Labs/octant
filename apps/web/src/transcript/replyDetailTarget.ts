@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ReplyDetailThread } from "@octant/domain/reply-detail-policy";
 
@@ -17,9 +18,9 @@ export function replyDetailThreadInFront(input: {
 }): ReplyDetailThread | undefined {
   if (input.covered) return undefined;
   const threadId =
-    input.activeMode === "chat"
+    input.activeMode === THREAD_ROUTE.text
       ? input.folderlessThreadId
-      : input.activeMode === "work"
+      : input.activeMode === THREAD_ROUTE.folder
         ? input.folderThreadId
         : input.checkoutThreadId;
   return threadId === undefined ? undefined : { mode: input.activeMode, threadId };

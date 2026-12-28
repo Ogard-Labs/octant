@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 
@@ -8,7 +9,9 @@ export function readContinuationLink(
     const url = new URL(value);
     const mode = url.searchParams.get("continueMode");
     const threadId = decodeThreadId(url.searchParams.get("continueThread"));
-    return mode === "chat" || mode === "work" || mode === "code"
+    return mode === THREAD_ROUTE.text ||
+      mode === THREAD_ROUTE.folder ||
+      mode === THREAD_ROUTE.checkout
       ? { mode, threadId: String(threadId) }
       : undefined;
   } catch {

@@ -1,4 +1,4 @@
-import { THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import {
   codeProjectHasThreadHistory,
@@ -262,15 +262,16 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
       } else {
         const bootstrap = await options.projects.bootstrap(windowId);
         const summary = bootstrap.active.find(
-          (project) => project.id === thread.projectId && project.type === "code",
+          (project) => project.id === thread.projectId && project.type === THREAD_ROUTE.checkout,
         );
-        if (summary?.type === "code") canonicalRoot = summary.binding.canonicalRoot;
+        if (summary?.type === THREAD_ROUTE.checkout) canonicalRoot = summary.binding.canonicalRoot;
       }
       if (abandoned() || canonicalRoot === undefined) return undefined;
       const project = options.readProject(thread.projectId);
-      const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
+      const revision =
+        project?.type === THREAD_ROUTE.checkout ? project.bindingHistory.at(-1) : undefined;
       if (
-        project?.type !== "code" ||
+        project?.type !== THREAD_ROUTE.checkout ||
         project.lifecycle !== "active" ||
         revision?.revisionId !== thread.bindingRevisionId ||
         canonicalRoot !== project.binding.canonicalRoot ||
@@ -282,9 +283,9 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
       const bindingCurrent = () => {
         const current = options.readProject(thread.projectId);
         const currentRevision =
-          current?.type === "code" ? current.bindingHistory.at(-1) : undefined;
+          current?.type === THREAD_ROUTE.checkout ? current.bindingHistory.at(-1) : undefined;
         return (
-          current?.type === "code" &&
+          current?.type === THREAD_ROUTE.checkout &&
           current.lifecycle === "active" &&
           current.binding.canonicalRoot === repositoryRoot &&
           currentRevision?.revisionId === thread.bindingRevisionId &&
@@ -391,7 +392,7 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
               if (owningExtraFolder === undefined) return true;
               const latest = options.readProject(thread.projectId);
               return (
-                latest?.type === "code" &&
+                latest?.type === THREAD_ROUTE.checkout &&
                 projectExtraFolderRoots(latest).includes(owningExtraFolder)
               );
             },
@@ -459,7 +460,8 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
             if (owningExtraFolder === undefined) return true;
             const latest = options.readProject(thread.projectId);
             return (
-              latest?.type === "code" && projectExtraFolderRoots(latest).includes(owningExtraFolder)
+              latest?.type === THREAD_ROUTE.checkout &&
+              projectExtraFolderRoots(latest).includes(owningExtraFolder)
             );
           },
         };
@@ -565,7 +567,7 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
                 if (!baseProof()) return false;
                 const latest = options.readProject(thread.projectId);
                 return (
-                  latest?.type === "code" &&
+                  latest?.type === THREAD_ROUTE.checkout &&
                   projectExtraFolderRoots(latest).includes(owningExtraFolder)
                 );
               },
@@ -628,13 +630,14 @@ export function createExistingWorktreeCodeCheckoutObservation(options: {
     observe: async (windowId, projectId) => {
       const bootstrap = await options.projects.bootstrap(windowId);
       const summary = bootstrap.active.find(
-        (project) => project.id === projectId && project.type === "code",
+        (project) => project.id === projectId && project.type === THREAD_ROUTE.checkout,
       );
       const project = options.readProject(projectId);
-      const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
+      const revision =
+        project?.type === THREAD_ROUTE.checkout ? project.bindingHistory.at(-1) : undefined;
       if (
-        summary?.type !== "code" ||
-        project?.type !== "code" ||
+        summary?.type !== THREAD_ROUTE.checkout ||
+        project?.type !== THREAD_ROUTE.checkout ||
         project.lifecycle !== "active" ||
         revision === undefined ||
         summary.binding.canonicalRoot !== project.binding.canonicalRoot ||
@@ -1226,7 +1229,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
               persistence
                 .readProjects()
                 .flatMap((project) =>
-                  project.type === "code" &&
+                  project.type === THREAD_ROUTE.checkout &&
                   project.origin !== "scratch" &&
                   project.lifecycle === "active"
                     ? [project.binding.canonicalRoot]
@@ -1271,7 +1274,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
     const codeTestDiscovery = new RepositoryTestDiscoveryService({
       extraFolders: (projectId) => {
         const project = persistence.readProject(projectId as ProjectId);
-        return project?.type === "code" ? projectExtraFolderRoots(project) : [];
+        return project?.type === THREAD_ROUTE.checkout ? projectExtraFolderRoots(project) : [];
       },
     });
     let repositoryFiles: FileOperationPort | undefined;
@@ -1355,7 +1358,8 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
     const isServerCodeProject = (projectId: ProjectId) =>
       serverProjectStore.codeProject(String(projectId)) !== undefined;
     const isCodeProject = (projectId: ProjectId) =>
-      projectService.hasActiveProject(projectId, "code") || isServerCodeProject(projectId);
+      projectService.hasActiveProject(projectId, THREAD_ROUTE.checkout) ||
+      isServerCodeProject(projectId);
     const roots = createExistingWorktreeCodeFileRootAuthority({
       projects: projectService,
       readProject: persistence.readProject,
@@ -1406,15 +1410,15 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           (thread) => thread.projectId,
         );
         return persistence
-          .readProjects({ type: "code", lifecycle: "active" })
+          .readProjects({ type: THREAD_ROUTE.checkout, lifecycle: "active" })
           .filter(
             (project) =>
-              project.type === "code" &&
+              project.type === THREAD_ROUTE.checkout &&
               project.origin !== "scratch" &&
               !isServerCodeProject(project.id),
           )
           .flatMap((project) => {
-            if (project.type !== "code") return [];
+            if (project.type !== THREAD_ROUTE.checkout) return [];
             const projectThreads = threadsByProject.get(project.id) ?? [];
             const remotes = new Set(
               projectThreads.flatMap((thread) =>
@@ -1543,7 +1547,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       env: process.env,
       discoveryPorts: providerFolderDiscoveryPorts,
       readProviderInstances: () => persistence.readProviderInstances(),
-      readCodeProjects: () => persistence.readProjects({ type: "code" }),
+      readCodeProjects: () => persistence.readProjects({ type: THREAD_ROUTE.checkout }),
       isHostStrict: resolveHostStrict,
       requireGitRepository: () =>
         persistence.readCheckoutSettings()?.settings.requireGitRepository ?? false,
@@ -1560,13 +1564,14 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
     ) => {
       const bootstrap = await projectService.bootstrap(windowId);
       const summary = bootstrap.active.find(
-        (candidate) => candidate.id === projectId && candidate.type === "code",
+        (candidate) => candidate.id === projectId && candidate.type === THREAD_ROUTE.checkout,
       );
       const project = persistence.readProject(projectId);
-      const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
+      const revision =
+        project?.type === THREAD_ROUTE.checkout ? project.bindingHistory.at(-1) : undefined;
       if (
-        summary?.type !== "code" ||
-        project?.type !== "code" ||
+        summary?.type !== THREAD_ROUTE.checkout ||
+        project?.type !== THREAD_ROUTE.checkout ||
         project.origin === "scratch" ||
         project.lifecycle !== "active" ||
         revision === undefined ||
@@ -1656,7 +1661,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       // only the Octant Harness, which the runtime checks before it binds.
       if (isServerCodeProject(input.projectId)) return true;
       const project = persistence.readProject(input.projectId);
-      if (project?.type !== "code") return false;
+      if (project?.type !== THREAD_ROUTE.checkout) return false;
       return isProjectPolicyTargetAllowed(project, input.providerInstanceId, input.modelId);
     };
     // The Code runtime is built from this area and answers a fork's point and
@@ -1670,7 +1675,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       for (const event of events) {
         if (event.eventName !== THREAD_RETENTION_EVENT_NAMES.threadPurged) continue;
         const purged = decodeThreadRetentionThreadPurged(event.payload);
-        if (purged.mode === "code")
+        if (purged.mode === THREAD_ROUTE.checkout)
           void lineAttribution.purge(decodeThreadId(purged.threadId)).catch(() => {});
       }
     });
@@ -1708,7 +1713,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           workflowOwnerOfOperation: ({ threadId, operationId }) => {
             const owner = scriptedWorkflowTurnOwner(
               persistence.scriptedWorkflowProjection,
-              { mode: "code", operationId },
+              { mode: THREAD_ROUTE.checkout, operationId },
               threadId,
             );
             return owner.status === "owned" ? owner.workflow : undefined;
@@ -1952,7 +1957,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
             );
             if (turns === undefined || through === undefined || through === -1) return;
             copyThreadConnectorApps(persistence.connection, {
-              mode: "code",
+              mode: THREAD_ROUTE.checkout,
               fromThreadId: String(sourceThreadId),
               toThreadId: String(forkThreadId),
               // A fork keeps the operation ids its carried calls were made under.
@@ -1997,7 +2002,8 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
             validateChoice: async (windowId, projectId, folderId, directory) => {
               if (!(await codeProjectAccess.canAccessProject(windowId, projectId))) return false;
               const project = persistence.readProject(projectId);
-              if (project?.type !== "code" || project.lifecycle !== "active") return false;
+              if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active")
+                return false;
               const selected = approvedWorkingFolderRoot(project, folderId);
               if (selected === undefined) return false;
               try {
@@ -2019,7 +2025,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
               );
               if (root === undefined) return undefined;
               const project = persistence.readProject(thread.projectId);
-              if (project?.type !== "code") return undefined;
+              if (project?.type !== THREAD_ROUTE.checkout) return undefined;
               const selected = approvedWorkingFolderRoot(
                 project,
                 thread.workingFolderId,
@@ -2103,7 +2109,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       onWindowRevoked((windowId) => checkoutThreadService.revokeWindow?.(windowId));
       if (checkoutThreadService instanceof CheckoutThreadService) {
         projectService.onAccessLimitChanged((project, actor) => {
-          if (project.type === "code")
+          if (project.type === THREAD_ROUTE.checkout)
             checkoutThreadService.lowerThreadsToProjectLimit(project.id, actor);
         });
       }
@@ -2113,7 +2119,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       const codeCompletedThreadSource =
         checkoutThreadService instanceof CheckoutThreadService
           ? {
-              mode: "code" as const,
+              mode: THREAD_ROUTE.checkout,
               threads: () => readSettledThreadsWithCheckout(persistence.connection),
               archive: (threadId: string, input: CompletedThreadArchiveInput) =>
                 checkoutThreadService.archiveCompletedThread(decodeThreadId(threadId), input),
@@ -2123,7 +2129,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       const codeInactiveThreadSource =
         checkoutThreadService instanceof CheckoutThreadService
           ? {
-              mode: "code" as const,
+              mode: THREAD_ROUTE.checkout,
               threads: () => persistence.readThreadsWithCheckout(),
               lastActivity: () => readCheckoutThreadActivityTimes(persistence.connection),
               lastActivityOf: (threadId: string) =>
@@ -2408,9 +2414,9 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
     void stackRebaseGit
       .sweep(
         persistence
-          .readProjects({ type: "code", lifecycle: "active" })
+          .readProjects({ type: THREAD_ROUTE.checkout, lifecycle: "active" })
           .flatMap((project) =>
-            project.type === "code" &&
+            project.type === THREAD_ROUTE.checkout &&
             project.origin !== "scratch" &&
             !isServerCodeProject(project.id)
               ? [project.binding.canonicalRoot]
@@ -2425,7 +2431,8 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       forge: projectPullRequestPorts.actionPort ?? projectPullRequestPorts.actions,
       folder: (projectId) => {
         const project = persistence.readProject(projectId);
-        if (project?.type !== "code" || isServerCodeProject(project.id)) return undefined;
+        if (project?.type !== THREAD_ROUTE.checkout || isServerCodeProject(project.id))
+          return undefined;
         return {
           repositoryRoot: project.binding.canonicalRoot,
           strict: resolveProjectStrict(String(project.id)),
@@ -2497,7 +2504,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       projects: async () => {
         const projects = persistence
           .readProjects({ lifecycle: "active" })
-          .filter((project) => project.type === "code")
+          .filter((project) => project.type === THREAD_ROUTE.checkout)
           .filter((project) => project.origin !== "scratch")
           .map((project) => ({
             projectId: project.id,
@@ -2556,13 +2563,15 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
         effective: gitlabMergeRequestReads.isEffective,
         projects: () =>
           persistence
-            .readProjects({ type: "code", lifecycle: "active" })
-            .filter((project) => project.type === "code" && project.origin !== "scratch")
+            .readProjects({ type: THREAD_ROUTE.checkout, lifecycle: "active" })
+            .filter(
+              (project) => project.type === THREAD_ROUTE.checkout && project.origin !== "scratch",
+            )
             .map(({ id, name, version }) => ({ id, name, version })),
         current: (id, version) => {
           const project = persistence.readProject(id);
           return (
-            project?.type === "code" &&
+            project?.type === THREAD_ROUTE.checkout &&
             project.origin !== "scratch" &&
             project.lifecycle === "active" &&
             project.version === version

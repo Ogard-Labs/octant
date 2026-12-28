@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeUtcTimestamp,
@@ -227,7 +228,7 @@ export class ProviderCloudSessionService {
       const decision = decideProviderCloudSubmission({
         principalKind: principal.kind,
         personOwned: true,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         executionPolicy: context.executionPolicy,
         supported: true,
         enabled: input.store.enabled(instance.id),

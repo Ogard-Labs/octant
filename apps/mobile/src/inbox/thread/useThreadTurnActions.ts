@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   MOBILE_REWIND_NO_FILES_IN_THIS_MODE,
@@ -110,21 +111,21 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       ui,
       failure: t("The thread could not be forked. This thread is unchanged."),
       run: async () => {
-        if (mode === "chat" && input.folderlessThread !== undefined) {
+        if (mode === THREAD_ROUTE.text && input.folderlessThread !== undefined) {
           return forkMobileFolderlessThread({
             transport,
             thread: input.folderlessThread,
             throughTurnId: throughId,
           });
         }
-        if (mode === "work" && input.folderThread !== undefined) {
+        if (mode === THREAD_ROUTE.folder && input.folderThread !== undefined) {
           return forkMobileFolderThread({
             transport,
             thread: input.folderThread,
             throughRequestId: throughId,
           });
         }
-        if (mode === "code" && input.checkoutThread !== undefined) {
+        if (mode === THREAD_ROUTE.checkout && input.checkoutThread !== undefined) {
           return forkMobileCheckoutThread({
             transport,
             sourceThreadId: String(input.checkoutThread.id),
@@ -157,7 +158,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
         ? {}
         : { chatVersion: input.folderlessThread.version }),
     } as const;
-    if (mode !== "code" || input.checkoutThread === undefined) {
+    if (mode !== THREAD_ROUTE.checkout || input.checkoutThread === undefined) {
       setOpen({
         ...base,
         removedTurns: targets.removedTurns,
@@ -214,7 +215,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
     // The sheet named the turns this rewind removes. If the conversation moved
     // since, the host would take the newer turns out unseen, so ask again.
     if (
-      mode === "chat" &&
+      mode === THREAD_ROUTE.text &&
       current.chatVersion !== undefined &&
       input.folderlessThread?.version !== current.chatVersion
     ) {
@@ -228,7 +229,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
     const done =
       current.prompt === undefined ? MOBILE_COPY.rewindDone : MOBILE_COPY.rewindDoneReturned;
     const result = await guard.guarded(identity, async () => {
-      if (mode === "chat" && input.folderlessThread !== undefined) {
+      if (mode === THREAD_ROUTE.text && input.folderlessThread !== undefined) {
         await rewindMobileFolderlessThread({
           transport,
           thread: input.folderlessThread,
@@ -236,7 +237,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
         });
         return { notice: done };
       }
-      if (mode === "work" && input.folderThread !== undefined) {
+      if (mode === THREAD_ROUTE.folder && input.folderThread !== undefined) {
         const rewound = await rewindMobileFolderThread({
           transport,
           threadId: String(input.folderThread.id),
@@ -244,7 +245,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
         });
         return { notice: done, prompt: rewound.prompt };
       }
-      if (mode === "code" && input.checkoutThread !== undefined) {
+      if (mode === THREAD_ROUTE.checkout && input.checkoutThread !== undefined) {
         const command = buildMobileCodeRewindCommand({
           threadId: input.checkoutThread.id,
           checkoutId: input.checkoutThread.checkoutId,

@@ -1,4 +1,3 @@
-import { THREAD_ROUTE } from "./threadProtocol";
 import { GithubMcpPermissionProfile, McpOAuthClientRegistration } from "./hostOAuth";
 import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ApprovalOutsideContent } from "./contentProvenance";
@@ -39,7 +38,7 @@ import {
 } from "./extensionEvents";
 import { ToolExtensionId } from "./toolActions";
 import { OfferedExtensionIds } from "./extensionIdentity";
-import { ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId } from "./providers";
 import { SecretStoreItemReference, SecretStoreKind } from "./secretStores";
@@ -711,7 +710,7 @@ export const ExtensionProjectPinListing = Schema.Struct({
     Schema.Struct({
       projectId: ProjectId,
       name: boundedText(256),
-      type: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+      type: FolderBoundRoute,
     }),
   ).check(Schema.isMaxLength(512)),
   pins: Schema.Array(ExtensionProjectPin).check(Schema.isMaxLength(4096)),

@@ -1,4 +1,5 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeHostAnswer,
   ProjectBootstrap,
@@ -30,14 +31,14 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
  */
 export type MobileThreadLevelSubject =
   | {
-      readonly mode: "code";
+      readonly mode: typeof THREAD_ROUTE.checkout;
       readonly thread: Pick<
         ThreadWithCheckout,
         "id" | "version" | "executionPolicy" | "permissionPersistence" | "autoApprove"
       >;
     }
   | {
-      readonly mode: "work";
+      readonly mode: typeof THREAD_ROUTE.folder;
       readonly thread: Pick<ThreadWithFolderGrant, "id" | "version" | "access">;
     };
 
@@ -72,7 +73,7 @@ export function mobileDefaultLevelChoices(
 }
 
 export function mobileThreadLevel(subject: MobileThreadLevelSubject): PermissionMode {
-  return subject.mode === "work"
+  return subject.mode === THREAD_ROUTE.folder
     ? permissionModeOfFolderThreadAccess(subject.thread.access)
     : permissionModeOf({
         executionPolicy: subject.thread.executionPolicy,
@@ -98,7 +99,7 @@ export async function changeMobileThreadLevel(input: {
   const { subject } = input;
   let path: string;
   let command: Record<string, unknown>;
-  if (subject.mode === "work") {
+  if (subject.mode === THREAD_ROUTE.folder) {
     const access = folderAccessOfMode(input.level);
     path = "/api/work/threads/commands";
     command = {
@@ -163,7 +164,7 @@ async function sendLevelCommand(
 }
 
 /** A Work or Code Project as the host lists it; a Chat Project has no level. */
-export type MobileLevelProject = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+export type MobileLevelProject = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 /** The Project's own level for new threads; absent while it follows the default. */
 export function mobileProjectLevel(project: MobileLevelProject): PermissionMode | undefined {
@@ -192,7 +193,7 @@ export async function changeMobileProjectLevel(input: {
     "/api/projects/commands",
     {
       kind:
-        project.type === "work"
+        project.type === THREAD_ROUTE.folder
           ? "change-work-project-permission-mode"
           : "change-code-project-permission-mode",
       projectId: project.id,
@@ -212,11 +213,11 @@ export async function changeMobileProjectLevel(input: {
 
 /** The host's settings that hold the level new threads start at. */
 export type MobileDefaultLevelSubject =
-  | { readonly mode: "code"; readonly settings: CheckoutSettings }
-  | { readonly mode: "work"; readonly settings: FolderSettings };
+  | { readonly mode: typeof THREAD_ROUTE.checkout; readonly settings: CheckoutSettings }
+  | { readonly mode: typeof THREAD_ROUTE.folder; readonly settings: FolderSettings };
 
 export function mobileDefaultLevel(subject: MobileDefaultLevelSubject): PermissionMode {
-  return subject.mode === "work"
+  return subject.mode === THREAD_ROUTE.folder
     ? permissionModeOfFolderThreadAccess(subject.settings.defaultAccess)
     : permissionModeOf({
         executionPolicy: subject.settings.defaultExecutionPolicy,
@@ -236,7 +237,7 @@ export async function changeMobileDefaultLevel(input: {
   readonly level: PermissionMode;
 }): Promise<MobileThreadLevelChange> {
   const { subject } = input;
-  if (subject.mode === "work") {
+  if (subject.mode === THREAD_ROUTE.folder) {
     const defaultAccess = folderThreadAccessOfPermissionMode(input.level);
     const { settings } = subject;
     return sendLevelCommand(
@@ -286,24 +287,24 @@ export interface MobileDefaultLevels {
 /** Reads the thread's Project and the mode's settings from the host; undefined when it refuses. */
 export async function loadMobileDefaultLevels(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly projectId: string;
 }): Promise<MobileDefaultLevels | undefined> {
   try {
     const [projects, settings] = await Promise.all([
       input.transport.authenticatedFetch({ method: "GET", path: "/api/projects/bootstrap" }),
-      input.mode === "work"
+      input.mode === THREAD_ROUTE.folder
         ? fetchMobileFolderSettings(input.transport).then((read) => ({
             response: read.response,
             subject: (body: unknown): MobileDefaultLevelSubject | undefined => {
               const work = read.decode(body);
-              return work === undefined ? undefined : { mode: "work", settings: work };
+              return work === undefined ? undefined : { mode: THREAD_ROUTE.folder, settings: work };
             },
           }))
         : fetchMobileCheckoutSettings(input.transport).then((read) => ({
             response: read.response,
             subject: (body: unknown): MobileDefaultLevelSubject | undefined => ({
-              mode: "code",
+              mode: THREAD_ROUTE.checkout,
               settings: read.decode(body),
             }),
           })),

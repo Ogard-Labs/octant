@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { threadRoute } from "@octant/domain/thread-policy";
 import { randomUUID } from "node:crypto";
@@ -156,7 +157,8 @@ export function createThreadTitleGenerator(input: {
         const project = persistence.readProject(projectId);
         if (
           project?.lifecycle !== "active" ||
-          (project.type !== "chat" && !isProviderAllowedByProjectPolicy(project, instance, model))
+          (project.type !== THREAD_ROUTE.text &&
+            !isProviderAllowedByProjectPolicy(project, instance, model))
         )
           return undefined;
       }
@@ -293,7 +295,7 @@ export function createThreadTitleGenerator(input: {
         },
       ],
     });
-    if (mode === "work") {
+    if (mode === THREAD_ROUTE.folder) {
       folderThreads.apply({ ...payload, thread: decodeThreadWithFolderGrant(payload.thread) });
     }
     return title;

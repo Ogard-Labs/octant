@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   composerTextWasTyped,
   noteTypedComposerText,
@@ -216,7 +217,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
     ...(serverReach === undefined ? {} : { serverReach }),
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: props.projectId ?? null,
     ...(selectedFamily === undefined ? {} : { providerFamily: selectedFamily }),
     ...(storedExtensionReceipts.length === 0 ? {} : { initialReceipts: storedExtensionReceipts }),
@@ -229,13 +230,15 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
   });
   const providerMentions = useThreadProviderMentions(props.providerGroups, {
     kind: "draft",
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: props.projectId,
     providerInstanceId: props.selectedProviderInstanceId,
   });
   const atMenu = useComposerAtMenu({
     agentScope:
-      serverWorkProject !== undefined ? undefined : { mode: "work", projectId: props.projectId },
+      serverWorkProject !== undefined
+        ? undefined
+        : { mode: THREAD_ROUTE.folder, projectId: props.projectId },
     modelGroups: serverWorkProject !== undefined ? undefined : props.providerGroups,
     provider: providerMentions,
     textarea: () => textareaRef.current,
@@ -339,7 +342,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
     !submitting &&
     !atMenu.resolving;
   const stash = useNewTaskComposerStash({
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
     host: props.fixedHostId ?? props.selectedHostId,
     projectId: props.projectId,
@@ -405,7 +408,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
       const staged = images.filesForSend();
       const stays = startsInBackground && how === "stay";
       if (!stays) {
-        const scope = draftScope ?? "work";
+        const scope = draftScope ?? THREAD_ROUTE.folder;
         const generation = drafts?.generation(scope);
         const unchanged = () => drafts?.generation(scope) === generation;
         setSubmitting(true);
@@ -455,7 +458,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
       const sentSelection = primaryModel;
       stayStarts.enqueue(
         {
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           projectId: props.projectId,
           authorityHostId: props.fixedHostId ?? props.selectedHostId,
           prompt: sentPrompt,
@@ -633,7 +636,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
         : { lastSelectedHealthyHostId: props.lastSelectedHealthyHostId })}
       {...(props.viewScope === undefined ? {} : { viewScope: props.viewScope })}
       {...(props.onSelectHost === undefined ? {} : { onSelectHost: props.onSelectHost })}
-      requiredCapability="work"
+      requiredCapability={THREAD_ROUTE.folder}
     />
   );
 
@@ -802,7 +805,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
                 }}
                 onKeyDown={handleKeyDown}
                 onPaste={onDraftPaste}
-                placeholder={draftThreadModePresentation("work").composerPlaceholder}
+                placeholder={draftThreadModePresentation(THREAD_ROUTE.folder).composerPlaceholder}
                 value={prompt}
               />
             }
@@ -847,7 +850,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
                 <ComposerModelPicker
                   ariaLabel="Provider and model"
                   groups={props.providerGroups}
-                  projectScope={{ mode: "work", projectId: props.projectId }}
+                  projectScope={{ mode: THREAD_ROUTE.folder, projectId: props.projectId }}
                   menuSide="bottom"
                   disabled={props.creating === true || submitting}
                   modelOptionValues={modelOptionValues}

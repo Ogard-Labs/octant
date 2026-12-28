@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type {
@@ -68,7 +69,7 @@ export function shouldProbeLinearAuthentication(
   pluginEffective: boolean,
   mode: ThreadRoute,
 ): boolean {
-  return pluginEffective && mode === "code";
+  return pluginEffective && mode === THREAD_ROUTE.checkout;
 }
 
 /**

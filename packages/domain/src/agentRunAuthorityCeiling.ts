@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AgentRunAuthority, ThreadRoute } from "@octant/contracts";
 
 /**
@@ -23,7 +24,7 @@ import type { AgentRunAuthority, ThreadRoute } from "@octant/contracts";
  */
 export function defaultAgentRunAuthorityCeilingForMode(mode: ThreadRoute): AgentRunAuthority {
   switch (mode) {
-    case "chat":
+    case THREAD_ROUTE.text:
       return {
         filesystem: false,
         shell: false,
@@ -34,8 +35,8 @@ export function defaultAgentRunAuthorityCeilingForMode(mode: ThreadRoute): Agent
         executionPolicy: "plan",
         permissionPersistence: "current-session",
       };
-    case "work":
-    case "code":
+    case THREAD_ROUTE.folder:
+    case THREAD_ROUTE.checkout:
       return {
         filesystem: true,
         shell: true,

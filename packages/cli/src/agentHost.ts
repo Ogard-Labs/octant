@@ -1,5 +1,9 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_COMMAND, THREAD_HEADERS_BY_ROUTE } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS_BY_ROUTE,
+} from "@octant/contracts/thread-protocol";
 import {
   approvalOutsideContentLines,
   hasWorkToolAuthority,
@@ -564,7 +568,7 @@ export async function listAgentNavigation(
   const response = await session.send({ path: `/api/${mode}/navigation`, method: "GET" });
   if (response.status !== 200)
     throw new Error(refusalMessage(response, "Thread navigation is unavailable."));
-  if (mode === "chat")
+  if (mode === THREAD_ROUTE.text)
     return decodeHostAnswer(FolderlessThreadNavigation)(response.body).threads.map((thread) => ({
       ...thread,
       mode,
@@ -572,11 +576,11 @@ export async function listAgentNavigation(
       awaitingInput: thread.awaitingInput === true,
     }));
   const view =
-    mode === "code"
+    mode === THREAD_ROUTE.checkout
       ? decodeHostAnswer(CheckoutThreadNavigation)(response.body)
       : decodeHostAnswer(FolderThreadNavigation)(response.body);
   const reviewIds = new Set<string>();
-  if (mode === "code") {
+  if (mode === THREAD_ROUTE.checkout) {
     const board = await session.send({
       path: "/api/code/board",
       method: "POST",
@@ -631,7 +635,7 @@ export interface AgentModelChoice {
 /** Models offered by enabled providers, including native coding runtimes. */
 export async function listAgentModels(
   session: OpenedLocalControlSession,
-  scope: "harness" | "chat" | "coding" | "work" = "coding",
+  scope: "harness" | typeof THREAD_ROUTE.text | "coding" | typeof THREAD_ROUTE.folder = "coding",
 ): Promise<ReadonlyArray<AgentModelChoice>> {
   const response = await session.send({ path: "/api/providers/bootstrap", method: "GET" });
   if (response.status !== 200) return [];
@@ -668,7 +672,7 @@ export async function listAgentModels(
     const observed = observations.find((state) => String(state.instanceId) === String(instance.id));
     for (const model of observed?.models ?? []) {
       if (
-        scope === "work" &&
+        scope === THREAD_ROUTE.folder &&
         !hasWorkToolAuthority(instance.driverKind, model, observed?.verifiedToolModelIds ?? [])
       )
         continue;
@@ -725,7 +729,7 @@ export async function changeAgentThreadModel(
     readonly modelOptionValues?: Readonly<Record<string, string>>;
   },
 ): Promise<HostRefusal | { readonly kind: "changed" }> {
-  if (thread.mode === "chat")
+  if (thread.mode === THREAD_ROUTE.text)
     return changeAgentModel(
       session,
       { thread: { id: thread.id, version: thread.version } } as Pick<
@@ -735,7 +739,8 @@ export async function changeAgentThreadModel(
       choice,
     );
   const response = await session.send({
-    path: thread.mode === "code" ? "/api/code/commands" : "/api/work/threads/commands",
+    path:
+      thread.mode === THREAD_ROUTE.checkout ? "/api/code/commands" : "/api/work/threads/commands",
     method: "POST",
     body: {
       kind: `change-${thread.mode}-thread-provider`,
@@ -808,9 +813,9 @@ async function sendAgentThreadLifecycle(
 ) {
   const response = await session.send({
     path:
-      thread.mode === "code"
+      thread.mode === THREAD_ROUTE.checkout
         ? "/api/code/commands"
-        : thread.mode === "work"
+        : thread.mode === THREAD_ROUTE.folder
           ? "/api/work/threads/commands"
           : "/api/chat/commands",
     method: "POST",
@@ -861,7 +866,7 @@ export async function uploadAgentAttachment(
   session: OpenedLocalControlSession,
   threadId: string,
   path: string,
-  mode: ThreadRoute = "chat",
+  mode: ThreadRoute = THREAD_ROUTE.text,
 ): Promise<HostRefusal | { readonly kind: "uploaded"; readonly attachmentId: string }> {
   const mediaType = attachmentMediaType(path);
   if (mediaType === undefined) {
@@ -876,7 +881,7 @@ export async function uploadAgentAttachment(
   const attachmentId = randomUUID();
   const response = await session.send({
     path: `/api/${mode}/attachments`,
-    method: mode === "chat" ? "POST" : "PUT",
+    method: mode === THREAD_ROUTE.text ? "POST" : "PUT",
     bytes,
     headers: {
       "content-type": mediaType,
@@ -894,9 +899,9 @@ export async function uploadAgentAttachment(
   return {
     kind: "uploaded",
     attachmentId:
-      mode === "chat"
+      mode === THREAD_ROUTE.text
         ? String(decodeHostAnswer(FolderlessAttachment)(response.body).id)
-        : mode === "code"
+        : mode === THREAD_ROUTE.checkout
           ? String(decodeHostAnswer(CheckoutAttachmentReference)(response.body).attachmentId)
           : String(decodeHostAnswer(FolderAttachmentReference)(response.body).attachmentId),
   };

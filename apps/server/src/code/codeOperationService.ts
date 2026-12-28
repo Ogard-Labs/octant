@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import {
@@ -4222,7 +4222,7 @@ export class CodeOperationService {
       const scope = await this.#scope(windowId, request);
       if ("failure" in scope) continue;
       const shared = {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: scope.thread.projectId,
         threadId: scope.thread.id,
         threadTitle: scope.thread.title,
@@ -5258,7 +5258,11 @@ export class CodeOperationService {
             message: "The message could not be read on this computer. Try again.",
           };
     }
-    const outcome = admit({ mode: "code", threadId: String(command.threadId), prompt: text });
+    const outcome = admit({
+      mode: THREAD_ROUTE.checkout,
+      threadId: String(command.threadId),
+      prompt: text,
+    });
     if (outcome.kind === "refused" && !admittedBefore())
       return { kind: "refused", category: "invalid", message: outcome.message };
     const prompt = outcome.kind === "send" ? outcome.prompt : outcome.request;
@@ -5728,7 +5732,7 @@ export class CodeOperationService {
             return this.#failed(command.operationId, "unavailable", launch.message);
           providerProgram = launch;
           providerProgramUnconfined = providerHoldsLevelWithoutSandbox({
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             executionPolicy: thread.executionPolicy,
             strict,
             fullAccessSandbox: thread.fullAccessSandbox,
@@ -9114,7 +9118,7 @@ export class CodeOperationService {
     ) {
       const resolved = await this.#options
         .resolveSelectedExtensions?.({
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           thread,
           selections,
           pinnedExtensionIds,
@@ -9156,7 +9160,7 @@ export class CodeOperationService {
         const text = await this.#options.resolveSideChatReturns({
           references: command.sideChatReturns ?? [],
           readerThreadId: String(thread.id),
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           windowId,
         });
         if (text.trim().length === 0) throw new Error(SIDE_CHAT_RETURN_UNAVAILABLE);
@@ -9440,7 +9444,7 @@ export class CodeOperationService {
     const runtimeScratch = serverThread
       ? undefined
       : await this.#options.runtimeScratch?.forLaunch({
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: String(command.threadId),
         });
     const start = [...this.#startingTurns].find((item) => item.operationId === command.operationId);
@@ -9984,7 +9988,7 @@ export class CodeOperationService {
     const validation = validateAgentResultDelivery({
       delivery: command.delivery,
       threadId: String(command.threadId),
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       getById: (id) => this.#options.agentRuns?.getById(id),
     });
     if (validation.kind === "invalid")
@@ -10034,7 +10038,11 @@ export class CodeOperationService {
     );
     for (const reportId of new Set(mark.reportIds.map(String))) {
       const entry = byId.get(reportId);
-      if (entry === undefined || entry.report.parentMode !== "code" || entry.state !== "owed") {
+      if (
+        entry === undefined ||
+        entry.report.parentMode !== THREAD_ROUTE.checkout ||
+        entry.state !== "owed"
+      ) {
         return this.#failed(
           command.operationId,
           "invalid",
@@ -10053,7 +10061,7 @@ export class CodeOperationService {
     const validation = validateAgentResultDelivery({
       delivery: mark,
       threadId: String(command.threadId),
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       getById: (id) => this.#options.agentRuns?.getById(id),
     });
     if (validation.kind === "invalid")
@@ -10331,7 +10339,11 @@ export class CodeOperationService {
         if (requested.has(key)) continue;
         requested.add(key);
         const entry = byId.get(key);
-        if (entry === undefined || entry.report.parentMode !== "code" || entry.state !== "owed") {
+        if (
+          entry === undefined ||
+          entry.report.parentMode !== THREAD_ROUTE.checkout ||
+          entry.state !== "owed"
+        ) {
           return this.#failed(
             command.operationId,
             "invalid",

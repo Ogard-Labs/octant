@@ -1,3 +1,4 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { Schema } from "effect";
@@ -74,7 +75,7 @@ const start = (positions: Visit["positions"]): Visit => ({
   items: new Map(),
   dismissed: false,
 });
-const modes = ["chat", "work", "code"] as const;
+const modes = THREAD_ROUTES;
 const key = (host: KeptPairing, mode: MobileInboxRow["mode"]) =>
   `${host.hostId}:${host.hostKeyFingerprint}:${host.keyId}:${mode}`;
 

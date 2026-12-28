@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeTerminalId,
@@ -23,7 +25,7 @@ export function resolveZenTerminalPinTarget(
   sourceContext: ZenSourceContext,
   threads: ReadonlyArray<ThreadWithCheckout>,
 ): ZenTerminalPinTarget | undefined {
-  if (sourceContext.threadKind !== "code") return undefined;
+  if (sourceContext.threadKind !== THREAD_ROUTE.checkout) return undefined;
   const thread = threads.find(
     (candidate) => String(candidate.id) === String(sourceContext.threadId),
   );
@@ -49,8 +51,10 @@ export function resolveZenProjectTerminalTarget(
   workspace: Pick<WindowWorkspace, "activeMode" | "contextByMode">,
   projects: ReadonlyArray<ProjectSummary>,
 ): { readonly projectId: ProjectId; readonly name: string } | undefined {
-  const modes: ReadonlyArray<"work" | "code"> =
-    workspace.activeMode === "work" ? ["work", "code"] : ["code", "work"];
+  const modes: ReadonlyArray<FolderBoundRoute> =
+    workspace.activeMode === THREAD_ROUTE.folder
+      ? [THREAD_ROUTE.folder, THREAD_ROUTE.checkout]
+      : [THREAD_ROUTE.checkout, THREAD_ROUTE.folder];
   for (const mode of modes) {
     const projectId = workspace.contextByMode[mode].projectId ?? undefined;
     if (projectId === undefined) continue;

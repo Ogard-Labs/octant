@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { AggregateVersion } from "@octant/contracts/events";
 import type { ThreadId } from "@octant/contracts/thread-id";
@@ -184,7 +185,7 @@ async function uploadPictures(
 export async function fillProjectDraft(
   port: CanvasGeneratorDraftPort,
   fill: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly projectId: ProjectId;
     readonly prompt: string;
     readonly pictures: ReadonlyArray<File>;

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/add-folders.css";
 import "../styles/project-folder-fields.css";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
@@ -202,7 +203,7 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
         <FolderPicker
           client={props.folderBrowse.client}
           hostId={props.folderBrowse.hostId}
-          mode="code"
+          mode={THREAD_ROUTE.checkout}
           onCancel={() => setBrowsing(false)}
           several={{
             max: MAX_FOLDERS_AT_ONCE,

@@ -30,7 +30,7 @@ import {
 } from "@octant/contracts";
 import type { HomeActivityCustomization } from "@octant/contracts/code-home-activity";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   PersonalMoveCommand,
   PersonalMoveResult,
@@ -400,7 +400,7 @@ export interface HomeReadSources {
     readonly open: (
       threadId: string,
       checkpoint?: {
-        readonly mode: "work" | "code";
+        readonly mode: FolderBoundRoute;
         readonly title: string;
         readonly projectId: string;
       },

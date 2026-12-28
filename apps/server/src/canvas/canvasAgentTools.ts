@@ -1,4 +1,5 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   CanvasBlock,
   CanvasImageBlock,
@@ -404,7 +405,7 @@ export interface CanvasAgentToolPort {
    * not name.
    */
   readonly resolveWorkspace?: (provenance: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
   }) => CanvasWorkspaceScope | undefined;
   /**
@@ -413,7 +414,7 @@ export interface CanvasAgentToolPort {
    * names a file is refused.
    */
   readonly keepImageFile?: (input: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly projectId: string;
     readonly threadId: string;
     readonly path: string;
@@ -433,11 +434,14 @@ export interface CanvasAuthoringThread {
 
 type CanvasToolOwner =
   | {
-      readonly mode: "chat";
+      readonly mode: typeof THREAD_ROUTE.text;
       /** A thread without a folder may have a Project for memory. */
       readonly thread: Omit<CanvasAuthoringThread, "projectId"> & { readonly projectId?: string };
     }
-  | { readonly mode: "work" | "code"; readonly thread: CanvasAuthoringThread };
+  | {
+      readonly mode: FolderBoundRoute;
+      readonly thread: CanvasAuthoringThread;
+    };
 
 /** Which owner a text thread's Canvases have: its Chat Project, or the thread alone. */
 type ChatCanvasOwner = "project" | "thread";
@@ -523,35 +527,43 @@ async function resolveCanvasTarget(
   owner: CanvasToolOwner,
   port: CanvasAgentToolPort,
 ): Promise<ResolvedCanvasTarget> {
-  if (owner.mode === "chat" && owner.thread.projectId === undefined) {
+  if (owner.mode === THREAD_ROUTE.text && owner.thread.projectId === undefined) {
     return {
       kind: "ready",
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       workspace: { kind: "chat-virtual", projectId: null },
-      context: { mode: "chat", projectId: null, originThreadId: owner.thread.id },
+      context: { mode: THREAD_ROUTE.text, projectId: null, originThreadId: owner.thread.id },
       project: undefined,
     };
   }
-  if (owner.mode === "chat") {
+  if (owner.mode === THREAD_ROUTE.text) {
     const active = await port.activeContext(windowId);
-    if (active === undefined || active.projectId === null || active.mode !== "chat") {
+    if (active === undefined || active.projectId === null || active.mode !== THREAD_ROUTE.text) {
       return {
         kind: "refused",
         error: "This window has no Project an artifact could belong to.",
       };
     }
     const project = await port.project(windowId, active.projectId);
-    if (project === undefined || project.lifecycle !== "active" || project.type !== "chat") {
+    if (
+      project === undefined ||
+      project.lifecycle !== "active" ||
+      project.type !== THREAD_ROUTE.text
+    ) {
       return { kind: "refused", error: "The artifact's Project is unavailable." };
     }
     return {
       kind: "ready",
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       workspace: { kind: "chat-virtual", projectId: active.projectId },
       // The thread names itself so a Canvas it owned before it was moved
       // into this Project still answers to it, and to no other thread.
-      context: { mode: "chat", projectId: active.projectId, originThreadId: owner.thread.id },
-      project: { id: project.id, type: "chat", lifecycle: "active" },
+      context: {
+        mode: THREAD_ROUTE.text,
+        projectId: active.projectId,
+        originThreadId: owner.thread.id,
+      },
+      project: { id: project.id, type: THREAD_ROUTE.text, lifecycle: "active" },
     };
   }
   const projectId = owner.thread.projectId;
@@ -589,29 +601,33 @@ async function resolveCanvasTarget(
  * window.
  */
 async function resolveHostRunChatCanvasTarget(
-  owner: Extract<CanvasToolOwner, { readonly mode: "chat" }>,
+  owner: Extract<CanvasToolOwner, { readonly mode: typeof THREAD_ROUTE.text }>,
   port: CanvasAgentToolPort,
 ): Promise<ResolvedCanvasTarget> {
   const projectId = owner.thread.projectId;
   if (projectId === undefined) {
     return {
       kind: "ready",
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       workspace: { kind: "chat-virtual", projectId: null },
-      context: { mode: "chat", projectId: null, originThreadId: owner.thread.id },
+      context: { mode: THREAD_ROUTE.text, projectId: null, originThreadId: owner.thread.id },
       project: undefined,
     };
   }
   const project = port.threadProject?.(projectId);
-  if (project === undefined || project.lifecycle !== "active" || project.type !== "chat") {
+  if (
+    project === undefined ||
+    project.lifecycle !== "active" ||
+    project.type !== THREAD_ROUTE.text
+  ) {
     return { kind: "refused", error: "The artifact's Project is unavailable." };
   }
   return {
     kind: "ready",
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     workspace: { kind: "chat-virtual", projectId },
-    context: { mode: "chat", projectId, originThreadId: owner.thread.id },
-    project: { id: project.id, type: "chat", lifecycle: "active" },
+    context: { mode: THREAD_ROUTE.text, projectId, originThreadId: owner.thread.id },
+    project: { id: project.id, type: THREAD_ROUTE.text, lifecycle: "active" },
   };
 }
 
@@ -625,9 +641,9 @@ const LAYOUT_GROUP_GUIDE =
  */
 function designAssetGuidance(mode: ThreadRoute, chatOwner: ChatCanvasOwner = "project"): string {
   const sources =
-    mode === "chat"
+    mode === THREAD_ROUTE.text
       ? `Each asset is a generated image made in ${chatOwner === "thread" ? "this thread" : "this Project"}, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}. This thread has no folder, so a file path is refused.`
-      : `Each asset is a generated image made in this Project, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}, a file in ${mode === "work" ? "this thread's folder" : "this thread's checkout"}, {"kind": "project-file", "path": "screens/home.png"} relative to its root (no .., no absolute path, no link that leaves it), or a screenshot this thread kept in its Browser, {"kind": "browser-capture", "captureId": "<captureId from the screenshot result>"}. To redesign an existing site, open it in the Browser, take a screenshot, declare the kept capture as an asset, show it in a before frame, and draw the after frame yourself in HTML and CSS; never copy the page's remote images, styles, or fonts into a frame. Only this thread's own captures resolve, the picture is the small one the Browser keeps (about 40 KB), and it is drawn in the preview but never carried in an export or share.`;
+      : `Each asset is a generated image made in this Project, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}, a file in ${mode === THREAD_ROUTE.folder ? "this thread's folder" : "this thread's checkout"}, {"kind": "project-file", "path": "screens/home.png"} relative to its root (no .., no absolute path, no link that leaves it), or a screenshot this thread kept in its Browser, {"kind": "browser-capture", "captureId": "<captureId from the screenshot result>"}. To redesign an existing site, open it in the Browser, take a screenshot, declare the kept capture as an asset, show it in a before frame, and draw the after frame yourself in HTML and CSS; never copy the page's remote images, styles, or fonts into a frame. Only this thread's own captures resolve, the picture is the small one the Browser keeps (about 40 KB), and it is drawn in the preview but never carried in an export or share.`;
   return `To show a real screenshot, a generated image, or a Project image in a design, declare it in the design's assets as {"assetId": "home-shot", "source": ...} and name it in a frame or in styles as octant-asset:home-shot in src, srcset, url(), or image-set(), written exactly like that. ${sources} The host reads PNG, JPEG, GIF, or WebP (not SVG; draw vector art inline) up to ${String(CANVAS_DESIGN_ASSET_MAX_BYTES / (1024 * 1024))} MB each and ${String(CANVAS_DESIGN_ASSETS_MAX_BYTES / (1024 * 1024))} MB per design, at most ${String(CANVAS_MAX_DESIGN_ASSETS)} per design, and draws a placeholder for one it cannot read; preview names it. The frame itself still loads nothing.`;
 }
 
@@ -900,13 +916,13 @@ export function canvasToolDescription(
   chatOwner: ChatCanvasOwner = "project",
 ): string {
   const where =
-    mode === "chat"
+    mode === THREAD_ROUTE.text
       ? scope === "run"
         ? "this run"
         : chatOwner === "thread"
           ? "this thread"
           : "this Project"
-      : mode === "work"
+      : mode === THREAD_ROUTE.folder
         ? scope === "run"
           ? "this run's folder"
           : "this thread's folder"
@@ -1433,7 +1449,7 @@ async function keepNamedImageFiles(
   if (naming.length === 0) return { inputJson };
   const target = await options.resolveTarget();
   if (target.kind === "refused") return { error: target.error };
-  if (target.mode === "chat" || target.project === undefined) {
+  if (target.mode === THREAD_ROUTE.text || target.project === undefined) {
     return {
       error:
         "This artifact has no folder to keep a picture from. Show a generated image with generatedImageId instead.",
@@ -1890,15 +1906,18 @@ export function createCanvasAgentTools(
      */
     readonly hostRun?: true;
   } & (
-    | { readonly mode?: "chat"; readonly thread: ThreadWithoutFolder }
-    | { readonly mode: "work" | "code"; readonly thread: CanvasAuthoringThread }
+    | { readonly mode?: typeof THREAD_ROUTE.text; readonly thread: ThreadWithoutFolder }
+    | {
+        readonly mode: FolderBoundRoute;
+        readonly thread: CanvasAuthoringThread;
+      }
   ),
 ): AppManagedToolSet {
   const owner: CanvasToolOwner =
-    options.mode === "work" || options.mode === "code"
+    options.mode === THREAD_ROUTE.folder || options.mode === THREAD_ROUTE.checkout
       ? { mode: options.mode, thread: options.thread }
       : {
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           thread: {
             id: options.thread.id,
             providerInstanceId: options.thread.providerInstanceId,
@@ -1911,7 +1930,7 @@ export function createCanvasAgentTools(
   return canvasToolSet({
     mode: owner.mode,
     scope: "thread",
-    ...(owner.mode === "chat" && owner.thread.projectId === undefined
+    ...(owner.mode === THREAD_ROUTE.text && owner.thread.projectId === undefined
       ? { chatOwner: "thread" }
       : {}),
     port: options.port,
@@ -1924,7 +1943,7 @@ export function createCanvasAgentTools(
         ? undefined
         : options.port.brandKit?.(owner.thread.projectId),
     resolveTarget: () =>
-      options.hostRun === true && owner.mode === "chat"
+      options.hostRun === true && owner.mode === THREAD_ROUTE.text
         ? resolveHostRunChatCanvasTarget(owner, options.port)
         : resolveCanvasTarget(options.windowId, owner, options.port),
   });
@@ -1957,7 +1976,7 @@ export function createChildCanvasAgentTools(options: {
   // A Chat run has no workspace to bind a Canvas to, and a run with no Project
   // has none either, so every call would be refused. Offer nothing; the refusal
   // in `resolveChildCanvasTarget` stays as the backstop.
-  if (options.run.mode === "chat" || options.run.projectId === undefined) {
+  if (options.run.mode === THREAD_ROUTE.text || options.run.projectId === undefined) {
     return {
       definitions: [],
       execute: async () => ({ result: { error: "tool-unavailable" }, isError: true }),
@@ -2001,7 +2020,7 @@ async function resolveChildCanvasTarget(options: {
     readonly parentThreadId: string;
   };
 }): Promise<ResolvedCanvasTarget> {
-  if (options.run.mode === "chat" || options.run.projectId === undefined) {
+  if (options.run.mode === THREAD_ROUTE.text || options.run.projectId === undefined) {
     return {
       kind: "refused",
       error: "This run's workspace is unavailable, so no artifact can be bound to it.",

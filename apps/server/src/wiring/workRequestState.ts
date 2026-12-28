@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { pendingQuestionDeferrals } from "../pendingQuestionDeferrals";
 import { WorkRequestEventStore } from "../work/workRequestEventStore";
@@ -20,7 +22,7 @@ import { createTurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhe
  * Code names its turn; Work's is the thread's latest turn.
  */
 export type DeclineReasonRecorder = (input: {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
   readonly turnKey?: string;
   readonly messageId?: string;
@@ -69,11 +71,11 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
       projectType: (projectId) => persistence.readProject(projectId)?.type ?? "unknown",
       isActiveWorkProject: (projectId) => {
         const project = persistence.readProject(projectId);
-        return project?.type === "work" && project.lifecycle === "active";
+        return project?.type === THREAD_ROUTE.folder && project.lifecycle === "active";
       },
       workCanonicalRoot: (projectId) => {
         const project = persistence.readProject(projectId);
-        if (project === undefined || project.type !== "work") return undefined;
+        if (project === undefined || project.type !== THREAD_ROUTE.folder) return undefined;
         const root = project.binding.canonicalRoot;
         return root.length > 0 ? root : undefined;
       },
@@ -110,7 +112,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
     declineReasons: {
       record: (input) =>
         declineReasonHolder.record?.({
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId: String(input.threadId),
           body: input.body,
           actor: input.actor,

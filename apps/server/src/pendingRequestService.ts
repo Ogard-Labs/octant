@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import type { EventActor } from "@octant/contracts";
 import type { PrincipalKind } from "@octant/domain/remote-access-policy";
@@ -191,7 +192,7 @@ export class PendingRequestService {
           }
         : undefined;
     const [work, code, children, waiting, workflowQuestions] = await Promise.all([
-      modes.includes("work")
+      modes.includes(THREAD_ROUTE.folder)
         ? history === undefined
           ? this.#sources.work(windowId)
           : this.#sources.work(windowId, history)
@@ -217,7 +218,7 @@ export class PendingRequestService {
           left.requestedAt.localeCompare(right.requestedAt) ||
           left.askId.localeCompare(right.askId),
       );
-    const chat = modes.includes("chat") ? this.#sources.chat() : [];
+    const chat = modes.includes(THREAD_ROUTE.text) ? this.#sources.chat() : [];
     const attention = this.#sources.deferrals;
     const now = this.#sources.now?.() ?? Date.now();
     const deferred = (key: string) => {
@@ -229,7 +230,9 @@ export class PendingRequestService {
         ? []
         : [
             ...history.suggestions,
-            ...(modes.includes("chat") ? (this.#sources.chatSuggestions?.(threadId) ?? []) : []),
+            ...(modes.includes(THREAD_ROUTE.text)
+              ? (this.#sources.chatSuggestions?.(threadId) ?? [])
+              : []),
           ]
             .filter(
               (row) =>

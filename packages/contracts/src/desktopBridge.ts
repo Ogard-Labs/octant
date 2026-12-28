@@ -1,4 +1,4 @@
-import { ThreadRoute } from "./threadRoute";
+import { type FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import type { HumanBrowserRequest, HumanBrowserResult } from "./browserPresentation";
 import type { FleetActivityThread } from "./fleetActivity";
 import type { OpenInApplicationId } from "./shell";
@@ -167,7 +167,7 @@ export type DataFolderMoveStart =
  */
 export type KeepAwakeStatus = HostKeepAwakeStatus;
 
-export type BoundProjectType = "work" | "code";
+export type BoundProjectType = FolderBoundRoute;
 export type ProviderCredentialStatus = "stored" | "missing" | "unavailable";
 
 /** A key's label and id. The secret stays with the host and is never returned. */
@@ -318,7 +318,7 @@ export type ProjectWindowTarget =
   | Readonly<{
       kind: "project-thread";
       projectId: string;
-      mode: "code" | "work";
+      mode: FolderBoundRoute;
       threadId: string;
     }>;
 

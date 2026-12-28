@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import type { ThreadRoute } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
@@ -242,7 +242,8 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
     // The bootstrap decorates both its runtime and its activity rows from one
     // lookup; looking up for each list ran the same query twice per read.
     let workPositions: ReadonlyMap<string, ThreadReadState> | undefined;
-    const readWorkPositions = () => (workPositions ??= dependencies.readPositions?.("work"));
+    const readWorkPositions = () =>
+      (workPositions ??= dependencies.readPositions?.(THREAD_ROUTE.folder));
     const readStateRows = <T extends { readonly threadId: string }>(rows: ReadonlyArray<T>) =>
       withReadStateForRequest(request, rows, (row) => String(row.threadId), readWorkPositions);
     const withWorkReadState = <

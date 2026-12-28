@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -126,7 +127,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
     () => ({
       authority: {
         hostId: LOCAL_TOOL_HOST_ID,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: thread.projectId,
         providerInstanceId: thread.providerInstanceId,
         extension: { kind: "core" },
@@ -183,7 +184,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       const listed = await listMobileThreadDirectory({
         transport,
         scope: {
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: String(scope.threadId),
           checkoutId: String(scope.checkoutId),
         },

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { CodeCheckoutId, CodeDigest, CodeRelativePath } from "./checkoutThreads";
 import { ThreadRoute } from "./threadRoute";
@@ -54,8 +55,9 @@ export const DesktopContinuationTarget = Schema.Struct({
     (target) =>
       (!target.message ||
         (target.turnId !== undefined &&
-          (target.mode === "chat") === (target.message.contentId !== undefined))) &&
-      (target.diff === undefined || (target.mode === "code" && target.turnId === undefined)) &&
+          (target.mode === THREAD_ROUTE.text) === (target.message.contentId !== undefined))) &&
+      (target.diff === undefined ||
+        (target.mode === THREAD_ROUTE.checkout && target.turnId === undefined)) &&
       (target.canvas === undefined || (target.turnId === undefined && target.diff === undefined)),
   ),
 );
@@ -96,7 +98,9 @@ const WorkspaceCommand = Schema.Struct({
   mode: ThreadRoute,
   threadId: GuidString,
   view: WorkspaceView,
-}).check(Schema.makeFilter((input) => input.view !== "review" || input.mode === "code"));
+}).check(
+  Schema.makeFilter((input) => input.view !== "review" || input.mode === THREAD_ROUTE.checkout),
+);
 export type WorkspaceCommand = typeof WorkspaceCommand.Type;
 const WorkspaceStatus = Schema.Struct({ kind: Schema.Literal("workspace-status") });
 const Resume = Schema.Struct({ kind: Schema.Literal("resume"), requestId: GuidString });

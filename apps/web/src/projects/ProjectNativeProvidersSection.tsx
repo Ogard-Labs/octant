@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import {
   KEY_PROVIDER_DRIVER_KINDS,
@@ -8,7 +9,7 @@ import { useState } from "react";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { keyProviderLabel } from "../providers/providerSettingsPresentation";
 
-type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+type BoundProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 export interface ProjectNativeProvidersSectionProps {
   readonly project: BoundProjectSummary;

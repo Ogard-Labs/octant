@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ScriptedWorkflowPauseReason } from "@octant/contracts/scripted-workflows";
 import type {
   ScriptedWorkflowRouteButton,
@@ -288,7 +289,7 @@ function waitingRunState(
       );
     case "turn":
       return waiting.threadId !== undefined &&
-        threadsAwaitingPerson.has(`${waiting.mode ?? "work"}:${waiting.threadId}`)
+        threadsAwaitingPerson.has(`${waiting.mode ?? THREAD_ROUTE.folder}:${waiting.threadId}`)
         ? { state: NEEDS_YOU, note: "in its thread" }
         : { state: RUN_STATUS_PRESENTATION.running };
   }

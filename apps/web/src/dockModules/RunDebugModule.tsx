@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createCodeDebugClient } from "@octant/client-runtime/code-debug-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { useMemo } from "react";
@@ -50,7 +51,7 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
     view.checkout.kind !== "remote-root"
       ? view.thread.projectId
       : undefined;
-  if (props.subject.mode !== "code" || threadId === undefined) {
+  if (props.subject.mode !== THREAD_ROUTE.checkout || threadId === undefined) {
     return unavailable("debug", "Open a thread with a checkout.");
   }
   if (checkoutId === undefined) {

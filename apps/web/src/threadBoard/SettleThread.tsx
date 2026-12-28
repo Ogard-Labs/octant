@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import "./settle-thread.css";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -17,7 +18,7 @@ export type SettleThreadCommand = (onUndone: () => void) => Promise<boolean>;
  * row offers none. A text thread is never finished, so it is never asked for.
  */
 export type SettleListed = (thread: {
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
 }) => SettleThreadCommand | undefined;
 

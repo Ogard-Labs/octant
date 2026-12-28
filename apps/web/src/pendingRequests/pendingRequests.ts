@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
@@ -224,7 +224,7 @@ function answerHandle(request: ThreadPendingRequest): string {
     return `${request.kind}:${request.requestedAt}:${request.text}`;
   }
   if (request.kind === "decision") {
-    return request.mode === "code"
+    return request.mode === THREAD_ROUTE.checkout
       ? `decision:${String(request.answer.operationId)}`
       : `decision:${String(request.answer.turnId)}`;
   }
@@ -413,7 +413,7 @@ export async function answerPendingRequest(
           ? { status: "answered", resolutionPending: true }
           : { status: "answered" };
       };
-      if (request.mode === "code") {
+      if (request.mode === THREAD_ROUTE.checkout) {
         const started = await clients.checkoutThreadClient.executeOperation({
           kind: "start-provider-turn",
           operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
@@ -446,7 +446,7 @@ export async function answerPendingRequest(
     if (request.kind === "approval") {
       if (response.kind !== "approve" && response.kind !== "deny") return NOT_DELIVERED;
       const approved = response.kind === "approve";
-      if (request.mode === "work") {
+      if (request.mode === THREAD_ROUTE.folder) {
         await clients.workRequestClient.execute({
           kind: "resolve-work-request",
           requestId: request.answer.requestId,
@@ -455,7 +455,7 @@ export async function answerPendingRequest(
         });
         return { status: "answered" };
       }
-      if (request.mode === "code") {
+      if (request.mode === THREAD_ROUTE.checkout) {
         const result = await clients.checkoutThreadClient.executeOperation({
           kind: "answer-provider-approval",
           operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
@@ -469,7 +469,7 @@ export async function answerPendingRequest(
       return NOT_DELIVERED;
     }
     if (response.kind !== "choice") return NOT_DELIVERED;
-    if (request.mode === "work") {
+    if (request.mode === THREAD_ROUTE.folder) {
       await clients.workRequestClient.execute({
         kind: "resolve-work-request",
         requestId: request.answer.requestId,
@@ -478,7 +478,7 @@ export async function answerPendingRequest(
       });
       return { status: "answered" };
     }
-    if (request.mode === "code") {
+    if (request.mode === THREAD_ROUTE.checkout) {
       const result = await clients.checkoutThreadClient.executeOperation({
         kind: "answer-provider-input",
         operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),

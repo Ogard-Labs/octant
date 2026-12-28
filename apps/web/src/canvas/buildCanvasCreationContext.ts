@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import type { CanvasCreationContext } from "./CreateCanvasDraft";
 import type { CanvasOriginThreadId, CanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
@@ -31,9 +32,9 @@ export function buildCanvasCreationContext(input: {
     mode: input.mode,
     workspace:
       input.workspace ??
-      (input.mode === "chat"
+      (input.mode === THREAD_ROUTE.text
         ? { kind: "chat-virtual", projectId: input.projectId }
-        : input.mode === "work"
+        : input.mode === THREAD_ROUTE.folder
           ? {
               kind: "work-root",
               projectId: input.projectId as ProjectId,

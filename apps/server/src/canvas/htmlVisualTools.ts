@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import path from "node:path";
 import {
   CANVAS_DESIGN_ASSET_MAX_BYTES,
@@ -621,7 +622,7 @@ export function createHtmlVisualTools(deps: HtmlVisualToolDeps): AppManagedToolS
   const allowlist = deps.toolConstraints ?? [];
   const port: PlatformToolHostPort = {
     turn: {
-      mode: deps.mode ?? "code",
+      mode: deps.mode ?? THREAD_ROUTE.checkout,
       inPlan: () => false,
       fullAccess: () => true,
       allowed: deps.allowed ?? (() => true),

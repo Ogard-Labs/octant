@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { readToolEnabledChatView } from "../chat/folderlessToolAuthority";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { randomUUID } from "node:crypto";
@@ -174,7 +174,11 @@ export function wireZen(deps: ZenDependencies) {
     projectBrowsers: {
       resolve: (windowId, projectId) => {
         const project = persistence.readProject(projectId);
-        if (project === undefined || project.type === "chat" || project.lifecycle !== "active") {
+        if (
+          project === undefined ||
+          project.type === THREAD_ROUTE.text ||
+          project.lifecycle !== "active"
+        ) {
           return undefined;
         }
         return windowHoldsProject(windowId, projectId, project.type)
@@ -395,7 +399,7 @@ export function wireZen(deps: ZenDependencies) {
       slot: hostSiblingThreadsSlot,
       // Navigator belongs to neither mode; this names only whose
       // same-Project list to fall back on, which Navigator never uses.
-      callerMode: "work",
+      callerMode: THREAD_ROUTE.folder,
       windowId,
       widerView: true,
       hubReads: true,
@@ -497,7 +501,7 @@ export function wireZen(deps: ZenDependencies) {
           return persistence
             .readProjects()
             .flatMap((project) =>
-              project.type !== "chat" &&
+              project.type !== THREAD_ROUTE.text &&
               project.lifecycle === "active" &&
               host.windowCanReachProject(windowId, project)
                 ? [{ projectId: String(project.id), title: project.name, mode: project.type }]

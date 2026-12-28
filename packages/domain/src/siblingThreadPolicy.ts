@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   HubMemberId,
   ThreadRoute,
@@ -147,17 +148,17 @@ export function siblingThreadAccessible(
   // Both depths decide alike now; callers still name the depth they read at.
   _depth: SiblingThreadReadDepth,
 ): boolean {
-  if (target.mode !== "work" && target.mode !== "code") return false;
+  if (target.mode !== THREAD_ROUTE.folder && target.mode !== THREAD_ROUTE.checkout) return false;
   if (target.projectId === undefined || target.closed) return false;
   if (String(target.threadId) === String(caller.threadId)) return false;
   if (caller.hostConversation === true) {
     return (
-      caller.mode === "chat" &&
+      caller.mode === THREAD_ROUTE.text &&
       target.windowCanReachProject === true &&
       target.providerRuleAdmitsCaller === true
     );
   }
-  if (caller.mode !== "work" && caller.mode !== "code") return false;
+  if (caller.mode !== THREAD_ROUTE.folder && caller.mode !== THREAD_ROUTE.checkout) return false;
 
   const sameProject =
     caller.projectId !== undefined &&
@@ -195,8 +196,8 @@ export function siblingThreadActionable(
   >,
 ): boolean {
   if (caller.hostConversation === true) return false;
-  if (caller.mode !== "work" && caller.mode !== "code") return false;
-  if (target.mode !== "work" && target.mode !== "code") return false;
+  if (caller.mode !== THREAD_ROUTE.folder && caller.mode !== THREAD_ROUTE.checkout) return false;
+  if (target.mode !== THREAD_ROUTE.folder && target.mode !== THREAD_ROUTE.checkout) return false;
   if (caller.projectId === undefined || target.projectId === undefined) return false;
   if (String(caller.projectId) === String(target.projectId) && target.mode === caller.mode) {
     return target.providerRuleAdmitsCaller !== false;
@@ -662,7 +663,7 @@ export function threadsToolOperations(input: {
    */
   readonly hostConversation?: boolean;
 }): ReadonlyArray<ThreadsToolOperation> {
-  if (input.mode === "chat" && input.hostConversation === true) {
+  if (input.mode === THREAD_ROUTE.text && input.hostConversation === true) {
     return input.profileAllowsRead
       ? [
           "help",
@@ -673,7 +674,7 @@ export function threadsToolOperations(input: {
         ]
       : [];
   }
-  if (input.mode !== "work" && input.mode !== "code") return [];
+  if (input.mode !== THREAD_ROUTE.folder && input.mode !== THREAD_ROUTE.checkout) return [];
   const operations: ThreadsToolOperation[] = [];
   if (input.profileAllowsRead) operations.push("list", "read", "wait");
   if (input.profileAllowsRead && input.capabilitiesOffered === true) {
@@ -685,7 +686,11 @@ export function threadsToolOperations(input: {
   ) {
     operations.push("search");
   }
-  if (input.profileAllowsRead && input.extendedLifecycleOffered === true && input.mode === "code") {
+  if (
+    input.profileAllowsRead &&
+    input.extendedLifecycleOffered === true &&
+    input.mode === THREAD_ROUTE.checkout
+  ) {
     operations.push("worktree-status", "worktree-list");
   }
   if (input.profileAllowsRead && input.moveRequestOffered) operations.push("move");
@@ -693,11 +698,11 @@ export function threadsToolOperations(input: {
   if (input.messagingCarried && input.profileAllowsSend && writingLevel !== "plan") {
     operations.push("send", "acknowledge", "receipts");
   }
-  if (input.mode === "code" && input.plannerThread && input.profileAllowsBoard) {
+  if (input.mode === THREAD_ROUTE.checkout && input.plannerThread && input.profileAllowsBoard) {
     operations.push("board");
   }
   if (
-    (input.mode === "code" || input.mode === "work") &&
+    (input.mode === THREAD_ROUTE.checkout || input.mode === THREAD_ROUTE.folder) &&
     input.coordinatorLevel !== undefined &&
     input.coordinatorLevel !== "plan" &&
     input.profileAllowsStart === true
@@ -705,7 +710,7 @@ export function threadsToolOperations(input: {
     operations.push("start");
   }
   if (
-    input.mode === "code" &&
+    input.mode === THREAD_ROUTE.checkout &&
     input.workerOfCoordinator === true &&
     input.posture !== "plan" &&
     input.profileAllowsSend
@@ -732,7 +737,7 @@ export function threadsToolOperations(input: {
     }
   }
   if (
-    input.mode === "code" &&
+    input.mode === THREAD_ROUTE.checkout &&
     input.worktreeMoveOffered === true &&
     input.posture !== "plan" &&
     input.profileAllowsRead

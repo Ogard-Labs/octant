@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 import {
@@ -83,7 +84,7 @@ export function useThreadGoal(input: {
     input.enabled &&
     transport !== undefined &&
     threadId !== undefined &&
-    (mode === "work" || mode === "code");
+    (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout);
   const [supported, setSupported] = useState(true);
   const load = useCallback(async () => {
     if (transport === undefined || threadId === undefined)
@@ -220,14 +221,14 @@ export function useThreadGoal(input: {
     !enabled || status === "refused"
       ? "off"
       : status === "unsupported"
-        ? mode === "code"
+        ? mode === THREAD_ROUTE.checkout
           ? "off"
           : "unsupported"
         : held !== undefined
-          ? mode === "code" && goal === null
+          ? mode === THREAD_ROUTE.checkout && goal === null
             ? "off"
             : "ready"
-          : mode === "code"
+          : mode === THREAD_ROUTE.checkout
             ? "off"
             : resource.error !== undefined
               ? "unavailable"

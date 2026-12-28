@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   AgentRunAuthority,
   ThreadWithoutFolder,
@@ -39,7 +39,11 @@ function sourceThreadFor(
   options: LinkedThreadRuntimeOptions,
   command: LinkedThreadPromptPreviewCommand,
 ): ThreadWithoutFolder | undefined {
-  if (command.sourceScope.mode !== "chat" || command.targetScope.mode !== "chat") return undefined;
+  if (
+    command.sourceScope.mode !== THREAD_ROUTE.text ||
+    command.targetScope.mode !== THREAD_ROUTE.text
+  )
+    return undefined;
   if (
     command.sourceScope.hostId !== LOCAL_HOST_ID ||
     command.targetScope.hostId !== LOCAL_HOST_ID ||
@@ -88,7 +92,7 @@ export function createLinkedThreadRuntime(
   return new LinkedThreadService({
     creation: {
       create: async ({ authenticatedWindowId, preview, targets }) => {
-        if (preview.targetScope.mode !== "chat") {
+        if (preview.targetScope.mode !== THREAD_ROUTE.text) {
           return targets.map((target) => ({
             targetIndex: target.targetIndex,
             label: target.label,
@@ -211,7 +215,7 @@ export function createLinkedThreadRuntime(
         contextSnapshotId: command.contextSnapshotId,
         effectiveAuthorityDigest: "linked-thread-review-read-only-v1",
         hostId: LOCAL_HOST_ID,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         ...(resolved.source.projectId === undefined
           ? {}
           : { projectId: resolved.source.projectId }),

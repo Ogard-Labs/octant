@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CanvasInventoryEntry, ThreadWithoutFolder, ProjectId } from "@octant/contracts";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 
@@ -61,7 +62,11 @@ export function classifyThreadOwnedCanvasTab(input: {
   readonly canvas: { readonly projectId: ProjectId | null } | undefined;
   readonly thread: { readonly lifecycle: ThreadWithoutFolder["lifecycle"] } | undefined;
 }): ThreadOwnedCanvasTabAuthority {
-  if (input.mode !== "chat" || input.canvas === undefined || input.canvas.projectId !== null) {
+  if (
+    input.mode !== THREAD_ROUTE.text ||
+    input.canvas === undefined ||
+    input.canvas.projectId !== null
+  ) {
     return "unavailable-canvas";
   }
   return folderlessThreadHoldsCanvas(input.thread) ? "bound" : "unavailable-thread";

@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { useContext, useEffect, useMemo, useState } from "react";
 import "../agents/agent-hierarchy.css";
@@ -24,8 +26,8 @@ export interface CoordinatorWorker {
 /** The window's pending-request reader and answer clients; the clock is the component's own. */
 export type CoordinatorWorkerRequestSource = Omit<PendingRequestRowsSource, "now">;
 
-const CODE_MODE = ["code"] as const;
-const WORK_MODE = ["work"] as const;
+const CODE_MODE = [THREAD_ROUTE.checkout] as const;
+const WORK_MODE = [THREAD_ROUTE.folder] as const;
 
 /** The requests whose card names a permission; the rest ask a question. */
 const APPROVAL_KINDS: ReadonlySet<ThreadPendingRequest["kind"]> = new Set([
@@ -43,7 +45,7 @@ const APPROVAL_KINDS: ReadonlySet<ThreadPendingRequest["kind"]> = new Set([
 function isWorkerRequest(
   request: ThreadPendingRequest,
   workers: ReadonlyMap<string, string>,
-  mode: "code" | "work",
+  mode: FolderBoundRoute,
 ): boolean {
   return (
     request.mode === mode && request.kind !== "decision" && workers.has(String(request.threadId))
@@ -59,18 +61,18 @@ function isWorkerRequest(
  * the worker answers. The coordinator agent has no part in it.
  */
 export function CoordinatorWorkerRequests(props: {
-  readonly mode?: "code" | "work";
+  readonly mode?: FolderBoundRoute;
   readonly source: CoordinatorWorkerRequestSource;
   readonly workers: ReadonlyArray<CoordinatorWorker>;
   readonly onOpenWorker: (worker: CoordinatorWorker) => void;
 }) {
-  const mode = props.mode ?? "code";
+  const mode = props.mode ?? THREAD_ROUTE.checkout;
   // The thread already says its host connection is lost; the region keeps the
   // request in view and offers no answer, as a child run's request does.
   const connectionLost = useContext(ThreadConnectionLostContext);
   const now = useMinuteTick().getTime();
   const source = useMemo<PendingRequestRowsSource>(
-    () => ({ ...props.source, modes: mode === "work" ? WORK_MODE : CODE_MODE, now }),
+    () => ({ ...props.source, modes: mode === THREAD_ROUTE.folder ? WORK_MODE : CODE_MODE, now }),
     [props.source, mode, now],
   );
   const { rows, answer } = usePendingRequestRows(source);
@@ -173,16 +175,16 @@ const LEFT_THE_LIST = "No longer waiting: answered elsewhere or its turn ended";
  * coordinator agent has no part in it.
  */
 export function CoordinatorWorkerAskRows(props: {
-  readonly mode?: "code" | "work";
+  readonly mode?: FolderBoundRoute;
   readonly source: CoordinatorWorkerRequestSource;
   readonly workers: ReadonlyArray<CoordinatorWorker>;
   readonly onOpenWorker: (worker: CoordinatorWorker) => void;
 }) {
-  const mode = props.mode ?? "code";
+  const mode = props.mode ?? THREAD_ROUTE.checkout;
   const connectionLost = useContext(ThreadConnectionLostContext);
   const now = useMinuteTick().getTime();
   const source = useMemo<PendingRequestRowsSource>(
-    () => ({ ...props.source, modes: mode === "work" ? WORK_MODE : CODE_MODE, now }),
+    () => ({ ...props.source, modes: mode === THREAD_ROUTE.folder ? WORK_MODE : CODE_MODE, now }),
     [props.source, mode, now],
   );
   const { rows, answer } = usePendingRequestRows(source);

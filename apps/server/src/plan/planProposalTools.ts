@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeProviderProposedPlan,
   decodeThreadPlanId,
@@ -61,7 +63,7 @@ export interface PlanProposalHostPortOptions {
 }
 
 export interface PlanProposalToolOptions extends PlanProposalHostPortOptions {
-  readonly mode?: "code" | "work";
+  readonly mode?: FolderBoundRoute;
 }
 
 function isPlanLayoutOrPrintable(character: string): boolean {
@@ -375,7 +377,7 @@ export function createPlanProposalHostPort(
 export function createPlanProposalTools(options: PlanProposalToolOptions): AppManagedToolSet {
   const port: PlatformToolHostPort = {
     turn: {
-      mode: options.mode ?? "code",
+      mode: options.mode ?? THREAD_ROUTE.checkout,
       inPlan: () => options.readPosture() === "plan",
       fullAccess: () => options.readPosture() === "full-access",
       allowed: () => true,

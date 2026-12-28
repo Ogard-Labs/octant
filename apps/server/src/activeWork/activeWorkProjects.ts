@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectSummary } from "@octant/contracts/projects";
 
 /**
@@ -33,7 +34,10 @@ export function createActiveWorkProjects<T extends StoredProject>(sources: {
   readonly bootstrap: () => Promise<{ readonly active: ReadonlyArray<ProjectSummary> }>;
   readonly now?: () => number;
 }): () => Promise<
-  ReadonlyMap<string, T | (T & Pick<ProjectSummary & { type: "code" }, "connectedRepository">)>
+  ReadonlyMap<
+    string,
+    T | (T & Pick<ProjectSummary & { type: typeof THREAD_ROUTE.checkout }, "connectedRepository">)
+  >
 > {
   const now = sources.now ?? Date.now;
   let repositories:
@@ -56,7 +60,7 @@ export function createActiveWorkProjects<T extends StoredProject>(sources: {
         at,
         byProject: new Map(
           active.flatMap((project) =>
-            project.type === "code" && project.connectedRepository !== undefined
+            project.type === THREAD_ROUTE.checkout && project.connectedRepository !== undefined
               ? [[String(project.id), project.connectedRepository] as const]
               : [],
           ),

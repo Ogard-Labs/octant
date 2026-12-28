@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ThreadActivityEnvironment } from "../threadActivity/ThreadActivityEnvironment";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type {
@@ -108,7 +108,10 @@ const ShipPanel = lazy(() =>
 import type { PullCodeBranchOutcome } from "../code/pullCodeBranch";
 import type { CodeBranchPreviewOutcome, SwitchCodeBranchOutcome } from "../code/switchCodeBranch";
 
-type CheckoutWorkspaceTab = Extract<WorkspaceTab, { readonly mode: "code" }> & {
+type CheckoutWorkspaceTab = Extract<
+  WorkspaceTab,
+  { readonly mode: typeof THREAD_ROUTE.checkout }
+> & {
   readonly threadId: ThreadId;
 };
 
@@ -419,7 +422,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
       : prSnapshot?.projects.find((entry) => String(entry.projectId) === String(project.id));
   const projectConnectedToGithub =
     prConnection?.kind === "connected" ||
-    (project?.type === "code" && project.connectedRepository !== undefined);
+    (project?.type === THREAD_ROUTE.checkout && project.connectedRepository !== undefined);
   const prFreshness =
     prSnapshot === undefined || project === undefined
       ? undefined
@@ -621,7 +624,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
     props.onMoveToProject !== undefined &&
     (props.projects ?? []).some(
       (candidate) =>
-        candidate.type === "code" &&
+        candidate.type === THREAD_ROUTE.checkout &&
         candidate.lifecycle === "active" &&
         String(candidate.id) !== String(project.id),
     );
@@ -652,7 +655,9 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
   const folderSummary = codeWorkingFolderLabel(observed, plainFolder);
   const folderPath =
     readyObservation?.worktreeRoot ??
-    (plainFolder && project?.type === "code" ? project.binding.canonicalRoot : undefined);
+    (plainFolder && project?.type === THREAD_ROUTE.checkout
+      ? project.binding.canonicalRoot
+      : undefined);
   const canChangeFolder =
     workingDirectory !== undefined && folderVersion !== undefined && props.onExecute !== undefined;
   // Applying a working folder re-reads the checkout without the old facts, so
@@ -724,7 +729,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
         value=""
       />
     );
-  const extraFolders = project?.type === "code" ? project.extraFolders : undefined;
+  const extraFolders = project?.type === THREAD_ROUTE.checkout ? project.extraFolders : undefined;
   const folderNote = folderUnavailable ? "Working folder unavailable" : folderSummary;
   const folderRows: ReadonlyArray<ReactNode> = [
     moveToProjectAvailable ? (
@@ -782,7 +787,9 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
       <CheckoutPaths
         key="paths"
         observation={readyObservation}
-        projectRoot={project?.type === "code" ? project.binding.canonicalRoot : undefined}
+        projectRoot={
+          project?.type === THREAD_ROUTE.checkout ? project.binding.canonicalRoot : undefined
+        }
       />
     ),
     (extraFolders?.length ?? 0) === 0 ? null : (
@@ -933,7 +940,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
             )}
           </>
         }
-        mode="code"
+        mode={THREAD_ROUTE.checkout}
         open={environmentOpen}
         openIn={openIn}
         running={
@@ -971,7 +978,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
             {props.automationClient === undefined || project === undefined ? null : (
               <EnvironmentRoutines
                 client={props.automationClient}
-                mode="code"
+                mode={THREAD_ROUTE.checkout}
                 {...(props.onOpenRoutine === undefined
                   ? {}
                   : { onOpenRoutine: props.onOpenRoutine })}

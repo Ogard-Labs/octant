@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
 
@@ -15,7 +16,7 @@ export function canOpenActiveWork(
   host: { readonly hostId: string },
   row: Pick<ActiveWorkRow, "mode">,
 ): boolean {
-  return host.hostId === String(LOCAL_HOST_ID) || row.mode === "code";
+  return host.hostId === String(LOCAL_HOST_ID) || row.mode === THREAD_ROUTE.checkout;
 }
 
 /** Opens a row as its sidebar row would; a subagent opens the thread it works for. */

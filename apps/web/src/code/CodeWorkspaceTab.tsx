@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryProposalPrompt";
@@ -36,7 +37,7 @@ import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverP
 import { useCloudMachineProjectWakeStatus } from "../projects/useCloudMachineProjectWake";
 import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
 
-type CodeWorkspaceTab = Extract<WorkspaceTab, { readonly mode: "code" }>;
+type CodeWorkspaceTab = Extract<WorkspaceTab, { readonly mode: typeof THREAD_ROUTE.checkout }>;
 
 const CodeWorkspace = lazy(() =>
   import("./CodeWorkspace").then((module) => ({ default: module.CodeWorkspace })),
@@ -118,7 +119,7 @@ export default function CodeWorkspaceTab(props: {
       contextCheckout === undefined &&
       view !== undefined &&
       view.checkout.availability === "unavailable" &&
-      props.project?.type === "code",
+      props.project?.type === THREAD_ROUTE.checkout,
     project: props.project,
     threadId: view?.thread.id,
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),

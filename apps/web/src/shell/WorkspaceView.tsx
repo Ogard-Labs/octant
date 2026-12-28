@@ -1,5 +1,5 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import { THREAD_ROUTES, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { type FolderBoundRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import type { AskPresentationState } from "@octant/theme/status-presentation";
 import "../styles/project-conversation.css";
 import { localDocumentBinding } from "./writtenDocuments";
@@ -393,10 +393,18 @@ type CodeWorkspaceProps = import("../code/CodeWorkspace").CodeWorkspaceProps;
  * the turn arrives; it is spent with the jump.
  */
 export type RevealedThreadTurn = (
-  | { readonly mode: "chat"; readonly threadId: ThreadId; readonly turnId: FolderlessTurnId }
-  | { readonly mode: "work"; readonly threadId: ThreadId; readonly turnId: FolderTurnId }
   | {
-      readonly mode: "code";
+      readonly mode: typeof THREAD_ROUTE.text;
+      readonly threadId: ThreadId;
+      readonly turnId: FolderlessTurnId;
+    }
+  | {
+      readonly mode: typeof THREAD_ROUTE.folder;
+      readonly threadId: ThreadId;
+      readonly turnId: FolderTurnId;
+    }
+  | {
+      readonly mode: typeof THREAD_ROUTE.checkout;
       readonly threadId: ThreadId;
       readonly operationId: CodeOperationId;
     }
@@ -635,7 +643,7 @@ export interface WorkspaceViewProps {
   };
   readonly onDockResearch?: (request: {
     readonly threadId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
   }) => void;
   /** Opens the Agents tool; with a run id, on that subagent. */
   readonly onOpenAgents?: (runId?: string) => void;
@@ -695,7 +703,7 @@ export interface WorkspaceViewProps {
    */
   readonly onOpenLink?: (request: {
     readonly threadId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly paneId: PaneId;
     readonly url: string;
   }) => void;
@@ -966,7 +974,7 @@ export interface WorkspaceViewProps {
     readonly threadTitle: string;
   }) => void;
   readonly onEnsureDefaultProject?: (
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ) => Promise<{ readonly projectId: ProjectId; readonly name: string } | undefined>;
   readonly onDraftCreating?: boolean;
   readonly onDraftError?: string;
@@ -1074,7 +1082,10 @@ export function WorkspaceView(props: WorkspaceViewProps) {
       ) {
         discardNewTaskDraftForPane(newTaskDrafts, surface.mode, String(paneId));
       }
-      if (surface?.kind === "project" && (surface.mode === "chat" || surface.mode === "work")) {
+      if (
+        surface?.kind === "project" &&
+        (surface.mode === THREAD_ROUTE.text || surface.mode === THREAD_ROUTE.folder)
+      ) {
         const stillOpenElsewhere =
           collectProjectOverviews(props.workspace).filter(
             (overview) =>
@@ -1451,7 +1462,8 @@ function SurfaceLinkActionsProvider(props: {
       ? String(props.surface.threadId)
       : undefined;
   const mode =
-    "mode" in props.surface && (props.surface.mode === "work" || props.surface.mode === "code")
+    "mode" in props.surface &&
+    (props.surface.mode === THREAD_ROUTE.folder || props.surface.mode === THREAD_ROUTE.checkout)
       ? props.surface.mode
       : undefined;
   const value = useMemo(() => {
@@ -1477,7 +1489,7 @@ function SurfaceLinkActionsProvider(props: {
         ? undefined
         : {
             openCitedFile: (file: CitedFile) =>
-              onOpenCitedFile(String(terminalThreadId), file, "code"),
+              onOpenCitedFile(String(terminalThreadId), file, THREAD_ROUTE.checkout),
           },
     [onOpenCitedFile, terminalThreadId],
   );
@@ -1555,7 +1567,7 @@ function taskAccessFor(
   props: WorkspaceViewProps,
 ): TaskAccessContextValue | undefined {
   const thread = outsideContentFor(surface, props.contextClient);
-  if (thread === undefined || thread.mode === "chat") return undefined;
+  if (thread === undefined || thread.mode === THREAD_ROUTE.text) return undefined;
   try {
     return {
       client: thread.client,
@@ -1796,7 +1808,7 @@ function coordinatorWorkersSourceFor(
   tab: WorkspaceTab,
   props: WorkspaceViewProps,
 ): CoordinatorWorkersSource | undefined {
-  if (tab.kind !== "thread" || tab.mode !== "code") return undefined;
+  if (tab.kind !== "thread" || tab.mode !== THREAD_ROUTE.checkout) return undefined;
   if ("hostId" in tab && tab.hostId !== undefined) return undefined;
   const threads = props.checkoutThreadController.navigation ?? [];
   const coordinator = threads.find((thread) => String(thread.threadId) === String(tab.threadId));
@@ -1833,7 +1845,7 @@ function WorkerEscalations({
 function workerEscalationsFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
   if (
     surface.kind !== "thread" ||
-    surface.mode !== "code" ||
+    surface.mode !== THREAD_ROUTE.checkout ||
     props.workerRequestSource === undefined
   )
     return null;
@@ -1862,7 +1874,7 @@ function coordinatorWorkerRequestsFor(
 ): ReactNode {
   if (
     surface.kind !== "thread" ||
-    surface.mode !== "code" ||
+    surface.mode !== THREAD_ROUTE.checkout ||
     props.workerRequestSource === undefined
   )
     return null;
@@ -1884,7 +1896,11 @@ function coordinatorWorkerRequestsFor(
  * them.
  */
 function coordinatorWorkerAsksFor(tab: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
-  if (tab.kind !== "thread" || tab.mode !== "code" || props.workerRequestSource === undefined)
+  if (
+    tab.kind !== "thread" ||
+    tab.mode !== THREAD_ROUTE.checkout ||
+    props.workerRequestSource === undefined
+  )
     return undefined;
   if ("hostId" in tab && tab.hostId !== undefined) return undefined;
   const coordinator = coordinatorWorkersFor(String(tab.threadId), props);
@@ -2009,9 +2025,9 @@ function renderTab(
           key={tab.id}
           tab={tab}
           moveServer={
-            threadMoveEnvironmentFor(props, "code").isThisComputer &&
+            threadMoveEnvironmentFor(props, THREAD_ROUTE.checkout).isThisComputer &&
             tab.kind === "thread" &&
-            tab.mode === "code"
+            tab.mode === THREAD_ROUTE.checkout
               ? props.projectServerUrl
               : undefined
           }
@@ -2094,7 +2110,7 @@ function projectDestinations(
   props: WorkspaceViewProps,
 ) {
   if (
-    (project.type !== "code" && project.type !== "work") ||
+    (project.type !== THREAD_ROUTE.checkout && project.type !== THREAD_ROUTE.folder) ||
     project.lifecycle !== "active" ||
     props.onOpenProjectDestination === undefined
   )
@@ -2125,7 +2141,7 @@ function projectViewsFor(surface: WorkspaceTab, props: WorkspaceViewProps) {
   }
   if (
     surface.kind === "thread" &&
-    surface.mode === "work" &&
+    surface.mode === THREAD_ROUTE.folder &&
     props.workProjectConversationIds?.some((id) => String(id) === String(surface.threadId)) === true
   ) {
     const thread = props.folderThreads?.find(
@@ -2143,7 +2159,7 @@ function projectViewsFor(surface: WorkspaceTab, props: WorkspaceViewProps) {
   }
   if (
     surface.kind !== "thread" ||
-    surface.mode !== "code" ||
+    surface.mode !== THREAD_ROUTE.checkout ||
     props.checkoutThreadController.bootstrap?.projectConversationIds?.some(
       (id) => String(id) === String(surface.threadId),
     ) !== true
@@ -2205,14 +2221,14 @@ function renderCodeTab(
     instances: props.providerController.instances,
     observedByInstance: props.providerController.observedByInstance,
     chosen: chosenAutoReviewer({
-      project: project?.type === "code" ? project : undefined,
+      project: project?.type === THREAD_ROUTE.checkout ? project : undefined,
       settings: checkoutThreadController.bootstrap?.settings,
     }),
     shieldModel: checkoutThreadController.bootstrap?.settings.shieldModel,
   });
   const harnessAutoReviewSupported = autoReview?.status === "reviewer" ? true : undefined;
   const strictDefault = resolveStrict({
-    project: project?.type === "code" ? project : undefined,
+    project: project?.type === THREAD_ROUTE.checkout ? project : undefined,
     settings: checkoutThreadController.bootstrap?.settings,
   });
   const coordinatorProposals = coordinatorProposalsFor(
@@ -2225,7 +2241,7 @@ function renderCodeTab(
   const coordinatorWorkers = coordinatorWorkersSourceFor(tab, props);
   const projectConversation =
     tab.kind === "thread" &&
-    tab.mode === "code" &&
+    tab.mode === THREAD_ROUTE.checkout &&
     props.checkoutThreadController.bootstrap?.projectConversationIds?.includes(tab.threadId) ===
       true;
   if (projectConversation && project?.lifecycle !== "active") {
@@ -2330,7 +2346,7 @@ function renderCodeTab(
     >
       <CodeWorkspaceTab
         transfer={transfer}
-        {...(props.revealTurn?.mode === "code" &&
+        {...(props.revealTurn?.mode === THREAD_ROUTE.checkout &&
         String(props.revealTurn.threadId) === String(tab.threadId)
           ? {
               revealOperationId: props.revealTurn.operationId,
@@ -2387,7 +2403,7 @@ function renderCodeTab(
           ? {}
           : {
               onOpenCitedFile: (file: CitedFile) =>
-                props.onOpenCitedFile?.(String(tab.threadId), file, "code"),
+                props.onOpenCitedFile?.(String(tab.threadId), file, THREAD_ROUTE.checkout),
             })}
         onOpenSurface={(kind, options) =>
           options?.terminalId === undefined
@@ -2419,7 +2435,7 @@ function renderCodeTab(
         {...(autoReview === undefined ? {} : { autoReview })}
         {...(project === undefined ? {} : { project })}
         {...(props.projectClient === undefined ? {} : { projectClient: props.projectClient })}
-        {...(project?.type === "code" && (project.extraFolders ?? []).length > 0
+        {...(project?.type === THREAD_ROUTE.checkout && (project.extraFolders ?? []).length > 0
           ? { projectExtraFolders: project.extraFolders?.map((folder) => folder.canonicalRoot) }
           : {})}
         {...(props.canvasClient === undefined ? {} : { canvasClient: props.canvasClient })}
@@ -2456,13 +2472,13 @@ function renderCodeTab(
               onCanvasReferencesObserved: (
                 threadId: string,
                 cards: ReadonlyArray<CanvasThreadReferenceCard>,
-              ) => props.onCanvasReferencesObserved?.("code", threadId, cards),
+              ) => props.onCanvasReferencesObserved?.(THREAD_ROUTE.checkout, threadId, cards),
             })}
         {...(props.onThreadHandedOff === undefined
           ? {}
           : {
               onThreadHandedOff: (threadId: string, outcome: ThreadHandOffOutcome) =>
-                props.onThreadHandedOff?.(threadId, outcome, "code"),
+                props.onThreadHandedOff?.(threadId, outcome, THREAD_ROUTE.checkout),
             })}
         {...(openProviderSettings === undefined ? {} : { onOpenSettings: openProviderSettings })}
       />
@@ -2525,7 +2541,7 @@ function renderCodeTab(
   // "Browser is active" card beside every surface of one thread. Git keeps
   // the thread's Environment: opened in the thread's place, it otherwise
   // left the Environment panel beside it empty.
-  if ((tab.kind !== "thread" || tab.mode !== "code") && tab.kind !== "code-git") {
+  if ((tab.kind !== "thread" || tab.mode !== THREAD_ROUTE.checkout) && tab.kind !== "code-git") {
     return (
       <CodeWorkspaceErrorBoundary key={tab.id}>
         <div className="checkout-environment checkout-environment--surface">
@@ -2555,13 +2571,13 @@ function renderCodeTab(
             : { onComputerUseSessionChange: props.onComputerUseSessionChange })}
           {...threadBrowserReveal(props.onRevealBrowserActivity, paneId, String(tab.threadId))}
           {...threadBrowserPreview(props, paneId, String(tab.threadId))}
-          {...threadBrowserPageCards(props, paneId, "code", String(tab.threadId))}
+          {...threadBrowserPageCards(props, paneId, THREAD_ROUTE.checkout, String(tab.threadId))}
           threadId={tab.threadId as never}
         >
           <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
             <CheckoutEnvironment
               active={paneIsActive(props, paneId)}
-              threadMove={{ ...threadMoveEnvironmentFor(props, "code"), transfer }}
+              threadMove={{ ...threadMoveEnvironmentFor(props, THREAD_ROUTE.checkout), transfer }}
               observe={checkoutThreadController.conversationHistory === "loaded"}
               checkoutAvailability={checkoutAvailability}
               {...(props.environmentDockOpen === undefined
@@ -2641,7 +2657,7 @@ function renderCodeTab(
                 : {
                     onMoveToProject: () =>
                       props.onRequestMoveToProject?.({
-                        mode: "code",
+                        mode: THREAD_ROUTE.checkout,
                         threadId: String(tab.threadId),
                         title: tab.title,
                         projectId: String(project.id),
@@ -2755,7 +2771,7 @@ function renderCodeTab(
                       const contextId = await openDedicatedBrowserContext(
                         browserAutomationClient,
                         browserThreadId,
-                        "code",
+                        THREAD_ROUTE.checkout,
                         {
                           allowedOrigin: target.allowedOrigin,
                           url: String(target.url),
@@ -2858,7 +2874,10 @@ function renderNonCodeTab(
   // start surface so a split or restored fallback never sends the reader
   // through a second "Start a thread" screen before reaching the real
   // composer; Chat's own welcome (below) is the same column.
-  if (tab.kind === "welcome" && (tab.mode === "code" || tab.mode === "work")) {
+  if (
+    tab.kind === "welcome" &&
+    (tab.mode === THREAD_ROUTE.checkout || tab.mode === THREAD_ROUTE.folder)
+  ) {
     return renderNonCodeTab(
       newThreadTab(props, tab.mode, tab.id),
       props,
@@ -2870,7 +2889,7 @@ function renderNonCodeTab(
   }
   if (tab.kind === "draft-thread") {
     const pairedComputerStart =
-      tab.mode === "code" ? props.renderPairedComputerCodeStart?.() : undefined;
+      tab.mode === THREAD_ROUTE.checkout ? props.renderPairedComputerCodeStart?.() : undefined;
     if (pairedComputerStart !== undefined) return pairedComputerStart;
     const rawDraftProjectId = tab.projectId ?? props.draftProjectSelection?.[tab.mode];
     const draftProject =
@@ -2981,7 +3000,7 @@ function renderNonCodeTab(
           props.draftStartFrom.projectId === String(draftProjectId)
             ? { startFromOpen: true }
             : {})}
-          {...(props.draftCoordinator === undefined || tab.mode !== "code"
+          {...(props.draftCoordinator === undefined || tab.mode !== THREAD_ROUTE.checkout
             ? {}
             : { coordinator: props.draftCoordinator })}
           {...(props.onDraftCoordinate === undefined
@@ -3105,13 +3124,13 @@ function renderNonCodeTab(
       </NewThreadDraftScope>
     );
   }
-  if (tab.kind === "thread" && tab.mode === "chat") {
+  if (tab.kind === "thread" && tab.mode === THREAD_ROUTE.text) {
     return (
       <FolderlessWorkspaceHost
         {...(props.projectClient === undefined
           ? {}
           : { memoryProposalClient: props.projectClient })}
-        threadMove={threadMoveEnvironmentFor(props, "chat")}
+        threadMove={threadMoveEnvironmentFor(props, THREAD_ROUTE.text)}
         {...(props.onCreateProject === undefined ? {} : { onCreateProject: props.onCreateProject })}
         folderlessThreadClient={props.folderlessThreadClient}
         folderlessThreadReadCursorStore={props.folderlessThreadReadCursorStore}
@@ -3150,7 +3169,7 @@ function renderNonCodeTab(
         projects={props.projects}
         tab={tab}
         providerController={props.providerController}
-        {...(props.revealTurn?.mode === "chat" &&
+        {...(props.revealTurn?.mode === THREAD_ROUTE.text &&
         String(props.revealTurn.threadId) === String(tab.threadId)
           ? {
               revealTurnId: props.revealTurn.turnId,
@@ -3186,13 +3205,13 @@ function renderNonCodeTab(
           ? {}
           : {
               onOpenCitedFile: (file: CitedFile) =>
-                props.onOpenCitedFile?.(String(tab.threadId), file, "chat"),
+                props.onOpenCitedFile?.(String(tab.threadId), file, THREAD_ROUTE.text),
             })}
         {...(props.onCanvasReferencesObserved === undefined
           ? {}
           : {
               onCanvasReferencesObserved: (threadId, cards) =>
-                props.onCanvasReferencesObserved?.("chat", threadId, cards),
+                props.onCanvasReferencesObserved?.(THREAD_ROUTE.text, threadId, cards),
             })}
         {...(props.onThreadHandedOff === undefined
           ? {}
@@ -3205,7 +3224,7 @@ function renderNonCodeTab(
       />
     );
   }
-  if (tab.kind === "thread" && tab.mode === "work") {
+  if (tab.kind === "thread" && tab.mode === THREAD_ROUTE.folder) {
     const folderThreadClient = props.folderThreadClient;
     if (folderThreadClient === undefined) {
       return (
@@ -3287,7 +3306,7 @@ function renderNonCodeTab(
           )}
           {props.workerRequestSource === undefined || workWorkersList.length === 0 ? null : (
             <CoordinatorWorkerRequests
-              mode="work"
+              mode={THREAD_ROUTE.folder}
               onOpenWorker={(worker) => openWorkWorker(worker.threadId, worker.title)}
               source={props.workerRequestSource}
               workers={workWorkersList}
@@ -3304,7 +3323,7 @@ function renderNonCodeTab(
         {props.workerRequestSource === undefined || workWorkersList.length === 0 ? null : (
           <Suspense fallback={null}>
             <CoordinatorWorkerAskRows
-              mode="work"
+              mode={THREAD_ROUTE.folder}
               onOpenWorker={(worker) => openWorkWorker(worker.threadId, worker.title)}
               source={props.workerRequestSource}
               workers={workWorkersList}
@@ -3318,7 +3337,7 @@ function renderNonCodeTab(
         key={tab.id}
         threadId={String(tab.threadId)}
         moveServer={
-          threadMoveEnvironmentFor(props, "work").isThisComputer
+          threadMoveEnvironmentFor(props, THREAD_ROUTE.folder).isThisComputer
             ? props.projectServerUrl
             : undefined
         }
@@ -3328,7 +3347,7 @@ function renderNonCodeTab(
           <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
             <FolderEnvironment
               active={paneIsActive(props, paneId)}
-              threadMove={{ ...threadMoveEnvironmentFor(props, "work"), transfer }}
+              threadMove={{ ...threadMoveEnvironmentFor(props, THREAD_ROUTE.folder), transfer }}
               {...(props.environmentDockOpen === undefined
                 ? {}
                 : { environmentOpen: props.environmentDockOpen })}
@@ -3382,7 +3401,12 @@ function renderNonCodeTab(
                   String(tab.threadId),
                 )}
                 {...threadBrowserPreview(props, paneId, String(tab.threadId))}
-                {...threadBrowserPageCards(props, paneId, "work", String(tab.threadId))}
+                {...threadBrowserPageCards(
+                  props,
+                  paneId,
+                  THREAD_ROUTE.folder,
+                  String(tab.threadId),
+                )}
                 threadId={tab.threadId as never}
               >
                 <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
@@ -3391,7 +3415,7 @@ function renderNonCodeTab(
                     {...(isWorkProjectConversation ? { projectConversation: true } : {})}
                     projects={props.projects}
                     {...(props.workDefaultStrict === true ? { workDefaultStrict: true } : {})}
-                    {...(props.revealTurn?.mode === "work" &&
+                    {...(props.revealTurn?.mode === THREAD_ROUTE.folder &&
                     String(props.revealTurn.threadId) === String(tab.threadId)
                       ? {
                           revealTurnId: props.revealTurn.turnId,
@@ -3431,7 +3455,11 @@ function renderNonCodeTab(
                       ? {}
                       : {
                           onCanvasReferencesObserved: (threadId, cards) =>
-                            props.onCanvasReferencesObserved?.("work", threadId, cards),
+                            props.onCanvasReferencesObserved?.(
+                              THREAD_ROUTE.folder,
+                              threadId,
+                              cards,
+                            ),
                         })}
                     {...(props.imageGenerationClient === undefined
                       ? {}
@@ -3452,7 +3480,11 @@ function renderNonCodeTab(
                       ? {}
                       : {
                           onOpenCitedFile: (file: CitedFile) =>
-                            props.onOpenCitedFile?.(String(tab.threadId), file, "work"),
+                            props.onOpenCitedFile?.(
+                              String(tab.threadId),
+                              file,
+                              THREAD_ROUTE.folder,
+                            ),
                         })}
                     {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
                     {...(props.projectServerUrl === undefined
@@ -3543,9 +3575,9 @@ function renderNonCodeTab(
     const liveCanvas = props.canvasRevisionsById?.get(String(tab.canvasId));
     // The Canvas's mode is its owning thread's, so its picker is that mode's.
     const canvasProviderGroups = {
-      chat: props.chatProviderGroups,
-      work: props.workProviderGroups,
-      code: props.codeProviderGroups,
+      [THREAD_ROUTE.text]: props.chatProviderGroups,
+      [THREAD_ROUTE.folder]: props.workProviderGroups,
+      [THREAD_ROUTE.checkout]: props.codeProviderGroups,
     }[tab.mode];
     const agentEditing =
       liveCanvas !== undefined && props.runningThreadIds?.has(liveCanvas.originThreadId) === true;
@@ -3584,7 +3616,7 @@ function renderNonCodeTab(
             : { onStartPlanTask: props.onStartPlanTask })}
           {...(canvasProviderGroups === undefined ? {} : { providerGroups: canvasProviderGroups })}
           onOpenCanvas={props.onOpenCanvas}
-          {...(props.onOpenCitedFile === undefined || tab.mode === "chat"
+          {...(props.onOpenCitedFile === undefined || tab.mode === THREAD_ROUTE.text
             ? {}
             : {
                 onOpenProjectFile: (threadId, path) =>
@@ -3618,7 +3650,7 @@ function renderNonCodeTab(
               String(tab.threadId),
               reason === "no-tool-transport" ? "provider" : "access",
             );
-            if (tab.mode === "code") {
+            if (tab.mode === THREAD_ROUTE.checkout) {
               const thread = props.checkoutThreadController.bootstrap?.threads.find(
                 (candidate) => String(candidate.id) === String(tab.threadId),
               );
@@ -3627,7 +3659,7 @@ function renderNonCodeTab(
                 thread?.title ?? "Thread",
                 thread?.projectId,
               );
-            } else if (tab.mode === "work") {
+            } else if (tab.mode === THREAD_ROUTE.folder) {
               const thread = props.folderThreads?.find(
                 (candidate) => String(candidate.id) === String(tab.threadId),
               );
@@ -3723,7 +3755,7 @@ function renderNonCodeTab(
                   ),
                 },
               })}
-          {...(project.type === "code"
+          {...(project.type === THREAD_ROUTE.checkout
             ? { reviewFlowsSettings: props.checkoutThreadController }
             : {})}
           {...(props.spendCeilingClient === undefined
@@ -3744,7 +3776,7 @@ function renderNonCodeTab(
           {...(props.onNewThreadInProject === undefined || project.lifecycle !== "active"
             ? {}
             : { onNewThread: () => props.onNewThreadInProject?.(project.id) })}
-          {...(project.type === "chat"
+          {...(project.type === THREAD_ROUTE.text
             ? {
                 chatOverview: (
                   <NewTaskDraftScopeContext.Provider value={`chat-overview:${String(project.id)}`}>
@@ -3816,7 +3848,7 @@ function renderNonCodeTab(
                 ),
               }
             : {})}
-          {...(project.type === "code" && availability?.status !== "unavailable"
+          {...(project.type === THREAD_ROUTE.checkout && availability?.status !== "unavailable"
             ? {
                 codeOverview: (
                   <CodeOverview
@@ -3863,7 +3895,8 @@ function renderNonCodeTab(
                     {...(props.onChangeCodeNewThreadWorkspace === undefined
                       ? {}
                       : { onChangeNewThreadWorkspace: props.onChangeCodeNewThreadWorkspace })}
-                    {...(project.type !== "code" || project.newThreadWorkspace === undefined
+                    {...(project.type !== THREAD_ROUTE.checkout ||
+                    project.newThreadWorkspace === undefined
                       ? {}
                       : { newThreadWorkspace: project.newThreadWorkspace })}
                     {...(props.onDraftCreating === undefined
@@ -3879,7 +3912,7 @@ function renderNonCodeTab(
                 ),
               }
             : {})}
-          {...(project.type === "work"
+          {...(project.type === THREAD_ROUTE.folder
             ? {
                 workOverview: (
                   <WorkProjectOverviewSlot
@@ -3975,7 +4008,7 @@ function renderNonCodeTab(
                 ),
               }
             : {})}
-          {...(project.type === "work" && availability?.status !== "unavailable"
+          {...(project.type === THREAD_ROUTE.folder && availability?.status !== "unavailable"
             ? {
                 workPromotion: (
                   <WorkPromotionFlow
@@ -3984,7 +4017,8 @@ function renderNonCodeTab(
                     targetCodeProjectLabels={props.projects
                       .filter(
                         (candidate) =>
-                          candidate.type === "code" && candidate.lifecycle === "active",
+                          candidate.type === THREAD_ROUTE.checkout &&
+                          candidate.lifecycle === "active",
                       )
                       .map((candidate) => ({ id: candidate.id, name: candidate.name }))}
                     providerChoices={props.codeProviderChoices}
@@ -4093,7 +4127,11 @@ function renderNonCodeTab(
   // their home drafts, so what is left is Chat's welcome.
   return (
     <NewTaskDraftScopeContext.Provider value={`chat-welcome:${String(paneId)}`}>
-      <Suspense fallback={<NewThreadLoading className="draft-thread chat-welcome" mode="chat" />}>
+      <Suspense
+        fallback={
+          <NewThreadLoading className="draft-thread chat-welcome" mode={THREAD_ROUTE.text} />
+        }
+      >
         <FolderlessWelcome
           startsInBackground
           {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
@@ -4189,7 +4227,7 @@ class CodeWorkspaceErrorBoundary extends Component<
 }
 
 type ThreadBoundCodeTab =
-  | Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "code" }>
+  | Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: typeof THREAD_ROUTE.checkout }>
   | Extract<
       WorkspaceTab,
       {
@@ -4207,7 +4245,7 @@ type ThreadBoundCodeTab =
 function isCodeWorkspaceTab(tab: WorkspaceTab): tab is ThreadBoundCodeTab {
   if (tab.kind === "code-pr") return tab.threadId !== undefined;
   return (
-    (tab.kind === "thread" && tab.mode === "code") ||
+    (tab.kind === "thread" && tab.mode === THREAD_ROUTE.checkout) ||
     tab.kind === "code-file" ||
     tab.kind === "code-terminal" ||
     tab.kind === "code-test" ||
@@ -4228,7 +4266,12 @@ function coordinatorProposalsFor(
   checkoutThreadController: CheckoutThreadController,
   project: ProjectSummary | undefined,
 ): React.ReactNode {
-  if (tab.kind !== "thread" || tab.mode !== "code" || project?.type !== "code") return undefined;
+  if (
+    tab.kind !== "thread" ||
+    tab.mode !== THREAD_ROUTE.checkout ||
+    project?.type !== THREAD_ROUTE.checkout
+  )
+    return undefined;
   // A partial controller (tests, an early render) may hold no navigation yet.
   const coordinator = checkoutThreadController.navigation?.find(
     (item) => String(item.threadId) === String(tab.threadId) && item.coordinator === true,
@@ -4387,7 +4430,7 @@ function threadBrowserPreview(
 function threadBrowserPageCards(
   props: WorkspaceViewProps,
   paneId: PaneId,
-  mode: "code" | "work",
+  mode: FolderBoundRoute,
   threadId: string,
 ): Pick<ThreadActivityPictureInPictureProps, "browserPages" | "onShowBrowserPage"> {
   const browserPages = props.threadBrowserPages?.get(threadUtilityDockKey(mode, threadId));
@@ -4556,10 +4599,16 @@ interface FolderlessWorkspaceHostProps {
   /** Opens the Side Chat tab for a sidecar the host has already resolved. */
   readonly onOpenSideChat?: (sidecar: SideChatSidecar) => void;
   readonly projects: ReadonlyArray<ProjectSummary>;
-  readonly onCreateProject?: (mode: "chat", name: string) => Promise<ProjectId | undefined>;
+  readonly onCreateProject?: (
+    mode: typeof THREAD_ROUTE.text,
+    name: string,
+  ) => Promise<ProjectId | undefined>;
   readonly providerController: ProviderController;
-  readonly tab: Extract<WorkspaceTab, { kind: "thread"; mode: "chat" }>;
-  readonly threadId: Extract<WorkspaceTab, { kind: "thread"; mode: "chat" }>["threadId"];
+  readonly tab: Extract<WorkspaceTab, { kind: "thread"; mode: typeof THREAD_ROUTE.text }>;
+  readonly threadId: Extract<
+    WorkspaceTab,
+    { kind: "thread"; mode: typeof THREAD_ROUTE.text }
+  >["threadId"];
   /** Opens the Agents tool; with a run id, on that subagent. */
   readonly onOpenAgents?: (runId?: string) => void;
   readonly environmentOpen?: boolean;
@@ -4617,7 +4666,7 @@ function OrdinaryFolderlessWorkspace(
         observedByInstance: props.providerController.observedByInstance ?? new Map(),
         providerOrder,
         hiddenModels: props.providerController.defaults?.hiddenModels ?? [],
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
       }),
     [
       props.providerController.instances,
@@ -4744,13 +4793,13 @@ function OrdinaryFolderlessWorkspace(
                 : { onOpenSideChat: props.onOpenSideChat })}
               moveToProject={{
                 projects: props.projects.flatMap((project) =>
-                  project.type === "chat" && project.lifecycle === "active"
+                  project.type === THREAD_ROUTE.text && project.lifecycle === "active"
                     ? [{ id: project.id, name: project.name }]
                     : [],
                 ),
                 ...(createProject === undefined
                   ? {}
-                  : { onCreateProject: (name: string) => createProject("chat", name) }),
+                  : { onCreateProject: (name: string) => createProject(THREAD_ROUTE.text, name) }),
               }}
             />
           </Suspense>
@@ -4765,7 +4814,10 @@ function collectProjectOverviews(
 ): ReadonlyArray<ProjectOverviewDraftRef> {
   const found: ProjectOverviewDraftRef[] = [];
   visitWorkspacePanes(workspace, (_paneId, surface) => {
-    if (surface.kind === "project" && (surface.mode === "chat" || surface.mode === "work")) {
+    if (
+      surface.kind === "project" &&
+      (surface.mode === THREAD_ROUTE.text || surface.mode === THREAD_ROUTE.folder)
+    ) {
       found.push({ mode: surface.mode, projectId: String(surface.projectId) });
     }
   });
@@ -4805,7 +4857,7 @@ function findWorkspacePane(
   workspace: WorkspaceViewProps["workspace"],
   paneId: PaneId,
 ): WorkspacePane | undefined {
-  for (const mode of ["chat", "work", "code"] as const) {
+  for (const mode of THREAD_ROUTES) {
     const found = findPaneInLayout(workspace.layouts[mode], paneId);
     if (found !== undefined) return found;
   }
@@ -5134,32 +5186,32 @@ function SubagentTab(props: {
     );
   }
   const parent =
-    tab.mode === "code"
+    tab.mode === THREAD_ROUTE.checkout
       ? (view.checkoutThreadController.navigation ?? []).find(
           (thread) => String(thread.threadId) === parentId,
         )
       : undefined;
   const workParent =
-    tab.mode === "work"
+    tab.mode === THREAD_ROUTE.folder
       ? view.folderThreads?.find((thread) => String(thread.id) === parentId)
       : undefined;
   const parentTitle = parent?.title ?? workParent?.title;
   const openParent = (): void => {
-    if (tab.mode === "code") {
+    if (tab.mode === THREAD_ROUTE.checkout) {
       view.onOpenCheckoutThread(
         decodeThreadId(parentId),
         parentTitle ?? "Thread",
         parent?.projectId,
       );
-    } else if (tab.mode === "chat") {
+    } else if (tab.mode === THREAD_ROUTE.text) {
       view.onOpenFolderlessThread?.(decodeThreadId(parentId), parentTitle ?? "Thread");
     } else if (workParent !== undefined) {
       view.onOpenFolderThread?.(decodeThreadId(parentId), workParent.projectId, workParent.title);
     }
   };
   const canOpenParent =
-    tab.mode === "code" ||
-    (tab.mode === "chat" && view.onOpenFolderlessThread !== undefined) ||
+    tab.mode === THREAD_ROUTE.checkout ||
+    (tab.mode === THREAD_ROUTE.text && view.onOpenFolderlessThread !== undefined) ||
     (workParent !== undefined && view.onOpenFolderThread !== undefined);
   return (
     <Suspense fallback={<OctantEmpty state="loading" title="Loading agent" />}>
@@ -5170,7 +5222,7 @@ function SubagentTab(props: {
         title={tab.title}
         {...(parentTitle === undefined ? {} : { parentTitle })}
         {...(canOpenParent ? { onOpenParent: openParent } : {})}
-        {...(tab.mode !== "code" || view.onReviewSubagentChanges === undefined
+        {...(tab.mode !== THREAD_ROUTE.checkout || view.onReviewSubagentChanges === undefined
           ? {}
           : { onReviewChanges: view.onReviewSubagentChanges })}
         {...(view.nativeHarnessClient === undefined ? {} : { requests: view.nativeHarnessClient })}

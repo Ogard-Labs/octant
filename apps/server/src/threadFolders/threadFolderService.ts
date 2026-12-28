@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
   AggregateVersion,
@@ -698,12 +699,12 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     const nowIso = this.#clock();
     const items: Array<ThreadFolderCandidateThread & { readonly threadMode: ThreadRoute }> = [];
 
-    if (mode === "code") {
+    if (mode === THREAD_ROUTE.checkout) {
       const openThreads = this.#persistence
         .readThreadsWithCheckout()
         .filter((thread) => thread.lifecycle !== "archived" && thread.completedAt === undefined);
       const runtimeStatuses = this.#readThreadStatus?.(
-        "code",
+        THREAD_ROUTE.checkout,
         openThreads.map((thread) => String(thread.id)),
         nowIso,
       );
@@ -730,7 +731,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
           });
         items.push({
           threadId,
-          threadMode: "code",
+          threadMode: THREAD_ROUTE.checkout,
           title: thread.title,
           projectId,
           ...(projectName === undefined ? {} : { projectName }),
@@ -752,13 +753,13 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     }
 
     const openFolderThreads =
-      mode === "work"
+      mode === THREAD_ROUTE.folder
         ? this.#readThreadsWithFolderGrant().filter(
             (thread) => thread.lifecycle === "active" && thread.completedAt === undefined,
           )
         : [];
     const openFolderlessThreads =
-      mode === "chat" || mode === "work"
+      mode === THREAD_ROUTE.text || mode === THREAD_ROUTE.folder
         ? this.#persistence
             .readThreadsWithoutFolder()
             .filter(
@@ -793,7 +794,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
         });
       items.push({
         threadId,
-        threadMode: "work",
+        threadMode: THREAD_ROUTE.folder,
         title: thread.title,
         projectId,
         ...(projectName === undefined ? {} : { projectName }),
@@ -827,7 +828,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
         });
       items.push({
         threadId,
-        threadMode: "chat",
+        threadMode: THREAD_ROUTE.text,
         title: thread.title,
         ...(projectId === undefined ? {} : { projectId }),
         ...(projectName === undefined ? {} : { projectName }),

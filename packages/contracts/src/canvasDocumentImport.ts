@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { AgentRunAuthority } from "./agentRun";
 import {
@@ -39,8 +40,8 @@ function modeMatchesWorkspace(
   mode: ThreadRoute,
   workspaceKind: CanvasWorkspaceScope["kind"],
 ): boolean {
-  if (mode === "chat") return workspaceKind === "chat-virtual";
-  if (mode === "work") return workspaceKind === "work-root";
+  if (mode === THREAD_ROUTE.text) return workspaceKind === "chat-virtual";
+  if (mode === THREAD_ROUTE.folder) return workspaceKind === "work-root";
   return workspaceKind === "code-worktree";
 }
 

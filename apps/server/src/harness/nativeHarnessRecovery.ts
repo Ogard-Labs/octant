@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   CodeCheckoutIdentity,
   NativeHarnessSessionView,
@@ -34,7 +35,7 @@ export async function nativeHarnessRecoveryBlockers(
   if (provider === undefined || !provider.enabled) {
     blockers.push("The model's endpoint is gone or turned off; turn it on in Settings.");
   }
-  if (view.session.mode === "code") {
+  if (view.session.mode === THREAD_ROUTE.checkout) {
     const checkout = facts.codeCheckout(String(view.session.threadId));
     // A restart resets every checkout to waiting until a window's bootstrap
     // revalidates its root; only a checkout confirmed since then has actually
@@ -52,7 +53,7 @@ export async function nativeHarnessRecoveryBlockers(
   const project = facts.project(view.session.projectId);
   if (project === undefined || project.lifecycle !== "active") {
     blockers.push("The thread's Project is no longer available.");
-  } else if (project.type === "work") {
+  } else if (project.type === THREAD_ROUTE.folder) {
     // The Project record outlives its folder: the folder itself must still be
     // there, and still be the one the Project was bound to.
     const root = project.binding.canonicalRoot;

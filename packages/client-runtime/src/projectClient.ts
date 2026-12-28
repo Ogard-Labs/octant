@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   type AggregateVersion,
   type BoundProject,
@@ -188,7 +189,7 @@ export function createProjectClient(options: ProjectClientOptions): ProjectClien
         !matchesScratchProjectResult(
           result.project,
           input.projectId,
-          input.projectType ?? "work",
+          input.projectType ?? THREAD_ROUTE.folder,
           "created",
         )
       ) {
@@ -212,7 +213,7 @@ export function createProjectClient(options: ProjectClientOptions): ProjectClien
         !matchesScratchProjectResult(
           result.project,
           input.projectId,
-          input.projectType ?? "work",
+          input.projectType ?? THREAD_ROUTE.folder,
           "promoted",
         )
       ) {

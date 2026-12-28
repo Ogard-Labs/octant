@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/environment.css";
 import { Folder } from "../ui/icons";
 import { EnvironmentAddMenu, type EnvironmentAddItem } from "./EnvironmentAddMenu";
@@ -234,7 +235,9 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   // A Chat Project has no folder to say anything about.
   const value =
     checkout ??
-    (props.mode === "chat" || identity.detail === identity.label ? undefined : identity.detail);
+    (props.mode === THREAD_ROUTE.text || identity.detail === identity.label
+      ? undefined
+      : identity.detail);
   const movesFromHere = threadMove !== undefined && offersThreadMove(threadMove, props.mode);
   const add = <EnvironmentAddMenu items={props.add ?? []} />;
   const content = (
@@ -261,7 +264,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
         <EnvironmentPart label={PLACE_NAME[props.mode]} group="folder">
           <EnvironmentGroup
             ariaLabel={[
-              `${props.mode === "chat" ? "Project" : "Folder"} ${identity.label}`,
+              `${props.mode === THREAD_ROUTE.text ? "Project" : "Folder"} ${identity.label}`,
               ...(value === undefined ? [] : [value]),
               ...(note === undefined ? [] : [note]),
             ].join(", ")}
@@ -330,9 +333,9 @@ function dismissOnEscape(event: KeyboardEvent<HTMLElement>): void {
 
 /** What the second part is called for assistive technology, by what the mode keeps there. */
 const PLACE_NAME: Readonly<Record<MovedThreadReference["mode"], string>> = {
-  code: "Folder and Git",
-  work: "Folder",
-  chat: "Project",
+  [THREAD_ROUTE.checkout]: "Folder and Git",
+  [THREAD_ROUTE.folder]: "Folder",
+  [THREAD_ROUTE.text]: "Project",
 };
 
 function summaryFacts(summary: ThreadEnvironmentSummaryFacts): ReadonlyArray<string> {

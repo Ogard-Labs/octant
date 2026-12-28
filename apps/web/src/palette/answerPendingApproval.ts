@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   WorkRequestClientFailure,
@@ -34,7 +35,7 @@ export async function answerPendingApproval(input: {
     return { status: "refused", message: "Open the thread to answer this approval." };
   }
   try {
-    if (request.mode === "work") {
+    if (request.mode === THREAD_ROUTE.folder) {
       await input.workRequestClient.execute({
         kind: "resolve-work-request",
         requestId: request.answer.requestId,
@@ -56,7 +57,7 @@ export async function answerPendingApproval(input: {
     return {
       status: "refused",
       message:
-        request.mode === "work"
+        request.mode === THREAD_ROUTE.folder
           ? error instanceof WorkRequestClientFailure
             ? error.message
             : "The answer could not be delivered."

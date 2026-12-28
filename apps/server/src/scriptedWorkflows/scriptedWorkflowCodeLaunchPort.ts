@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeCodeOperationId,
@@ -172,13 +173,13 @@ export function scriptedWorkflowCodePredecessorHolds(
     // The attempt's own withdrawn continuations sent nothing; they are not "another turn".
     const withdrawnTurns = new Set(
       claims.flatMap((candidate) =>
-        candidate.identity.mode === "code" && withdrawn(candidate)
+        candidate.identity.mode === THREAD_ROUTE.checkout && withdrawn(candidate)
           ? [candidate.identity.operationId]
           : [],
       ),
     );
     const stopped = stoppedClaim(run, claim);
-    if (stopped?.identity.mode !== "code") return false;
+    if (stopped?.identity.mode !== THREAD_ROUTE.checkout) return false;
     const read = code.observeOperation(stopped.identity.operationId);
     if (read.status !== "read") return false;
     const threadId = read.records.find((record) => record.kind !== "stop-requested");
@@ -209,7 +210,9 @@ export function scriptedWorkflowCodePredecessorHolds(
     if (index < 0) return false;
     const after = turns.slice(index + 1).filter((operationId) => !withdrawnTurns.has(operationId));
     const onlyOwn =
-      own?.identity.mode === "code" && after.length === 1 && after[0] === own.identity.operationId;
+      own?.identity.mode === THREAD_ROUTE.checkout &&
+      after.length === 1 &&
+      after[0] === own.identity.operationId;
     // Code opens the continuation's own turn before its last acceptance
     // check, so that turn may already follow A then; any other turn may not.
     if (phase === "before-acceptance") return after.length === 0 || onlyOwn;
@@ -239,7 +242,7 @@ export function createScriptedWorkflowCodeLaunchPort(
     scriptedWorkflowAttemptThreadId(store.projection, claim.runId, claim.seq, claim.attempt);
 
   const owner = (claim: ScriptedWorkflowLaunchClaim): StructuredOutputOwner | undefined =>
-    claim.identity.mode !== "code"
+    claim.identity.mode !== THREAD_ROUTE.checkout
       ? undefined
       : {
           key: claimKey(claim),
@@ -274,7 +277,7 @@ export function createScriptedWorkflowCodeLaunchPort(
     let resends = false;
     const text = promptFor(run, claim, request, (previous) => {
       resends = true;
-      if (previous.identity.mode !== "code") return undefined;
+      if (previous.identity.mode !== THREAD_ROUTE.checkout) return undefined;
       const read = code.observeOperation(previous.identity.operationId);
       if (read.status !== "read") return undefined;
       const started = read.records.find((record) => record.kind === "started");
@@ -299,7 +302,10 @@ export function createScriptedWorkflowCodeLaunchPort(
         const done = run.ended !== undefined || attempt.settled !== undefined || attempt !== latest;
         if (!done) continue;
         for (const claim of attempt.claims) {
-          if (claim.identity.mode !== "code" || claim.ended?.payload.outcome !== "cut-off")
+          if (
+            claim.identity.mode !== THREAD_ROUTE.checkout ||
+            claim.ended?.payload.outcome !== "cut-off"
+          )
             continue;
           const ref = {
             runId,
@@ -508,7 +514,7 @@ export function createScriptedWorkflowCodeLaunchPort(
     const ended = run.steps.flatMap((step) =>
       step.attempts.flatMap((attempt) =>
         attempt.claims.flatMap((candidate) =>
-          candidate.identity.mode === "code" && candidate.ended !== undefined
+          candidate.identity.mode === THREAD_ROUTE.checkout && candidate.ended !== undefined
             ? [candidate.identity.operationId]
             : [],
         ),
@@ -531,7 +537,7 @@ export function createScriptedWorkflowCodeLaunchPort(
 
   return {
     prepareThread: async (input): Promise<ScriptedWorkflowPrepareThreadAnswer> => {
-      if (input.claim.identity.mode !== "code") {
+      if (input.claim.identity.mode !== THREAD_ROUTE.checkout) {
         return { status: "refused", answer: "other-refusal", message: "Not a Code step." };
       }
       const existing = readThread(input.threadId);
@@ -648,7 +654,7 @@ export function createScriptedWorkflowCodeLaunchPort(
 
     send: async (input): Promise<ScriptedWorkflowSendAnswer> => {
       const { claim } = input;
-      if (claim.identity.mode !== "code") {
+      if (claim.identity.mode !== THREAD_ROUTE.checkout) {
         return { status: "refused", answer: "other-refusal", message: "Not a Code step." };
       }
       const identity = claim.identity;
@@ -684,7 +690,7 @@ export function createScriptedWorkflowCodeLaunchPort(
       const continuation = claim.slot.startsWith("continuation-");
       const stopped = continuation ? stoppedClaim(input.run, claim) : undefined;
       const stoppedOperation =
-        stopped?.identity.mode === "code" ? stopped.identity.operationId : undefined;
+        stopped?.identity.mode === THREAD_ROUTE.checkout ? stopped.identity.operationId : undefined;
       const afterCutOff = stopped?.ended?.payload.outcome === "cut-off";
       if (continuation) {
         // Fenced first, so a stale or revoked continuation lifts nothing.
@@ -704,7 +710,7 @@ export function createScriptedWorkflowCodeLaunchPort(
         }
       }
       const text = promptFor(input.run, claim, input.request, (previous) =>
-        previous.identity.mode === "code"
+        previous.identity.mode === THREAD_ROUTE.checkout
           ? code.stoppedPrompt(previous.identity.operationId)
           : undefined,
       );
@@ -819,12 +825,12 @@ export function createScriptedWorkflowCodeLaunchPort(
     },
 
     lookup: async (claim): Promise<ScriptedWorkflowLookupAnswer> => {
-      if (claim.identity.mode !== "code") return { status: "read-failed" };
+      if (claim.identity.mode !== THREAD_ROUTE.checkout) return { status: "read-failed" };
       return lookupRead(claim, claim.identity.operationId, true);
     },
 
     interrupt: async (claim) => {
-      if (claim.identity.mode !== "code") return;
+      if (claim.identity.mode !== THREAD_ROUTE.checkout) return;
       const read = code.observeOperation(claim.identity.operationId);
       const recorded =
         read.status === "read"

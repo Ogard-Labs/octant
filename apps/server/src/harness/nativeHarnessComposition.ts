@@ -1,4 +1,5 @@
-import { type ThreadStream } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
 import { isDeepStrictEqual } from "node:util";
 import { activeSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import {
@@ -805,7 +806,7 @@ export function createNativeHarnessComposition(
               lead: scope.lead,
               prompt: input.prompt,
               ...(input.questionnaire === undefined ? {} : { questionnaire: input.questionnaire }),
-              ...(scope.mode === "chat"
+              ...(scope.mode === THREAD_ROUTE.text
                 ? {}
                 : { readsImages: () => options.readsImages?.(scope.lead) === true }),
               options: input.options,
@@ -834,7 +835,7 @@ export function createNativeHarnessComposition(
             // asked. A class the person already allowed for the session goes
             // through on their word, so Shield never overrules the person.
             const shieldReviews =
-              scope.mode !== "chat" &&
+              scope.mode !== THREAD_ROUTE.text &&
               scope.boundRoot !== undefined &&
               options.shield !== undefined &&
               approvalStore.remembers?.(scope.parentThreadId, input.approvalClass, singleUse) !==
@@ -908,13 +909,13 @@ export function createNativeHarnessComposition(
             const askCommand = approvalStore.askCommand;
             if (
               !input.freshConfirmation ||
-              scope.mode === "chat" ||
+              scope.mode === THREAD_ROUTE.text ||
               (input.toolName !== "bash" && input.toolName !== "goal-check") ||
               askCommand === undefined ||
               options.commandHosts === undefined ||
               options.proxiedShell === undefined ||
               materializeHarnessToolNetwork(
-                scope.mode === "code"
+                scope.mode === THREAD_ROUTE.checkout
                   ? codeEgress(scope.parentThreadId, scope.windowId)
                   : workEgress(scope.parentThreadId),
               ) !== "proxied"
@@ -1125,7 +1126,7 @@ export function createNativeHarnessComposition(
     return executionPolicy === undefined
       ? "none"
       : resolveDefaultThreadEgressPolicy({
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           executionPolicy,
           fullAccessSandbox:
             activeSandboxPolicy(threadId) !== undefined ||
@@ -1165,7 +1166,7 @@ export function createNativeHarnessComposition(
     return executionPolicy === undefined
       ? "none"
       : resolveDefaultThreadEgressPolicy({
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           executionPolicy,
           fullAccessSandbox:
             activeSandboxPolicy(threadId) !== undefined ||
@@ -1230,7 +1231,7 @@ export function createNativeHarnessComposition(
   /** One command through the running turn's own authority, approvals, Shield and forge rules. */
   const prepareCommand = async (input: {
     readonly threadId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly ports: ReturnType<typeof askUserFor>;
     readonly readPosture: () => ProviderExecutionPolicy | undefined;
     readonly command: string;
@@ -1366,12 +1367,12 @@ export function createNativeHarnessComposition(
         parent: codeEgress(parentThreadId),
         childNetworkAuthority: true,
         requested: resolveDefaultThreadEgressPolicy({
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           executionPolicy: authority.executionPolicy,
         }),
       });
     const codeProjectId =
-      mode === "code" && projectId !== undefined ? String(projectId) : undefined;
+      mode === THREAD_ROUTE.checkout && projectId !== undefined ? String(projectId) : undefined;
     const commandsProxied =
       authority.network && options.proxiedShell !== undefined && projectId !== undefined;
     // A child's remote commands, forge changes, and Shield's tags are
@@ -1424,7 +1425,7 @@ export function createNativeHarnessComposition(
               approveCommand === undefined ||
               options.commandHosts === undefined ||
               !commandsProxied ||
-              mode !== "code" ||
+              mode !== THREAD_ROUTE.checkout ||
               (input.toolName !== "bash" && input.toolName !== "goal-check") ||
               !(input.freshConfirmation || options.readThreadTaint(parentThreadId)) ||
               materializeHarnessToolNetwork(childEgress()) !== "proxied"
@@ -1466,10 +1467,10 @@ export function createNativeHarnessComposition(
       const threadId = String(thread.id);
       return prepareCommand({
         threadId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         ports: askUserFor({
           parentThreadId: threadId,
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           projectId: thread.projectId,
           lead: leadOf(thread),
           windowId,
@@ -1486,10 +1487,10 @@ export function createNativeHarnessComposition(
       const threadId = String(thread.id);
       return prepareCommand({
         threadId,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         ports: askUserFor({
           parentThreadId: threadId,
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           projectId: thread.projectId,
           lead: leadOf(thread),
           boundRoot: projectRoot,
@@ -1504,7 +1505,7 @@ export function createNativeHarnessComposition(
     prepareChildCommand: async ({ run, authority, command, hostNote, signal }) => {
       if (
         !authority.shell ||
-        run.routingReceipt.mode !== "code" ||
+        run.routingReceipt.mode !== THREAD_ROUTE.checkout ||
         !options.isChildAuthorityCurrent(run) ||
         signal?.aborted
       ) {
@@ -1608,17 +1609,17 @@ export function createNativeHarnessComposition(
     },
     forChat: ({ thread, sideChat = false }) => {
       if (!options.isHarnessProvider(thread.providerInstanceId))
-        return sideChat ? undefined : externalQuestion(thread, "chat");
+        return sideChat ? undefined : externalQuestion(thread, THREAD_ROUTE.text);
       const threadId = String(thread.id);
       const { askUser, ...approvalPorts } = askUserFor({
         parentThreadId: threadId,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         projectId: thread.projectId,
         lead: leadOf(thread),
       });
       const composed = compose({
         threadId,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         ports: {
           ...(sideChat ? {} : shared(threadId)),
           ...approvalPorts,
@@ -1631,19 +1632,19 @@ export function createNativeHarnessComposition(
           ...(sideChat
             ? {}
             : journalLookupFor({
-                mode: "chat",
+                mode: THREAD_ROUTE.text,
                 providerInstanceId: thread.providerInstanceId,
                 latestSession: () => options.journal?.latestChatSession(thread.id),
                 secrets: [],
               })),
           ...secondOpinion({
             threadId,
-            mode: "chat",
+            mode: THREAD_ROUTE.text,
             projectId: thread.projectId,
             lead: leadOf(thread),
             fullAccess: () => false,
           }),
-          ...(sideChat ? {} : skillsFor("chat", thread)),
+          ...(sideChat ? {} : skillsFor(THREAD_ROUTE.text, thread)),
         },
       });
       // A Side Chat is not a lead and searches only as its source allows.
@@ -1665,17 +1666,17 @@ export function createNativeHarnessComposition(
     },
     forWork: ({ thread, projectRoot, extraFolders }) => {
       if (!options.isHarnessProvider(thread.providerInstanceId))
-        return externalQuestion(thread, "work");
+        return externalQuestion(thread, THREAD_ROUTE.folder);
       const threadId = String(thread.id);
       const shell = workShell({ threadId, projectId: String(thread.projectId) });
       const composed = compose({
         threadId,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         ports: {
           ...shared(threadId),
           ...askUserFor({
             parentThreadId: threadId,
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             projectId: thread.projectId,
             lead: leadOf(thread),
             boundRoot: projectRoot,
@@ -1692,19 +1693,19 @@ export function createNativeHarnessComposition(
           ...webPorts(),
           ...contextRemainingFor("thread.folder", threadId),
           ...journalLookupFor({
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             providerInstanceId: thread.providerInstanceId,
             latestSession: () => options.journal?.latestWorkSession(thread.id),
             secrets: [],
           }),
           ...secondOpinion({
             threadId,
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             projectId: thread.projectId,
             lead: leadOf(thread),
             fullAccess: () => options.readWorkExecutionPolicy?.(threadId) === "full-access",
           }),
-          ...skillsFor("work", thread),
+          ...skillsFor(THREAD_ROUTE.folder, thread),
         },
       });
       // Work and Code follow the automatic research route.
@@ -1719,10 +1720,10 @@ export function createNativeHarnessComposition(
     forPlacedCode: (thread) =>
       options.isHarnessProvider(thread.providerInstanceId)
         ? undefined
-        : externalQuestion(thread, "code"),
+        : externalQuestion(thread, THREAD_ROUTE.checkout),
     forCode: ({ thread, checkoutRoot, extraFolders, windowId, secrets, editDiagnostics }) => {
       if (!options.isHarnessProvider(thread.providerInstanceId))
-        return externalQuestion(thread, "code");
+        return externalQuestion(thread, THREAD_ROUTE.checkout);
       const threadId = String(thread.id);
       const shell = codeShell({ threadId, projectId: String(thread.projectId) }, windowId);
       // Plan is the floor: a thread stored as Plan, or a turn narrowed to it,
@@ -1732,7 +1733,7 @@ export function createNativeHarnessComposition(
         options.readCodeExecutionPolicy?.(threadId, windowId) === "plan";
       const composed = compose({
         threadId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         ...(planned ? { executionPolicy: "plan" as const } : {}),
         // Read on every call, not once here: a turn can be narrowed after its
         // tools were composed, and the stored posture alone would not know.
@@ -1741,7 +1742,7 @@ export function createNativeHarnessComposition(
           ...shared(threadId),
           ...askUserFor({
             parentThreadId: threadId,
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             projectId: thread.projectId,
             lead: leadOf(thread),
             windowId,
@@ -1764,20 +1765,20 @@ export function createNativeHarnessComposition(
           ...(secrets === undefined
             ? {}
             : journalLookupFor({
-                mode: "code",
+                mode: THREAD_ROUTE.checkout,
                 providerInstanceId: thread.providerInstanceId,
                 latestSession: () => options.journal?.latestCodeSession(thread.id),
                 secrets,
               })),
           ...secondOpinion({
             threadId,
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             projectId: thread.projectId,
             lead: leadOf(thread),
             fullAccess: () =>
               options.readCodeExecutionPolicy?.(threadId, windowId) === "full-access",
           }),
-          ...skillsFor("code", thread),
+          ...skillsFor(THREAD_ROUTE.checkout, thread),
         },
       });
       return withProviderSearch(composed, {
@@ -1799,7 +1800,7 @@ export function createNativeHarnessComposition(
         options.readCodeExecutionPolicy?.(threadId, windowId) === "plan";
       const composed = compose({
         threadId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         ...(planned ? { executionPolicy: "plan" as const } : {}),
         turnExecutionPolicy: () => options.readCodeExecutionPolicy?.(threadId, windowId),
         protectedSecretPath: isProtectedPathOnServer,
@@ -1808,7 +1809,7 @@ export function createNativeHarnessComposition(
           // No delegation: a child would run on this host, not on the server.
           ...askUserFor({
             parentThreadId: threadId,
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             projectId: thread.projectId,
             lead: leadOf(thread),
             windowId,
@@ -1823,20 +1824,20 @@ export function createNativeHarnessComposition(
           ...(secrets === undefined
             ? {}
             : journalLookupFor({
-                mode: "code",
+                mode: THREAD_ROUTE.checkout,
                 providerInstanceId: thread.providerInstanceId,
                 latestSession: () => options.journal?.latestCodeSession(thread.id),
                 secrets,
               })),
           ...secondOpinion({
             threadId,
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             projectId: thread.projectId,
             lead: leadOf(thread),
             fullAccess: () =>
               options.readCodeExecutionPolicy?.(threadId, windowId) === "full-access",
           }),
-          ...skillsFor("code", thread),
+          ...skillsFor(THREAD_ROUTE.checkout, thread),
         },
       });
       // The same grant as a checkout thread on this host: the server changes
@@ -1857,14 +1858,14 @@ export function createNativeHarnessComposition(
       });
       const composed = compose({
         threadId,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         protectedSecretPath: isProtectedPathOnServer,
         ports: {
           ...shared(threadId),
           // No delegation: a child would run on this host, not on the server.
           ...askUserFor({
             parentThreadId: threadId,
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             projectId: thread.projectId,
             lead: leadOf(thread),
             boundRoot: filesystem.root,
@@ -1876,19 +1877,19 @@ export function createNativeHarnessComposition(
           ...webPorts(),
           ...contextRemainingFor("thread.folder", threadId),
           ...journalLookupFor({
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             providerInstanceId: thread.providerInstanceId,
             latestSession: () => options.journal?.latestWorkSession(thread.id),
             secrets: [],
           }),
           ...secondOpinion({
             threadId,
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             projectId: thread.projectId,
             lead: leadOf(thread),
             fullAccess: () => options.readWorkExecutionPolicy?.(threadId) === "full-access",
           }),
-          ...skillsFor("work", thread),
+          ...skillsFor(THREAD_ROUTE.folder, thread),
         },
       });
       // The same grant as a folder thread on this host.
@@ -1915,7 +1916,7 @@ export function createNativeHarnessComposition(
           callEnded: (callId) => {
             confirmedCommandHosts.delete(callId);
           },
-          ...(authority.filesystem && mode !== "chat"
+          ...(authority.filesystem && mode !== THREAD_ROUTE.text
             ? {
                 filesystem: new NativeHarnessFileSystem({
                   root: projectRoot,
@@ -1928,7 +1929,9 @@ export function createNativeHarnessComposition(
                 readsImages: () => options.readsImages?.(target) === true,
               }
             : {}),
-          ...(authority.shell && mode === "code" && shell !== undefined ? { shell } : {}),
+          ...(authority.shell && mode === THREAD_ROUTE.checkout && shell !== undefined
+            ? { shell }
+            : {}),
           ...(authority.network ? webPorts() : {}),
         },
         uuid: options.uuid,
@@ -1953,7 +1956,7 @@ export function createNativeHarnessComposition(
       codeShell({ threadId, projectId }, windowId),
     shellForWork: ({ threadId, projectId }) => workShell({ threadId, projectId }),
     shellForChild: ({ run, authority }) =>
-      authority.shell && run.routingReceipt.mode === "code"
+      authority.shell && run.routingReceipt.mode === THREAD_ROUTE.checkout
         ? childCommandContext(run, authority).shell
         : undefined,
   };

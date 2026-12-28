@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { constants } from "node:fs";
 import { lstat, open, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -503,7 +504,10 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
 
       let canonicalBinding;
       try {
-        canonicalBinding = await this.#projectRootPort.validate("code", candidate.canonicalPath);
+        canonicalBinding = await this.#projectRootPort.validate(
+          THREAD_ROUTE.checkout,
+          candidate.canonicalPath,
+        );
       } catch {
         this.#candidates.delete(String(folderId));
         results.push({
@@ -591,7 +595,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
 
       const receipt = this.#bindingReceiptStore.issue({
         windowId,
-        projectType: "code",
+        projectType: THREAD_ROUTE.checkout,
         canonicalBinding,
         now: this.#now(),
       });
@@ -633,7 +637,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
     const active = new Map<string, CodeProject>();
     const scratch: string[] = [];
     for (const project of this.#readCodeProjects()) {
-      if (project.type !== "code") continue;
+      if (project.type !== THREAD_ROUTE.checkout) continue;
       const root = project.binding.canonicalRoot;
       if (project.origin === "scratch") scratch.push(root);
       else if (project.lifecycle === "active" && !active.has(root)) active.set(root, project);

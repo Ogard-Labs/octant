@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { FolderThreadProjection } from "../work/folderThreadProjection";
@@ -33,16 +34,25 @@ export function createThreadIsListed(deps: {
     if (purged(threadId)) return false;
     const code = read(() => persistence.readThreadWithCheckout(decodeThreadId(threadId)));
     if (code !== undefined) {
-      return code.lifecycle === "active" && projectService.hasActiveProject(code.projectId, "code");
+      return (
+        code.lifecycle === "active" &&
+        projectService.hasActiveProject(code.projectId, THREAD_ROUTE.checkout)
+      );
     }
     const work = read(() => folderThreadProjection.read(decodeThreadId(threadId)));
     if (work !== undefined) {
-      return work.lifecycle === "active" && projectService.hasActiveProject(work.projectId, "work");
+      return (
+        work.lifecycle === "active" &&
+        projectService.hasActiveProject(work.projectId, THREAD_ROUTE.folder)
+      );
     }
     const chat = read(() => persistence.readThreadWithoutFolder(decodeThreadId(threadId)));
     if (chat === undefined || chat.lifecycle !== "active" || chat.toolsOff) return false;
     // A Chat in an archived Project keeps its own lifecycle, but the sidebar
     // shows an archived Project's name without its threads.
-    return chat.projectId === undefined || projectService.hasActiveProject(chat.projectId, "chat");
+    return (
+      chat.projectId === undefined ||
+      projectService.hasActiveProject(chat.projectId, THREAD_ROUTE.text)
+    );
   };
 }

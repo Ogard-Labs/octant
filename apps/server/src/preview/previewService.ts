@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CodeCheckoutIdentity, WindowId } from "@octant/contracts";
 import type { CodeOfficeEdit } from "./codeFilePreviews";
 import { extname } from "node:path";
@@ -249,9 +250,9 @@ export class PreviewService {
     readonly current: () => Promise<boolean>;
   }): Promise<PreviewTextReply> {
     const { authority, request } = input;
-    const code = authority.mode === "code";
+    const code = authority.mode === THREAD_ROUTE.checkout;
     if (
-      (!code && authority.mode !== "work") ||
+      (!code && authority.mode !== THREAD_ROUTE.folder) ||
       code !== (request.target.checkoutThreadId !== undefined) ||
       (code && !authority.localWindowId) ||
       authority.posture === "plan" ||
@@ -440,8 +441,9 @@ export class PreviewService {
         input.afterSequence === 0 &&
         input.confirmPdfRead !== undefined &&
         resolution.current !== undefined &&
-        ((input.authority.mode === "work" && input.target.checkoutThreadId === undefined) ||
-          (input.authority.mode === "code" &&
+        ((input.authority.mode === THREAD_ROUTE.folder &&
+          input.target.checkoutThreadId === undefined) ||
+          (input.authority.mode === THREAD_ROUTE.checkout &&
             input.target.checkoutThreadId !== undefined &&
             Buffer.isBuffer(resolution.confinedRead)));
       const reply = await this.#produceChunks({
@@ -995,7 +997,7 @@ export class PreviewService {
         ...capabilities,
         canEditInMonaco:
           capabilities.canEditInMonaco &&
-          authority.mode === "work" &&
+          authority.mode === THREAD_ROUTE.folder &&
           manifest.target.kind === "file",
       },
     });

@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   useCallback,
   useEffect,
@@ -210,7 +210,7 @@ export default function ThreadRepositoriesDialog(
   ) {
     if (attachVersion === undefined) return;
     void run(async (signal) => {
-      const picked = await props.bridge.selectProjectRoot("code");
+      const picked = await props.bridge.selectProjectRoot(THREAD_ROUTE.checkout);
       if (signal.aborted || picked.kind === "cancelled") return;
       await change(
         {

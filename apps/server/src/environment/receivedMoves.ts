@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowReach } from "@octant/domain/shell-policy";
 import { threadRoute } from "@octant/domain/thread-policy";
 import type { ReceivedMoves } from "@octant/contracts/thread-move-requests";
@@ -56,7 +57,7 @@ export function receivedMoves(input: {
         continue;
       const project = persistence.readProject(projectId);
       if (
-        project?.type !== (move.code ? "code" : "work") ||
+        project?.type !== (move.code ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder) ||
         project.lifecycle !== "active" ||
         project.bindingHistory.at(-1)?.revisionId !== destination.bindingRevisionId
       )

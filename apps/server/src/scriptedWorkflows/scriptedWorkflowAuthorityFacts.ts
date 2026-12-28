@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import type { Project, ProviderInstance } from "@octant/contracts";
 import {
@@ -123,7 +124,7 @@ export function readScriptedWorkflowAuthorityFacts(
   try {
     const project = sources.readProject(input.projectId);
     const bound = project !== undefined && "bindingHistory" in project ? project : undefined;
-    const work = project?.type === "work" ? project : undefined;
+    const work = project?.type === THREAD_ROUTE.folder ? project : undefined;
     const choices = new Map<string, { providerInstanceId: string; model: string }>();
     for (const choice of [input.snapshot.defaultModel, ...Object.values(input.snapshot.models)]) {
       choices.set(`${choice.providerInstanceId}\u0000${choice.model}`, {
@@ -208,7 +209,7 @@ export function scriptedWorkflowProjectLimitRefusal(
   level: ScriptedWorkflowLevel,
 ): string | undefined {
   const project = sources.readProject(projectId);
-  return project === undefined || project.type === "chat"
+  return project === undefined || project.type === THREAD_ROUTE.text
     ? undefined
     : projectLimitRefusal(permissionModeOfFolderThreadAccess(level), project.accessLimit);
 }

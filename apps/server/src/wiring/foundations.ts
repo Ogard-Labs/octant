@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createConversationInputTransfer } from "./conversationInputs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
@@ -266,7 +267,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
   const isProjectPolicyTargetAllowed = (
     project: Exclude<
       ReturnType<typeof persistence.readProject>,
-      undefined | { readonly type: "chat" }
+      undefined | { readonly type: typeof THREAD_ROUTE.text }
     >,
     providerInstanceId: ProviderInstance["id"],
     modelId: ProviderModel["id"],
@@ -305,7 +306,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
         readImportedConversationHistoryWithForkAncestors({
           journal: persistence.journal,
           threadId: String(id),
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           readThread: (candidateId) => {
             const candidate = persistence.readThreadWithCheckout(decodeThreadId(candidateId));
             return candidate === undefined
@@ -367,7 +368,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
     folderThread: (threadId) => folderThreadProjection.read(threadId as ThreadId),
     project: (projectId) => {
       const project = persistence.readProject(projectId as ProjectId);
-      return project?.type === "chat" ? undefined : project;
+      return project?.type === THREAD_ROUTE.text ? undefined : project;
     },
     checkoutSettings: () => persistence.readCheckoutSettings()?.settings,
     folderSettings: () => folderThreadProjection.settings(),

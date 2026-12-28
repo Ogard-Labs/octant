@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAggregateVersion,
   decodeFolderThreadRewound,
@@ -943,7 +944,7 @@ export function hydrateFolderTurnProjectionFromJournal(input: {
           return;
         }
         const record = decodeThreadMessageSteered(event.payload);
-        if (record.mode === "work") input.projection.applySteeredMessage(record);
+        if (record.mode === THREAD_ROUTE.folder) input.projection.applySteeredMessage(record);
       },
     });
     if (messages !== "ok") {

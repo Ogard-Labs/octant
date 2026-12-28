@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -225,7 +226,13 @@ export function resolveAgentCliCommand(
       return undefined;
     }
     const mode = text("mode") ?? "auto";
-    if (mode !== "chat" && mode !== "work" && mode !== "code" && mode !== "auto") return undefined;
+    if (
+      mode !== THREAD_ROUTE.text &&
+      mode !== THREAD_ROUTE.folder &&
+      mode !== THREAD_ROUTE.checkout &&
+      mode !== "auto"
+    )
+      return undefined;
     return {
       action: "agent",
       ...(prompt === undefined ? {} : { prompt }),
@@ -525,7 +532,7 @@ const DETACH_NEEDS_WORK_OR_CODE =
  */
 async function detachWouldStartChat(input: RunAgentCliCommandInput): Promise<boolean> {
   if (input.command.action !== "agent") return false;
-  if (input.command.mode === "chat") return true;
+  if (input.command.mode === THREAD_ROUTE.text) return true;
   if (input.command.mode !== "auto") return false;
   if (input.command.threadId !== undefined || input.command.last) return false;
   if (input.command.project !== undefined) return false;
@@ -544,7 +551,7 @@ async function startDetached(
   prompt: string,
 ): Promise<number> {
   const mode = modeOf(input.command);
-  if (mode === "chat") {
+  if (mode === THREAD_ROUTE.text) {
     input.stderr.write(DETACH_NEEDS_WORK_OR_CODE);
     return 1;
   }
@@ -634,7 +641,7 @@ async function askSideChat(
     input.stderr.write(`${opened.message}\n`);
     return;
   }
-  await runTurn(input, String(opened.sidecar.sidecarThreadId), question, lines, "chat");
+  await runTurn(input, String(opened.sidecar.sidecarThreadId), question, lines, THREAD_ROUTE.text);
 }
 
 /**
@@ -1137,7 +1144,7 @@ async function readQuestionnaireAnswer(
     }
     // A blank line answers only the optional comment that closes the set.
     if (line.trim().length === 0 && answers.length < questionnaire.questions.length) continue;
-    const step = stepWorkQuestionnaire(questionnaire, answers, line, "chat");
+    const step = stepWorkQuestionnaire(questionnaire, answers, line, THREAD_ROUTE.text);
     if (step.kind === "complete") return { kind: "answer", text: JSON.stringify(step.response) };
     if (step.note !== undefined) input.stdout.write(`${step.note}\n`);
     answers = step.answers;
@@ -1281,7 +1288,7 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
   }
   if (
     (input.command.threadId !== undefined || input.command.last) &&
-    input.command.mode !== "chat"
+    input.command.mode !== THREAD_ROUTE.text
   ) {
     // A folder or checkout thread is driven by what this terminal's window has
     // open, and its mode is the thread's own, never a guess from flags.
@@ -1311,7 +1318,7 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
     }
   }
   if (input.command.threadId !== undefined) {
-    resolvedMode = "chat";
+    resolvedMode = THREAD_ROUTE.text;
     return await openedFolderlessThread(input, input.command.threadId);
   }
   if (input.command.last) {
@@ -1323,7 +1330,7 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
     return await openedFolderlessThread(input, String(latest.id));
   }
   if (
-    (input.command.mode === "auto" || input.command.mode === "code") &&
+    (input.command.mode === "auto" || input.command.mode === THREAD_ROUTE.checkout) &&
     input.command.project === undefined
   ) {
     const offered = await offerCheckoutAsProject(input);
@@ -1365,7 +1372,7 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
   resolvedMode = created.mode;
   if (!input.command.json) {
     input.stdout.write(
-      created.mode === "chat"
+      created.mode === THREAD_ROUTE.text
         ? "New thread without folder access.\n"
         : `New thread in ${created.projectName ?? "the Project"}.\n`,
     );
@@ -1412,7 +1419,10 @@ async function offerCheckoutAsProject(
       input.stdout.write("Starting a thread without folder access.\n");
     return "unchanged";
   }
-  const added = await addProject(input.session, { path: checkout, projectType: "code" });
+  const added = await addProject(input.session, {
+    path: checkout,
+    projectType: THREAD_ROUTE.checkout,
+  });
   if (added.kind === "refused") {
     input.stderr.write(`${added.message}\n`);
     return "refused";
@@ -1449,11 +1459,11 @@ async function openedFolderlessThread(
 let resolvedMode: ThreadRoute | undefined;
 
 function modeOf(command: AgentCliCommand): ThreadRoute {
-  if (command.action !== "agent") return "chat";
+  if (command.action !== "agent") return THREAD_ROUTE.text;
   // The thread's own mode, once known, wins over the flag that found it.
   if (resolvedMode !== undefined) return resolvedMode;
   if (command.mode !== "auto") return command.mode;
-  return "chat";
+  return THREAD_ROUTE.text;
 }
 
 async function runTurn(

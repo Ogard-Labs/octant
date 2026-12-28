@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { isThreadStream } from "@octant/contracts/thread-route";
 /**
  * The host's delivery of owed side-task reports into their offering thread.
@@ -87,11 +88,11 @@ const portFor = (
   mode: SideTaskReportOwed["parentMode"],
 ): SideTaskReportDeliveryModePort => {
   switch (mode) {
-    case "chat":
+    case THREAD_ROUTE.text:
       return ports.chat;
-    case "work":
+    case THREAD_ROUTE.folder:
       return ports.work;
-    case "code":
+    case THREAD_ROUTE.checkout:
       return ports.code;
   }
 };

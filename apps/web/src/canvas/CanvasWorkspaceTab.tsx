@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/canvas-forms.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useDockBarControls, useDockBarPlacement } from "../shell/dockBarControls";
@@ -288,9 +290,9 @@ const CANVAS_TOOL_DIALOGS = [
 
 /** Whose pictures a Canvas's thread holds, by the thread's mode. */
 const IMAGE_THREAD_KINDS: Readonly<Record<string, ImageJobThreadKind | undefined>> = {
-  chat: "thread.text",
-  work: "thread.folder",
-  code: "thread.checkout",
+  [THREAD_ROUTE.text]: "thread.text",
+  [THREAD_ROUTE.folder]: "thread.folder",
+  [THREAD_ROUTE.checkout]: "thread.checkout",
 };
 type CanvasToolDialog = (typeof CANVAS_TOOL_DIALOGS)[number];
 
@@ -359,7 +361,7 @@ export interface CanvasWorkspaceTabProps {
    * written into it. The person still sends it; nothing is created here.
    */
   readonly onStartPlanTask?: (request: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly projectId: ProjectId;
     readonly prompt: string;
   }) => void;
@@ -1496,7 +1498,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     // A task starts as Work or Code in the Canvas's own Project. A Chat
     // Project has no folder to bind, so a Chat Canvas offers no start.
     const startMode =
-      props.tab.mode === "work" || props.tab.mode === "code" ? props.tab.mode : undefined;
+      props.tab.mode === THREAD_ROUTE.folder || props.tab.mode === THREAD_ROUTE.checkout
+        ? props.tab.mode
+        : undefined;
     const startProjectId = props.tab.projectId;
     const onStartPlanTask = props.onStartPlanTask;
     const start: Pick<PlanTaskRuntime, "onStartTask"> =
@@ -1775,7 +1779,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // A Work or Code Canvas names the files of its Project's folder; a Chat
   // Canvas has no folder to name.
   const projectFileThreadId =
-    definition === undefined || definition.provenance.mode === "chat"
+    definition === undefined || definition.provenance.mode === THREAD_ROUTE.text
       ? undefined
       : definition.provenance.threadId;
   const namesProjectFiles = projectFileThreadId !== undefined;
@@ -1830,7 +1834,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       onSave: () => {
         void editSession.flush();
       },
-      allowProjectFonts: props.tab.mode === "work" || props.tab.mode === "code",
+      allowProjectFonts:
+        props.tab.mode === THREAD_ROUTE.folder || props.tab.mode === THREAD_ROUTE.checkout,
       ...(editSession.staleConflict === undefined
         ? {}
         : { staleConflict: editSession.staleConflict, onDiscardReload: handleReloadAfterConflict }),
@@ -2697,11 +2702,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             ...(props.providerGroups === undefined ? {} : { providerGroups: props.providerGroups }),
           }
         : {}),
-      ...(onStartCodeTask === undefined || studioProjectId === null || props.tab.mode === "chat"
+      ...(onStartCodeTask === undefined ||
+      studioProjectId === null ||
+      props.tab.mode === THREAD_ROUTE.text
         ? {}
         : {
             startCheckoutThread: (prompt: string) =>
-              onStartCodeTask({ mode: "code", projectId: studioProjectId, prompt }),
+              onStartCodeTask({ mode: THREAD_ROUTE.checkout, projectId: studioProjectId, prompt }),
           }),
     });
   }, [
@@ -2767,8 +2774,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // can stay on screen, but neither can speak for the current version.
   const workspace = reviseBase?.workspace;
   const planRuntime: PlanTaskRuntime | undefined =
-    props.tab.mode === "code" &&
-    definition.provenance.mode === "code" &&
+    props.tab.mode === THREAD_ROUTE.checkout &&
+    definition.provenance.mode === THREAD_ROUTE.checkout &&
     definition.provenance.projectId === props.tab.projectId &&
     workspace?.kind === "code-worktree" &&
     workspace.verified &&
@@ -3272,7 +3279,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           },
         ]
       : []),
-    ...(props.client?.revise !== undefined && reviseBase !== null && reviseBase.mode === "chat"
+    ...(props.client?.revise !== undefined &&
+    reviseBase !== null &&
+    reviseBase.mode === THREAD_ROUTE.text
       ? [
           {
             label: "Refine…",
@@ -3802,12 +3811,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 ) : null}
                 {props.onStartPlanTask !== undefined &&
                 props.tab.projectId !== null &&
-                (props.tab.mode === "work" || props.tab.mode === "code") ? (
+                (props.tab.mode === THREAD_ROUTE.folder ||
+                  props.tab.mode === THREAD_ROUTE.checkout) ? (
                   <OctantButton
                     onClick={() => {
                       if (
                         props.tab.projectId === null ||
-                        (props.tab.mode !== "work" && props.tab.mode !== "code")
+                        (props.tab.mode !== THREAD_ROUTE.folder &&
+                          props.tab.mode !== THREAD_ROUTE.checkout)
                       ) {
                         return;
                       }
@@ -4397,7 +4408,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             onClose={() => setDialog(undefined)}
             open
           >
-            {reviseBase !== null && reviseBase.mode === "chat" ? (
+            {reviseBase !== null && reviseBase.mode === THREAD_ROUTE.text ? (
               <ReviseCanvasDraft
                 expectedSequence={expectedSequence}
                 onCancel={() => setDialog(undefined)}

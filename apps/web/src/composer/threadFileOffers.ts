@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { offerFilesToThread, threadImageOfferKey, threadImageOffers } from "./threadImageOffers";
 
@@ -28,5 +29,7 @@ export function takeChatFiles(
     { readonly status: "accepted" } | { readonly status: "refused"; readonly reason: string }
   >,
 ): () => void {
-  return threadImageOffers.subscribe(threadImageOfferKey("chat", threadId), (file) => take(file));
+  return threadImageOffers.subscribe(threadImageOfferKey(THREAD_ROUTE.text, threadId), (file) =>
+    take(file),
+  );
 }

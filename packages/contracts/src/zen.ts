@@ -7,7 +7,7 @@ import { ThreadId } from "./threadId";
 import { CanvasId } from "./canvasIdentity";
 import { CodeCheckoutId, CodeTerminalId } from "./checkoutThreads";
 
-import { ThreadRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import {
   ProviderCapabilitySupport,
@@ -193,7 +193,9 @@ export const ZenTerminalElementPayload = Schema.Struct({
   minimized: Schema.Boolean,
   locked: Schema.Boolean,
   title: Schema.optional(NonEmptyTrimmedString),
-}).check(Schema.makeFilter((element) => element.sourceContext.threadKind === "code"));
+}).check(
+  Schema.makeFilter((element) => element.sourceContext.threadKind === THREAD_ROUTE.checkout),
+);
 export type ZenTerminalElementPayload = typeof ZenTerminalElementPayload.Type;
 
 /**
@@ -880,7 +882,7 @@ export const ZenResearchDock = Schema.Struct({
     Schema.isLessThanOrEqualTo(MAX_ZEN_RESEARCH_DOCK_WIDTH),
   ),
   collapsed: Schema.Boolean,
-}).check(Schema.makeFilter((dock) => dock.sourceContext.threadKind !== "chat"));
+}).check(Schema.makeFilter((dock) => dock.sourceContext.threadKind !== THREAD_ROUTE.text));
 export type ZenResearchDock = typeof ZenResearchDock.Type;
 
 /**
@@ -895,7 +897,7 @@ export const ZenProjectResearchDock = Schema.Struct({
   project: Schema.Struct({
     hostId: HostId,
     projectId: ProjectId,
-    mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+    mode: FolderBoundRoute,
   }),
   width: Schema.Number.check(
     Schema.isGreaterThanOrEqualTo(MIN_ZEN_RESEARCH_DOCK_WIDTH),
@@ -1129,7 +1131,7 @@ export const ZenResearchDockRequest = Schema.Struct({
   thread: Schema.NullOr(
     Schema.Struct({
       threadId: ThreadId,
-      mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+      mode: FolderBoundRoute,
     }),
   ),
   project: Schema.optional(Schema.Struct({ projectId: ProjectId })),

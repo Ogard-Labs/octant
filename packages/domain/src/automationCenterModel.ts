@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_AUTOMATION_INTERVAL_MINUTES,
   MIN_AUTOMATION_INTERVAL_MINUTES,
@@ -350,7 +352,7 @@ export interface AutomationEditorCatalog {
   readonly workflowProjects?: ReadonlyArray<{
     readonly projectId: string;
     readonly name: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
   }>;
   readonly executionProfiles: readonly AutomationExecutionProfileOption[];
   readonly authorityProfiles: readonly AutomationAuthorityProfileOption[];
@@ -542,7 +544,7 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
   if (input.trigger.kind !== "thread-finished") {
     issues.push(...automationTriggerIssues(input.trigger));
   }
-  if (input.trigger.kind === "file-arrival" && input.mode === "chat")
+  if (input.trigger.kind === "file-arrival" && input.mode === THREAD_ROUTE.text)
     issues.push("File arrivals require a Project with a folder.");
   if (!input.runConfirmed) issues.push("Confirm the run settings before saving.");
 
@@ -579,20 +581,26 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
     trigger: normalizedTrigger(input.trigger),
     missedRunPolicy: followUp ? "run-once" : input.missedRunPolicy,
     targetPolicy,
-    ...(input.mode === "chat" || input.runLevel === undefined || input.runLevel === "thread"
+    ...(input.mode === THREAD_ROUTE.text ||
+    input.runLevel === undefined ||
+    input.runLevel === "thread"
       ? {}
       : input.runLevel === "project"
         ? { projectLevel: "opted-in" }
         : { runLevel: input.runLevel }),
-    ...(input.quietWhenNothingToDo && input.mode !== "chat" ? { quietWhenNothingToDo: true } : {}),
-    ...(input.mergesItsPullRequests === true && input.mode === "code"
+    ...(input.quietWhenNothingToDo && input.mode !== THREAD_ROUTE.text
+      ? { quietWhenNothingToDo: true }
+      : {}),
+    ...(input.mergesItsPullRequests === true && input.mode === THREAD_ROUTE.checkout
       ? { agentMerge: "allowed" }
       : {}),
     ...(input.freshSessionEachRun === true && targetPolicy === "same-thread" && !followUp
       ? { sessionPolicy: "fresh-each-run" }
       : {}),
     // The host checks again that the thread coordinates and keeps it.
-    ...(input.playbookName !== undefined && input.mode === "code" && targetPolicy === "same-thread"
+    ...(input.playbookName !== undefined &&
+    input.mode === THREAD_ROUTE.checkout &&
+    targetPolicy === "same-thread"
       ? { playbookName: input.playbookName }
       : {}),
   };
@@ -628,11 +636,11 @@ function crossConsistencyIssues(input: AutomationDraftFormInput): readonly strin
         execution.mode !== input.mode ||
         (project !== undefined && execution.projectId !== project.projectId))) ||
     (authority !== undefined &&
-      input.mode === "work" &&
+      input.mode === THREAD_ROUTE.folder &&
       !(authority.effective.shell && authority.effective.git)) ||
     // A Chat routine keeps Chat's authority: no folder, shell, or Git.
     (authority !== undefined &&
-      input.mode === "chat" &&
+      input.mode === THREAD_ROUTE.text &&
       (authority.effective.filesystem ||
         authority.effective.shell ||
         authority.effective.git ||

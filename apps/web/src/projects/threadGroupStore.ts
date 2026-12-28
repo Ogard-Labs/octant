@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   createThreadFolderClient,
@@ -325,7 +326,7 @@ export class ThreadGroupStore {
 
   /** An answer can arrive after a later one, so the newer list stays. */
   #take(list: ThreadFolderState): void {
-    const mode = list.mode === "code" ? "code" : "work";
+    const mode = list.mode === THREAD_ROUTE.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
     const held = this.#lists.get(mode);
     if (held === undefined || held.version < list.version) this.#lists.set(mode, list);
   }

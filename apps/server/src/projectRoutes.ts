@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   boundPrincipalIsRestricted,
   boundPrincipalIsAgent,
@@ -199,7 +200,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         : undefined;
       const outsideAct = (project: { readonly id: unknown; readonly type: string }) =>
         actScope !== undefined &&
-        project.type === "code" &&
+        project.type === THREAD_ROUTE.checkout &&
         hubActRefusal(actScope, String(project.id), "start") !== undefined;
       if (isBootstrap) {
         const bootstrap = await dependencies.service.bootstrap(windowId);
@@ -228,7 +229,8 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
             // Bootstrap and internal policy reads still need the binding.
             // Project suggestions must never offer another thread's folder.
             (project) =>
-              !outsideAct(project) && (project.type === "chat" || project.origin !== "scratch"),
+              !outsideAct(project) &&
+              (project.type === THREAD_ROUTE.text || project.origin !== "scratch"),
           ),
           200,
           origin,
@@ -570,7 +572,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           (await dependencies.service.search("")).some(
             (project) =>
               String(project.id) === String(command.projectId) &&
-              project.type !== "chat" &&
+              project.type !== THREAD_ROUTE.text &&
               project.defaultStrict === true,
           ))
       ) {

@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { Schema } from "effect";
 import {
@@ -267,7 +269,7 @@ export interface ScriptedWorkflowAgentLaunchPort {
    * Whether the Project's steps run as Work or Code, read inside the claim's
    * transaction, so it is synchronous. Absent or undefined, a step is Work.
    */
-  readonly modeOf?: (projectId: string) => "work" | "code" | undefined;
+  readonly modeOf?: (projectId: string) => FolderBoundRoute | undefined;
   /**
    * Rolls back a new checkout thread's creation that crashed or failed partway,
    * by the thread id, before the step creates that thread again. Never called
@@ -600,11 +602,11 @@ function claimFields(claim: ScriptedWorkflowClaimRef) {
 
 function receiptOf(identity: ScriptedWorkflowLaunchIdentity): ScriptedWorkflowLaunchReceipt {
   switch (identity.mode) {
-    case "work":
-      return { mode: "work", turnId: identity.turnId };
-    case "code":
+    case THREAD_ROUTE.folder:
+      return { mode: THREAD_ROUTE.folder, turnId: identity.turnId };
+    case THREAD_ROUTE.checkout:
       return {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         operationId: identity.operationId,
         requestedSessionId: identity.sessionId,
       };
@@ -1249,10 +1251,14 @@ export class ScriptedWorkflowRunDriver {
           const turns = byThread.get(threadId) ?? [];
           for (const claim of attempt.claims) {
             const identity = claim.identity;
-            if (identity.mode === "work") {
-              turns.push({ mode: "work", requestId: identity.requestId, turnId: identity.turnId });
-            } else if (identity.mode === "code") {
-              turns.push({ mode: "code", operationId: identity.operationId });
+            if (identity.mode === THREAD_ROUTE.folder) {
+              turns.push({
+                mode: THREAD_ROUTE.folder,
+                requestId: identity.requestId,
+                turnId: identity.turnId,
+              });
+            } else if (identity.mode === THREAD_ROUTE.checkout) {
+              turns.push({ mode: THREAD_ROUTE.checkout, operationId: identity.operationId });
             }
           }
           byThread.set(threadId, turns);
@@ -1804,7 +1810,7 @@ export class ScriptedWorkflowRunDriver {
     const attempt = run.steps[ref.seq - 1]?.attempts[ref.attempt - 1];
     if (
       !isScriptedWorkflowRefIssued(run, request.pullRequest) ||
-      !attempt?.claims.some(({ identity }) => identity.mode === "code")
+      !attempt?.claims.some(({ identity }) => identity.mode === THREAD_ROUTE.checkout)
     ) {
       return {
         outcome: "failed",
@@ -2638,7 +2644,8 @@ export class ScriptedWorkflowRunDriver {
     if (step.kind !== "agent") return undefined;
     const request = readAgentRequest(step.request);
     if (request === undefined || request.thread !== undefined) return undefined;
-    if (!attempt.claims.some((claim) => claim.identity.mode === "code")) return undefined;
+    if (!attempt.claims.some((claim) => claim.identity.mode === THREAD_ROUTE.checkout))
+      return undefined;
     if (
       this.#store.projection.link(
         scriptedWorkflowThreadLinkId(run.runId, step.seq, attempt.attempt),
@@ -2761,14 +2768,14 @@ export class ScriptedWorkflowRunDriver {
         }
         const seed = `scripted-workflow-launch:${runId}:${seq}:${attemptNo}:${slot}:${claimNo}`;
         const identity: ScriptedWorkflowLaunchIdentity =
-          this.#launch.modeOf?.(String(run.started.projectId)) === "code"
+          this.#launch.modeOf?.(String(run.started.projectId)) === THREAD_ROUTE.checkout
             ? {
-                mode: "code",
+                mode: THREAD_ROUTE.checkout,
                 operationId: deterministicUuid(`${seed}:operation`),
                 sessionId: deterministicUuid(`${seed}:session`),
               }
             : {
-                mode: "work",
+                mode: THREAD_ROUTE.folder,
                 requestId: deterministicUuid(`${seed}:request`),
                 turnId: deterministicUuid(`${seed}:turn`),
               };
@@ -5316,7 +5323,7 @@ function isRace(error: unknown): boolean {
 }
 
 function releasedKey(turn: ScriptedWorkflowReleasedTurn): string {
-  return turn.mode === "work"
+  return turn.mode === THREAD_ROUTE.folder
     ? `work:${turn.requestId}:${turn.turnId}`
     : `code:${turn.operationId}`;
 }

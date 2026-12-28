@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WorkPromotionStatus } from "@octant/contracts/work-promotion";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import type { ProjectType } from "@octant/contracts/projects";
@@ -107,8 +108,8 @@ export function classifyPromotionAuthority(input: {
   readonly proposedCodeExecutionPolicy: ProviderExecutionPolicy;
   readonly contextLeakage: WorkPromotionContextLeakage;
 }): WorkPromotionAuthorityDecision {
-  if (input.originProjectType !== "work") return "deny";
-  if (input.targetProjectType !== "code") return "deny";
+  if (input.originProjectType !== THREAD_ROUTE.folder) return "deny";
+  if (input.targetProjectType !== THREAD_ROUTE.checkout) return "deny";
   if (!isApprovalGatedCodeExecutionPolicy(input.proposedCodeExecutionPolicy)) return "deny";
   if (input.contextLeakage === "leaked") return "deny";
   return "allow";
