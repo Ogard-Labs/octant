@@ -1418,9 +1418,10 @@ neither has anything to give in Compact. The sidebar's threads and its search re
 take a page row's room over and under their words, and the threads closer lines in
 Compact. Menus get closer in Compact and keep their Comfortable height in Spacious.
 
-What is not a list of rows keeps its size: a card (Projects, the Board, the Artifacts
-gallery, an open question), a field, a heading, a figure and a table of figures, and
-the side panel's own tools (files, changes, tests, commits, pages).
+What is not a page's list of rows keeps its size: a card (Projects, the Board, the
+Artifacts gallery, an open question), a field, a heading, a figure and a table of
+figures, a list in a dialog other than Search, and the side panel's own tools (files,
+changes, tests, commits, pages).
 
 Controls stay 20 / 24 / 28 / 32px and every type role keeps its size; a larger
 or smaller interface is the interface size, not density.
@@ -3353,7 +3354,9 @@ Surface (measure 960px and centred, or wide)
   row offers (**Settle**, **Restore**, **Review**, **Open**) shows in the time's place while
   the pointer or the focus is on the row, and always where there is no pointer to hover with:
   a button on every row at rest outweighed what the rows said (maintainer decision,
-  2026-12-27). An answer a row asks for (**Allow once**, **Deny**) is always shown. A
+  2026-12-27). An answer a row asks for (**Allow once**, **Deny**) is always shown. A notice
+  among the rows ("Couldn't load requests from Studio Mac") is a row like them: the same
+  edges, the same height (2026-12-28). A
   part that is history (Done, Finished) is folded to its heading, which is then the
   button that opens it. A page says where things stand with parts, never with a switch
   between states: a switch hid what it did not show.

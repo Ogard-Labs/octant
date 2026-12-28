@@ -140,6 +140,18 @@
   font-size: var(--oct-text-detail);
 }
 
+/* A notice among the rows, or right under their heading, is a row too: on the
+   same two edges, as tall, and with its icon and its button on its middle. */
+:is(.page-list > li, .inbox-card__body) > .callout--row {
+  min-height: calc(48px + var(--oct-list-row-step, 0px));
+  align-items: center;
+  padding: var(--oct-list-row-pad, var(--oct-space-2)) 0;
+}
+
+:is(.page-list > li, .inbox-card__body) > .callout--row > svg {
+  margin-block-start: 0;
+}
+
 /* A row's line: what it is, then what places it, then what it offers. */
 .page-row {
   display: flex;
