@@ -1,4 +1,5 @@
-import { MINIMUM_CONTRAST } from "./contrast";
+import { contrastRatio } from "./color";
+import { meetsContrast, MINIMUM_CONTRAST, mixHex, readableText } from "./contrast";
 import { DEFAULT_DARK_PAINT, INCREASED_CONTRAST_TEXT } from "./editorColors";
 import type { ResolvedTheme } from "./fallback";
 import { DEFAULT_DARK_TOKENS, getDefaultToken } from "./tokens";
@@ -40,7 +41,8 @@ export interface TerminalPalette {
  * 3:1 as interface marks, but terminal output is body text, and programs
  * also print 256-colour and true-colour ink no palette can vouch for; the
  * terminal engine checks each cell at paint time, including on the Glass
- * plate and under reverse video, and gives dim text half the floor.
+ * plate and under reverse video. Dim text has a floor of its own
+ * (`dimTerminalInk`).
  */
 export interface TerminalColorProjection {
   readonly palette: TerminalPalette;
@@ -119,6 +121,19 @@ export function resolveTerminalColorProjection(
     scrollbarThumb: role("border-strong"),
     scrollbarThumbHover: role("divider-strong"),
   };
+}
+
+/**
+ * The ink of text a program prints dim: half way to what it stands on, or less
+ * where that would not read as body text. It stays the quieter of the two
+ * wherever the ink itself has contrast to spare.
+ */
+export function dimTerminalInk(ink: string, ground: string): string {
+  const faded = readableText(mixHex(ink, ground, 0.5), ink, [ground]);
+  if (meetsContrast(faded, ground, "normal-text")) return faded;
+  // The ink itself reads too weak there, and the engine lifts it as it does here.
+  const far = contrastRatio("#000000", ground) > contrastRatio("#ffffff", ground);
+  return readableText(ink, far ? "#000000" : "#ffffff", [ground]);
 }
 
 /** What the renderer stylesheet paints before any theme is applied: dark. */

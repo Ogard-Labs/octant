@@ -19,6 +19,7 @@ import { followTerminalKeyBlocks, type TerminalDisplayMask } from "./terminalDis
 import { maskTerminalView, type MaskedTerminalView } from "./xtermDisplayMask";
 import { DEFAULT_TERMINAL_SCROLLBACK_LINES } from "./terminalPreferences";
 import { followTerminalClipboard } from "./terminalClipboard";
+import { followReadableDimText } from "./terminalDimText";
 import { disambiguatedKey, followKeyboardProtocol } from "./terminalKeyboardProtocol";
 import { isApplePlatform } from "../platform";
 import { cssColorToHex } from "../theme/cssColorHex";
@@ -91,6 +92,8 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     options.onFindResults?.({ index: resultIndex, count: resultCount }),
   );
   terminal.open(element);
+  const dimText = followReadableDimText(terminal);
+  dimText.set(colors.palette);
   // An emoji or a flag is one character two cells wide; the engine's own
   // table counted many as one cell, and the cursor then drew a column early.
   terminal.loadAddon(new UnicodeGraphemesAddon());
@@ -299,6 +302,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     // the scrollback keeps its text and takes the new colours.
     setColors: (next) => {
       colors = next;
+      dimText.set(next.palette);
       terminal.options.minimumContrastRatio = next.minimumContrastRatio;
       terminal.options.theme = terminalTheme(element, next);
     },
