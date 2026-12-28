@@ -124,7 +124,7 @@ export const AUTOMATIONS_COPY = {
     retried: t("Retry requested as a new run."),
     waitCancelled: t("Thread wait cancelled."),
     inputSkipped: t("The files were skipped and the automation is on again."),
-    inputRan: t("The files started one run and the automation is on again."),
+    inputRan: t("The files started one run."),
     eventsSkipped: t("The events that waited were skipped and the automation is on again."),
     activityRaised: t("Activity history raised."),
     activityCleared: t("Activity history cleared."),
@@ -149,7 +149,7 @@ export const AUTOMATIONS_COPY = {
   startsLeft: (count: number) => t`${String(count)} automatic starts remaining`,
   fileReasons: {
     "activity-history-limit": t(
-      "This automation started more runs than its activity history holds, so it cannot tell when its input is quiet. Finish its Project threads and cleanup, then clear its activity history; it watches again after one quiet check.",
+      "This automation started more runs than its activity history holds, so it cannot tell when its input is quiet. Finish its Project threads and cleanup, then clear its activity history.",
     ),
     "source-limit": t(
       "Choose a smaller folder or narrower filters: at most 4,096 entries, 256 matching files, 16 MiB per file and 64 MiB total can be observed.",
@@ -190,9 +190,18 @@ export const AUTOMATIONS_COPY = {
   activityLimit: (maximum: number) => t`Runs to hold (up to ${String(maximum)})`,
   raiseLimit: t("Raise limit"),
   clearHistory: t("Clear history"),
-  clearHistoryNote: t(
-    "Clear only once this automation's runs and their cleanup are finished; it then watches again after one quiet check.",
-  ),
+  // What follows a clear, by where the automation stands.
+  clearHistoryNotes: {
+    watches: t(
+      "Clear only once this automation's runs and their cleanup are finished; it then watches again after one quiet check.",
+    ),
+    "needs-review": t(
+      "Clear only once this automation's runs and their cleanup are finished. It still waits for your review.",
+    ),
+    paused: t(
+      "Clear only once this automation's runs and their cleanup are finished. Octant looks at the folder again when you resume the automation.",
+    ),
+  },
 
   // Event input
   eventInput: t("Event input"),

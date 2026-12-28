@@ -11,8 +11,10 @@ import {
 import { automationAuthoritySummary } from "@octant/domain/automation-center-model";
 import { automationDraftOfDefinition } from "@octant/domain/automation-editor-form";
 import {
+  routineFileSourceAfterClear,
   routineFileSourceAwaitsReview,
   routineFileSourceLabel,
+  routineFileSourceReason,
 } from "@octant/domain/routine-file-source-presentation";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -89,10 +91,11 @@ export function AutomationFileInput(
   if (trigger.kind !== "file-arrival") return null;
   const archived = automation.lifecycle === "archived";
   const review = fileReviewOf(automation, source);
+  const why = routineFileSourceReason(source);
   const reason =
-    source?.reason === undefined
+    why === undefined
       ? undefined
-      : (AUTOMATIONS_COPY.fileReasons as Readonly<Record<string, string>>)[source.reason];
+      : (AUTOMATIONS_COPY.fileReasons as Readonly<Record<string, string>>)[why];
   const stale = reviewing !== undefined && review?.key !== reviewing;
   const raiseTo = Number(wanted);
   const canRaise =
@@ -168,7 +171,7 @@ export function AutomationFileInput(
       </ListSection>
       {source === undefined || archived ? null : (
         <ListSection
-          footer={AUTOMATIONS_COPY.clearHistoryNote}
+          footer={AUTOMATIONS_COPY.clearHistoryNotes[routineFileSourceAfterClear(source)]}
           testID="mobile-automation-activity"
           title={AUTOMATIONS_COPY.activityHistory}
         >

@@ -14,6 +14,41 @@ export function routineFileSourceAwaitsReview(
   );
 }
 
+/**
+ * Why this folder is not simply watched, where its page has something to say
+ * about it. Nobody looks at a paused automation's folder, so work that was going
+ * on when it was paused says nothing about it now.
+ */
+export function routineFileSourceReason(
+  source: AutomationFileSourceSummary | undefined,
+): AutomationFileSourceSummary["reason"] {
+  if (
+    source?.phase === "paused" &&
+    (source.reason === "known-activity" || source.reason === "activity-unknown")
+  )
+    return undefined;
+  return source?.reason;
+}
+
+/**
+ * What follows once the person clears this automation's activity history. That
+ * gives no review: held files, an edit, a changed folder and a used-up count of
+ * runs still wait for one. A paused automation is looked at when it is resumed.
+ */
+export function routineFileSourceAfterClear(
+  source: AutomationFileSourceSummary,
+): "watches" | "needs-review" | "paused" {
+  if (source.phase === "paused") return "paused";
+  return source.phase === "held" ||
+    source.heldDigest !== undefined ||
+    source.remainingStarts === 0 ||
+    source.reason === "definition-changed" ||
+    source.reason === "source-changed" ||
+    source.reason === "authority-changed"
+    ? "needs-review"
+    : "watches";
+}
+
 /** Where a file automation's folder stands, in the words both apps' buttons use. */
 export function routineFileSourceLabel(source: AutomationFileSourceSummary | undefined): string {
   if (source === undefined) return "Input status unknown";
