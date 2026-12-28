@@ -258,6 +258,31 @@ describe("the secret card", () => {
     expect(screen.getByText(/^Account password kept out of chat/)).toBeInTheDocument();
   });
 
+  it("names what it asks for, and never calls a password a token", () => {
+    const one = (label: string) => ({ fields: [{ name: "ANSWER", label, secret: true }] });
+    for (const [asked, words] of [
+      [fields, "Sign-in kept out of chat."],
+      [one("Deploy token"), "Token kept out of chat."],
+      [one("Database password"), "Password kept out of chat."],
+      [one("API key"), "Key kept out of chat."],
+      [one("One-time code"), "Code kept out of chat."],
+      [one("Client secret"), "Secret kept out of chat."],
+      [
+        {
+          fields: [
+            { name: "ID", label: "Client ID", secret: false },
+            { name: "SECRET", label: "Client secret", secret: true },
+          ],
+        },
+        "What you enter is kept out of chat.",
+      ],
+    ] as const) {
+      const { view } = setup(asked);
+      expect(view.container).toHaveTextContent(words);
+      view.unmount();
+    }
+  });
+
   it("says when a value is too plain to hide if a command prints it", async () => {
     const { user } = setup();
     await user.type(input(), "hunter");
@@ -314,7 +339,7 @@ describe("a secret card with several fields", () => {
   it("takes each field from its own source", async () => {
     const { user, send } = setup({ ...fields, sources: ["pasted", "onepassword"] });
     await user.type(input("Email"), "person@example.com");
-    await user.click(screen.getByRole("combobox", { name: "Source for Password" }));
+    await user.click(screen.getByRole("combobox", { name: "Where Password comes from" }));
     await user.click(await screen.findByRole("option", { name: "1Password" }));
     await user.type(input("Password"), "op://Private/Service/password{Enter}");
     expect(send).toHaveBeenCalledWith(
@@ -338,13 +363,13 @@ describe("another source", () => {
   const sources = ["pasted", "onepassword", "remembered"] as const;
   const remembered = [{ id: REMEMBERED, name: "DEPLOY_TOKEN", source: "pasted" as const }];
   const choose = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
-    await user.click(screen.getByRole("combobox", { name: "Source for Deploy token" }));
+    await user.click(screen.getByRole("combobox", { name: "Where Deploy token comes from" }));
     await user.click(await screen.findByRole("option", { name }));
   };
 
   it("is not shown when typing is the only one", () => {
     setup();
-    expect(screen.queryByRole("combobox", { name: /Source for/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /comes from$/ })).not.toBeInTheDocument();
   });
 
   it("puts a picked 1Password item's address in the field, and leaves focus in the picker while it is open", async () => {

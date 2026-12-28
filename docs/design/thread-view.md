@@ -3041,12 +3041,15 @@ which a paired phone says of “the computer”;
 for `webhook-signing-secret`, the webhook endpoint). The foot holds, at its
 start, a quiet line with a shield that says what can read the secret and for how
 long (for `environment` delivery, that Octant passes it only as a variable to
-commands with no file on disk), and the **Keep for** picker; at its end
+commands with no file on disk), and the **Keep for** picker. It names the secret
+as its labels do (2026-12-28): a **Sign-in** for several fields with a password
+among them, else a **Token**, **Password**, **Key**, **Code** or **Secret**; at its end
 **Decline**, then **Save securely** in the ink, never inside a field's row. An
 account password adds a warning that it unlocks
 the whole computer and that Octant cannot fill in a system dialog. The source
-picker shows only where there is a choice: a value, a 1Password item or a
-remembered secret of the same name. A 1Password source takes a typed `op://`
+picker shows only where there is a choice, and its choices say where the answer
+comes from: **Enter here**, **1Password** or **Remembered**, a secret of the same
+name. A 1Password source takes a typed `op://`
 address or the item picker at the input's trailing edge, which goes from vault to
 item to field with a filter and Back, and a checkbox to read the item again at
 each use. Choosing another source keeps nothing of the one before. A field the

@@ -53,8 +53,9 @@ const LIFETIMES: Readonly<
   },
 };
 
+/** Where a field's answer comes from, as the menu before it offers. */
 const SOURCES: Readonly<Record<ThreadSecretSource, string>> = {
-  pasted: "Value",
+  pasted: "Enter here",
   onepassword: "1Password",
   remembered: "Remembered",
 };
@@ -397,7 +398,7 @@ function SecretField(props: {
       <div className="thread-secret-card__row">
         {sources.length > 1 ? (
           <OctantSelectField
-            aria-label={`Source for ${field.label}`}
+            aria-label={`Where ${field.label} comes from`}
             className="thread-secret-card__source"
             disabled={props.disabled}
             options={sources.map((source) => ({ id: source, label: SOURCES[source] }))}
@@ -537,9 +538,30 @@ function answerOf(draft: Draft, card: Card, field: CardField): ThreadSecretAnswe
   }
 }
 
+const NAMED_SECRETS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\btokens?\b/i, "Token"],
+  [/\b(?:password|passphrase)\b/i, "Password"],
+  [/\bkeys?\b/i, "Key"],
+  [/\b(?:code|passcode|otp|pin)\b/i, "Code"],
+];
+
+/**
+ * What the card asks for, in one word the person uses for it. The request only
+ * tells an account password from everything else, so the rest is read from the
+ * labels, and what they do not say is a secret.
+ */
+function askedFor(card: Card): string {
+  if (card.kind === "account-password") return "Account password";
+  const named = card.fields.map(
+    ({ label }) => NAMED_SECRETS.find(([words]) => words.test(label))?.[1],
+  );
+  if (named.length > 1) return named.includes("Password") ? "Sign-in" : "What you enter is";
+  return named[0] ?? "Secret";
+}
+
 /** What the agent asked for, in Octant's words: its kind, who can use it, and for how long. */
 function privacyNote(card: Card, lifetime: ThreadSecretLifetime): string {
-  const kind = card.kind === "account-password" ? "Account password" : "Token";
+  const kind = askedFor(card);
   const { until } = LIFETIMES[lifetime];
   if (card.delivery === "handle")
     return `${kind} kept out of chat. Only an Octant tool can use it, ${until}.`;
