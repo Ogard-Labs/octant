@@ -178,6 +178,7 @@ import type { ComposerStashBinding, ComposerStashSubmission } from "../composer/
 import type { ProjectId } from "@octant/contracts/projects";
 import type { MoveToProjectChoice } from "./MoveToProjectDialog";
 import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
+import { resolveResearchBackend } from "@octant/domain/research-policy";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { CanvasCreatePanel } from "../canvas/CanvasCreatePanel";
 import { CanvasThreadReferenceCardList } from "../canvas/CanvasThreadReferenceCardList";
@@ -3255,24 +3256,18 @@ function researchBackend(
   const webSearchReady =
     controller.bootstrap?.webSearchReady ??
     controller.bootstrap?.settings.searxngBaseUrl !== undefined;
-  if (view.thread.researchRouting === "searxng") {
-    return !webSearchReady || !effectiveAppManagedTools
-      ? {
-          kind: "unavailable",
-          reason: "No web search is available for this provider under the data policy.",
-        }
-      : { kind: "selected", backend: "searxng" };
-  }
-  if (view.thread.researchRouting === "provider-native") {
-    return observation?.capabilities.nativeWebResearch === "supported"
-      ? { kind: "selected", backend: "provider-native" }
-      : { kind: "unavailable", reason: "Provider-native research is unsupported." };
-  }
-  if (webSearchReady && effectiveAppManagedTools) {
-    return { kind: "selected", backend: "searxng" };
-  }
-  if (observation?.capabilities.nativeWebResearch === "supported") {
-    return { kind: "selected", backend: "provider-native" };
+  // The host's own rule, so the composer never names another search than the one
+  // a query goes to: Automatic takes the provider's own search where it has one.
+  const decision = resolveResearchBackend({
+    researchEnabled: true,
+    routing: view.thread.researchRouting,
+    webSearchReady,
+    appManagedTools: effectiveAppManagedTools ? "supported" : "unsupported",
+    nativeResearch: observation?.capabilities.nativeWebResearch ?? "unavailable",
+  });
+  if (decision.kind !== "unavailable") return decision;
+  if (decision.reason === "native-research-unsupported") {
+    return { kind: "unavailable", reason: "Provider-native research is unsupported." };
   }
   // The provider comes first: a search service cannot help one that cannot use it.
   return {

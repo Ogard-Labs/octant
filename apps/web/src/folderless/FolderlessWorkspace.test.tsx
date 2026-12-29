@@ -3119,6 +3119,38 @@ describe("FolderlessWorkspace", () => {
     expect(noticePill()).toHaveTextContent(reason);
   });
 
+  it.each([
+    ["automatic", true, "Research uses provider-native research."],
+    ["automatic", false, "Research uses Octant web search."],
+    ["searxng", true, "Research uses Octant web search."],
+  ] as const)(
+    "names the search a query goes to: route %s, provider's own search %s",
+    (researchRouting, native, line) => {
+      const base = controllerFixture({}, { researchEnabled: true, researchRouting });
+      const snapshot = providerSnapshot();
+      const observed = snapshot.observedStates[0]!;
+      render(
+        <FolderlessWorkspace
+          controller={{ ...base, bootstrap: { ...base.bootstrap!, webSearchReady: true } }}
+          providerSnapshot={{
+            ...snapshot,
+            observedStates: [
+              {
+                ...observed,
+                capabilities: {
+                  ...observed.capabilities,
+                  appManagedTools: "supported",
+                  nativeWebResearch: native ? "supported" : "unsupported",
+                },
+              },
+            ],
+          }}
+        />,
+      );
+      expect(document.body).toHaveTextContent(line);
+    },
+  );
+
   it("shows disconnected state without inventing a durable attempt outcome", () => {
     render(
       <FolderlessWorkspace
