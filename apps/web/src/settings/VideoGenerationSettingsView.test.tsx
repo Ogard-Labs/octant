@@ -89,4 +89,17 @@ describe("VideoGenerationSettingsView", () => {
       ),
     ).toBeVisible();
   });
+
+  it("keeps the rules for asking until there is a video provider", () => {
+    render(
+      <VideoGenerationSettingsView
+        onSettingsChange={vi.fn()}
+        providerController={providerController({ ...providerSnapshot(), instances: [] })}
+        providerSnapshot={{ ...providerSnapshot(), instances: [] }}
+        settings={{} as VideoGenerationSettings}
+      />,
+    );
+
+    expect(screen.queryByText(/asks before it makes a clip/)).toBeNull();
+  });
 });

@@ -1144,6 +1144,17 @@
   gap: var(--oct-space-2);
 }
 
+/* The button keeps its place at the row's end when a problem appears under it,
+   and the problem takes no more width than a row's other problems. */
+.voice-settings__test {
+  justify-items: end;
+  text-align: end;
+}
+
+.voice-settings__test > .provider-settings__field-guidance {
+  max-width: 280px;
+}
+
 .voice-settings__test-timer {
   color: var(--oct-meta);
   font-variant-numeric: tabular-nums;
