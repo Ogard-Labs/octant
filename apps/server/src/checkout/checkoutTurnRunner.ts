@@ -1242,7 +1242,7 @@ function stopReasonOf(outcome: CheckoutTurnOutcome | undefined): TurnStopReason 
  * whole word, in any case, so "edit" counts for Edit and "Writer" does not
  * count for Write.
  */
-function namesAction(description: string, action: string): boolean {
+export function namesAction(description: string, action: string): boolean {
   const escaped = action.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "iu").test(description);
 }

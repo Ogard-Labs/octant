@@ -918,9 +918,13 @@ function sanitizeApprovalText(value: string, fallback: string): string {
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter((line) => line !== "")
     .join("\n");
-  if (lines.length === 0) return fallback;
-  if (lines.length <= MAX_REQUEST_TEXT_CHARACTERS) return lines;
-  const start = lines
+  return lines.length === 0 ? fallback : cutApprovalText(lines);
+}
+
+/** An approval's words at the length its card holds; a cut one says so. */
+export function cutApprovalText(text: string): string {
+  if (text.length <= MAX_REQUEST_TEXT_CHARACTERS) return text;
+  const start = text
     .slice(0, MAX_REQUEST_TEXT_CHARACTERS - APPROVAL_CUT_SUFFIX.length)
     // Never half a character.
     .replace(/[\uD800-\uDBFF]$/, "")

@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import { decodeAgentRunId, MAX_QUESTION_OPTIONS, type Questionnaire } from "@octant/contracts";
 import type {
@@ -21,6 +22,8 @@ import {
   shieldCallFromProviderRequest,
   type ShieldCall,
 } from "@octant/domain/shield-judge-policy";
+import { namesAction } from "../checkout/checkoutTurnRunner";
+import { cutApprovalText } from "../folder/workRequestRuntime";
 import type {
   NativeHarnessApprovalAsk,
   NativeHarnessApprovalStore,
@@ -29,6 +32,7 @@ import type {
 } from "../harness/nativeHarnessApprovals";
 import type { NativeHarnessChildInteractions } from "../harness/nativeHarnessComposition";
 import type { NativeHarnessQuestionStore } from "../harness/nativeHarnessQuestions";
+import { approvalRequestText } from "../providers/approvalRequestText";
 import type { ShieldReviewPort } from "../shield/octantShield";
 import {
   clampAgentRunSessionAuthority,
@@ -81,12 +85,37 @@ function harnessShieldCall(input: {
     });
 }
 
+/**
+ * What a child's provider asks, naming the whole call as the thread's own card
+ * does, from the folder the child works in. That folder's own path reads as its
+ * name, and a text too long for the card says it was cut.
+ */
+function providerAskText(input: {
+  readonly action: string;
+  readonly description: string;
+  readonly call: ProviderApprovalCall | undefined;
+  readonly root: string | undefined;
+}): string {
+  const { action, description, call, root } = input;
+  const text = approvalRequestText({
+    text: namesAction(description, action) ? description : `${action}: ${description}`,
+    call,
+    root,
+    files: "paths",
+  });
+  return cutApprovalText(root === undefined ? text : text.replaceAll(root, `…/${basename(root)}`));
+}
+
 /** Both provider prompts and Octant tools ask the same person on the parent thread. */
 export function createAgentRunInteractions(options: AgentRunInteractionOptions) {
   const childRoot = (run: AgentRun): string | undefined =>
     run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout
       ? run.workspaceReceipt.worktreeRoot
       : undefined;
+  const childFolder = (run: AgentRun): string | undefined =>
+    run.workspaceReceipt.kind === THREAD_WORKSPACE.folder
+      ? run.workspaceReceipt.canonicalRoot
+      : childRoot(run);
   const authorized = (run: AgentRun, forSessionReview = false): boolean => {
     const parentAuthority = options.parentAuthority(run);
     if (parentAuthority === undefined) return false;
@@ -315,7 +344,13 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
         run: input.run,
         signal: input.signal,
         toolName: "provider-action",
-        summary: `${input.event.action}: ${description}`,
+        summary: providerAskText({
+          action: input.event.action,
+          description,
+          // A change of level names no call: its own sentence is the whole ask.
+          call: input.event.levelChange === undefined ? input.call : undefined,
+          root: childFolder(input.run),
+        }),
         approvalClass: "child-provider-action",
         // The person's alone, as on a thread: no reviewer answers an ask its
         // runtime marks so, nor a change of level.

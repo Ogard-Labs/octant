@@ -2010,8 +2010,10 @@ is granted in place of what was taken away.
   part of the comment. Control
   and direction marks are written out, so a command cannot look like another
   one. A card or row shows the start of a long call and holds the rest in a
-  well. A runtime that names nothing in its call keeps its own sentence, and an
-  approval a helper agent asks for keeps its shorter bound.
+  well. A runtime that names nothing in its call keeps its own sentence. A helper's
+  approval is worded the same way, from the folder the helper works in, on the
+  card where it is answered (2026-12-29). That card shows paths in Work too, as it
+  already shows the helper's folder; a row in a list keeps its mode's own bounds.
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,

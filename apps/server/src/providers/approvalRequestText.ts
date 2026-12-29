@@ -13,7 +13,7 @@ const PATH_FIELDS = ["file_path", "filePath", "filepath", "notebook_path", "path
 
 /** An adapter's sentence that names no call: it has nothing a person can judge. */
 const NAMES_NO_CALL =
-  /(?:Approval is required for this action|requests permission to use [^\s.]+)\.$/;
+  /(?:Approval is required for this action|\S+ requests permission to use [^\s.]+)\.$/;
 
 /** How a folder outside the Project starts on this computer; `~` says the same and names nobody. */
 const HOME_PREFIX = /^\/(?:Users|home)\/[^/]+(?=\/|$)/;
@@ -45,7 +45,13 @@ export function approvalRequestText(input: {
           .join(", ")
       : target.text;
   if (named === "") return text;
-  if (NAMES_NO_CALL.test(text)) return `${toolLabel(call.tool)} · ${named}`;
+  const unnamed = NAMES_NO_CALL.exec(text);
+  if (unnamed !== null) {
+    // The named call takes that sentence's place. What the adapter says before
+    // it, such as where the call runs and how long a yes lasts, stays.
+    const before = /^.*\.\s/s.exec(text.slice(0, unnamed.index))?.[0] ?? "";
+    return `${before}${toolLabel(call.tool)} · ${named}`;
+  }
   // The adapter's own short form of the same call: `Bash outside the sandbox · npm te…`.
   const separator = text.indexOf(" · ");
   if (separator > 0 && text.startsWith(call.tool)) return `${text.slice(0, separator)} · ${named}`;

@@ -195,6 +195,61 @@ describe("a child under a parent Octant Shield reviews", () => {
   });
 });
 
+describe("what a child's card says its provider wants to do", () => {
+  const says = async (
+    asked: { readonly action: string; readonly description: string },
+    call?: { readonly tool: string; readonly input: string },
+  ) => {
+    const ask = vi.fn<NativeHarnessApprovalStore["ask"]>(async () => "approved");
+    await createAgentRunInteractions({
+      parentLead,
+      parentAuthority: () => run.authority,
+      getById: () => run,
+      approvals: { ask },
+      questions: { ask: vi.fn() },
+    }).approve({
+      run,
+      event: { ...event, ...asked },
+      ...(call === undefined ? {} : { call }),
+      signal: new AbortController().signal,
+    });
+    return ask.mock.calls[0]?.[0].summary;
+  };
+  const command = JSON.stringify({ command: "rm -rf dist && ls /child/src" });
+
+  it.each([
+    [
+      "Codex",
+      { action: "command", description: "Approval is required for this action." },
+      { tool: "command", input: command },
+      "Command · rm -rf dist && ls …/child/src",
+    ],
+    [
+      "Claude Code",
+      { action: "Bash", description: "Claude requests permission to use Bash." },
+      { tool: "Bash", input: command },
+      "Bash · rm -rf dist && ls …/child/src",
+    ],
+    [
+      "Claude Code, on a file",
+      { action: "Write", description: "Claude requests permission to use Write." },
+      { tool: "Write", input: JSON.stringify({ file_path: "/child/src/app.ts" }) },
+      "Write · src/app.ts",
+    ],
+  ])("names the whole call %s asks about", async (_provider, asked, call, summary) => {
+    expect(await says(asked, call)).toBe(summary);
+  });
+
+  it("keeps the provider's own sentence where the call names nothing, and says when a long call was cut", async () => {
+    const plain = { action: "file change", description: "Approval is required for this action." };
+    expect(await says(plain)).toBe("file change: Approval is required for this action.");
+    const long = JSON.stringify({ command: `echo ${"a".repeat(9_000)}` });
+    const cut = await says({ ...plain, action: "command" }, { tool: "command", input: long });
+    expect(cut).toHaveLength(2_000);
+    expect(cut?.endsWith(" [truncated]")).toBe(true);
+  });
+});
+
 describe("a child whose runtime can keep an answer for its session", () => {
   const onlyAlways = { ...event, sessionAnswer: "only" as const };
   const offered = {

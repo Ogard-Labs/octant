@@ -51,6 +51,16 @@ describe("approvalRequestText", () => {
     );
   });
 
+  it("keeps what the adapter says before a sentence that names nothing", () => {
+    const outside =
+      "Claude is working in /elsewhere/a.b, outside the Project's folders. Allowing once covers this call only.";
+    expect(
+      ask(`${outside} Claude requests permission to use Write.`, "Write", {
+        file_path: "/elsewhere/a.b/gen.py",
+      }),
+    ).toBe(`${outside} Write · /elsewhere/a.b/gen.py`);
+  });
+
   it("adds the call to a sentence of the agent's own, once", () => {
     expect(ask("execute: Run the tests", "execute", { command: "npm test" })).toBe(
       "execute: Run the tests · npm test",

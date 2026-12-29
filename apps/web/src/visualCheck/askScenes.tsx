@@ -301,7 +301,7 @@ const HELPER_APPROVAL = decodeNativeHarnessApproval({
   id: "00000000-0000-4000-8000-000000000b04",
   source: HELPER_SOURCE,
   toolName: "provider-action",
-  summary: "shell: git rebase --onto origin/release/0.9 origin/main fix/composer-focus",
+  summary: "Command · git rebase --onto origin/release/0.9 origin/main fix/composer-focus",
   approvalClass: "child-provider-action",
   status: "pending",
   askedAt: "2026-08-18T08:58:40.000Z",
@@ -311,6 +311,7 @@ const HELPER_APPROVAL = decodeNativeHarnessApproval({
 const HELPER_SESSION_ONLY_APPROVAL = decodeNativeHarnessApproval({
   ...HELPER_APPROVAL,
   source: { ...HELPER_SOURCE, providerName: "Google Antigravity" },
+  summary: "execute: git rebase --onto origin/release/0.9 origin/main fix/composer-focus",
 });
 
 const HELPER_APPROVAL_ASKS = {
