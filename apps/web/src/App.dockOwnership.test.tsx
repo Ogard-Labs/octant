@@ -111,13 +111,14 @@ describe("dock tool ownership and optional-read suspension", () => {
     // Open a Terminal in the side panel so a running tool session is attached to this thread.
     await user.click(await screen.findByRole("button", { name: "Add tool" }, { timeout: 5_000 }));
     await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("complementary", { name: "Side panel" })).getByRole("region", {
-          name: "Repository terminal",
-        }),
-      ).toBeVisible(),
-    );
+    const sidePanel = await screen.findByRole("complementary", { name: "Side panel" });
+    expect(
+      await within(sidePanel).findByRole(
+        "region",
+        { name: "Repository terminal" },
+        { timeout: 5_000 },
+      ),
+    ).toBeVisible();
 
     const terminalIdsBefore = new Set(
       vi
@@ -163,9 +164,11 @@ describe("dock tool ownership and optional-read suspension", () => {
       beforeCover.canvas,
     );
     expect(
-      within(screen.getByRole("complementary", { name: "Side panel" })).getByRole("region", {
-        name: "Repository terminal",
-      }),
+      await within(await screen.findByRole("complementary", { name: "Side panel" })).findByRole(
+        "region",
+        { name: "Repository terminal" },
+        { timeout: 5_000 },
+      ),
     ).toBeVisible();
 
     const beforeHidden = {
