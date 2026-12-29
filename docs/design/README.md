@@ -79,7 +79,7 @@ delivery progress.
 | Artifact replica sync    | [Artifact replica sync](artifact-replica-sync.md)            | Replica entries, stores, membership, publish, pull, restore, the synced library, or store selection                               |
 | Artifact format          | [Artifact format](artifact-format.md)                        | The bytes of a bundle or a replica entry, canonical text, store keys and requests, the member listing, or the vectors             |
 | Connect artifact library | [Connect artifact library](connect-artifact-library.md)      | The locked library on Octant Connect: its keys, rows of files, the pictures and videos in artifacts, recovery, or deletion        |
-| Connect shared artifacts | [Connect shared artifacts](connect-shared-artifacts.md)      | Sharing an artifact with another person on the same Octant Connect: invitations, rights, the access list, or Shared with me       |
+| Connect shared artifacts | [Connect shared artifacts](connect-shared-artifacts.md)      | Sharing an artifact with another person on the same Octant Connect: invitations, rights, the book of a share, or Shared with me   |
 | Connect allowances       | [Connect allowances](connect-allowances.md)                  | How much room, how many people and links an account has, what happens when it is full, or what takes room                         |
 | Connect terms and data   | [Connect terms and personal data](connect-terms-and-data.md) | The terms a service asks people to accept, the copy of what it keeps about somebody, deleting an account, or accounts nobody uses |
 

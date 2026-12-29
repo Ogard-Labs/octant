@@ -114,9 +114,9 @@ octant-connect allowance ben@example.org links standard     # take its own numbe
 - **Room:** every file of the account's library, and every file in the shares it owns, whoever
   sent it. Versions, comments and answers count, and so do the [pictures, videos and
   fonts](connect-artifact-library.md#what-an-artifact-shows) that artifacts show, key files and
-  notes. Each counts with its locked size, which is 4 KB at least. So does what is [kept
-  free](connect-shared-artifacts.md#what-the-service-does) for each person in each share.
-  Backups do not count. What others share with the account counts for them.
+  notes. Each counts with its locked size, which is 4 KB at least. So does the
+  [book](connect-shared-artifacts.md#the-book) of each share. Backups do not count. What others
+  share with the account counts for them.
 - **People:** each account that has a `give` that is not over, in any of the shares the
   account owns. Somebody in ten shares is one. A person who starts over is the same one
   again.
