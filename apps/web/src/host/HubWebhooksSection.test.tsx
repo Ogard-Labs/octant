@@ -443,8 +443,11 @@ describe("HubWebhooksSection", () => {
     await user.type(screen.getByLabelText("Name"), "Builds");
     await user.click(screen.getByRole("combobox", { name: "Signing" }));
     await user.click(await screen.findByRole("option", { name: "Signed body (HMAC-SHA256)" }));
+    // It names the automation form's own field, the one that stops a repeat.
     expect(
-      screen.getByText(/its query and headers are not signed.*replay key/),
+      screen.getByText(
+        /not its headers or query\. .*“Skip a delivery whose key was seen in the last seven days”/,
+      ),
     ).toBeInTheDocument();
     await user.type(screen.getByLabelText("Signature header"), "Authorization");
     await user.click(screen.getByRole("button", { name: "Make endpoint" }));
