@@ -262,14 +262,40 @@ describe("cycling terminals from the keyboard in the shell", () => {
   it("preserves open Terminal tabs and active selection across covering and uncovering Home without spawning a duplicate session or stopping shells", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
-    const codeApi = runningShells();
-    const terminalIdsOf = (kind: string) =>
+    const runningTerminalIds = new Set<string>();
+    const codeApi: CheckoutThreadClient = {
+      ...codes(),
+      executeOperation: vi.fn(async (command) => {
+        if (command.kind === "start-terminal") {
+          runningTerminalIds.add(String(command.terminalId));
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: command.terminalId,
+            state: "running",
+          } as never;
+        }
+        if (command.kind === "attach-terminal") {
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: command.terminalId,
+            state: runningTerminalIds.has(String(command.terminalId)) ? "running" : "unavailable",
+          } as never;
+        }
+        return { kind: "operation-accepted", operationId: command.operationId } as never;
+      }),
+    } as CheckoutThreadClient;
+    const terminalCommandsOf = (kind: "start-terminal" | "attach-terminal" | "stop-terminal") =>
+      vi
+        .mocked(codeApi.executeOperation)
+        .mock.calls.map(([command]) => command)
+        .filter((command) => command.kind === kind);
+    const terminalIdsOf = (kind: "start-terminal" | "attach-terminal" | "stop-terminal") =>
       new Set(
-        vi
-          .mocked(codeApi.executeOperation)
-          .mock.calls.map(([command]) => command)
-          .filter((command) => command.kind === kind)
-          .map((command) => ("terminalId" in command ? String(command.terminalId) : "")),
+        terminalCommandsOf(kind).map((command) =>
+          "terminalId" in command ? String(command.terminalId) : "",
+        ),
       );
     render(
       <App
@@ -284,16 +310,16 @@ describe("cycling terminals from the keyboard in the shell", () => {
     );
     await openFirstTerminal(user);
     await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 15_000 });
-    await waitFor(() =>
-      expect(terminalIdsOf("attach-terminal")).toEqual(new Set([String(checkoutThreadId)])),
-    );
+    await waitFor(() => expect(terminalCommandsOf("start-terminal")).toHaveLength(1));
+    expect(terminalIdsOf("start-terminal")).toEqual(new Set([String(checkoutThreadId)]));
 
     // Open a second Terminal tab so selection restoration is observable.
     await user.click(screen.getByRole("button", { name: "Add tool" }));
     await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
     await waitFor(() => expect(sessionTabs()).toHaveLength(2));
-    await waitFor(() => expect(terminalIdsOf("attach-terminal").size).toBe(2));
-    const sessionsBeforeCover = terminalIdsOf("attach-terminal");
+    await waitFor(() => expect(terminalCommandsOf("start-terminal")).toHaveLength(2));
+    const sessionsBeforeCover = terminalIdsOf("start-terminal");
+    expect(sessionsBeforeCover.size).toBe(2);
     const selectedBeforeCover = sessionTabs()
       .find((tab) => tab.getAttribute("aria-selected") === "true")
       ?.getAttribute("data-panel-tab");
@@ -306,14 +332,17 @@ describe("cycling terminals from the keyboard in the shell", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull());
     await waitFor(() => expect(shownTerminal()).toBeVisible());
 
-    // Same two tabs, same selected tab, zero duplicate terminal IDs, zero stops.
+    // Same two tabs, same selected tab, exact start-terminal count (2), zero stops,
+    // independently of legitimate attach-terminal reattachments.
     expect(sessionTabs()).toHaveLength(2);
     expect(
       sessionTabs()
         .find((tab) => tab.getAttribute("aria-selected") === "true")
         ?.getAttribute("data-panel-tab"),
     ).toBe(selectedBeforeCover);
+    expect(terminalCommandsOf("start-terminal")).toHaveLength(2);
+    expect(terminalIdsOf("start-terminal")).toEqual(sessionsBeforeCover);
     expect(terminalIdsOf("attach-terminal")).toEqual(sessionsBeforeCover);
-    expect(terminalIdsOf("stop-terminal").size).toBe(0);
+    expect(terminalCommandsOf("stop-terminal")).toHaveLength(0);
   }, 30_000);
 });

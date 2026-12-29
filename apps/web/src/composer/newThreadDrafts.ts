@@ -215,21 +215,36 @@ export async function keepNewThreadDraft(input: {
   try {
     const entry = await kept;
     if (input.isCurrent !== undefined && !input.isCurrent()) {
-      if (entry !== undefined) {
-        await store.discard(entry.id, input.host).catch(() => undefined);
-      }
+      // `store.keep` deletes the open recovery record in the same transaction
+      // that writes `entry`. Once `entry` has committed, discarding it without
+      // a replacement recovery record would destroy both durable copies of the
+      // unsent draft (text and attachments), so leave the saved copy intact.
       return { status: "superseded" };
     }
     if (entry === undefined) return { status: "changed", retracked: false };
     if (input.deferClear === true) {
       if (!stillCurrent()) {
-        // The person edited the open draft while the keep was settling: drop
-        // the stale saved copy, re-track the newer words, and leave them open.
+        // The person edited the open draft while the keep was settling: track
+        // the newer words in recovery first so a durable copy always exists,
+        // and only discard the stale saved entry once recovery has succeeded.
         const latest = capture(input.drafts, input.mode);
-        await store.discard(entry.id, input.host).catch(() => undefined);
         if (hasComposerStashContent(latest)) {
-          await store.track(location, latest).catch(() => undefined);
+          let retracked = false;
+          try {
+            await store.track(location, latest);
+            retracked = true;
+          } catch {
+            retracked = false;
+          }
+          if (input.isCurrent !== undefined && !input.isCurrent()) {
+            return { status: "superseded" };
+          }
+          if (retracked) {
+            await store.discard(entry.id, input.host).catch(() => undefined);
+          }
+          return { status: "changed", retracked };
         }
+        await store.discard(entry.id, input.host).catch(() => undefined);
         return { status: "changed", retracked: true };
       }
       input.clear();

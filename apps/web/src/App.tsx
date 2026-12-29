@@ -675,7 +675,9 @@ import {
 } from "./shell/rightUtilityDockModel";
 import {
   deriveDockPanelPresentation,
+  matchesQueuedPaneDockOwner,
   resolveDockOwner,
+  resolvePaneDockOwner,
   useDocumentVisible,
 } from "./shell/dockOwnership";
 import {
@@ -1566,7 +1568,8 @@ function LaunchedShell(
     resetComposer,
     newTaskDrafts,
     resetNewTaskDraft,
-    draftProjectBinding,
+    bindDraftProject,
+    awaitDraftProjectBinding,
     draftProjectSelection,
     setDraftProjectSelection,
     newThreadProjectList,
@@ -1593,6 +1596,8 @@ function LaunchedShell(
     isDraftTransitionCurrent,
     beginDraftCreate,
     isDraftCreateCurrent,
+    captureBackgroundDraftCreate,
+    isBackgroundDraftCreateCurrent,
   } = useNewThreadDraftSession({
     serverUrl: props.launch.serverUrl,
     windowId: String(props.launch.windowId),
@@ -2122,7 +2127,7 @@ function LaunchedShell(
   const dockOpener = useRef<InspectorOpener | undefined>(undefined);
   const pendingDockFocus = useRef<InspectorOpener | undefined>(undefined);
   const dockToggleHeldFocus = useRef(false);
-  const previousActiveDraftKey = useRef<string | undefined>(undefined);
+  const previousActiveDraftKeyByMode = useRef(new Map<ThreadRoute, string>());
   const previousProjectLifecycle = useRef<
     | {
         readonly id: ProjectId;
@@ -2450,13 +2455,12 @@ function LaunchedShell(
   );
   useEffect(() => {
     if (activeDraftKey === undefined) return;
-    const previous = previousActiveDraftKey.current;
-    previousActiveDraftKey.current = activeDraftKey;
+    const previous = previousActiveDraftKeyByMode.current.get(activeMode);
+    previousActiveDraftKeyByMode.current.set(activeMode, activeDraftKey);
     if (previous === undefined || previous === activeDraftKey) return;
-    setDraftCreating(false);
-    setDraftError(undefined);
-    setDraftPendingMessage(undefined);
-  }, [activeDraftKey]);
+    setDraftError(undefined, activeMode);
+    setDraftPendingMessage(undefined, activeMode);
+  }, [activeDraftKey, activeMode, setDraftError, setDraftPendingMessage]);
   const launchedClients = useMemo(
     () =>
       createLaunchedShellClients({
@@ -4925,6 +4929,8 @@ function LaunchedShell(
   const dockThread = dockOwner.thread;
   const dockThreadHostId = dockOwner.hostId;
   const dockConnectionState = dockOwner.connectionState;
+  const dockOwnerRef = useRef(dockOwner);
+  dockOwnerRef.current = dockOwner;
   const documentProject = projectController.projects.find(
     (project) => project.id === activeProjectId,
   );
@@ -8972,7 +8978,8 @@ function LaunchedShell(
   // same way for its page.
   const pendingPaneTool = useRef<{
     readonly paneId: string;
-    readonly expectedThreadKey?: string;
+    readonly expectedOwnerKey?: string;
+    readonly committed: boolean;
     readonly show:
       | {
           readonly kind: "tool";
@@ -9068,35 +9075,47 @@ function LaunchedShell(
       controller.workspace === undefined
         ? undefined
         : findWorkspacePane(controller.workspace.layouts[activeMode], paneId)?.surface;
-    const expectedThreadKey =
-      surface !== undefined && "threadId" in surface
-        ? threadUtilityDockKey(activeMode, String(surface.threadId))
-        : undefined;
+    const expectedOwnerKey = resolvePaneDockOwner({
+      mode: activeMode,
+      surface,
+      baseConnectionState: baseDockConnectionState,
+    }).subjectKey;
     const pending = {
       paneId: String(paneId),
-      ...(expectedThreadKey === undefined ? {} : { expectedThreadKey }),
+      ...(expectedOwnerKey === undefined ? {} : { expectedOwnerKey }),
+      committed: false,
       show,
       at: performance.now(),
     };
     pendingPaneTool.current = pending;
-    setPendingPaneToolRevision((revision) => revision + 1);
-    // A focus the host refused leaves nothing waiting: the tool must not open
-    // later because the person focused that pane some other way.
-    void Promise.resolve(controller.activatePane(paneId)).catch(() => {
-      if (pendingPaneTool.current === pending) pendingPaneTool.current = undefined;
-    });
+    // Wait for host commitment before launching: an optimistic activePaneId
+    // must not open a tool when the host refuses activation, and a refusal
+    // clears the pending launch so focusing that pane later stays quiet.
+    void Promise.resolve(controller.activatePane(paneId)).then(
+      (activated) => {
+        if (pendingPaneTool.current !== pending) return;
+        if (activated === false) {
+          pendingPaneTool.current = undefined;
+          return;
+        }
+        pendingPaneTool.current = { ...pending, committed: true };
+        setPendingPaneToolRevision((revision) => revision + 1);
+      },
+      () => {
+        if (pendingPaneTool.current === pending) pendingPaneTool.current = undefined;
+      },
+    );
   }
   useEffect(() => {
     const pending = pendingPaneTool.current;
-    if (pending === undefined || String(activePaneId) !== pending.paneId) return;
+    if (pending === undefined || !pending.committed || String(activePaneId) !== pending.paneId) {
+      return;
+    }
     pendingPaneTool.current = undefined;
-    // A pane that took seconds to focus, or whose owning thread changed in the
-    // meantime, must not attach the queued tool to a different thread.
+    // A pane that took seconds to focus, or whose owning host/mode/thread
+    // changed in the meantime, must not attach the queued tool to a different owner.
     if (performance.now() - pending.at > 2000) return;
-    if (
-      pending.expectedThreadKey !== undefined &&
-      dockThreadKeyRef.current !== pending.expectedThreadKey
-    ) {
+    if (!matchesQueuedPaneDockOwner(pending.expectedOwnerKey, dockOwnerRef.current)) {
       return;
     }
     if (pending.show.kind === "tool") {
@@ -11070,7 +11089,8 @@ function LaunchedShell(
       }) === undefined
     )
       return false;
-    setDraftCreating(true);
+    const submitOwner = beginDraftCreate(activeMode);
+    setDraftCreating(true, submitOwner);
     draft.onRefuse(undefined);
     try {
       const created = await folderlessThreadController.execute(
@@ -11125,7 +11145,7 @@ function LaunchedShell(
       }
       return true;
     } finally {
-      setDraftCreating(false);
+      setDraftCreating(false, submitOwner);
     }
   }
 
@@ -11175,16 +11195,29 @@ function LaunchedShell(
       stay?.queued?.mode === THREAD_ROUTE.checkout ? stay.queued.operationId : crypto.randomUUID(),
     );
     const identity = { mode: THREAD_ROUTE.checkout, operationId } as const;
-    const submitToken = stay === undefined ? beginDraftCreate(THREAD_ROUTE.checkout) : undefined;
+    const submitOwner =
+      stay === undefined
+        ? beginDraftCreate(THREAD_ROUTE.checkout, scope, source.generation)
+        : undefined;
+    const backgroundOwner =
+      stay === undefined
+        ? undefined
+        : captureBackgroundDraftCreate(
+            THREAD_ROUTE.checkout,
+            scope,
+            newTaskDrafts.generation(scope),
+          );
+    const ownsDraftMetadata = (): boolean =>
+      submitOwner !== undefined
+        ? isDraftCreateCurrent(submitOwner)
+        : backgroundOwner !== undefined && isBackgroundDraftCreateCurrent(backgroundOwner);
     const capturedCoordinator = pendingDraftCoordinator;
     const capturedCoordinatorChoices = pendingDraftCoordinatorChoices;
     let attempt: FirstSendAttempt | undefined;
     let createdThreadId: string | undefined;
     const showDraftError = (message: string | undefined): void => {
       if (stay === undefined) {
-        if (submitToken === undefined || isDraftCreateCurrent(THREAD_ROUTE.checkout, submitToken)) {
-          setDraftError(message);
-        }
+        if (submitOwner !== undefined) setDraftError(message, submitOwner);
       } else if (message !== undefined)
         stay.report({
           status: "refused",
@@ -11193,11 +11226,11 @@ function LaunchedShell(
           ...(attempt === undefined ? {} : { pendingRecovery: true }),
         });
     };
-    if (stay === undefined) {
-      setDraftCreating(true);
-      setDraftError(undefined);
+    if (stay === undefined && submitOwner !== undefined) {
+      setDraftCreating(true, submitOwner);
+      setDraftError(undefined, submitOwner);
+      setDraftPendingMessage(undefined, submitOwner);
     }
-    setDraftPendingMessage(undefined);
     setRailPlaceholder(undefined);
     let firstPromptAnnouncedFor: import("@octant/contracts").ThreadId | undefined;
     let worktreeLaunch: ReturnType<typeof trackWorktreeLaunch> | undefined;
@@ -11270,7 +11303,7 @@ function LaunchedShell(
       // binding before asking for a checkout, so the request carries the
       // authority the selection was meant to grant.
       try {
-        await draftProjectBinding.current;
+        await awaitDraftProjectBinding(THREAD_ROUTE.checkout);
       } catch {
         showDraftError("That Project could not be selected. Choose it again before starting.");
         return false;
@@ -11470,7 +11503,7 @@ function LaunchedShell(
       await linkStartedTodo(sentFromTodo, THREAD_ROUTE.checkout, String(created.thread.id));
       // The branch Start a fix handed in now belongs to this thread; the next
       // draft must not open on it, unless a newer draft already superseded this send.
-      if (submitToken === undefined || isDraftCreateCurrent(THREAD_ROUTE.checkout, submitToken)) {
+      if (ownsDraftMetadata()) {
         setPendingDraftBranch(undefined);
       }
       // A draft whose Coordinator option is on makes its thread a coordinator
@@ -11482,7 +11515,7 @@ function LaunchedShell(
         String(capturedCoordinator) === String(project.id) &&
         plannerReview === undefined
       ) {
-        if (submitToken === undefined || isDraftCreateCurrent(THREAD_ROUTE.checkout, submitToken)) {
+        if (ownsDraftMetadata()) {
           setPendingDraftCoordinator(undefined);
           setPendingDraftCoordinatorChoices({});
         }
@@ -11603,11 +11636,8 @@ function LaunchedShell(
     } finally {
       attempt?.finish();
       worktreeLaunch?.finish();
-      if (
-        stay === undefined &&
-        (submitToken === undefined || isDraftCreateCurrent(THREAD_ROUTE.checkout, submitToken))
-      ) {
-        setDraftCreating(false);
+      if (stay === undefined && submitOwner !== undefined) {
+        setDraftCreating(false, submitOwner);
       }
     }
   }
@@ -11701,7 +11731,8 @@ function LaunchedShell(
       ...typedClaim,
       background: stay !== undefined,
     };
-    const submitToken = stay === undefined ? beginDraftCreate(mode) : undefined;
+    const submitOwner =
+      stay === undefined ? beginDraftCreate(mode, scope, source.generation) : undefined;
     let attempt: FirstSendAttempt | undefined;
     // A start the composer stays on (⌘↩) leaves the window on the draft: the
     // thread is not opened, and a refusal goes to that composer, which is
@@ -11709,9 +11740,7 @@ function LaunchedShell(
     let createdThreadId: string | undefined;
     const showDraftError = (message: string | undefined): void => {
       if (stay === undefined) {
-        if (submitToken === undefined || isDraftCreateCurrent(mode, submitToken)) {
-          setDraftError(message);
-        }
+        if (submitOwner !== undefined) setDraftError(message, submitOwner);
       } else if (message !== undefined)
         stay.report({
           status: "refused",
@@ -11720,10 +11749,10 @@ function LaunchedShell(
           ...(attempt === undefined ? {} : { pendingRecovery: true }),
         });
     };
-    if (stay === undefined) {
-      setDraftCreating(true);
-      setDraftError(undefined);
-      setDraftPendingMessage(undefined);
+    if (stay === undefined && submitOwner !== undefined) {
+      setDraftCreating(true, submitOwner);
+      setDraftError(undefined, submitOwner);
+      setDraftPendingMessage(undefined, submitOwner);
       setRailPlaceholder(undefined);
     }
     let firstPromptAnnouncedFor: import("@octant/contracts").ThreadId | undefined;
@@ -11903,7 +11932,7 @@ function LaunchedShell(
           action: THREAD_COMMAND.checkout.create,
           requiredCapability: THREAD_ROUTE.checkout,
           onlyThisHost: true,
-          onRefuse: (reason) => setDraftError(reason),
+          onRefuse: (reason) => showDraftError(reason),
         });
         if (destinationHostId === undefined) return false;
         const resolution = resolveDraftProject({
@@ -11912,7 +11941,7 @@ function LaunchedShell(
           activeProject: projectController.activeProject,
         });
         if (resolution.kind === "unresolved-selection") {
-          setDraftError(unresolvedDraftProjectMessage(projectController.status));
+          showDraftError(unresolvedDraftProjectMessage(projectController.status));
           return false;
         }
         const project = resolution.project;
@@ -11920,11 +11949,11 @@ function LaunchedShell(
         // sent the user hunting for a Project they had already chosen when the
         // real answer was that Code had not finished loading on this host.
         if (project?.type !== THREAD_ROUTE.checkout) {
-          setDraftError("Choose a Project before starting a thread.");
+          showDraftError("Choose a Project before starting a thread.");
           return false;
         }
         if (checkoutThreadController.bootstrap === undefined) {
-          setDraftError(
+          showDraftError(
             codeUnavailableMessage({
               status: checkoutThreadController.status,
               ...(checkoutThreadController.errorMessage === undefined
@@ -11938,9 +11967,9 @@ function LaunchedShell(
         // binding before asking for a checkout, so the request carries the
         // authority the selection was meant to grant.
         try {
-          await draftProjectBinding.current;
+          await awaitDraftProjectBinding(THREAD_ROUTE.checkout);
         } catch {
-          setDraftError("That Project could not be selected. Choose it again before starting.");
+          showDraftError("That Project could not be selected. Choose it again before starting.");
           return false;
         }
 
@@ -11949,14 +11978,14 @@ function LaunchedShell(
           projectId: project.id,
         });
         if (prepared?.kind !== "checkout-prepared") {
-          setDraftError(
+          showDraftError(
             checkoutThreadController.lastExecuteError.current?.message ??
               checkoutNotPreparedMessage(project.name),
           );
           return false;
         }
         if (prepared.checkout.head.kind !== "branch") {
-          setDraftError("Create or select a branch before starting a thread.");
+          showDraftError("Create or select a branch before starting a thread.");
           return false;
         }
         const checkoutDraftSelection = resolveDraftProviderSelection(
@@ -11967,7 +11996,9 @@ function LaunchedShell(
           checkoutDraftSelection?.providerInstanceId ?? codeProviderChoices[0]?.instanceId;
         const modelId = checkoutDraftSelection?.modelId ?? codeProviderChoices[0]?.modelId;
         if (providerInstanceId === undefined || modelId === undefined) {
-          setDraftError("No provider is available. Configure a provider before starting a thread.");
+          showDraftError(
+            "No provider is available. Configure a provider before starting a thread.",
+          );
           return false;
         }
         const timestamp = new Date().toISOString();
@@ -12030,7 +12061,7 @@ function LaunchedShell(
         );
         if (created?.kind !== "thread-created") {
           if (creationRefused) await attempt.notCreated();
-          setDraftError("The thread could not be created.");
+          showDraftError("The thread could not be created.");
           return true;
         }
         await attempt.created(created.thread.id, created.thread.checkoutId);
@@ -12052,7 +12083,7 @@ function LaunchedShell(
         if (!firstTurnStarted) {
           checkoutThreadControllers.announceFirstPrompt(created.thread.id, undefined);
           const refusal = checkoutThreadController.lastStartRefusal.current;
-          setDraftError(
+          showDraftError(
             refusal ?? "The thread was created, but its first provider turn could not be started.",
           );
         }
@@ -12301,12 +12332,9 @@ function LaunchedShell(
       return attempt !== undefined;
     } finally {
       attempt?.finish();
-      if (
-        stay === undefined &&
-        (submitToken === undefined || isDraftCreateCurrent(mode, submitToken))
-      ) {
-        setDraftCreating(false);
-        setDraftPendingMessage(undefined);
+      if (stay === undefined && submitOwner !== undefined) {
+        setDraftCreating(false, submitOwner);
+        setDraftPendingMessage(undefined, submitOwner);
       }
     }
   }
@@ -13289,7 +13317,7 @@ function LaunchedShell(
                         draftCreating={draftCreating}
                         {...(draftError === undefined ? {} : { draftError })}
                         {...(draftPendingMessage === undefined ? {} : { draftPendingMessage })}
-                        draftProjectBinding={draftProjectBinding}
+                        bindDraftProject={bindDraftProject}
                         draftProjectSelection={draftProjectSelection}
                         draftProviderGroups={draftProviderGroups}
                         draftResetRevisions={draftResetRevisions}

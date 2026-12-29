@@ -135,6 +135,45 @@ export function resolveDockOwner(input: ResolveDockOwnerInput): DockOwnerResolut
   };
 }
 
+/**
+ * Resolves the authoritative dock owner for a specific pane surface (including
+ * remote host identity and subagent `parentThreadId` surfaces) through the same
+ * `resolveDockOwner` rule used for live panel presentation.
+ */
+export function resolvePaneDockOwner(input: {
+  readonly mode: ThreadRoute;
+  readonly surface: WorkspaceTab | undefined;
+  readonly baseConnectionState: RightUtilityDockConnectionState;
+}): DockOwnerResolution {
+  const dockThreadId =
+    input.surface === undefined
+      ? undefined
+      : "threadId" in input.surface && input.surface.threadId !== undefined
+        ? String(input.surface.threadId)
+        : input.surface.kind === "agent-run" && input.surface.mode === input.mode
+          ? String(input.surface.parentThreadId)
+          : undefined;
+  return resolveDockOwner({
+    activeMode: input.mode,
+    activePaneSurface: input.surface,
+    dockThreadId,
+    dockCheckoutId: undefined,
+    projectPullRequestReviewOpen: false,
+    baseConnectionState: input.baseConnectionState,
+  });
+}
+
+/**
+ * Validates that a queued pane-local launch still targets the same owner
+ * (host, mode and thread or subagent parent thread) once focus lands.
+ */
+export function matchesQueuedPaneDockOwner(
+  expectedOwnerKey: string | undefined,
+  currentOwner: Pick<DockOwnerResolution, "subjectKey">,
+): boolean {
+  return expectedOwnerKey === undefined || currentOwner.subjectKey === expectedOwnerKey;
+}
+
 export interface DeriveDockPanelPresentationInput {
   readonly activeMode: ThreadRoute;
   readonly dockThreadId: string | undefined;

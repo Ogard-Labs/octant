@@ -4,6 +4,7 @@ import {
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as composerStashStore from "./composerStashStore";
 import { keepNewThreadDraft, loadNewThreadDraftStore } from "./newThreadDrafts";
 import {
   createNewTaskDrafts,
@@ -29,10 +30,11 @@ const kept = vi.hoisted(() => ({
   holdNextKeep: false,
   respectStillCurrent: false,
   failNextKeep: false,
+  failNextTrack: false,
 }));
 
-vi.mock("./composerStashStore", () => ({
-  createComposerStashStore: () => ({
+function stubStashStore() {
+  vi.spyOn(composerStashStore, "createComposerStashStore").mockReturnValue({
     keep: async (
       source: unknown,
       draft: { readonly text: string },
@@ -68,11 +70,150 @@ vi.mock("./composerStashStore", () => ({
       kept.discarded.push(id);
     },
     track: async (_location: unknown, draft: { readonly text: string }) => {
+      if (kept.failNextTrack) {
+        kept.failNextTrack = false;
+        throw new Error("Recovery write failed");
+      }
       kept.tracked.push(draft);
       return undefined;
     },
-  }),
-}));
+  } as unknown as composerStashStore.ComposerStashStore);
+}
+
+/**
+ * Minimal in-memory `IDBFactory` that executes the real `composerStashStore`
+ * transactions (`saved` and `recovered` stores, `host` index, `oncomplete`)
+ * and lets a test pause transaction commit right after mutations run.
+ */
+function createInMemoryIdbFactory() {
+  const saved = new Map<string, composerStashStore.SavedComposerDraft>();
+  const recovered = new Map<string, composerStashStore.ComposerDraftRecovery>();
+  let holdNextReadwriteComplete:
+    | {
+        readonly onWrite: () => void;
+        readonly release: Promise<void>;
+      }
+    | undefined;
+
+  function makeRequest<Value>(value: Value): IDBRequest<Value> {
+    const request = {
+      result: value,
+      error: null,
+      onsuccess: null as ((event: Event) => void) | null,
+      onerror: null as ((event: Event) => void) | null,
+    };
+    queueMicrotask(() => {
+      request.onsuccess?.(new Event("success"));
+    });
+    return request as unknown as IDBRequest<Value>;
+  }
+
+  function makeSavedStore(): IDBObjectStore {
+    return {
+      createIndex: () => undefined,
+      add: (entry: composerStashStore.SavedComposerDraft) => {
+        saved.set(entry.id, entry);
+        return makeRequest(entry.id);
+      },
+      get: (id: string) => makeRequest(saved.get(id)),
+      delete: (id: string) => {
+        saved.delete(id);
+        return makeRequest(undefined);
+      },
+      index: (name: string) => {
+        if (name !== "host") throw new Error(`Unexpected index: ${name}`);
+        return {
+          getAll: (host: string) =>
+            makeRequest([...saved.values()].filter((entry) => entry.source.host === host)),
+        };
+      },
+    } as unknown as IDBObjectStore;
+  }
+
+  function makeRecoveredStore(): IDBObjectStore {
+    return {
+      get: (key: string) => makeRequest(recovered.get(key)),
+      getAll: () => makeRequest([...recovered.values()]),
+      put: (value: composerStashStore.ComposerDraftRecovery, key: string) => {
+        recovered.set(key, value);
+        return makeRequest(key);
+      },
+      delete: (key: string) => {
+        recovered.delete(key);
+        return makeRequest(undefined);
+      },
+    } as unknown as IDBObjectStore;
+  }
+
+  const factory = {
+    open: (_name: string, _version?: number) => {
+      const db = {
+        createObjectStore: (storeName: string) =>
+          storeName === "saved" ? makeSavedStore() : makeRecoveredStore(),
+        transaction: (_storeNames: ReadonlyArray<string>, mode: IDBTransactionMode) => {
+          const hold = mode === "readwrite" ? holdNextReadwriteComplete : undefined;
+          if (hold !== undefined) holdNextReadwriteComplete = undefined;
+          let aborted = false;
+          const tx = {
+            error: null as DOMException | null,
+            oncomplete: null as ((event: Event) => void) | null,
+            onabort: null as ((event: Event) => void) | null,
+            objectStore: (storeName: string) =>
+              storeName === "saved" ? makeSavedStore() : makeRecoveredStore(),
+            abort: () => {
+              aborted = true;
+              queueMicrotask(() => tx.onabort?.(new Event("abort")));
+            },
+          };
+          // Complete after the async `use` body has queued its requests.
+          setTimeout(() => {
+            if (aborted) return;
+            if (hold !== undefined) {
+              hold.onWrite();
+              void hold.release.then(() => {
+                if (!aborted) tx.oncomplete?.(new Event("complete"));
+              });
+              return;
+            }
+            tx.oncomplete?.(new Event("complete"));
+          }, 0);
+          return tx as unknown as IDBTransaction;
+        },
+        close: () => undefined,
+      };
+      const request = {
+        result: db,
+        error: null,
+        transaction: null,
+        onupgradeneeded: null as ((event: IDBVersionChangeEvent) => void) | null,
+        onsuccess: null as ((event: Event) => void) | null,
+        onerror: null as ((event: Event) => void) | null,
+      };
+      queueMicrotask(() => {
+        request.onsuccess?.(new Event("success"));
+      });
+      return request as unknown as IDBOpenDBRequest;
+    },
+  } as unknown as IDBFactory;
+
+  return {
+    factory,
+    saved,
+    recovered,
+    pauseNextReadwriteCommit() {
+      let wrote!: () => void;
+      let releaseCommit!: () => void;
+      const written = new Promise<void>((resolve) => {
+        wrote = resolve;
+      });
+      const release = new Promise<void>((resolve) => {
+        releaseCommit = resolve;
+      });
+      holdNextReadwriteComplete = { onWrite: wrote, release };
+      return { written, releaseCommit };
+    },
+  };
+}
 
 afterEach(() => {
   forgetTypedComposerText();
@@ -83,12 +224,15 @@ afterEach(() => {
   kept.holdNextKeep = false;
   kept.respectStillCurrent = false;
   kept.failNextKeep = false;
+  kept.failNextTrack = false;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe("keeping New thread's draft", () => {
   it("starts the next draft in the press's own turn once the store has loaded, so a key typed straight after lands there", async () => {
     vi.stubGlobal("indexedDB", {});
+    stubStashStore();
     // The window's draft composer loads the store when it mounts.
     await loadNewThreadDraftStore();
     const drafts = createNewTaskDrafts("window");
@@ -114,6 +258,7 @@ describe("keeping New thread's draft", () => {
 
   it("preserves edits typed while a deferred keep is pending and skips clearing the composer", async () => {
     vi.stubGlobal("indexedDB", {});
+    stubStashStore();
     await loadNewThreadDraftStore();
     const drafts = createNewTaskDrafts("window");
     const scope = newThreadDraftScope("code");
@@ -147,8 +292,43 @@ describe("keeping New thread's draft", () => {
     expect(kept.tracked.map(({ text }) => text)).toEqual(["Fix the parser and tests"]);
   });
 
+  it("preserves the saved entry if retracking edited words into recovery fails", async () => {
+    vi.stubGlobal("indexedDB", {});
+    stubStashStore();
+    await loadNewThreadDraftStore();
+    const drafts = createNewTaskDrafts("window");
+    const scope = newThreadDraftScope("code");
+    drafts.write(scope, "Original draft");
+    const clear = vi.fn(() => discardNewThreadDraft(drafts, "code"));
+    kept.holdNextKeep = true;
+    kept.failNextTrack = true;
+
+    const keeping = keepNewThreadDraft({
+      drafts,
+      mode: "code",
+      host: "local",
+      projectId: null,
+      clear,
+      deferClear: true,
+    });
+
+    drafts.write(scope, "Edited draft");
+    kept.pending?.resolve({
+      id: "keep-backup",
+      source: { host: "local", mode: "code", projectId: null, composerId: scope, threadId: null },
+      savedAt: 0,
+      draft: { text: "Original draft" },
+    });
+
+    await expect(keeping).resolves.toEqual({ status: "changed", retracked: false });
+    expect(clear).not.toHaveBeenCalled();
+    expect(kept.discarded).toEqual([]);
+    expect(drafts.read(scope)).toBe("Edited draft");
+  });
+
   it("aborts a deferred keep cleanly when the store detects the draft changed before writing", async () => {
     vi.stubGlobal("indexedDB", {});
+    stubStashStore();
     await loadNewThreadDraftStore();
     const drafts = createNewTaskDrafts("window");
     const scope = newThreadDraftScope("code");
@@ -183,6 +363,7 @@ describe("keeping New thread's draft", () => {
 
   it("preserves typed provenance when automatically keeping a draft and drops it for untyped text", async () => {
     vi.stubGlobal("indexedDB", {});
+    stubStashStore();
     await loadNewThreadDraftStore();
     const drafts = createNewTaskDrafts("window");
     const scope = newThreadDraftScope("code");
@@ -213,8 +394,9 @@ describe("keeping New thread's draft", () => {
     expect(kept.drafts[1]?.typed).toBeUndefined();
   });
 
-  it("drops a superseded delayed keep without clearing or retracking a newer draft and its files", async () => {
+  it("keeps the committed saved entry when a delayed keep is superseded without clearing or retracking the newer draft", async () => {
     vi.stubGlobal("indexedDB", {});
+    stubStashStore();
     await loadNewThreadDraftStore();
     const drafts = createNewTaskDrafts("window");
     const scope = newThreadDraftScope("code");
@@ -250,14 +432,127 @@ describe("keeping New thread's draft", () => {
 
     await expect(keeping).resolves.toEqual({ status: "superseded" });
     expect(clear).not.toHaveBeenCalled();
-    expect(kept.discarded).toEqual(["superseded-keep"]);
+    // Never discard the committed saved entry when keep already removed recovery.
+    expect(kept.discarded).toEqual([]);
     expect(kept.tracked).toEqual([]);
     expect(drafts.read(scope)).toBe("Newer draft");
     expect(drafts.readImages(scope)).toEqual([newFile]);
   });
 
+  it("retains a durable copy in real composerStashStore when supersession happens after keep deletes open recovery", async () => {
+    const idb = createInMemoryIdbFactory();
+    vi.stubGlobal("indexedDB", idb.factory);
+    await loadNewThreadDraftStore();
+    const realStore = composerStashStore.createComposerStashStore(idb.factory);
+
+    const drafts = createNewTaskDrafts("window-real");
+    const scope = newThreadDraftScope("code");
+    const attachment = new File(["diagram-bytes"], "architecture.png", { type: "image/png" });
+    drafts.write(scope, "Unsent prompt with attachment");
+    drafts.writeImages(scope, [attachment]);
+
+    const location = {
+      host: "local",
+      mode: "code" as const,
+      projectId: null,
+      composerId: scope,
+      threadId: null,
+      windowId: drafts.windowId,
+    };
+    await realStore.track(location, {
+      text: "Unsent prompt with attachment",
+      caret: 29,
+      files: [attachment],
+      context: [],
+    });
+    expect(await realStore.readRecovery(location)).toBeDefined();
+
+    // Pause right after the real store transaction adds the saved entry and
+    // deletes the open recovery record, then supersede the transition (e.g.
+    // computer switch with no replacement recovery record written).
+    const commit = idb.pauseNextReadwriteCommit();
+    let current = true;
+    const clear = vi.fn(() => discardNewThreadDraft(drafts, "code"));
+    const keeping = keepNewThreadDraft({
+      drafts,
+      mode: "code",
+      host: "local",
+      projectId: null,
+      clear,
+      deferClear: true,
+      isCurrent: () => current,
+    });
+
+    await commit.written;
+    expect(idb.saved.size).toBe(1);
+    expect(idb.recovered.size).toBe(0);
+
+    current = false;
+    commit.releaseCommit();
+
+    await expect(keeping).resolves.toEqual({ status: "superseded" });
+    expect(clear).not.toHaveBeenCalled();
+
+    // Recovery was deleted by keep, so the saved entry MUST still survive with
+    // both text and attachments intact rather than deleting both copies.
+    expect(await realStore.readRecovery(location)).toBeUndefined();
+    const surviving = await realStore.list("local");
+    expect(surviving).toHaveLength(1);
+    expect(surviving[0]?.draft.text).toBe("Unsent prompt with attachment");
+    expect(surviving[0]?.draft.files).toEqual([attachment]);
+  });
+
+  it("leaves open recovery intact in real composerStashStore when superseded before keep writes", async () => {
+    const idb = createInMemoryIdbFactory();
+    vi.stubGlobal("indexedDB", idb.factory);
+    await loadNewThreadDraftStore();
+    const realStore = composerStashStore.createComposerStashStore(idb.factory);
+
+    const drafts = createNewTaskDrafts("window-real-early");
+    const scope = newThreadDraftScope("code");
+    const attachment = new File(["notes"], "spec.png", { type: "image/png" });
+    drafts.write(scope, "Keep open in recovery");
+    drafts.writeImages(scope, [attachment]);
+
+    const location = {
+      host: "local",
+      mode: "code" as const,
+      projectId: null,
+      composerId: scope,
+      threadId: null,
+      windowId: drafts.windowId,
+    };
+    await realStore.track(location, {
+      text: "Keep open in recovery",
+      caret: 21,
+      files: [attachment],
+      context: [],
+    });
+
+    let current = true;
+    const keeping = keepNewThreadDraft({
+      drafts,
+      mode: "code",
+      host: "local",
+      projectId: null,
+      clear: vi.fn(),
+      deferClear: true,
+      isCurrent: () => current,
+    });
+    // Flip before the IndexedDB open/transaction callback executes.
+    current = false;
+
+    await expect(keeping).resolves.toEqual({ status: "superseded" });
+    // Nothing was moved to saved before the write aborted; recovery still holds the draft.
+    expect(idb.saved.size).toBe(0);
+    const recovered = await realStore.readRecovery(location);
+    expect(recovered?.draft.text).toBe("Keep open in recovery");
+    expect(recovered?.draft.files).toEqual([attachment]);
+  });
+
   it("leaves draft text and files editable when storage fails on keep", async () => {
     vi.stubGlobal("indexedDB", {});
+    stubStashStore();
     await loadNewThreadDraftStore();
     const drafts = createNewTaskDrafts("window");
     const scope = newThreadDraftScope("code");
@@ -299,6 +594,7 @@ describe("keeping New thread's draft", () => {
 
   it("detects a generation bump even when text returns to its original value while keep is pending", async () => {
     vi.stubGlobal("indexedDB", {});
+    stubStashStore();
     await loadNewThreadDraftStore();
     const drafts = createNewTaskDrafts("window");
     const scope = newThreadDraftScope("code");

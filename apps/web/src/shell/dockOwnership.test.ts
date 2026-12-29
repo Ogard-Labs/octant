@@ -4,7 +4,12 @@ import { LOCAL_HOST_ID, decodeHostId } from "@octant/contracts/host";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeWorkspaceTabId, type WorkspaceTab } from "@octant/contracts/shell";
 import { describe, expect, it } from "vitest";
-import { deriveDockPanelPresentation, resolveDockOwner } from "./dockOwnership";
+import {
+  deriveDockPanelPresentation,
+  matchesQueuedPaneDockOwner,
+  resolveDockOwner,
+  resolvePaneDockOwner,
+} from "./dockOwnership";
 import type { DockToolCapabilities } from "./dockToolAvailability";
 import { threadUtilityDockKey, type ThreadUtilityDockState } from "./rightUtilityDockSelection";
 
@@ -247,5 +252,66 @@ describe("dockOwnership", () => {
     expect(owner.hostId).toBeUndefined();
     expect(owner.connectionState).toBe("connected");
     expect(owner.subjectKey).toBe(`${String(LOCAL_HOST_ID)}:code:${String(threadIdA)}`);
+  });
+
+  it("validates queued pane-local launch owners across hostId, mode, and subagent parentThreadId", () => {
+    const localOwner = resolvePaneDockOwner({
+      mode: "code",
+      surface: threadSurface(threadIdA),
+      baseConnectionState: "connected",
+    });
+    const remoteOwner = resolvePaneDockOwner({
+      mode: "code",
+      surface: threadSurface(threadIdA, remoteHostId),
+      baseConnectionState: "connected",
+    });
+    const subagentOfA: WorkspaceTab = {
+      id: decodeWorkspaceTabId("40000000-0000-4000-8000-000000000010"),
+      kind: "agent-run",
+      mode: "code",
+      title: "Subagent A",
+      parentThreadId: decodeAgentRunParentThreadId(String(threadIdA)),
+      runId: decodeAgentRunId("50000000-0000-4000-8000-000000000010"),
+    };
+    const subagentOfB: WorkspaceTab = {
+      id: decodeWorkspaceTabId("40000000-0000-4000-8000-000000000011"),
+      kind: "agent-run",
+      mode: "code",
+      title: "Subagent B",
+      parentThreadId: decodeAgentRunParentThreadId(String(threadIdB)),
+      runId: decodeAgentRunId("50000000-0000-4000-8000-000000000011"),
+    };
+    const subagentOwnerA = resolvePaneDockOwner({
+      mode: "code",
+      surface: subagentOfA,
+      baseConnectionState: "connected",
+    });
+    const subagentOwnerB = resolvePaneDockOwner({
+      mode: "code",
+      surface: subagentOfB,
+      baseConnectionState: "connected",
+    });
+    const chatOwnerA = resolvePaneDockOwner({
+      mode: "chat",
+      surface: {
+        id: decodeWorkspaceTabId("40000000-0000-4000-8000-000000000012"),
+        kind: "thread",
+        mode: "chat",
+        threadId: threadIdA,
+        title: "Chat thread",
+      },
+      baseConnectionState: "connected",
+    });
+
+    // Subagent without `threadId` resolves via `parentThreadId` to its local parent owner.
+    expect(subagentOwnerA.subjectKey).toBe(localOwner.subjectKey);
+    expect(matchesQueuedPaneDockOwner(subagentOwnerA.subjectKey, localOwner)).toBe(true);
+    expect(matchesQueuedPaneDockOwner(subagentOwnerA.subjectKey, subagentOwnerB)).toBe(false);
+
+    // Same threadId on another host or in another mode must never match.
+    expect(remoteOwner.subjectKey).not.toBe(localOwner.subjectKey);
+    expect(matchesQueuedPaneDockOwner(localOwner.subjectKey, remoteOwner)).toBe(false);
+    expect(matchesQueuedPaneDockOwner(remoteOwner.subjectKey, localOwner)).toBe(false);
+    expect(matchesQueuedPaneDockOwner(localOwner.subjectKey, chatOwnerA)).toBe(false);
   });
 });

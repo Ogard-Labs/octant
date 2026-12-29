@@ -1,12 +1,13 @@
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodePaneId } from "@octant/contracts/shell";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as newThreadDrafts from "../composer/newThreadDrafts";
 import { welcomeDraftScope } from "../composer/threadDraftScopes";
 import { newThreadDraftScope } from "../composer/useNewTaskPrompt";
-import { useNewThreadDraftSession } from "./useNewThreadDraftSession";
+import { useNewThreadDraftSession, type DraftSubmissionOwner } from "./useNewThreadDraftSession";
 
 const projectA = decodeProjectId("10000000-0000-4000-8000-000000000001");
 const paneA = decodePaneId("20000000-0000-4000-8000-000000000001");
@@ -27,23 +28,26 @@ afterEach(() => {
   cleanup();
 });
 
-function createSessionHook() {
+function createSessionHook(initialMode: ThreadRoute = THREAD_ROUTE.text) {
   const openDraftThread = vi.fn(async () => true);
   const closeWorkspaceReaders = vi.fn();
   const clearCodeSelection = vi.fn();
   const clearTodoStart = vi.fn();
   const clearLinkedModel = vi.fn();
-  const hook = renderHook(() =>
-    useNewThreadDraftSession({
-      serverUrl: "http://127.0.0.1:13773",
-      windowId: "window-1",
-      controller: { workspace: undefined, openDraftThread },
-      readFirstSendHost: async () => "local",
-      closeWorkspaceReaders,
-      clearCodeSelection,
-      clearTodoStart,
-      clearLinkedModel,
-    }),
+  const hook = renderHook(
+    ({ activeMode }: { readonly activeMode: ThreadRoute }) =>
+      useNewThreadDraftSession({
+        serverUrl: "http://127.0.0.1:13773",
+        windowId: "window-1",
+        activeMode,
+        controller: { workspace: undefined, openDraftThread },
+        readFirstSendHost: async () => "local",
+        closeWorkspaceReaders,
+        clearCodeSelection,
+        clearTodoStart,
+        clearLinkedModel,
+      }),
+    { initialProps: { activeMode: initialMode } },
   );
   return {
     ...hook,
@@ -57,7 +61,9 @@ function createSessionHook() {
 
 describe("useNewThreadDraftSession", () => {
   it("refuses to keep a Tools off draft as an ordinary prompt and leaves its text intact", () => {
-    const { result, openDraftThread, closeWorkspaceReaders } = createSessionHook();
+    const { result, openDraftThread, closeWorkspaceReaders } = createSessionHook(
+      THREAD_ROUTE.checkout,
+    );
     const scope = newThreadDraftScope(THREAD_ROUTE.checkout);
     act(() => {
       result.current.newTaskDrafts.writeToolsOff(scope, {});
@@ -78,7 +84,9 @@ describe("useNewThreadDraftSession", () => {
   });
 
   it("ignores a superseded delayed keep without surfacing a stale error or clearing the newer draft", async () => {
-    const { result, closeWorkspaceReaders, openDraftThread } = createSessionHook();
+    const { result, closeWorkspaceReaders, openDraftThread } = createSessionHook(
+      THREAD_ROUTE.checkout,
+    );
     const scope = newThreadDraftScope(THREAD_ROUTE.checkout);
     const gate = deferred<newThreadDrafts.KeepNewThreadDraftResult>();
     vi.spyOn(newThreadDrafts, "keepNewThreadDraft").mockReturnValueOnce(gate.promise);
@@ -113,7 +121,7 @@ describe("useNewThreadDraftSession", () => {
   });
 
   it("clears stale branch, coordinator, prompt, issue and create-from handoff state on reset while keeping Chat welcome text in another pane", () => {
-    const { result, clearCodeSelection } = createSessionHook();
+    const { result, clearCodeSelection } = createSessionHook(THREAD_ROUTE.checkout);
     const welcomeScope = welcomeDraftScope(paneA);
     act(() => {
       result.current.newTaskDrafts.write(welcomeScope, "Chat pane welcome words");
@@ -143,20 +151,180 @@ describe("useNewThreadDraftSession", () => {
     expect(clearCodeSelection).toHaveBeenCalled();
   });
 
-  it("invalidates earlier submission tokens and clears busy state when a draft is discarded or reset", () => {
-    const { result } = createSessionHook();
-    let firstSubmit = 0;
+  it("invalidates earlier submission owners and clears busy state when a draft is discarded or reset", () => {
+    const { result } = createSessionHook(THREAD_ROUTE.text);
+    let firstSubmit!: DraftSubmissionOwner;
     act(() => {
       firstSubmit = result.current.beginDraftCreate(THREAD_ROUTE.text);
-      result.current.setDraftCreating(true);
+      result.current.setDraftCreating(true, firstSubmit);
     });
-    expect(result.current.isDraftCreateCurrent(THREAD_ROUTE.text, firstSubmit)).toBe(true);
+    expect(result.current.isDraftCreateCurrent(firstSubmit)).toBe(true);
     expect(result.current.draftCreating).toBe(true);
 
     act(() => {
       void result.current.resetNewTaskDraft(THREAD_ROUTE.text, undefined, "discarded");
     });
-    expect(result.current.isDraftCreateCurrent(THREAD_ROUTE.text, firstSubmit)).toBe(false);
+    expect(result.current.isDraftCreateCurrent(firstSubmit)).toBe(false);
     expect(result.current.draftCreating).toBe(false);
+
+    // Late error from the invalidated submission must be ignored.
+    act(() => {
+      result.current.setDraftError("Late error", firstSubmit);
+    });
+    expect(result.current.draftError).toBeUndefined();
+  });
+
+  it("isolates overlapping Chat and Code submissions when Chat settles before Code after a Code reset", () => {
+    const { result, rerender } = createSessionHook(THREAD_ROUTE.text);
+    let chatSubmit!: DraftSubmissionOwner;
+    let codeSubmit!: DraftSubmissionOwner;
+
+    // Start Chat submission.
+    act(() => {
+      chatSubmit = result.current.beginDraftCreate(THREAD_ROUTE.text);
+      result.current.setDraftCreating(true, chatSubmit);
+      result.current.setDraftPendingMessage("Chat prompt", chatSubmit);
+    });
+    expect(result.current.draftCreating).toBe(true);
+
+    // Switch to Code and reset Code while Chat is still in flight.
+    rerender({ activeMode: THREAD_ROUTE.checkout });
+    act(() => {
+      void result.current.resetNewTaskDraft(THREAD_ROUTE.checkout, undefined, "discarded");
+    });
+    // Resetting Code must not clear Chat's busy state or invalidate Chat's owner.
+    expect(result.current.isDraftCreateCurrent(chatSubmit)).toBe(true);
+    expect(result.current.draftPresentationFor(THREAD_ROUTE.text).creating).toBe(true);
+    expect(result.current.draftCreating).toBe(false);
+
+    // Start Code submission.
+    act(() => {
+      codeSubmit = result.current.beginDraftCreate(THREAD_ROUTE.checkout);
+      result.current.setDraftCreating(true, codeSubmit);
+      result.current.setDraftPendingMessage("Code prompt", codeSubmit);
+    });
+    expect(result.current.draftCreating).toBe(true);
+    expect(result.current.draftPendingMessage).toBe("Code prompt");
+
+    // Chat settles first with an error: must NOT clear Code's busy state or surface Chat's error on Code.
+    act(() => {
+      result.current.setDraftError("Chat failed", chatSubmit);
+      result.current.setDraftCreating(false, chatSubmit);
+      result.current.setDraftPendingMessage(undefined, chatSubmit);
+    });
+    expect(result.current.draftCreating).toBe(true);
+    expect(result.current.draftError).toBeUndefined();
+    expect(result.current.draftPendingMessage).toBe("Code prompt");
+
+    // Chat owns its own error/busy state when switching back to Chat.
+    rerender({ activeMode: THREAD_ROUTE.text });
+    expect(result.current.draftCreating).toBe(false);
+    expect(result.current.draftError).toBe("Chat failed");
+    expect(result.current.draftPendingMessage).toBeUndefined();
+
+    // Code settles later without touching Chat.
+    rerender({ activeMode: THREAD_ROUTE.checkout });
+    act(() => {
+      result.current.setDraftCreating(false, codeSubmit);
+      result.current.setDraftPendingMessage(undefined, codeSubmit);
+    });
+    expect(result.current.draftCreating).toBe(false);
+    expect(result.current.draftError).toBeUndefined();
+    expect(result.current.draftPresentationFor(THREAD_ROUTE.text).error).toBe("Chat failed");
+  });
+
+  it("isolates overlapping Chat and Code submissions when Code settles before Chat and when Chat is reset mid-flight", () => {
+    const { result, rerender } = createSessionHook(THREAD_ROUTE.text);
+    let chatSubmit!: DraftSubmissionOwner;
+    let codeSubmit!: DraftSubmissionOwner;
+
+    act(() => {
+      chatSubmit = result.current.beginDraftCreate(THREAD_ROUTE.text);
+      result.current.setDraftCreating(true, chatSubmit);
+    });
+    rerender({ activeMode: THREAD_ROUTE.checkout });
+    act(() => {
+      codeSubmit = result.current.beginDraftCreate(THREAD_ROUTE.checkout);
+      result.current.setDraftCreating(true, codeSubmit);
+    });
+
+    // Code settles first with an error while Chat is still running.
+    act(() => {
+      result.current.setDraftError("Code refused", codeSubmit);
+      result.current.setDraftCreating(false, codeSubmit);
+    });
+    expect(result.current.draftCreating).toBe(false);
+    expect(result.current.draftError).toBe("Code refused");
+    expect(result.current.draftPresentationFor(THREAD_ROUTE.text).creating).toBe(true);
+
+    // Reset Chat while Chat is in flight: leaves Code's error intact and invalidates Chat's submission.
+    act(() => {
+      void result.current.resetNewTaskDraft(THREAD_ROUTE.text, undefined, "discarded");
+    });
+    expect(result.current.draftError).toBe("Code refused");
+    expect(result.current.isDraftCreateCurrent(chatSubmit)).toBe(false);
+
+    // Late Chat settlement must not leak error onto either Chat or Code.
+    act(() => {
+      result.current.setDraftError("Stale chat error", chatSubmit);
+      result.current.setDraftCreating(false, chatSubmit);
+    });
+    expect(result.current.draftError).toBe("Code refused");
+    rerender({ activeMode: THREAD_ROUTE.text });
+    expect(result.current.draftCreating).toBe(false);
+    expect(result.current.draftError).toBeUndefined();
+  });
+
+  it("drops stale draft Project binding callbacks when a newer binding or draft replacement supersedes them", async () => {
+    const { result } = createSessionHook(THREAD_ROUTE.checkout);
+    const firstBind = deferred<boolean>();
+    const secondBind = deferred<boolean>();
+    const onFirstAccepted = vi.fn();
+    const onSecondAccepted = vi.fn();
+
+    let firstPromise!: Promise<void>;
+    let secondPromise!: Promise<void>;
+    act(() => {
+      firstPromise = result.current.bindDraftProject(
+        THREAD_ROUTE.checkout,
+        () => firstBind.promise,
+        onFirstAccepted,
+      );
+    });
+
+    // Replace the draft while the first Project binding is still pending.
+    act(() => {
+      void result.current.resetNewTaskDraft(THREAD_ROUTE.checkout, undefined, "discarded");
+    });
+    await act(async () => {
+      firstBind.resolve(true);
+      await firstPromise;
+    });
+    expect(onFirstAccepted).not.toHaveBeenCalled();
+
+    // Start two overlapping Project bindings: only the newer one may apply.
+    const thirdBind = deferred<boolean>();
+    const onThirdAccepted = vi.fn();
+    let thirdPromise!: Promise<void>;
+    act(() => {
+      secondPromise = result.current.bindDraftProject(
+        THREAD_ROUTE.checkout,
+        () => secondBind.promise,
+        onSecondAccepted,
+      );
+      thirdPromise = result.current.bindDraftProject(
+        THREAD_ROUTE.checkout,
+        () => thirdBind.promise,
+        onThirdAccepted,
+      );
+    });
+    await act(async () => {
+      thirdBind.resolve(true);
+      await thirdPromise;
+      secondBind.resolve(true);
+      await secondPromise;
+    });
+    expect(onThirdAccepted).toHaveBeenCalledOnce();
+    expect(onSecondAccepted).not.toHaveBeenCalled();
   });
 });

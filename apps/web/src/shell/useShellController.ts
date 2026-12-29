@@ -1116,20 +1116,23 @@ export function useShellController(options: ShellControllerOptions) {
    * composer, thread controllers, and the right utility dock resolve against.
    * Clicking a pane that is already active, or one showing only the mode
    * welcome, is not a change worth journaling and is skipped here.
+   * Resolves to `true` when the pane is active after this call, or `false`
+   * when activation was skipped for an ineligible pane or refused by the host.
    */
-  async function activatePane(paneId: PaneId): Promise<void> {
+  async function activatePane(paneId: PaneId): Promise<boolean> {
     const shell = committedShell.current;
-    if (shell === undefined) return;
+    if (shell === undefined) return false;
     const mode = shell.workspace.activeMode;
     const pane = findPane(shell.workspace.layouts[mode], paneId);
-    if (pane === undefined || pane.surface.kind === "welcome") return;
-    if (String(shell.workspace.activePaneIds[mode]) === String(paneId)) return;
+    if (pane === undefined || pane.surface.kind === "welcome") return false;
+    if (String(shell.workspace.activePaneIds[mode]) === String(paneId)) return true;
     markInteraction("renderer", "pane-activation-requested");
     const committed = await enqueueMutation({
       kind: "workspace",
       intent: { kind: "activate-pane", paneId },
     });
     if (committed) markInteractionAfterPaint("pane-activation");
+    return committed;
   }
 
   /**

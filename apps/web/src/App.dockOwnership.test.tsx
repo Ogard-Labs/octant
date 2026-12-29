@@ -1,4 +1,8 @@
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
+import { ShellClientFailure } from "@octant/client-runtime/shell-client";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeWorkspaceOperation } from "@octant/contracts/shell";
+import { applyWorkspaceOperation } from "@octant/domain";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -56,6 +60,7 @@ describe("dock tool ownership and optional-read suspension", () => {
 
     const baseCode = codes();
     const listed = await baseCode.navigation();
+    const runningTerminalIds = new Set<string>();
     const codeApi: CheckoutThreadClient = {
       ...baseCode,
       navigation: vi.fn(async () => ({
@@ -69,16 +74,26 @@ describe("dock tool ownership and optional-read suspension", () => {
           },
         ],
       })) as never,
-      executeOperation: vi.fn(async (command) =>
-        command.kind === "start-terminal" || command.kind === "attach-terminal"
-          ? ({
-              kind: "terminal-state",
-              operationId: command.operationId,
-              terminalId: command.terminalId,
-              state: "running",
-            } as never)
-          : ({ kind: "operation-accepted", operationId: command.operationId } as never),
-      ),
+      executeOperation: vi.fn(async (command) => {
+        if (command.kind === "start-terminal") {
+          runningTerminalIds.add(String(command.terminalId));
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: command.terminalId,
+            state: "running",
+          } as never;
+        }
+        if (command.kind === "attach-terminal") {
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: command.terminalId,
+            state: runningTerminalIds.has(String(command.terminalId)) ? "running" : "unavailable",
+          } as never;
+        }
+        return { kind: "operation-accepted", operationId: command.operationId } as never;
+      }),
     } as CheckoutThreadClient;
 
     const planClient = {
@@ -146,14 +161,20 @@ describe("dock tool ownership and optional-read suspension", () => {
       ),
     ).toBeVisible();
 
-    const terminalIdsBefore = new Set(
+    const terminalOperations = (kind: "start-terminal" | "attach-terminal" | "stop-terminal") =>
       vi
         .mocked(codeApi.executeOperation)
         .mock.calls.map(([cmd]) => cmd)
-        .filter((cmd) => cmd.kind === "start-terminal" || cmd.kind === "attach-terminal")
-        .map((cmd) => ("terminalId" in cmd ? String(cmd.terminalId) : "")),
+        .filter((cmd) => cmd.kind === kind);
+
+    await waitFor(() => expect(terminalOperations("start-terminal")).toHaveLength(1), {
+      timeout: 5_000,
+    });
+    const startedTerminalIdsBefore = terminalOperations("start-terminal").map((cmd) =>
+      "terminalId" in cmd ? String(cmd.terminalId) : "",
     );
-    expect(terminalIdsBefore.size).toBe(1);
+    expect(startedTerminalIdsBefore).toHaveLength(1);
+    expect(terminalOperations("stop-terminal")).toHaveLength(0);
 
     const beforeCover = {
       plan: planClient.read.mock.calls.length,
@@ -241,18 +262,125 @@ describe("dock tool ownership and optional-read suspension", () => {
       timeout: 5_000,
     });
 
-    // Running terminal was never stopped or duplicated across coverage/Settings/visibility transitions.
-    const terminalIdsAfter = new Set(
-      vi
-        .mocked(codeApi.executeOperation)
-        .mock.calls.map(([cmd]) => cmd)
-        .filter((cmd) => cmd.kind === "start-terminal" || cmd.kind === "attach-terminal")
-        .map((cmd) => ("terminalId" in cmd ? String(cmd.terminalId) : "")),
+    // Running terminal was never stopped or started a second time across
+    // coverage/Settings/visibility transitions, independently of reattaches.
+    expect(terminalOperations("start-terminal")).toHaveLength(1);
+    expect(
+      terminalOperations("start-terminal").map((cmd) =>
+        "terminalId" in cmd ? String(cmd.terminalId) : "",
+      ),
+    ).toEqual(startedTerminalIdsBefore);
+    expect(
+      new Set(
+        terminalOperations("attach-terminal").map((cmd) =>
+          "terminalId" in cmd ? String(cmd.terminalId) : "",
+        ),
+      ),
+    ).toEqual(new Set(startedTerminalIdsBefore));
+    expect(terminalOperations("stop-terminal")).toHaveLength(0);
+  });
+
+  it("clears a queued pane-local panel launch when the host refuses pane activation", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000877");
+    const baseShell = checkoutShellBootstrap();
+    const firstPane = baseShell.workspace.layouts.code;
+    if (firstPane.kind !== "pane") throw new Error("Expected single Code pane");
+    const splitWorkspace = applyWorkspaceOperation(
+      baseShell.workspace,
+      decodeWorkspaceOperation({
+        kind: "split-pane",
+        mode: "code",
+        targetPaneId: String(firstPane.paneId),
+        splitNodeId: "00000000-0000-4000-8000-000000000879",
+        newPaneNodeId: "00000000-0000-4000-8000-00000000087a",
+        newPaneId: "00000000-0000-4000-8000-00000000087b",
+        orientation: "horizontal",
+        placement: "after",
+        ratio: 0.5,
+        surface: {
+          kind: "thread",
+          id: "00000000-0000-4000-8000-000000000878",
+          threadId: secondThreadId,
+          mode: "code",
+          title: "Sibling thread",
+        },
+      }),
     );
-    expect(terminalIdsAfter).toEqual(terminalIdsBefore);
-    const terminalStops = vi
-      .mocked(codeApi.executeOperation)
-      .mock.calls.filter(([cmd]) => cmd.kind === "stop-terminal").length;
-    expect(terminalStops).toBe(0);
+    // Keep the first pane active so the sibling pane must activate before launching.
+    const workspaceWithFirstActive = applyWorkspaceOperation(
+      splitWorkspace,
+      decodeWorkspaceOperation({
+        kind: "open-surface",
+        mode: "code",
+        paneId: String(firstPane.paneId),
+        surface: firstPane.surface,
+      }),
+    );
+    const shell = client({ ...baseShell, workspace: workspaceWithFirstActive });
+    let refuseActivate = true;
+    let refusedCount = 0;
+    const originalExecute = shell.execute;
+    shell.execute = vi.fn(async (command) => {
+      if (
+        command.kind === "apply-workspace-operation" &&
+        command.operation.kind === "open-surface" &&
+        command.operation.surface.kind === "thread" &&
+        String(command.operation.surface.threadId) === String(secondThreadId) &&
+        refuseActivate
+      ) {
+        refusedCount += 1;
+        throw new ShellClientFailure({ category: "invalid", message: "Pane activation refused." });
+      }
+      return originalExecute(command);
+    });
+
+    render(
+      <App
+        checkoutThreadClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shell}
+      />,
+    );
+
+    await screen.findByRole(
+      "region",
+      { name: "Workspace pane: Controller foundation" },
+      { timeout: 5_000 },
+    );
+    const siblingPane = await screen.findByRole(
+      "region",
+      { name: "Workspace pane: Sibling thread" },
+      { timeout: 5_000 },
+    );
+    // Start with the side panel hidden so launching it from the inactive pane
+    // is observable.
+    const hideSidePanel = screen.queryByRole("button", { name: "Hide side panel" });
+    if (hideSidePanel !== null) {
+      await user.click(hideSidePanel);
+      await waitFor(() =>
+        expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull(),
+      );
+    }
+
+    // Clicking the inactive pane's side-panel button queues a launch and tries
+    // to activate that pane; the host refuses activation, clearing the queue.
+    await user.click(within(siblingPane).getByRole("button", { name: "Show side panel" }));
+    await waitFor(() => expect(refusedCount).toBeGreaterThan(0), { timeout: 5_000 });
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
+
+    // Later focusing the sibling pane normally succeeds, and the previously
+    // refused panel launch must NOT fire unexpectedly.
+    refuseActivate = false;
+    await user.click(siblingPane);
+    await waitFor(() => expect(siblingPane).toHaveAttribute("data-active", "true"), {
+      timeout: 5_000,
+    });
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
   });
 });

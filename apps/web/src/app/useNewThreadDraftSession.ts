@@ -22,12 +22,47 @@ import { findWorkspacePane } from "../shell/workspaceTabLifecycle";
 interface DraftSession {
   readonly serverUrl: string;
   readonly windowId: string;
+  readonly activeMode?: ThreadRoute;
   readonly controller: Pick<ReturnType<typeof useShellController>, "workspace" | "openDraftThread">;
   readonly readFirstSendHost: () => Promise<string>;
   readonly closeWorkspaceReaders: () => void;
   readonly clearCodeSelection: () => void;
   readonly clearTodoStart: () => void;
   readonly clearLinkedModel: (mode: ThreadRoute) => void;
+}
+
+export interface DraftSubmissionOwner {
+  readonly id: number;
+  readonly mode: ThreadRoute;
+  readonly scope: string;
+  readonly generation: number;
+  readonly transitionToken: number;
+}
+
+export interface BackgroundDraftCreateOwner {
+  readonly mode: ThreadRoute;
+  readonly scope: string;
+  readonly generation: number;
+  readonly transitionToken: number;
+  readonly createEpoch: number;
+}
+
+interface DraftModePresentation {
+  readonly creating: boolean;
+  readonly error: string | undefined;
+  readonly pendingMessage: string | undefined;
+}
+
+const EMPTY_DRAFT_PRESENTATION: DraftModePresentation = {
+  creating: false,
+  error: undefined,
+  pendingMessage: undefined,
+};
+
+type DraftPresentationTarget = ThreadRoute | DraftSubmissionOwner | undefined;
+
+function isDraftSubmissionOwner(target: DraftPresentationTarget): target is DraftSubmissionOwner {
+  return typeof target === "object" && target !== undefined;
 }
 
 // Project choices, handoff metadata and the unsent draft survive a composer
@@ -37,6 +72,7 @@ interface DraftSession {
 export function useNewThreadDraftSession({
   serverUrl,
   windowId,
+  activeMode: explicitActiveMode,
   controller,
   readFirstSendHost,
   closeWorkspaceReaders,
@@ -44,8 +80,16 @@ export function useNewThreadDraftSession({
   clearTodoStart,
   clearLinkedModel,
 }: DraftSession) {
-  const [draftCreating, setDraftCreating] = useState(false);
-  const [draftError, setDraftError] = useState<string>();
+  const activeMode = explicitActiveMode ?? controller.workspace?.activeMode ?? THREAD_ROUTE.text;
+  const activeModeRef = useRef(activeMode);
+  activeModeRef.current = activeMode;
+  const [presentationByMode, setPresentationByMode] = useState<
+    Partial<Readonly<Record<ThreadRoute, DraftModePresentation>>>
+  >({});
+  const activePresentation = presentationByMode[activeMode] ?? EMPTY_DRAFT_PRESENTATION;
+  const draftCreating = activePresentation.creating;
+  const draftError = activePresentation.error;
+  const draftPendingMessage = activePresentation.pendingMessage;
   const [draftResetRevisions, setDraftResetRevisions] = useState<Readonly<Record<string, number>>>(
     {},
   );
@@ -77,13 +121,23 @@ export function useNewThreadDraftSession({
     }),
     [serverUrl, windowId],
   );
+  /**
+   * Per-mode in-flight round trip that records a chosen Project on the draft
+   * surface. Sending is what asks the host for a checkout, and the host only
+   * authorizes one for a Project the window's persisted workspace already
+   * names — so a send that overtakes this binding asks for a checkout the
+   * window is not yet allowed to have, which is the refusal this whole path
+   * exists to remove.
+   */
+  const draftProjectBindings = useRef(new Map<ThreadRoute, Promise<void>>());
   // Per-mode monotonic token incremented whenever a draft transition starts.
-  // A delayed keep or handoff from an earlier transition checks this token and
-  // drops itself cleanly instead of overwriting a newer draft or target.
+  // A delayed keep, Project binding or handoff from an earlier transition
+  // checks this token and drops itself cleanly instead of mutating a newer draft.
   const transitionTokens = useRef(new Map<ThreadRoute, number>());
   const advanceDraftTransition = useCallback((mode: ThreadRoute): number => {
     const next = (transitionTokens.current.get(mode) ?? 0) + 1;
     transitionTokens.current.set(mode, next);
+    draftProjectBindings.current.delete(mode);
     return next;
   }, []);
   const isDraftTransitionCurrent = useCallback(
@@ -92,23 +146,170 @@ export function useNewThreadDraftSession({
     [],
   );
 
-  // Per-mode submission counter so a late refusal or completion from an older
-  // send cannot overwrite a newer draft's error, busy indicator or branch/coordinator.
-  const createTokens = useRef(new Map<ThreadRoute, number>());
-  const beginDraftCreate = useCallback((mode: ThreadRoute): number => {
-    const next = (createTokens.current.get(mode) ?? 0) + 1;
-    createTokens.current.set(mode, next);
+  // Explicit per-mode submission ownership so overlapping submissions across
+  // modes (e.g. Chat and Code) never clear each other's busy indicator or leak
+  // stale errors, and background start-and-stay creates never wipe a newer draft.
+  const nextSubmissionId = useRef(0);
+  const createEpochs = useRef(new Map<ThreadRoute, number>());
+  const activeSubmissions = useRef(new Map<ThreadRoute, DraftSubmissionOwner>());
+  const bumpCreateEpoch = useCallback((mode: ThreadRoute): number => {
+    const next = (createEpochs.current.get(mode) ?? 0) + 1;
+    createEpochs.current.set(mode, next);
     return next;
   }, []);
-  const isDraftCreateCurrent = useCallback(
-    (mode: ThreadRoute, token: number): boolean => (createTokens.current.get(mode) ?? 0) === token,
+  const updateModePresentation = useCallback(
+    (mode: ThreadRoute, updater: (current: DraftModePresentation) => DraftModePresentation) => {
+      setPresentationByMode((all) => {
+        const current = all[mode] ?? EMPTY_DRAFT_PRESENTATION;
+        const next = updater(current);
+        if (
+          next.creating === current.creating &&
+          next.error === current.error &&
+          next.pendingMessage === current.pendingMessage
+        ) {
+          return all;
+        }
+        return { ...all, [mode]: next };
+      });
+    },
     [],
   );
+  const beginDraftCreate = useCallback(
+    (mode: ThreadRoute, scope?: string, generation?: number): DraftSubmissionOwner => {
+      const resolvedScope = scope ?? newThreadDraftScope(mode);
+      const resolvedGeneration = generation ?? newTaskDrafts.generation(resolvedScope);
+      bumpCreateEpoch(mode);
+      const owner: DraftSubmissionOwner = {
+        id: ++nextSubmissionId.current,
+        mode,
+        scope: resolvedScope,
+        generation: resolvedGeneration,
+        transitionToken: transitionTokens.current.get(mode) ?? 0,
+      };
+      activeSubmissions.current.set(mode, owner);
+      return owner;
+    },
+    [bumpCreateEpoch, newTaskDrafts],
+  );
+  const isDraftCreateCurrent = useCallback((owner: DraftSubmissionOwner): boolean => {
+    const current = activeSubmissions.current.get(owner.mode);
+    return (
+      current !== undefined &&
+      current.id === owner.id &&
+      current.scope === owner.scope &&
+      current.generation === owner.generation &&
+      (transitionTokens.current.get(owner.mode) ?? 0) === owner.transitionToken
+    );
+  }, []);
+  const captureBackgroundDraftCreate = useCallback(
+    (mode: ThreadRoute, scope?: string, generation?: number): BackgroundDraftCreateOwner => {
+      const resolvedScope = scope ?? newThreadDraftScope(mode);
+      return {
+        mode,
+        scope: resolvedScope,
+        generation: generation ?? newTaskDrafts.generation(resolvedScope),
+        transitionToken: transitionTokens.current.get(mode) ?? 0,
+        createEpoch: createEpochs.current.get(mode) ?? 0,
+      };
+    },
+    [newTaskDrafts],
+  );
+  const isBackgroundDraftCreateCurrent = useCallback(
+    (owner: BackgroundDraftCreateOwner): boolean =>
+      (transitionTokens.current.get(owner.mode) ?? 0) === owner.transitionToken &&
+      (createEpochs.current.get(owner.mode) ?? 0) === owner.createEpoch &&
+      newTaskDrafts.generation(owner.scope) === owner.generation,
+    [newTaskDrafts],
+  );
+  const invalidateDraftCreate = useCallback(
+    (mode: ThreadRoute): void => {
+      bumpCreateEpoch(mode);
+      activeSubmissions.current.delete(mode);
+      updateModePresentation(mode, (current) => ({ ...current, creating: false }));
+    },
+    [bumpCreateEpoch, updateModePresentation],
+  );
+  const setDraftCreating = useCallback(
+    (value: boolean | ((current: boolean) => boolean), target?: DraftPresentationTarget): void => {
+      if (isDraftSubmissionOwner(target)) {
+        if (!isDraftCreateCurrent(target)) return;
+        updateModePresentation(target.mode, (current) => ({
+          ...current,
+          creating: typeof value === "function" ? value(current.creating) : value,
+        }));
+        return;
+      }
+      const mode = target ?? activeModeRef.current;
+      updateModePresentation(mode, (current) => ({
+        ...current,
+        creating: typeof value === "function" ? value(current.creating) : value,
+      }));
+    },
+    [isDraftCreateCurrent, updateModePresentation],
+  );
+  const setDraftError = useCallback(
+    (
+      value: string | undefined | ((current: string | undefined) => string | undefined),
+      target?: DraftPresentationTarget,
+    ): void => {
+      if (isDraftSubmissionOwner(target)) {
+        if (!isDraftCreateCurrent(target)) return;
+        updateModePresentation(target.mode, (current) => ({
+          ...current,
+          error: typeof value === "function" ? value(current.error) : value,
+        }));
+        return;
+      }
+      const mode = target ?? activeModeRef.current;
+      updateModePresentation(mode, (current) => ({
+        ...current,
+        error: typeof value === "function" ? value(current.error) : value,
+      }));
+    },
+    [isDraftCreateCurrent, updateModePresentation],
+  );
+  const setDraftPendingMessage = useCallback(
+    (
+      value: string | undefined | ((current: string | undefined) => string | undefined),
+      target?: DraftPresentationTarget,
+    ): void => {
+      if (isDraftSubmissionOwner(target)) {
+        if (!isDraftCreateCurrent(target)) return;
+        updateModePresentation(target.mode, (current) => ({
+          ...current,
+          pendingMessage: typeof value === "function" ? value(current.pendingMessage) : value,
+        }));
+        return;
+      }
+      const mode = target ?? activeModeRef.current;
+      updateModePresentation(mode, (current) => ({
+        ...current,
+        pendingMessage: typeof value === "function" ? value(current.pendingMessage) : value,
+      }));
+    },
+    [isDraftCreateCurrent, updateModePresentation],
+  );
+  const bindDraftProject = useCallback(
+    (mode: ThreadRoute, bind: () => Promise<boolean>, onAccepted: () => void): Promise<void> => {
+      const token = advanceDraftTransition(mode);
+      const binding = bind().then((accepted) => {
+        if (!accepted || !isDraftTransitionCurrent(mode, token)) return;
+        onAccepted();
+      });
+      draftProjectBindings.current.set(mode, binding);
+      void binding.catch(() => undefined);
+      return binding;
+    },
+    [advanceDraftTransition, isDraftTransitionCurrent],
+  );
+  const awaitDraftProjectBinding = useCallback(async (mode: ThreadRoute): Promise<void> => {
+    await draftProjectBindings.current.get(mode);
+  }, []);
 
   const clearDraftHandoffState = useCallback(
     (mode: ThreadRoute) => {
-      setDraftError(undefined);
-      setDraftPendingMessage(undefined);
+      setDraftError(undefined, mode);
+      setDraftPendingMessage(undefined, mode);
       setPendingIssue(undefined);
       setPendingCreateFrom(undefined);
       setPendingDraftPrompt(undefined);
@@ -120,7 +321,7 @@ export function useNewThreadDraftSession({
         clearCodeSelection();
       }
     },
-    [clearCodeSelection],
+    [clearCodeSelection, setDraftError, setDraftPendingMessage],
   );
 
   /**
@@ -140,10 +341,9 @@ export function useNewThreadDraftSession({
     const scope = newThreadDraftScope(mode);
     const token = advanceDraftTransition(mode);
     if (outcome !== "sent") {
-      beginDraftCreate(mode);
       // Superseding an in-flight submission stops its guarded finally block
-      // from clearing busy state, so release draftCreating right here.
-      setDraftCreating(false);
+      // from clearing busy state, so release ONLY this mode's busy state here.
+      invalidateDraftCreate(mode);
     }
     const clear = () => {
       clearTodoStart();
@@ -168,7 +368,7 @@ export function useNewThreadDraftSession({
       // normal Code prompt would silently restore them with tools available.
       if (newTaskDrafts.readToolsOff(scope) && newTaskDrafts.read(scope).trim()) {
         closeWorkspaceReaders();
-        setDraftError("Send or discard your Tools off draft before starting another thread.");
+        setDraftError("Send or discard your Tools off draft before starting another thread.", mode);
         void controller.openDraftThread(mode);
         return { status: "unavailable" };
       }
@@ -196,13 +396,17 @@ export function useNewThreadDraftSession({
             result.status === "unavailable"
               ? "This browser profile cannot keep drafts. Send or discard your open draft first."
               : "Your open draft could not be saved on this client. Send or discard it before starting another.",
+            mode,
           );
           void controller.openDraftThread(mode, draftProjectSelectionRef.current[mode]);
         } else if (result.status === "changed") {
           if (result.retracked) {
             resetComposer(scope);
           }
-          setDraftError("Your open draft changed while it was being saved, so it was kept open.");
+          setDraftError(
+            "Your open draft changed while it was being saved, so it was kept open.",
+            mode,
+          );
         }
         return result;
       });
@@ -228,15 +432,6 @@ export function useNewThreadDraftSession({
     }
     return { status: "nothing" };
   }
-  /**
-   * The in-flight round trip that records a chosen Project on the draft
-   * surface. Sending is what asks the host for a checkout, and the host only
-   * authorizes one for a Project the window's persisted workspace already
-   * names — so a send that overtakes this binding asks for a checkout the
-   * window is not yet allowed to have, which is the refusal this whole path
-   * exists to remove.
-   */
-  const draftProjectBinding = useRef<Promise<void> | undefined>(undefined);
   const [draftProjectSelection, setDraftProjectSelection] = useState<
     Partial<Readonly<Record<ThreadRoute, ProjectId>>>
   >({});
@@ -249,7 +444,6 @@ export function useNewThreadDraftSession({
   }>();
   // A Draft row's saved draft, waiting for New thread's composer to take it in.
   const [pendingSavedDraft, setPendingSavedDraft] = useState<SavedComposerDraft>();
-  const [draftPendingMessage, setDraftPendingMessage] = useState<string>();
   const settlePendingSavedDraft = useCallback(() => setPendingSavedDraft(undefined), []);
   const pendingSavedDraftProp = useMemo(
     () =>
@@ -275,7 +469,8 @@ export function useNewThreadDraftSession({
     resetComposer,
     newTaskDrafts,
     resetNewTaskDraft,
-    draftProjectBinding,
+    bindDraftProject,
+    awaitDraftProjectBinding,
     draftProjectSelection,
     setDraftProjectSelection,
     newThreadProjectList,
@@ -283,6 +478,8 @@ export function useNewThreadDraftSession({
     pendingSavedDraftProp,
     draftPendingMessage,
     setDraftPendingMessage,
+    draftPresentationFor: (mode: ThreadRoute): DraftModePresentation =>
+      presentationByMode[mode] ?? EMPTY_DRAFT_PRESENTATION,
     pendingIssue,
     setPendingIssue,
     pendingCreateFrom,
@@ -302,5 +499,7 @@ export function useNewThreadDraftSession({
     isDraftTransitionCurrent,
     beginDraftCreate,
     isDraftCreateCurrent,
+    captureBackgroundDraftCreate,
+    isBackgroundDraftCreateCurrent,
   };
 }
