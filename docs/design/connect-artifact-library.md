@@ -792,7 +792,9 @@ computer is not named, and stands beside the deletion.
   those that this computer had deleted for good, so a computer that was away meanwhile goes on from
   the one it has. It shows two versions only where that one is from before all of those. A computer
   that turns the library on later with **Everything already here too** sends the versions that it
-  has, and those show as deleted until somebody restores or changes the artifact.
+  has, but none that it knows was deleted there, also where it learns that while the rest still goes
+  out. One that it never read there does go, and shows as deleted until somebody restores or changes
+  the artifact.
 - **What waits to be sent of it is withdrawn** on the computer that it was deleted on, before
   anything else, so that no version, comment or answer from before goes out after it. That is
   [written down](artifact-replica-sync.md#artifact-sync-publish-and-pull) too, and holds after a
@@ -802,8 +804,9 @@ computer is not named, and stands beside the deletion.
   was deleted in that place. A note that gives this one's digest shows that it had arrived, so its
   computer goes on after it. Where no note does, something else was there, and it begins a new row.
   Its own notes do not count for that, since they wait behind that file. What arrived so counts as
-  sent before any deletion is taken in. So the artifact shows as deleted on that computer too, and
-  does not go out once more with all that was there before.
+  sent before any deletion is taken in, so the artifact shows as deleted on that computer too. The
+  same goes for a change that an older backup has waiting once more, also where the artifact was
+  deleted for good since and its text is gone here. It keeps back nothing that waits after it.
 - **It goes on by itself** once the person has said yes, after a restart too. While the service is
   away the note waits. While the library is off on that computer none goes out, and it goes on once
   it is on again. A note that the service lost is handed back first, and no other deletion waits for
@@ -1089,7 +1092,8 @@ device, and two more cost a second.
 - **Coming from a folder or a bucket**, a computer that is in a replica there leaves that
   first. One that only chose the place stops using it. With **Everything already here
   too** it sends every version it holds that the library lacks, those another computer
-  wrote included, under its own name. A version that it can read there is not sent again. Until
+  wrote included, under its own name. A version that it can read there is not sent again, nor is one
+  that it knows was [deleted there](#deleting-one-artifact). Until
   another computer has handed on its keys it cannot tell, so a version that both hold may be sent
   by each, and takes room twice.
   While the library is on, sync through a folder or a bucket cannot be turned on. While

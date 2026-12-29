@@ -31,6 +31,7 @@ import {
 } from "../../replica/replicaArtifactEvents";
 import type {
   ReplicaArtifactState,
+  ReplicaQueuedEntry,
   ReplicaSyncedVersion,
 } from "../../replica/replicaArtifactProjection";
 import { replicaArtifactEntryFor } from "../../replica/replicaArtifactSyncService";
@@ -110,7 +111,20 @@ export function libraryRowName(store: LibraryStore, row: string): string | undef
   return name;
 }
 
-/** Locked files that count and were not deleted, by row. */
+/** Locked files that count, also those that somebody deleted there, by row. */
+function* lockedOf(
+  standing: LibraryStanding,
+  store: LibraryStore,
+): Generator<{ readonly slot: Slot; readonly kept: KeptLockedFile }> {
+  for (const [row, { counts }] of standing.rows) {
+    for (const { number } of counts) {
+      const kept = store.file(row, number);
+      if (kept?.kind === "locked") yield { slot: slotOf(row, number), kept };
+    }
+  }
+}
+
+/** Those among them that were not deleted, and are no note about that. */
 function* thereOf(
   standing: LibraryStanding,
   store: LibraryStore,
@@ -178,6 +192,21 @@ export function libraryVersions({
 }: Pick<LibraryView, "computer" | "store">): ReadonlySet<string> {
   const versions = new Set<string>();
   for (const { kept } of changesOf(computer.stand(), store)) {
+    if (kept.about?.versionId !== undefined) versions.add(kept.about.versionId);
+  }
+  return versions;
+}
+
+/**
+ * Those, and the ones that somebody deleted there, as far as this computer
+ * knows which they were. Neither goes there with all that was made before.
+ */
+export function libraryVersionsEver({
+  computer,
+  store,
+}: Pick<LibraryView, "computer" | "store">): ReadonlySet<string> {
+  const versions = new Set<string>();
+  for (const { kept } of lockedOf(computer.stand(), store)) {
     if (kept.about?.versionId !== undefined) versions.add(kept.about.versionId);
   }
   return versions;
@@ -299,19 +328,18 @@ export function libraryUnread(
 
 /**
  * What still waits in sync's queue though the service has it, or had it until
- * somebody deleted it: the answer to it was lost. By the name it was asked for.
+ * somebody deleted it: the answer to it was lost, or an older journal was put
+ * back. Each with its place in the row of this computer.
  */
 export function* libraryArrived(
   { computer, store }: Pick<LibraryView, "computer" | "store">,
-  queued: ReadonlySet<string>,
-): Generator<{ readonly queueId: string; readonly slot: Slot }> {
-  if (queued.size === 0) return;
-  for (const [row, { counts }] of computer.stand().rows) {
-    for (const { number } of counts) {
-      const kept = store.file(row, number);
-      if (kept?.kind !== "locked" || !kept.sent || kept.queueId === undefined) continue;
-      if (queued.has(kept.queueId)) yield { queueId: kept.queueId, slot: slotOf(row, number) };
-    }
+  queue: ReadonlyArray<ReplicaQueuedEntry>,
+): Generator<{ readonly queued: ReplicaQueuedEntry; readonly slot: Slot }> {
+  if (queue.length === 0) return;
+  const waits = new Map(queue.map((queued) => [queued.queueId, queued]));
+  for (const { kept, slot } of lockedOf(computer.stand(), store)) {
+    const queued = kept.sent ? waits.get(kept.queueId ?? "") : undefined;
+    if (queued !== undefined) yield { queued, slot };
   }
 }
 

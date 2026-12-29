@@ -45,6 +45,14 @@ async function on(...names: ReadonlyArray<string>) {
   return made;
 }
 
+/** One more computer of theirs, which has not had the library on yet. */
+async function joins({ hosts, service }: Awaited<ReturnType<typeof on>>, name: string) {
+  const host = new TestHost(service, name);
+  await hosts[0]?.listed.accept(host.listed);
+  await host.listed.hear();
+  return host;
+}
+
 const roomOf = async (host: Host) => {
   const { room } = await host.does({ kind: "list-room" });
   if (room === undefined) throw new Error("It says nothing of the room.");
@@ -883,6 +891,23 @@ describe("deleting what arrived while the answer about it was lost", () => {
     }
   });
 
+  /** It shows as deleted on each, and does not come to one that they add after that. */
+  const staysGone = async (
+    theirs: Awaited<ReturnType<typeof on>>,
+    canvasId: string,
+    { hosts, others }: { readonly hosts: ReadonlyArray<Host>; readonly others: number },
+  ) => {
+    for (const host of hosts) {
+      expect(host.shownAs(canvasId)?.status).toBe("deleted");
+      expect(await titles(host)).toHaveLength(others);
+    }
+    const mini = await joins(theirs, "Mini");
+    await mini.does(EVERYTHING);
+    await settleHosts(...hosts, mini);
+    expect(mini.shownAs(canvasId)).toBeUndefined();
+    expect(mini.synced()).toHaveLength(others);
+  };
+
   it.each([
     ["by another computer", 0, false],
     ["by another computer, with more to send", 3, false],
@@ -890,15 +915,10 @@ describe("deleting what arrived while the answer about it was lost", () => {
     ["there itself, with more to send", 3, true],
   ])("does not go once more with all that was there before, deleted %s", async (...given) => {
     const [, others, isOwn] = given;
-    const { hosts, service } = await on("Laptop");
-    const [laptop] = hosts as [Host];
-    const joins = async (name: string) => {
-      const host = new TestHost(service, name);
-      await laptop.listed.accept(host.listed);
-      await host.listed.hear();
-      return host;
-    };
-    const studio = await joins("Studio");
+    const theirs = await on("Laptop");
+    const { service } = theirs;
+    const [laptop] = theirs.hosts as [Host];
+    const studio = await joins(theirs, "Studio");
     const canvasId = randomUUID();
     await studio.write("Launch", { canvasId });
     for (let at = 0; at < others; at += 1) await studio.write(`Notes ${String(at)}`);
@@ -913,15 +933,91 @@ describe("deleting what arrived while the answer about it was lost", () => {
     expect(studio.synced()).toEqual([]);
     expect(await deletes(isOwn ? studio : laptop, canvasId)).toBe("done");
     await settleHosts(laptop, studio);
-    for (const host of [laptop, studio]) {
+    await staysGone(theirs, canvasId, { hosts: [laptop, studio], others });
+  });
+
+  it("does not go once more either where the library was off there meanwhile", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    service.losesAnswer = true;
+    await studio.write("Launch", { canvasId });
+    // Nothing waits there from then on, so sync never hears that it had arrived.
+    await studio.does({ kind: "turn-off" });
+    await laptop.look();
+    expect(await deletes(laptop, canvasId)).toBe("done");
+    await settleHosts(studio, laptop);
+    expect((await studio.does({ kind: "count" })).count).toEqual({ versions: 0, bytes: 0 });
+    await studio.write("Notes");
+    await studio.does(EVERYTHING);
+    await settleHosts(studio, laptop);
+    for (const host of [studio, laptop]) expect(await titles(host)).toEqual(["Notes"]);
+    expect(laptop.shownAs(canvasId)).toEqual({ status: "deleted", deletedOn: "Laptop" });
+  });
+
+  it.each([
+    ["is told of it", true],
+    ["looks again by itself", false],
+  ])("does not go once more where a computer that still sends the rest %s", async (...given) => {
+    const [, isTold] = given;
+    const others = 25;
+    const theirs = await on("Laptop");
+    const { service } = theirs;
+    const [laptop] = theirs.hosts as [Host];
+    const studio = await joins(theirs, "Studio");
+    const canvasId = randomUUID();
+    await studio.write("Launch", { canvasId });
+    // More than it takes at once.
+    for (let at = 0; at < others; at += 1) await studio.write(`Notes ${String(at)}`);
+    const drain = studio.sync.drain.bind(studio.sync);
+    const drains = vi.spyOn(studio.sync, "drain").mockImplementation(async () => {
+      await drain();
+      if (!studio.synced().includes("Launch")) return;
+      drains.mockRestore();
+      expect(studio.synced().length).toBeLessThan(others);
+      await laptop.look();
+      expect(await deletes(laptop, canvasId)).toBe("done");
+      if (isTold) {
+        studio.library.soon();
+        expect(await titles(studio)).not.toContain("Launch");
+      } else {
+        service.now += 61_000;
+      }
+    });
+    await studio.does(EVERYTHING);
+    await settleHosts(laptop, studio);
+    await staysGone(theirs, canvasId, { hosts: [laptop, studio], others });
+  });
+
+  it.each([
+    ["", false],
+    [", also where it was deleted there for good", true],
+  ])("counts as sent where an older backup has it waiting again%s", async (_also, isPurged) => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    service.down = "unreachable";
+    await studio.write("Launch", { canvasId });
+    await studio.library.idle();
+    const putBack = studio.backup();
+    service.down = undefined;
+    await settleHosts(studio, laptop);
+    if (isPurged) studio.purge(canvasId);
+    expect(await deletes(laptop, canvasId)).toBe("done");
+    await settleHosts(studio, laptop);
+    studio.restart(putBack);
+    expect(studio.waiting()).toBe(1);
+    await studio.look();
+    expect(studio.waiting()).toBe(0);
+    expect(studio.shownAs(canvasId)?.status).toBe("deleted");
+    const notes = await studio.write("Notes");
+    await settleHosts(studio, laptop);
+    for (const host of [studio, laptop]) {
+      expect(host.standing()).toBe("in-step");
       expect(host.shownAs(canvasId)?.status).toBe("deleted");
-      expect(await titles(host)).toHaveLength(others);
+      expect(host.shownAs(String(notes.canvasId))?.status).toBe("current");
+      expect(await titles(host)).toEqual(["Notes"]);
     }
-    const mini = await joins("Mini");
-    await mini.does(EVERYTHING);
-    await settleHosts(laptop, studio, mini);
-    expect(mini.shownAs(canvasId)).toBeUndefined();
-    expect(mini.synced()).toHaveLength(others);
   });
 
   it("leaves it there also with a picture that arrived so", async () => {

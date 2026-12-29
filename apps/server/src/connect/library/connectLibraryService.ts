@@ -32,7 +32,10 @@ import { publicKeyFingerprint } from "../../hub/hubCrypto";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import { REPLICA_ARTIFACT_EVENT_NAMES } from "../../replica/replicaArtifactEvents";
 import type { ReplicaArtifactState } from "../../replica/replicaArtifactProjection";
-import type { ReplicaArtifactSyncPorts } from "../../replica/replicaArtifactSyncService";
+import {
+  replicaCanvasEntryFor,
+  type ReplicaArtifactSyncPorts,
+} from "../../replica/replicaArtifactSyncService";
 import {
   REPLICA_MEMBERSHIP_EVENT_NAMES,
   type ReplicaMembershipJournal,
@@ -67,7 +70,7 @@ import {
   libraryShown,
   libraryStillToCome,
   libraryUnread,
-  libraryVersions,
+  libraryVersionsEver,
   libraryWritingKey,
   type LibraryLocal,
   type LibraryShown,
@@ -212,6 +215,8 @@ const isOf = (memo: Memo<unknown> | undefined, of: ReadonlyArray<unknown>): bool
 type Done = Omit<Extract<ConnectLibraryHostAnswer, { status: "ok" }>, "library" | "status">;
 type Unsure = "library-last" | "library-no-end" | "library-short-end";
 type Outcome = Done | ConnectLibraryHostRefusalKind;
+/** Makes the change that sync asked for, once it is known where in a row that is. */
+type Builds = Parameters<ReplicaArtifactSyncPorts["membership"]["publishArtifact"]>[0]["build"];
 
 /** Somebody waits for it, so what is still being read must not keep them. */
 const PATIENCE_MS = 30_000;
@@ -774,16 +779,27 @@ export class ConnectLibraryService {
   #takeInArrived(): void {
     const view = this.isOn ? this.#viewNow() : undefined;
     if (view === undefined) return;
-    const queued = new Set(this.#options.artifacts.state().queue.map(({ queueId }) => queueId));
-    for (const { queueId, slot } of libraryArrived(view, queued)) {
-      const [read] = libraryReads(view.store, [slot]);
-      if (read !== undefined) this.#notePublished(queueId, read);
+    for (const { queued, slot } of libraryArrived(view, this.#options.artifacts.state().queue)) {
+      const entry = this.#entryAt(view.store, slot, (origin) =>
+        replicaCanvasEntryFor(queued, origin),
+      );
+      this.#notePublished(queued.queueId, entry);
     }
   }
 
-  #notePublished(queueId: string, { entry, instanceId, sequence }: ReplicaArtifactRead): void {
-    const { displayName } = entry.origin;
-    const { contentHash } = entry;
+  /**
+   * What was asked for, as it is at its place in this computer's row. It is
+   * made from what was asked, since the library lets go of the text once the
+   * artifact is deleted here for good.
+   */
+  #entryAt(store: LibraryStore, slot: Slot, build: Builds): ReturnType<Builds> {
+    const displayName = this.#options.displayName();
+    const publicKey = libraryWritingKey(store, slot.instanceId);
+    return build({ ...slot, displayName, publicKey } as Parameters<Builds>[0]);
+  }
+
+  #notePublished(queueId: string, { contentHash, origin }: ReturnType<Builds>): void {
+    const { displayName, instanceId, sequence } = origin;
     this.#options.artifacts.journal.append({
       eventName: REPLICA_ARTIFACT_EVENT_NAMES.published,
       payload: { queueId, instanceId, displayName, sequence, contentHash },
@@ -866,10 +882,7 @@ export class ConnectLibraryService {
     return artifacts.reconciler.reconcile({ reads, listed: [] });
   }
 
-  async #publish(
-    queueId: string,
-    build: Parameters<ReplicaArtifactSyncPorts["membership"]["publishArtifact"]>[0]["build"],
-  ): Promise<ReplicaArtifactPublishOutcome> {
+  async #publish(queueId: string, build: Builds): Promise<ReplicaArtifactPublishOutcome> {
     const opened = this.#open();
     const engine = opened === undefined ? "no-sign-in" : await this.#engine(opened);
     if (opened === undefined || typeof engine === "string") {
@@ -890,17 +903,15 @@ export class ConnectLibraryService {
       return { status: "failed", reason: isLibraryOwnStop(sent) ? "refused" : "not-connected" };
     }
     opened.why = undefined;
-    const { number, row } = sent;
-    const [read] = libraryReads(opened.store, [
-      { instanceId: row as ReplicaInstanceId, sequence: number },
-    ]);
-    if (read === undefined) return { status: "failed", reason: "refused" };
+    const { number: sequence, row } = sent;
+    const slot = { instanceId: row as ReplicaInstanceId, sequence };
+    const entry = this.#entryAt(opened.store, slot, build);
     // Turned off while it went out, it comes from there like any other once that is on again.
-    if (!this.#isQueued(queueId) && this.#isKnown(read.entry.artifact.canvasId)) {
+    if (!this.#isQueued(queueId) && this.#isKnown(entry.artifact.canvasId)) {
       return { status: "withdrawn" };
     }
-    this.#notePublished(queueId, read);
-    return { status: "published", sequence: number };
+    this.#notePublished(queueId, entry);
+    return { status: "published", sequence };
   }
 
   #isQueued(queueId: string): boolean {
@@ -942,7 +953,7 @@ export class ConnectLibraryService {
       if (opened === undefined || sends === undefined || view === undefined) return;
       if (opened.why !== undefined || artifacts.restoring() !== undefined) return;
       if (artifacts.state().queue.length === 0) {
-        const inStore = libraryVersions(view);
+        const inStore = libraryVersionsEver(view);
         const queued = artifacts.queueHeld({ inStore, since: sends.since, most: HELD_AT_ONCE });
         if (queued === 0) {
           this.#setOn(opened, { at: opened.on?.at ?? "" });
@@ -1137,7 +1148,7 @@ export class ConnectLibraryService {
       case "count": {
         const { artifacts, enclosures } = this.#options;
         const view = this.#viewNow();
-        const inStore = view === undefined ? new Set<string>() : libraryVersions(view);
+        const inStore = view === undefined ? new Set<string>() : libraryVersionsEver(view);
         return {
           count: await artifacts.countHeld({ inStore, shows: enclosures.collector.measure() }),
         };
