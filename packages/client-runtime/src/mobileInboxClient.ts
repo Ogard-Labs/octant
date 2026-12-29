@@ -869,8 +869,8 @@ const PENDING_REQUEST_LABELS: Readonly<Record<ThreadPendingRequest["kind"], stri
   approval: "Approval",
   question: "Question",
   decision: "Decision",
-  "child-approval": "Subagent approval",
-  "child-question": "Subagent question",
+  "child-approval": "Agent approval",
+  "child-question": "Agent question",
   "lead-approval": "Approval",
   "lead-question": "Question",
 };

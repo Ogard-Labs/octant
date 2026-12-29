@@ -759,7 +759,7 @@ function EnvironmentPane(props: {
         )}
         <ListRow
           icon="people-outline"
-          label={t("Subagents")}
+          label={t("Agents")}
           last
           onPress={props.onOpenAgents}
           detail={
@@ -1251,7 +1251,7 @@ function ContextPane(props: {
   );
 }
 
-const SUBAGENTS = t("Subagents");
+const SUBAGENTS = t("Agents");
 
 /**
  * How the thread's own session is doing, then its subagents: one row that opens

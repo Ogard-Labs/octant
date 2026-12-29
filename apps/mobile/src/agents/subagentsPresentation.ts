@@ -87,7 +87,7 @@ export function subagentTitle(subagent: MobileSubagent): string {
     .split("\n")
     .find((part) => part.trim().length > 0)
     ?.trim();
-  return line ?? t("Subagent");
+  return line ?? t("Agent");
 }
 
 /** Keep the host's order within each group. Never fold an unknown state or a failure. */

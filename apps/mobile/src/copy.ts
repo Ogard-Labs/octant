@@ -182,7 +182,7 @@ export const MOBILE_COPY = {
   queueHeld: t("The queue is held. Continue it on your computer."),
   queueSend: t("Queue message"),
   waitingOnSubagents: (count: number): string =>
-    count === 1 ? t`Waiting on ${count} subagent` : t`Waiting on ${count} subagents`,
+    count === 1 ? t`Waiting on ${count} agent` : t`Waiting on ${count} agents`,
   waitsTitle: t("Background work"),
   waitsHint: t("Shows what this thread waits for."),
   waitsOver: t("Nothing is waiting now."),
@@ -207,19 +207,19 @@ export const MOBILE_COPY = {
   waitFailed: t("Your computer could not change this. Try again."),
   threadPullRequest: t("Pull request"),
   subagentsTitle: t("Agents"),
-  subagentsPillHint: t("Shows each subagent in this thread."),
-  subagentsEmpty: t("This thread has no subagents."),
-  subagentsUnread: t("Subagents could not be read."),
-  subagentsOnComputer: t("Open this thread on its computer to see its subagents."),
+  subagentsPillHint: t("Shows each agent this thread started."),
+  subagentsEmpty: t("This thread has started no agents."),
+  subagentsUnread: t("The agents could not be read."),
+  subagentsOnComputer: t("Open this thread on its computer to see its agents."),
   subagentsTruncated: t(
-    "Not every subagent is listed here: this thread has more than the phone shows.",
+    "Not every agent is listed here: this thread has more than the phone shows.",
   ),
   subagentsLiveTasks: (count: number): string =>
     count === 1 ? t`${count} background task` : t`${count} background tasks`,
   subagentsBackgroundTasks: t("Background tasks"),
-  subagentNotePlaceholder: t("Note for this subagent"),
+  subagentNotePlaceholder: t("Note for this agent"),
   subagentNoteSend: t("Send note"),
-  subagentNoteSent: t("Sent. The subagent reads it at its next step."),
+  subagentNoteSent: t("Sent. The agent reads it at its next step."),
   subagentNoteTooLong: (over: number): string =>
     over === 1
       ? t`The note is ${over} character over the limit.`
@@ -227,7 +227,7 @@ export const MOBILE_COPY = {
   subagentLatest: t("Latest"),
   subagentReply: t("Reply"),
   subagentStop: t("Stop"),
-  subagentStopTitle: t("Stop this subagent?"),
+  subagentStopTitle: t("Stop this agent?"),
   subagentStopBody: t("Work it has not finished is lost. The thread goes on."),
   subagentCancel: t("Cancel"),
   liveTasksStop: t("Stop background tasks"),

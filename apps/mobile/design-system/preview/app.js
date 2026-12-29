@@ -1718,7 +1718,7 @@ function panesContentHTML() {
         ${I("chevron-right", "s14")}
       </button>
       ${setRow("server", "Local servers", `<span class="set-val mono">Vite · :5173</span>`)}
-      ${setRow("bot", "Subagents", `<span class="set-val">2 working · 1 done</span>`)}
+      ${setRow("bot", "Agents", `<span class="set-val">2 working · 1 done</span>`)}
       <button class="set-row" data-dead="Open pull request #2864">
         <span class="set-ic" style="background:color-mix(in srgb, var(--palette-purple) 14%, transparent);color:var(--palette-purple)">${I("git-pull-request")}</span>
         <div class="set-main"><div class="set-label">Pull request</div></div>

@@ -498,7 +498,7 @@ describe("phone harness approvals", () => {
     expect(approvalChoices(container)).toEqual(["Deny", "Allow once"]);
     expect(container.textContent).toContain("Approval requested");
     expect(container.textContent).not.toContain("session-lead");
-    expect(container.textContent).toContain("Child 00000000 · Workbench · session-small");
+    expect(container.textContent).toContain("Agent 00000000 · Workbench · session-small");
     expect(container.textContent).toContain("This agent asks before it does this.");
   });
 

@@ -184,8 +184,8 @@ export type MobileSubagentStop =
   | { readonly status: "stop-requested" }
   | { readonly status: "refused"; readonly message: string };
 
-const STOP_REFUSED = "The subagent could not be stopped. Nothing changed.";
-const STOP_NOT_LIVE = "This subagent already finished.";
+const STOP_REFUSED = "The agent could not be stopped. Nothing changed.";
+const STOP_NOT_LIVE = "This agent already finished.";
 const LIVE_TASKS_NOT_STOPPED =
   "The background tasks were not stopped. A running turn keeps them; stop the turn first.";
 
@@ -243,7 +243,7 @@ export type MobileSubagentSteer =
 export const MAX_MOBILE_SUBAGENT_NOTE_CHARACTERS = 4_096;
 
 const STEER_NOT_SENT = "The note was not sent. Nothing changed.";
-const STEER_STALE = "This subagent changed since the phone read it. Try again.";
+const STEER_STALE = "This agent changed since the phone read it. Try again.";
 
 /**
  * Sends the person's note to a running subagent, through the routes a window

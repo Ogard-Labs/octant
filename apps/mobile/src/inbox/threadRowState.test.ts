@@ -53,7 +53,7 @@ describe("a thread row's state", () => {
   });
 
   it("says Input when the thread waits on a question, its own or a subagent's", () => {
-    for (const label of ["Question", "Subagent question"]) {
+    for (const label of ["Question", "Agent question"]) {
       expect(
         threadRowState(
           row({

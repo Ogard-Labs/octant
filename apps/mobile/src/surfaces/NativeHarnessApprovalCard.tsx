@@ -25,7 +25,7 @@ export type HarnessDecision = "approve" | "approve-always" | "deny";
 /** Which child asks, on what, and where it works. */
 export function harnessSourceLine(source: NativeHarnessInteractionSource): string {
   return [
-    t`Child ${String(source.runId).slice(0, 8)}`,
+    t`Agent ${String(source.runId).slice(0, 8)}`,
     source.providerName ?? String(source.providerInstanceId),
     String(source.modelId),
     source.targetFolder ?? t("No folder reported"),

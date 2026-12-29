@@ -80,7 +80,7 @@ it("says once that the turn waits on subagents, however many are left", () => {
   show({ live: false });
   for (const count of [3, 2, 1, 2])
     show({ live: true, words: MOBILE_COPY.waitingOnSubagents(count) });
-  expect(said).toEqual(["Waiting on 3 subagents"]);
+  expect(said).toEqual(["Waiting on 3 agents"]);
 });
 
 it("says nothing as the pill is hidden and comes back unchanged", () => {
