@@ -11,6 +11,10 @@ vi.mock("@octant/domain/public-octant-connect", () => ({
   get PUBLIC_OCTANT_CONNECT() {
     return octant.address;
   },
+  PUBLIC_OCTANT_CONNECT_PAGES: {
+    terms: "https://octant.example.com/terms",
+    privacy: "https://octant.example.com/privacy",
+  },
 }));
 afterEach(() => {
   octant.address = undefined;
@@ -154,8 +158,15 @@ describe("octant connect", () => {
         code: "1234 5607",
       });
     }
-    for (const action of ["decline", "put-back", "start-over"] as const) {
+    for (const action of [
+      "decline",
+      "put-back",
+      "start-over",
+      "accept-terms",
+      "keep-account",
+    ] as const) {
       expect(resolveConnectCliCommand([action], {})).toEqual({ action });
+      expect(resolveConnectCliCommand([action], { yes: true })).toBeUndefined();
     }
     for (const [positional, flags] of [
       [[], {}],
@@ -351,6 +362,84 @@ describe("octant connect", () => {
     expect(stdout.split("Code  1234 5607")).toHaveLength(2);
     expect(stdout).toContain("octant connect accept");
     expect(stdout).toContain("Accepted          yes");
+  });
+
+  const terms = {
+    terms: "https://example.com/terms",
+    privacy: "https://example.com/privacy",
+    from: "2027-02-01",
+  };
+  const about = (change: object) =>
+    ({
+      ...signedIn,
+      signedIn: { ...signedIn.signedIn, ...change },
+    }) as unknown as ConnectHostStatus;
+
+  it("names what signing in accepts before it asks who the person is", async () => {
+    const signIn = async (address: string, look: object) => {
+      const way = { action: "sign-in", address, provider: false } as const;
+      return await run(way, [look], ["none"]);
+    };
+    const { asked, stderr, stdout } = await signIn(ADDRESS, { ...looked, terms });
+    expect(stdout).toBe(
+      "By signing in you accept the terms of octant.example.com. Its privacy notice says what it keeps about you.\n\n  Terms           https://example.com/terms\n  Privacy notice  https://example.com/privacy\n\n",
+    );
+    expect(asked).toEqual(["Email address: "]);
+    expect(stderr).toBe("That is not an email address.\n");
+    expect((await signIn(ADDRESS, looked)).stdout).toBe("");
+    // The service Octant comes with is known by its own pages, whatever it answers.
+    octant.address = ADDRESS;
+    expect((await signIn(ADDRESS, looked)).stdout).toContain("https://octant.example.com/terms");
+  });
+
+  it("says which terms wait and when the account goes, and nothing of it otherwise", async () => {
+    const status = async (change: object) =>
+      (await run({ action: "status", json: false }, [about(change)])).stdout;
+    const goesAt = "2027-01-05T09:00:00.000Z";
+    const waits = await status({ terms, goesAt });
+    expect(waits).toContain(
+      "New terms hold from 1 February 2027. Read and accept them with `octant connect accept-terms`.",
+    );
+    expect(waits).toMatch(
+      /Your account will be deleted on 5 January 2027 at \d\d:\d\d\. Stop it with `octant connect keep-account`\./,
+    );
+    const settled = await status({ terms: { ...terms, acceptedAt: goesAt } });
+    expect(settled).not.toContain("terms");
+    expect(settled).not.toContain("deleted");
+  });
+
+  it("shows the terms and accepts them only when told so", async () => {
+    const command = { action: "accept-terms" } as const;
+    const yes = await run(command, [about({ terms }), ok(signedIn)], ["yes"]);
+    expect(yes.code).toBe(0);
+    expect(yes.stdout).toContain("https://example.com/terms");
+    expect(yes.asked).toEqual(["Accept the terms from 1 February 2027? (yes/no) "]);
+    expect(yes.sent.at(-1)?.body).toEqual({ kind: "accept-terms", from: "2027-02-01" });
+    for (const typed of [["no"], "no-terminal"] as const) {
+      const not = await run(command, [about({ terms })], typed);
+      expect(not.code).toBe(1);
+      expect(not.sent).toEqual([{ path: CONNECT_HOST_ROUTES.status }]);
+    }
+    const other = refused("terms-changed", about({ terms }));
+    expect((await run(command, [about({ terms }), other], ["yes"])).stderr).toBe(
+      "The terms changed just now. Read them again before you accept.\n",
+    );
+    const accepted = about({ terms: { ...terms, acceptedAt: "2027-01-05T09:00:00.000Z" } });
+    expect(await run(command, [accepted])).toMatchObject({ code: 0, asked: [] });
+    expect((await run(command, [signedIn])).stdout).toBe("octant.example.com has no terms.\n");
+    expect((await run(command, [signedOut])).stderr).toContain("Not signed in to Octant Connect.");
+  });
+
+  it("stops a deletion that waits", async () => {
+    const command = { action: "keep-account" } as const;
+    const kept = await run(command, [ok(signedIn)]);
+    expect(kept).toMatchObject({ code: 0, stdout: "Your account stays.\n" });
+    expect(kept.sent.at(-1)?.body).toEqual({ kind: "keep-account" });
+    const older = await run(command, [refused("service-older", signedIn)]);
+    expect(older).toMatchObject({ code: 1, stdout: "" });
+    expect(older.stderr).toContain("is older than this app");
+    const nobody = await run(command, [refused("not-signed-in", signedOut)]);
+    expect(nobody.stderr).toContain("Not signed in to Octant Connect.");
   });
 
   it("shows the page of the account provider, and stops the sign-in when no code comes", async () => {

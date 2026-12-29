@@ -4,6 +4,7 @@ import {
   connectLibraryCodeWords,
   connectLibraryDeletionAsks,
   connectLibraryDeletionWords,
+  connectLibraryNotHereWords,
   connectLibraryNothingListed,
   connectLibraryOtherRoom,
   connectLibraryRefusalWords,
@@ -294,5 +295,55 @@ describe("room on Octant Connect", () => {
     const none = { artifacts: [], ownBytes: 0, goingBytes: 0, shutBytes: 0 };
     expect(connectLibraryNothingListed(none)).toContain("None of your artifacts");
     expect(connectLibraryNothingListed({ ...none, shutBytes: 4096 })).toContain("cannot read");
+  });
+});
+
+describe("what a person may lose with everything there", () => {
+  const LOST = "Whatever is on none of your computers is lost.";
+  const library = {
+    standing: "in-step",
+    offered: true,
+    waiting: 0,
+    space: { bytes: 5 * 1024 ** 2, mostBytes: 100 * 1024 ** 2 },
+    computers: [{ standing: "in-step" }, { standing: "none" }],
+    code: { kind: "none" },
+    earlier: 0,
+  };
+  const says = (change: object) => connectLibraryNotHereWords({ ...library, ...change } as never);
+
+  it("is nothing where this computer has all of it, or nothing is kept there", () => {
+    for (const standing of ["in-step", "sending", "full", "paused"]) {
+      expect(says({ standing })).toBeUndefined();
+    }
+    expect(says({ standing: "off", offered: false })).toBeUndefined();
+    expect(says({ standing: "off", space: { ...library.space, bytes: 0 } })).toBeUndefined();
+  });
+
+  it("is said where sync is off here", () => {
+    expect(says({ standing: "off" })).toBe(
+      `5.0 MB of artifacts is kept there, and artifact sync is off on this computer. ${LOST}`,
+    );
+  });
+
+  it.each([
+    ["it still reads what others sent", { standing: "reading" }],
+    ["it has no keys yet", { standing: "needs-keys" }],
+    ["rows of an earlier list are there", { earlier: 2 }],
+    ["pictures are still on their way", { enclosures: { toCome: { count: 1, bytes: 9 } } }],
+    [
+      "changes of another computer are missing",
+      { computers: [{ standing: "in-step", missing: 3 }] },
+    ],
+    ["another computer waits for keys", { computers: [{ standing: "needs-keys" }] }],
+  ])("is said while %s", (_why, change) => {
+    expect(says(change)).toBe(
+      `5.0 MB of artifacts is kept there, and this computer may not have all of it. ${LOST}`,
+    );
+  });
+
+  it("is said where this computer cannot tell", () => {
+    const words = `Octant cannot tell whether this computer has every artifact that is kept there. ${LOST}`;
+    expect(says({ space: undefined })).toBe(words);
+    expect(connectLibraryNotHereWords(undefined)).toBe(words);
   });
 });

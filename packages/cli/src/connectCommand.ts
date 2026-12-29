@@ -1,11 +1,14 @@
 import {
+  connectAddressName,
   connectAskedAgo,
   connectCodeRefusalWords,
   connectCodeWords,
   connectJoinCodeFrom,
   connectJoinCodeProblem,
+  connectLinkedWords,
   connectLinksWords,
   connectRefusalWords,
+  connectTermsWords,
 } from "@octant/client-runtime/connect-words";
 import {
   CONNECT_HOST_ROUTES,
@@ -18,10 +21,14 @@ import {
   type ConnectHostAsking,
   type ConnectHostCommand,
   type ConnectHostStatus,
+  type ConnectTerms,
   type ConnectThreadGroup,
 } from "@octant/contracts";
 import { connectAddressFromTyped } from "@octant/domain";
-import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
+import {
+  PUBLIC_OCTANT_CONNECT,
+  PUBLIC_OCTANT_CONNECT_PAGES,
+} from "@octant/domain/public-octant-connect";
 import { Schema } from "effect";
 import {
   resolveConnectLibraryCliCommand,
@@ -50,6 +57,8 @@ export type ConnectCliCommand =
   /** `code` is the one the new device shows; without it, a terminal is asked. */
   | { readonly action: "accept"; readonly code?: string }
   | { readonly action: "decline" | "put-back" | "start-over" | "sign-out" }
+  /** What a person answers about their account: new terms, and a deletion that waits. */
+  | { readonly action: "accept-terms" | "keep-account" }
   | { readonly action: "library"; readonly library: ConnectLibraryCliCommand };
 
 /**
@@ -119,6 +128,8 @@ export function resolveConnectCliCommand(
     case "put-back":
     case "start-over":
     case "sign-out":
+    case "accept-terms":
+    case "keep-account":
       return target === undefined && only() ? { action } : undefined;
     default:
       return undefined;
@@ -213,6 +224,15 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
       }
       case "put-back":
         return await changeList(input, { kind: "put-list-back" }, say, fail);
+      case "accept-terms":
+        return await acceptTerms(input, say, fail);
+      case "keep-account": {
+        const { connect, refused } = await run(input.session, { kind: "keep-account" });
+        if (connect.signedIn === undefined) return fail(statusText(connect, commandName));
+        if (refused !== undefined) return fail(refused);
+        say("Your account stays.");
+        return 0;
+      }
       case "sign-out": {
         const { connect, kind, refused } = await run(input.session, {
           kind: "sign-out",
@@ -275,6 +295,38 @@ async function changeList(
   say(statusText(connect, commandName));
   return 0;
 }
+
+/** Shows both pages first, since what is accepted is what stands there. */
+async function acceptTerms(
+  { ask, commandName, session }: RunConnectCliCommandInput,
+  say: Say,
+  fail: Fail,
+): Promise<number> {
+  const status = await readStatus(session);
+  const { signedIn } = status;
+  if (signedIn === undefined) return fail(statusText(status, commandName));
+  const { terms } = signedIn;
+  if (terms === undefined) {
+    say(`${connectAddressName(signedIn.address)} has no terms.`);
+    return 0;
+  }
+  say(pagesText(terms));
+  if (terms.acceptedAt !== undefined) {
+    say(`You have accepted the terms from ${dayText(terms.from)}.`);
+    return 0;
+  }
+  if (ask === undefined) return fail("Accepting terms needs a terminal, to ask first.");
+  if (!saysYes(await ask(`Accept the terms from ${dayText(terms.from)}? (yes/no) `))) {
+    return fail("Nothing changed.");
+  }
+  const { refused } = await run(session, { kind: "accept-terms", from: terms.from });
+  if (refused !== undefined) return fail(refused);
+  say("Accepted.");
+  return 0;
+}
+
+const pagesText = ({ privacy, terms }: Pick<ConnectTerms, "privacy" | "terms">): string =>
+  `  Terms           ${terms}\n  Privacy notice  ${privacy}`;
 
 /** On a computer already in: who asks. On one that is not: its own code, until it is accepted. */
 async function accept(
@@ -489,13 +541,21 @@ const OWN_ENDED = "This computer was signed out of your own list, so it cannot b
 const ownEndedText = (commandName: string): string =>
   `${OWN_ENDED} Use the other one with \`${commandName} connect accept\`.`;
 
+/** "1 February 2027", for a day of the calendar or that of a time on this computer's clock. */
+const dayText = (at: string): string =>
+  new Date(at.length === 10 ? `${at}T12:00:00` : at).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+const timeText = (at: string): string =>
+  new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
 /** "22 December at 14:05", as this computer's clock had it. */
 function replacedText(at: string | undefined): string {
   if (at === undefined) return "An earlier list of your computers was put back.";
-  const moment = new Date(at);
-  const day = moment.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
-  const time = moment.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return `Another computer started your list over on ${day} at ${time}.`;
+  const day = new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+  return `Another computer started your list over on ${day} at ${timeText(at)}.`;
 }
 
 async function signIn(
@@ -515,6 +575,12 @@ async function signIn(
     await send(session, CONNECT_HOST_ROUTES.look, { address }),
   );
   if (looked.status === "refused") return fail(connectRefusalWords(looked.kind));
+  // The pages of the service Octant comes with are known here, as its window has them.
+  const pages = address === PUBLIC_OCTANT_CONNECT ? PUBLIC_OCTANT_CONNECT_PAGES : looked.terms;
+  if (pages !== undefined) {
+    const parts = connectLinkedWords(connectTermsWords(address), []);
+    say(`${parts.map(({ text }) => text).join("")}\n\n${pagesText(pages)}\n`);
+  }
   let way: ConnectHostCommand;
   if (command.provider) {
     way = { kind: "ask-provider", address, windowless: true };
@@ -624,6 +690,18 @@ function statusText(status: ConnectHostStatus, commandName: string): string {
     lines.push(
       "",
       `${isOther ? "" : "You are signed in, but your list was not changed. "}${connectRefusalWords(notDone)}`,
+    );
+  }
+  if (signedIn.goesAt !== undefined) {
+    lines.push(
+      "",
+      `Your account will be deleted on ${dayText(signedIn.goesAt)} at ${timeText(signedIn.goesAt)}. Stop it with \`${commandName} connect keep-account\`.`,
+    );
+  }
+  if (signedIn.terms !== undefined && signedIn.terms.acceptedAt === undefined) {
+    lines.push(
+      "",
+      `New terms hold from ${dayText(signedIn.terms.from)}. Read and accept them with \`${commandName} connect accept-terms\`.`,
     );
   }
   if (standing.kind === "service-older") lines.push("", SERVICE_OLDER);

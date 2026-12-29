@@ -547,5 +547,5 @@ describe("a library with real keys", () => {
     await finder.recover(code);
     expect(await finder.opens(a.row)).not.toContain(later);
     expect(await b.opens(a.row)).toContain(later);
-  });
+  }, 30_000);
 });

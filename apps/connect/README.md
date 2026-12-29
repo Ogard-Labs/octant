@@ -154,7 +154,7 @@ connect add someone@example.com
 connect code you@example.com          # a one-use code, without mail
 connect remove someone@example.com    # sign their apps and computers out, and forget their passkeys
 connect sign-out-everyone
-connect delete-account someone@example.com
+connect delete-account someone@example.com   # and all that is kept for it; the address stays
 ```
 
 A code from `connect code` also shows Octant that it is really you. Octant asks
@@ -191,8 +191,42 @@ restore closes sign-up until you open it. All the rules, and what they do not
 stop, are in
 [Letting people sign up](../../docs/design/octant-connect.md#letting-people-sign-up).
 
-You answer for the data of everyone you let in. Tell them what you keep before
-you open it.
+You answer for the data of everyone you let in. [Tell them what you
+keep](#terms-and-personal-data) before you open it.
+
+## Terms and personal data
+
+Among family and friends there is nothing to do here. If you run this for others, publish two
+pages, your terms and your privacy notice, and name them with the day your terms hold from:
+
+```sh
+connect terms https://example.com/terms https://example.com/privacy 2027-02-01
+connect terms             # what is set, and how many have accepted it
+connect terms none        # nothing to accept any more
+```
+
+From then on, everyone who signs in is told that this accepts your terms, with links to both
+pages. Whoever has an account already gets one mail about it, ten minutes later, so that you
+can put a mistake right first. Another day makes a new version, which is mailed again. Nobody
+is signed out for not having accepted.
+
+For somebody who asks what you keep about them, or wants it gone:
+
+```sh
+connect copy someone@example.com > copy.json    # all of it, to send to them
+connect forget someone@example.com              # delete all of it, the address too
+connect unused 24                               # delete accounts nobody used for 24 months
+```
+
+People can also download that copy and delete their account themselves, in Octant. An unused
+account goes only when its person was mailed 30 days before, and `connect unused never` stops
+that. The [panel](#the-panel) does all of this except the copy, under **People**.
+
+Your notice has to say what you keep, why and for how long. [What the service
+keeps](../../docs/design/octant-connect.md#what-the-service-keeps) lists it. Name whoever runs
+your server and sends your mail too, and say when your [backups](#backups) are deleted, since
+they hold the same until then. [All the
+rules](../../docs/design/connect-terms-and-data.md).
 
 ## Artifact libraries
 
@@ -218,37 +252,50 @@ do](../../docs/design/connect-artifact-library.md).
 ## What each account may keep and share
 
 An account may keep 1 GB of artifacts and have 100 public links at once, and a link may
-last as long as its person chooses. You can change that for everybody, and for one
-account by itself:
+last as long as its person chooses. That is the standard, which holds for everybody you give
+no other plan. A plan is a name you make up, with what it gives:
 
 ```sh
-connect allowance                                  # what holds for everybody
-connect allowance room 100MB                       # for everybody without a number of their own
+connect allowance room 100MB                       # the standard
 connect allowance links 5
 connect allowance link-days 30
+connect plan rename standard Free                  # what the standard is called
+connect plan add Plus                              # a plan of your own
+connect plan Plus room 25GB
+connect plan Plus links 100
+connect plan someone@example.com Plus --until 2027-12-31
+connect plan someone@example.com standard          # take it back
+connect plan                                       # the plans, and how many have each
+```
+
+`none` sets no limit. A number that a plan leaves out is the standard's. One account can also
+have numbers of its own, which go before its plan's:
+
+```sh
 connect allowance someone@example.com              # what one account may have, and how much it uses
-connect allowance someone@example.com room 25GB --until 2027-12-31
+connect allowance someone@example.com room 40GB --until 2027-12-31
 connect allowance someone@example.com room standard   # take its own number back
 ```
 
-`none` sets no limit. The [panel](#the-panel) does the same. Octant works alike whatever the
+The [panel](#the-panel) does the same, under **People**. Octant works alike whatever the
 numbers are, and a lower one deletes nothing. When an account has no room left, new versions
 wait on the computer that made them. Its person is told before that, and can delete artifacts
-from your service to make room.
+from your service to make room. Octant shows people the numbers and not what you called the
+plan.
 
 Links are counted by a mark that is made with the key Connect and the share service have in
 common. Keep that key: with a new one the links there are count for nobody, and they end on
 the day they had.
 
-One video can take hundreds of megabytes. If you run this for many people, set little room for
-everybody and more for those who need it, and keep `library-all` at what your disk can hold. The
-allowances may add up to more than that. [All the
+One video can take hundreds of megabytes. If you run this for many people, give the standard
+little room and a plan with more to those who need it, and keep `library-all` at what your disk
+can hold. The allowances may add up to more than that. [All the
 rules](../../docs/design/connect-allowances.md).
 
 ## The panel
 
-A page for you alone: who may sign in, who waits, how much is used, which limits
-were met, what went wrong, and how the server is. It opens on what needs you, and a
+A page for you alone: who may sign in, who waits, what each may keep, your terms, how much
+is used, which limits were met, what went wrong, and how the server is. It opens on what needs you, and a
 chart of the last day. It shows nothing of what goes through Connect, which the
 service cannot read. It is off unless you turn it on.
 
@@ -479,19 +526,23 @@ docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < 
 ```
 
 A backup holds email addresses, computer names, profiles, shared thread settings
-and locked artifacts. What the libraries got since the backup stays, and so does what
-was deleted since. An account that is newer than the backup stays when it has a library,
-and has to be added with `connect add <address>` again. Computers send again what is missing.
-What one account may keep and share comes back with it, unless its address has an account there
-already. On a new server, set the rules for everybody again: `connect library on`, `connect library-all`,
-`connect allowance` and `connect sign-up`. `connect restore <file>` puts it back without any app's key or
-anyone's passkey, so everyone signs in again and a device you signed out since
-stays out. Sign in on one of your own computers first: until one is signed in,
-someone who reads your mail could start your list over. Then add your passkeys
-again. A new server cannot know that someone signed out everywhere since the
-backup. Ask them to choose **Start over…** on one of their computers, in
-Settings › Computers & devices. After putting back a copy of the whole disk, run
-`connect sign-out-everyone` yourself.
+and locked artifacts. After you put one back:
+
+- **Everyone signs in again.** It comes back without any app's key or anyone's passkey, so a
+  device you signed out since stays out. Sign in on one of your own computers first: until one
+  is signed in, someone who reads your mail could start your list over. Then add your passkeys
+  again.
+- **What came or went since is kept.** What the libraries got since stays, and computers send
+  again what is missing. What was deleted since stays deleted, whole accounts too. An account
+  that is newer than the backup stays when it has a library, and has to be added with
+  `connect add <address>` again. What one account may keep and share comes back with the backup,
+  unless its address has an account there already.
+- **A new server knows less.** Set the rules for everybody again: `connect library on`,
+  `connect library-all`, `connect allowance`, `connect sign-up`, `connect terms` and
+  `connect unused`. It cannot know which accounts were deleted since the backup, so delete those
+  again. Nor can it know that someone signed out everywhere. Ask them to choose **Start over…**
+  on one of their computers, in Settings › Computers & devices.
+- **After putting back a copy of the whole disk,** run `connect sign-out-everyone` yourself.
 
 ## Without Docker
 
@@ -527,6 +578,7 @@ work.
 | `OCTANT_CONNECT_OIDC_CLIENT_ID`         | required with an issuer      | Its client. `_CLIENT_SECRET` or `_CLIENT_SECRET_FILE` holds the secret.                     |
 | `OCTANT_CONNECT_OIDC_NAME`              | `Google`, or its host        | What the button says.                                                                       |
 | `OCTANT_CONNECT_SHARE_ORIGIN`           | unset                        | The share service beside it. `OCTANT_CONNECT_SHARE_PASS_KEY` or `_FILE` holds the same key. |
+| `OCTANT_CONNECT_SHARE_REACHED_AT`       | the share origin             | Where Connect itself reaches the share service, such as `http://share:4100`.                |
 | `OCTANT_CONNECT_SERVER_CODES`           | unset                        | `1` starts it with neither mail nor a provider. You read every code on the server.          |
 | `OCTANT_CONNECT_TRUST_PROXY`            | unset                        | `1` only behind a proxy you control, so its `X-Forwarded-For` is counted for limits.        |
 | `OCTANT_CONNECT_ACCOUNT_MEGABITS`       | `200`                        | What one account's connections may carry in a second. `0` for no limit.                     |

@@ -1,4 +1,4 @@
-import type { ConnectAbout } from "@octant/contracts/octant-connect";
+import type { ConnectAbout, ConnectTerms } from "@octant/contracts/octant-connect";
 
 /** What the person gave on the way in, before the service was asked for a sign-in. */
 export interface SignInDraft {
@@ -7,6 +7,8 @@ export interface SignInDraft {
   readonly ownServer: boolean;
   /** The service found at that address, once it answered. */
   readonly about: ConnectAbout | undefined;
+  /** What signing in there accepts, asked together with that. */
+  readonly terms: ConnectTerms | undefined;
   readonly email: string;
 }
 

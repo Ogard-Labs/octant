@@ -661,6 +661,12 @@ signing out. Without the key the service works as described above.
   the day they had and count for nobody, and an update gives them no new day.
 - **A link that ended** cannot be updated back to life, also when the update was on its way as
   it ended. Its place may be taken by then.
+- **When an account goes,** Connect asks for the end of every link with its mark:
+  `POST /api/v1/accounts/end` with the mark, a time at most five minutes ahead, and an
+  HMAC-SHA-256 with the same key over both, a version tag of its own and the service's origin.
+  Each link ends as if it had been revoked, and the answer says how many did. A pass opens
+  nothing here, and a wrong signature counts as a wrong owner proof does. Without the key there
+  is no such address.
 
 _Rationale, a header and not a new code:_ an answer is decoded strictly, so an older Octant
 would not understand a refusal with a field that it does not know. It passes over a header, and

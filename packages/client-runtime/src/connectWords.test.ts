@@ -6,7 +6,9 @@ import {
   connectCodeWords,
   connectJoinCodeFrom,
   connectJoinCodeProblem,
+  connectLinkedWords,
   connectLinksWords,
+  connectTermsWords,
 } from "./connectWords";
 
 const signIn = (over: object): ConnectHostSignIn => {
@@ -100,5 +102,27 @@ describe("what the account's links may be", () => {
     [{ most: 5, mostDays: 1 }, "Your account may have 5 at once, each for 1 day at most."],
   ])("is said for %o", (links, words) => {
     expect(connectLinksWords(links)).toBe(words);
+  });
+});
+
+describe("what signing in accepts", () => {
+  const pages = ["https://octant.example.com/terms", "https://octant.example.com/privacy"];
+
+  it("names the service, and leads to its terms and then its privacy notice", () => {
+    expect(connectLinkedWords(connectTermsWords("https://octant.example.com"), pages)).toEqual([
+      { text: "By signing in you accept the " },
+      { text: "terms", opens: pages[0] },
+      { text: " of octant.example.com. Its " },
+      { text: "privacy notice", opens: pages[1] },
+      { text: " says what it keeps about you." },
+    ]);
+  });
+
+  it("leads there also from the first and the last word of a sentence", () => {
+    expect(connectLinkedWords("[Terms] before [privacy]", pages)).toEqual([
+      { text: "Terms", opens: pages[0] },
+      { text: " before " },
+      { text: "privacy", opens: pages[1] },
+    ]);
   });
 });

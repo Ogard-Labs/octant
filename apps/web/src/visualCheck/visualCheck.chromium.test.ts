@@ -133,6 +133,21 @@ async function resizeTo(
 }
 
 /**
+ * What is wrong with a page once it has followed its new size. A busy runner
+ * has been later with the resize event than the two frames above, and then a
+ * desk that was right a moment after was reported as broken. What is still
+ * wrong five seconds later is wrong.
+ */
+async function faultsAtRest(page: Page): Promise<ReadonlyArray<string>> {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    const faults = await page.evaluate(findLayoutFaults);
+    if (faults.length === 0 || Date.now() > deadline) return faults;
+    await twoFrames(page);
+  }
+}
+
+/**
  * The page's requests still on their way, and a wait for none to be. A part
  * that loads after the window (the rail's usage ring, the composer's Add menu)
  * is asked for once its scene has drawn, and the scene's own settling waits a
@@ -374,7 +389,7 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
           const actual = shot.picture ? await picture(page) : undefined;
           for (const size of shot.measureAt) {
             await resizeTo(page, size);
-            for (const fault of await page.evaluate(findLayoutFaults))
+            for (const fault of await faultsAtRest(page))
               shotFailures.push(`at ${String(size.width)}x${String(size.height)}: ${fault}`);
           }
           if (shot.scene === "shell-sidebar-rows") {

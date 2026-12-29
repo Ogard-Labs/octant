@@ -5,6 +5,7 @@ import {
   ConnectEntryId,
   ConnectHostRefusalKind,
   ConnectJoinId,
+  ConnectLeaveWhen,
   ConnectName,
   ConnectPlatform,
   ConnectPublicKey,
@@ -132,6 +133,20 @@ export const ConnectCircleWrite = Schema.Struct({
 export type ConnectCircleWrite = typeof ConnectCircleWrite.Type;
 export const decodeConnectCircleWrite = Schema.decodeUnknownSync(
   ConnectCircleWrite,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * What deletes the account. A computer on the list ends the list with it, so
+ * that those that are away learn that nobody is on it any more.
+ */
+export const ConnectLeaveRequest = Schema.Struct({
+  when: ConnectLeaveWhen,
+  close: Schema.optional(ConnectCircleWrite),
+});
+export type ConnectLeaveRequest = typeof ConnectLeaveRequest.Type;
+export const decodeConnectLeaveRequest = Schema.decodeUnknownSync(
+  ConnectLeaveRequest,
   STRICT_DECODE_OPTIONS,
 );
 

@@ -159,6 +159,92 @@ export const ConnectAbout = Schema.Struct({
 export type ConnectAbout = typeof ConnectAbout.Type;
 export const decodeConnectAbout = Schema.decodeUnknownSync(ConnectAbout, STRICT_DECODE_OPTIONS);
 
+/** A page about the service, which the app opens in the person's browser. */
+export const ConnectPageLink = Schema.String.check(
+  Schema.isMaxLength(300),
+  Schema.makeFilter(
+    (value) => {
+      try {
+        const { href, password, protocol, username } = new URL(value);
+        return href === value && protocol === "https:" && username === "" && password === "";
+      } catch {
+        return false;
+      }
+    },
+    { message: "A page about an Octant Connect is an https address." },
+  ),
+);
+export const ConnectDay = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/));
+
+/**
+ * What whoever runs the service for others has people accept, and where it says
+ * what it keeps about them. The day the terms hold from names the version.
+ * Rules live in docs/design/connect-terms-and-data.md.
+ */
+export const ConnectTerms = Schema.Struct({
+  terms: ConnectPageLink,
+  privacy: ConnectPageLink,
+  from: ConnectDay,
+});
+export type ConnectTerms = typeof ConnectTerms.Type;
+
+/**
+ * What anyone may ask before signing in. None on most services. A later service
+ * may say more here and below, so whoever reads it takes what it knows.
+ */
+export const ConnectTermsAnswer = Schema.Struct({
+  status: Schema.Literal("ok"),
+  terms: Schema.optional(ConnectTerms),
+});
+export type ConnectTermsAnswer = typeof ConnectTermsAnswer.Type;
+export const decodeConnectTermsAnswer = Schema.decodeUnknownSync(ConnectTermsAnswer);
+
+export const decodeConnectTermsAcceptance = Schema.decodeUnknownSync(
+  Schema.Struct({ from: ConnectDay }),
+  STRICT_DECODE_OPTIONS,
+);
+
+const ConnectAccountTerms = Schema.Struct({
+  ...ConnectTerms.fields,
+  /** When this account accepted these; absent until it did. */
+  acceptedAt: Schema.optional(UtcTimestamp),
+});
+
+/** What the account's apps look at now and then. */
+export const ConnectNotices = Schema.Struct({
+  status: Schema.Literal("ok"),
+  terms: Schema.optional(ConnectAccountTerms),
+  /** When the account is deleted, once somebody asked for that. */
+  goesAt: Schema.optional(UtcTimestamp),
+});
+export type ConnectNotices = typeof ConnectNotices.Type;
+export const decodeConnectNotices = Schema.decodeUnknownSync(ConnectNotices);
+
+/** A copy for the person themselves. It says in itself what it is, and no program reads more of it. */
+export const ConnectCopyAnswer = Schema.Struct({
+  status: Schema.Literal("ok"),
+  copy: Schema.Record(Schema.String, Schema.Unknown),
+});
+export type ConnectCopyAnswer = typeof ConnectCopyAnswer.Type;
+export const decodeConnectCopyAnswer = Schema.decodeUnknownSync(ConnectCopyAnswer);
+
+/**
+ * Whether the app that asks may delete the account: at once, in some days in
+ * which any of the person's computers can stop it, or not at all.
+ */
+export const ConnectLeaving = Schema.Literals(["now", "later", "no"]);
+export type ConnectLeaving = typeof ConnectLeaving.Type;
+export const ConnectLeavingAnswer = Schema.Struct({
+  status: Schema.Literal("ok"),
+  may: ConnectLeaving,
+});
+export type ConnectLeavingAnswer = typeof ConnectLeavingAnswer.Type;
+export const decodeConnectLeavingAnswer = Schema.decodeUnknownSync(ConnectLeavingAnswer);
+
+/** Which of the two the person was told, and nothing sooner than that is done. */
+export const ConnectLeaveWhen = Schema.Literals(["now", "later"]);
+export type ConnectLeaveWhen = typeof ConnectLeaveWhen.Type;
+
 /** The app or computer asking to sign in, with the key it made for this service. */
 export const ConnectRegistration = Schema.Struct({
   publicKey: ConnectPublicKey,
@@ -543,6 +629,19 @@ export const decodeConnectSharePass = Schema.decodeUnknownSync(
 );
 /** The header a create carries its pass in, and an update that may get new days. */
 export const CONNECT_SHARE_PASS_HEADER = "octant-connect-pass";
+const passKeyed = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/));
+/** What Connect asks the share service beside it: the end of every link with this mark. */
+export const ConnectShareEndRequest = Schema.Struct({
+  mark: passKeyed,
+  expiresAt: PositiveInt,
+  /** Over all of it and the share service's address, with the key that the two share. */
+  signature: passKeyed,
+});
+export type ConnectShareEndRequest = typeof ConnectShareEndRequest.Type;
+export const decodeConnectShareEndRequest = Schema.decodeUnknownSync(
+  ConnectShareEndRequest,
+  STRICT_DECODE_OPTIONS,
+);
 
 /**
  * What an account's public links may be; one without a number has no limit.
@@ -558,11 +657,18 @@ export const decodeConnectAllowance = Schema.decodeUnknownSync(ConnectAllowance)
 
 export const CONNECT_ROUTES = {
   about: "/v1/about",
+  /** Anyone may read them, and a signed-in app accepts them. */
+  terms: "/v1/terms",
   signInEmail: "/v1/sign-in/email",
   signInProvider: "/v1/sign-in/provider",
   signInBrowser: "/v1/sign-in/browser",
   signInComplete: "/v1/sign-in/complete",
   account: "/v1/account",
+  notices: "/v1/account/notices",
+  /** All that the service keeps about the account, for the person themselves. */
+  copy: "/v1/account/copy",
+  /** Whether this app may delete the account, doing it, and stopping it while it waits. */
+  leave: "/v1/account/leave",
   ownEntry: "/v1/account/this",
   signOut: "/v1/account/sign-out",
   addBrowser: "/v1/account/browser",
@@ -836,6 +942,8 @@ export const ConnectHostRefusalKind = Schema.Union([
     "still-accepted",
     /** The service does not know this yet. */
     "service-older",
+    /** Other terms stand there by now than those the person had before them. */
+    "terms-changed",
     /** The artifact library cannot be told where that computer's part of it ends. */
     "library-no-end",
     /** It can, but without what this computer was not given the keys to yet. */
@@ -919,6 +1027,10 @@ export const ConnectHostStatus = Schema.Struct({
           mostDays: Schema.optional(PositiveInt),
         }),
       ),
+      /** The service's terms and privacy notice, where it has any. */
+      terms: Schema.optional(ConnectAccountTerms),
+      /** When the account is deleted, once somebody asked for that. */
+      goesAt: Schema.optional(UtcTimestamp),
       provider: Schema.optional(Schema.Struct({ name: ConnectName })),
       suggestedName: Schema.optional(UserDisplayName),
     }),
@@ -1055,6 +1167,14 @@ export const ConnectHostCommand = Schema.Union([
     anyway: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({ kind: Schema.Literal("unlink-provider"), linkId: GuidString }),
+  Schema.Struct({ kind: Schema.Literal("accept-terms"), from: ConnectDay }),
+  /** Answers with all that the service keeps about the account. */
+  Schema.Struct({ kind: Schema.Literal("take-copy") }),
+  /** Answers whether this computer may delete the account, and changes nothing. */
+  Schema.Struct({ kind: Schema.Literal("look-at-leaving") }),
+  Schema.Struct({ kind: Schema.Literal("delete-account"), when: ConnectLeaveWhen }),
+  /** Stops a deletion that waits. */
+  Schema.Struct({ kind: Schema.Literal("keep-account") }),
 ]);
 export type ConnectHostCommand = typeof ConnectHostCommand.Type;
 export const isConnectHostCommand = Schema.is(ConnectHostCommand);
@@ -1074,6 +1194,10 @@ export const ConnectHostAnswer = Schema.Union([
     connect: ConnectHostStatus,
     /** Whom `accept` let in. */
     accepted: Schema.optional(Schema.Struct({ name: ConnectName, computer: Schema.Boolean })),
+    /** What `take-copy` got, as the text of a file. */
+    copy: Schema.optional(Schema.String),
+    /** What `look-at-leaving` found. */
+    leaving: Schema.optional(ConnectLeaving),
   }),
   Schema.Struct({
     status: Schema.Literal("refused"),
@@ -1098,6 +1222,8 @@ export const ConnectHostLookAnswer = Schema.Union([
     about: ConnectAbout,
     /** Signing in with a passkey can work there. */
     passkeys: Schema.optional(Schema.Literal(true)),
+    /** What signing in there accepts. */
+    terms: Schema.optional(ConnectTerms),
   }),
   Schema.Struct({ status: Schema.Literal("refused"), kind: ConnectHostRefusalKind }),
 ]);

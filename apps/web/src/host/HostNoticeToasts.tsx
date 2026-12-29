@@ -124,6 +124,7 @@ export function HostNoticeToasts(props: {
           <Suspense fallback={null}>
             <ConnectInWindow
               addComputerThroughConnect={props.bridge?.addComputerThroughConnect}
+              externalUrlHost={props.bridge}
               hub={connectHub}
               onOpenRoom={props.onOpenConnectRoom}
               onOpenSettings={props.onOpenConnect}
