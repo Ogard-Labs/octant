@@ -7493,8 +7493,10 @@ describe("Claude session lifecycle", () => {
     await Effect.runPromise(acquired.connection.stop(sessionId));
     expect(f.queries[0]?.close).toHaveBeenCalledOnce();
     expect(f.runtimeRegistry.activeSessionCount(instanceId)).toBe(0);
-    expect(clearObservedState).toHaveBeenCalledOnce();
-    expect(f.runtimeRegistry.observedState(instanceId)).toBeUndefined();
+    // The next turn takes its tools from the reading, so it stays.
+    expect(clearObservedState).not.toHaveBeenCalled();
+    expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
+    expect(f.process.forget).toHaveBeenCalledOnce();
     const subsequentStart = await Effect.runPromise(
       Effect.exit(
         acquired.connection.start({
@@ -7504,9 +7506,8 @@ describe("Claude session lifecycle", () => {
         }),
       ),
     );
-    // The cleared reading is taken again (one probe query), then the session opens.
     expect(Exit.isSuccess(subsequentStart)).toBe(true);
-    expect(f.opens).toHaveLength(3);
+    expect(f.opens).toHaveLength(2);
     expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
     await acquired.close();
   });
@@ -7523,8 +7524,10 @@ describe("Claude session lifecycle", () => {
     );
     await f.queries[0]!.end();
     await expect(terminal).resolves.toMatchObject({ value: { kind: "waiting" } });
-    expect(clearObservedState).toHaveBeenCalledOnce();
-    expect(f.runtimeRegistry.observedState(instanceId)).toBeUndefined();
+    // The next turn takes its tools from the reading, so it stays.
+    expect(clearObservedState).not.toHaveBeenCalled();
+    expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
+    expect(f.process.forget).toHaveBeenCalledOnce();
     const subsequentStart = await Effect.runPromise(
       Effect.exit(
         acquired.connection.start({
@@ -7534,10 +7537,33 @@ describe("Claude session lifecycle", () => {
         }),
       ),
     );
-    // The cleared reading is taken again (one probe query), then the session opens.
     expect(Exit.isSuccess(subsequentStart)).toBe(true);
-    expect(f.opens).toHaveLength(3);
+    expect(f.opens).toHaveLength(2);
     expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
+    await acquired.close();
+  });
+
+  it("leaves the other sessions on an account their tools when one session dies", async () => {
+    const f = harness();
+    const acquired = await acquire(f.driver);
+    for (const id of [sessionId, otherSessionId]) {
+      await Effect.runPromise(
+        acquired.connection.start({ sessionId: id, modelId, executionPolicy: "approval-gated" }),
+      );
+    }
+    const tools = f.runtimeRegistry.observedState(instanceId)?.capabilities.appManagedTools;
+    expect(tools).toBe("supported");
+    const terminal = Effect.runPromise(
+      collectTerminal(Stream.unwrap(acquired.connection.subscribe)),
+    );
+    await f.queries[0]!.end();
+    await terminal;
+    await vi.waitFor(() => expect(f.runtimeRegistry.activeSessionCount(instanceId)).toBe(1));
+    expect(f.runtimeRegistry.observedState(instanceId)).toMatchObject({
+      readiness: "ready",
+      processState: "running",
+      capabilities: { appManagedTools: tools },
+    });
     await acquired.close();
   });
 
@@ -7585,7 +7611,7 @@ describe("Claude session lifecycle", () => {
 
     await expect(terminal).resolves.toMatchObject({ value: { kind: "failed" } });
     await vi.waitFor(() => expect(query.close).toHaveBeenCalledOnce());
-    expect(f.runtimeRegistry.observedState(instanceId)).toBeUndefined();
+    expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
     const sendExit = await Effect.runPromise(
       Effect.exit(
         acquired.connection.send({
@@ -7661,7 +7687,7 @@ describe("Claude session lifecycle", () => {
     expect(JSON.stringify(observed)).not.toContain("subagent");
     expect(f.resumeIdentities).toHaveLength(0);
     expect(f.resumeIdentityPort.put).not.toHaveBeenCalled();
-    expect(f.runtimeRegistry.observedState(instanceId)).toBeUndefined();
+    expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
     expect(f.runtimeRegistry.activeSessionCount(instanceId)).toBe(0);
     const sendExit = await Effect.runPromise(
       Effect.exit(

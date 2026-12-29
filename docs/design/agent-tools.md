@@ -52,7 +52,10 @@ tools from providers' plugins or MCP servers the person added are not listed.
   `octant_environment`, `octant_theme`, `octant_html`, `octant_playbooks`,
   `octant_workflows`, plan proposals and thread groups) act while that scope stands: a window still
   registered, or a device still paired at Full. A device paired below Full gets
-  none. A turn the host runs as itself is offered only `octant_submit_output`,
+  none. A window that closes while its turn runs, as the command line's does at
+  once with `octant agent --detach`, leaves that turn what a turn the host runs
+  as itself has: `octant_submit_output`, and `octant_html` without files read
+  or loaded for the page. A device whose pairing ends leaves its turn nothing. A turn the host runs as itself is offered only `octant_submit_output`,
   so a caller waiting on its output gets it, and `octant_html` in its own
   thread, as Work turns under that scope are. The rest change the host's
   Projects, settings, theme, folders or Playbooks, or reach the person

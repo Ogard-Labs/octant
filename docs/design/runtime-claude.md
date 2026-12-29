@@ -28,13 +28,16 @@ kept for 5 minutes per account, runtime file and a digest of the environment
 the check receives (`HOME` and `CLAUDE_CONFIG_DIR` among it); "signed out", a
 failed check and Plan's check inside its own sandbox are never kept. Both are
 dropped when the file changes, when a turn fails as signed out, when a runtime
-exits before it initializes, when the runtime reports another version at
+exits by itself, when the runtime reports another version at
 initialize (the turn fails with "Claude Code changed version while this turn
 started. Send the message again."), and when the account is checked in
 Settings, including the check after a sign-in; a check still running when they
 are dropped keeps nothing. After a sign-out outside Octant, a person sees one
 failed turn; the failure also clears the account's reading, so the next send
-checks the account first and is refused before anything starts.
+checks the account first and is refused before anything starts. A session that
+dies takes only itself: the account's reading stays, because every other session
+on it and the next turn take their tools from it. Only a runtime that exits
+before it initializes, with no other session running on the account, clears it.
 
 Claude Code's result `total_cost_usd` is cumulative for the session, including
 cost restored on resume (observed with 2.1.301). Before each prompt, the adapter

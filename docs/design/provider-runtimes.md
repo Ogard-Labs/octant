@@ -835,9 +835,9 @@ rather than hang on an unanswerable form. Resume,
 interruption, and tool activity are reported. A Stop the person asked for
 (`user`) and OpenCode's own `superseded` and `inactivity` interruptions stay
 ordinary interruptions; a `shutdown` interruption, or the OpenCode process
-exiting under a running turn, is nobody's Stop, so the turn ends `waiting`
-with a reason naming what happened, and nothing sends it again on its own
-(Work, like Chat and Code, ends a turn on `waiting`); each allowed or approved edit
+exiting under a running turn, is nobody's Stop, so the adapter reports
+`waiting` with a reason naming what happened, the turn ends as failed with
+those words, and nothing sends it again on its own; each allowed or approved edit
 request admits one reported change to each file it names (resolved against
 the project root; `*` admits one change to any file), rejecting one request
 never withdraws another's grant, and a change to a file no remaining grant

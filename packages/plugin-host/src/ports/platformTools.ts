@@ -42,7 +42,7 @@ export interface PlatformToolTurnContext {
    */
   readonly strict?: () => boolean;
   /** Live check for whether the turn's window/thread still holds authority. */
-  readonly allowed: () => boolean;
+  readonly allowed: (toolName?: string) => boolean;
 }
 
 export interface PlatformToolCallInput {

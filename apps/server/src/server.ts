@@ -100,7 +100,8 @@ import { checkoutSessionKey } from "./checkout/codeOperationRuntime";
 import { isRoutineHostScope } from "./routineHostScope";
 import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
 import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows";
-import { platformToolOfferedUnderScope, turnScopeCurrent } from "./turnScope";
+import { HTML_VISUAL_TOOL_NAME } from "@octant/plugin-host/platform-tools";
+import { platformToolOfferedUnderScope, turnScopeTools } from "./turnScope";
 import { createThreadWaitsRouteHandler } from "./threadWaits/threadWaitsRoutes";
 import { safeParentThreadId, ThreadWaitsService } from "./threadWaits/threadWaitsService";
 import { agentRunNameForPerson } from "./sideTasks/threadUnfinishedWork";
@@ -1960,11 +1961,14 @@ export function startOctantServer(
       readonly workspaceRoot?: string;
       readonly fullAccess?: () => boolean;
       readonly allowed?: (() => boolean) | undefined;
+      /** Whether whoever started the turn is still here; without it no file is read or loaded for a page. */
+      readonly attended?: (() => boolean) | undefined;
       readonly previewLead?: PreviewLead | undefined;
     }): HtmlVisualToolDeps => {
       const canReadImages = () =>
         input.fullAccess?.() === true &&
         input.allowed?.() !== false &&
+        input.attended?.() !== false &&
         !resolveThreadStrict(input.threadId) &&
         input.projectId !== null;
       const projectId = input.projectId;
@@ -2000,7 +2004,10 @@ export function startOctantServer(
                     detail,
                     signal,
                   }),
-          allowed: () => input.allowed?.() !== false && !resolveThreadStrict(input.threadId),
+          allowed: () =>
+            input.allowed?.() !== false &&
+            input.attended?.() !== false &&
+            !resolveThreadStrict(input.threadId),
         }),
         renderInlineHtml: async ({
           title,
@@ -2164,6 +2171,7 @@ export function startOctantServer(
               turnId: input.turnId,
               fullAccess: input.fullAccess,
               allowed: input.allowed,
+              attended: input.attended,
               previewLead: input.previewLead,
               threadId: input.threadId,
               projectId: input.projectId,
@@ -3198,6 +3206,11 @@ export function startOctantServer(
       };
     }) => {
       const allowlist = input.toolConstraints ?? [];
+      const scopeAllows = turnScopeTools(input.windowId, {
+        registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+        isPairedDeviceScope,
+        isRestrictedDeviceScope,
+      });
       const structuredOutput = createStructuredOutputHostPort(
         input.threadId,
         structuredOutputs,
@@ -3233,12 +3246,7 @@ export function startOctantServer(
                 fullAccess: () => input.readPosture?.() === "full-access",
                 strict: input.readStrict ?? (() => true),
                 threadExists: input.workflows.threadExists,
-                allowed: () =>
-                  turnScopeCurrent(input.windowId, {
-                    registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
-                    isPairedDeviceScope,
-                    isRestrictedDeviceScope,
-                  }),
+                allowed: () => scopeAllows(),
               },
               ...(input.askConfirm === undefined ? {} : { confirm: input.askConfirm }),
             })
@@ -3249,12 +3257,7 @@ export function startOctantServer(
           inPlan: () => input.readPosture?.() === "plan",
           fullAccess: () => input.readPosture?.() === "full-access",
           ...(input.readStrict === undefined ? {} : { strict: input.readStrict }),
-          allowed: () =>
-            turnScopeCurrent(input.windowId, {
-              registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
-              isPairedDeviceScope,
-              isRestrictedDeviceScope,
-            }),
+          allowed: scopeAllows,
         },
         ...(input.askConfirm === undefined ? {} : { confirm: input.askConfirm }),
         ...(structuredOutput === undefined ? {} : { structuredOutput }),
@@ -3411,13 +3414,8 @@ export function startOctantServer(
         html: createHtmlVisualHostPort(
           buildInlineHtmlToolDeps({
             ...input,
-            allowed: () =>
-              input.visualAllowed() &&
-              turnScopeCurrent(input.windowId, {
-                registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
-                isPairedDeviceScope,
-                isRestrictedDeviceScope,
-              }),
+            allowed: () => input.visualAllowed() && scopeAllows(HTML_VISUAL_TOOL_NAME),
+            attended: () => scopeAllows(),
             fullAccess: () => input.imageAccess?.() === true,
             previewLead: workflowsHostRun ? undefined : input.previewLead,
           }),

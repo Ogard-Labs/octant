@@ -4401,11 +4401,18 @@ function makeConnection(
     const collectorFinished = (state: SessionState, exit: Exit.Exit<void, ProviderFailure>) => {
       if (state.terminal || state.releasing || state.released) return;
       state.activeSession?.markProcessStopped();
-      options.runtimeRegistry.clearObservedState(options.instanceId);
+      // The version and the sign-in are checked again before the next launch.
+      // The reading itself is the account's, not this session's: every other
+      // session on it, and the next turn, takes its tools from it.
+      forgetLaunchChecks();
       if (state.context === undefined) {
         // A runtime that exits before it initializes may have been replaced
-        // or signed out since the checks this launch relied on.
-        forgetLaunchChecks();
+        // since the account was read, so with nobody else running on it the
+        // whole reading is taken again.
+        const others = [...sessions.values()].some(
+          (other) => other !== state && other.context !== undefined && !other.terminal,
+        );
+        if (!others) options.runtimeRegistry.clearObservedState(options.instanceId);
         const failed = failure("unavailable", "Claude session did not initialize.");
         state.initialized.reject(failed);
         terminal(state, { kind: "failed", failure: failed });
