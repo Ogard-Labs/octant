@@ -19,12 +19,21 @@ export function sidebarProjects(
   all: ReadonlyArray<ProjectSummary>,
   modes: ReadonlyArray<ThreadRoute>,
 ) {
-  const listed = all.filter(
-    (project) => modes.includes(project.type) && !isScratchProject(project),
+  const inModes = all.filter((project) => modes.includes(project.type));
+  const listed = inModes.filter((project) => !isScratchProject(project));
+  const authorizedScratchProjectIds = new Set(
+    inModes
+      .filter(
+        (project) =>
+          isScratchProject(project) &&
+          (project.lifecycle === "active" || project.lifecycle === "archived"),
+      )
+      .map((project) => String(project.id)),
   );
   return {
     active: listed.filter((project) => project.lifecycle === "active"),
     archived: listed.filter((project) => project.lifecycle === "archived"),
+    authorizedScratchProjectIds,
   };
 }
 

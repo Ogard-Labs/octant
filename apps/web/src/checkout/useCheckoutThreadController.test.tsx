@@ -14,7 +14,7 @@ import {
   decodeUtcTimestamp,
   type CodeOperationCommand,
 } from "@octant/contracts";
-import type { ThreadId } from "@octant/contracts/thread-id";
+import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type {
   CheckoutThreadBootstrap,
   CheckoutThreadCommand,
@@ -7655,6 +7655,48 @@ describe("useCheckoutThreadController moveThread choices", () => {
     rerender({ activeThreadId: ids.thread });
     await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
     expect(result.current.pendingDraft).toBe("keep my draft");
+  });
+
+  it("preserves explicit cross-mode coordinatorMode and defaults same-mode Code workers to code", async () => {
+    const ownerId = decodeThreadId("00000000-0000-4000-8000-000000000901");
+    const crossModeWorkerId = decodeThreadId("00000000-0000-4000-8000-000000000902");
+    const sameModeWorkerId = decodeThreadId("00000000-0000-4000-8000-000000000903");
+    const client = fakeClient({
+      bootstrap: vi.fn(async () => ({
+        ...bootstrap(),
+        threads: [
+          {
+            ...thread(1),
+            id: crossModeWorkerId,
+            title: "Work-owned Code worker",
+            coordinatorThreadId: ownerId,
+            coordinatorMode: "work" as const,
+          },
+          {
+            ...thread(1),
+            id: sameModeWorkerId,
+            title: "Code-owned Code worker",
+            coordinatorThreadId: ownerId,
+          },
+        ],
+      })),
+    });
+
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    expect(
+      result.current.navigation.find((row) => row.threadId === crossModeWorkerId),
+    ).toMatchObject({
+      coordinatorThreadId: ownerId,
+      coordinatorMode: "work",
+    });
+    expect(
+      result.current.navigation.find((row) => row.threadId === sameModeWorkerId),
+    ).toMatchObject({
+      coordinatorThreadId: ownerId,
+      coordinatorMode: "code",
+    });
   });
 });
 

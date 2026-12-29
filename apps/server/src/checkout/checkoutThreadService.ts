@@ -1779,6 +1779,7 @@ const PROJECT_OWNED_ACTIONS: ReadonlySet<CheckoutThreadCommand["kind"]> = new Se
   THREAD_COMMAND.checkout.setCoordinator,
   THREAD_COMMAND.checkout.move,
   THREAD_COMMAND.checkout.moveToWorktree,
+  THREAD_COMMAND.checkout.changeWorkingDirectory,
   THREAD_COMMAND.checkout.rename,
   THREAD_COMMAND.checkout.snooze,
   THREAD_COMMAND.checkout.snoozeUntilChecks,
@@ -5930,6 +5931,7 @@ export class CheckoutThreadService {
     if (
       command.thread.coordinator !== undefined ||
       command.thread.coordinatorThreadId !== undefined ||
+      command.thread.coordinatorMode !== undefined ||
       command.thread.coordinatorChoice !== undefined ||
       command.thread.coordinatorFlow !== undefined ||
       command.thread.coordinatorBounds !== undefined ||
@@ -6648,6 +6650,9 @@ export class CheckoutThreadService {
   ): CompletedThreadArchiveOutcome {
     const current = this.#persistence.readThreadWithCheckout(threadId);
     if (current === undefined) return { status: "skipped", reason: "not-found" };
+    if (projectConversationId(this.#persistence.journal, current.projectId) === current.id) {
+      return { status: "skipped", reason: "not-due" };
+    }
     if (
       !completedThreadArchiveDue({
         lifecycle: current.lifecycle,

@@ -6372,7 +6372,8 @@ describe(THREAD_COMMAND.folder.openProjectConversation, () => {
       expect(replayedThread?.version).toBe(3);
       expect(replayedThread !== undefined && "pinned" in replayedThread).toBe(false);
 
-      // Archive, settle, confirmCompletion, snooze, rename, and move stay strictly refused.
+      // Archive, settle, confirmCompletion, snooze, rename, move, and working-directory
+      // reassignment stay strictly refused.
       for (const command of [
         { kind: THREAD_COMMAND.folder.changeLifecycle, lifecycle: "archived" },
         { kind: THREAD_COMMAND.folder.complete },
@@ -6380,6 +6381,7 @@ describe(THREAD_COMMAND.folder.openProjectConversation, () => {
         { kind: THREAD_COMMAND.folder.snooze, until: "2027-01-01T00:00:00.000Z" },
         { kind: THREAD_COMMAND.folder.rename, title: "Renamed" },
         { kind: THREAD_COMMAND.folder.move, projectId: ids.project },
+        { kind: THREAD_COMMAND.folder.changeWorkingDirectory, workingDirectory: "docs" },
       ]) {
         await expect(
           fixture.service.execute(ids.window, {

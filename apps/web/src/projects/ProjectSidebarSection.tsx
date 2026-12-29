@@ -414,6 +414,13 @@ export interface ProjectSidebarSectionProps {
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
   readonly archivedProjects: ReadonlyArray<ProjectSummary>;
+  /**
+   * Authorized scratch Project IDs derived from the full Project catalog before
+   * hiding scratch Projects from the visible Project tree. Scratch threads and
+   * scratch workers group under No Project without admitting unknown
+   * unauthorized Project-bound workers.
+   */
+  readonly authorizedScratchProjectIds?: ReadonlySet<string>;
   /** Reads, opens and restores archived threads; absent where this list has none to show. */
   readonly archivedThreads?: ArchivedThreadsSource | undefined;
   readonly availabilityByProject: ReadonlyMap<ProjectId, ProjectAvailability>;
@@ -671,15 +678,13 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     () => listedProjects(props.archivedProjects),
     [props.archivedProjects],
   );
-  const scratchProjectIds = useMemo(
-    () =>
-      new Set(
-        [...props.projects, ...props.archivedProjects]
-          .filter(isScratchProject)
-          .map((project) => String(project.id)),
-      ),
-    [props.projects, props.archivedProjects],
-  );
+  const scratchProjectIds = useMemo(() => {
+    const ids = new Set<string>(props.authorizedScratchProjectIds);
+    for (const project of [...props.projects, ...props.archivedProjects]) {
+      if (isScratchProject(project)) ids.add(String(project.id));
+    }
+    return ids;
+  }, [props.authorizedScratchProjectIds, props.projects, props.archivedProjects]);
   const projectNames = useMemo(
     () =>
       new Map(

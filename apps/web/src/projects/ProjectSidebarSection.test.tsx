@@ -1,4 +1,4 @@
-import { decodeUtcTimestamp } from "@octant/contracts";
+import { decodeThreadId, decodeThreadWithFolderGrant, decodeUtcTimestamp } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
@@ -14,7 +14,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { sidebarProjects, sidebarThreads } from "../app/sidebarThreads";
 import type { SharedProjectViews } from "../checkout/codeProjectViewModel";
+import { sidebarThreadsWithWorkers } from "../checkout/coordinatorWorkerListing";
+import { buildFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 import { HostNetworkNameContext } from "../platform";
 import { writeShowsArchivedThreads } from "../shell/activityViewModel";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
@@ -6874,5 +6877,227 @@ describe("Project conversations, Across Projects, Activity flow, and sidebar fil
       expect.anything(),
       expect.objectContaining({ threadId: "ordinary-alpha", mode: "code" }),
     );
+  });
+
+  it("keeps listed and pending-approval scratch workers in No Project through the real sidebarProjects + sidebarThreads pipeline while still excluding unauthorized Project-bound workers", () => {
+    chooseProjectTree(["all", "code"]);
+    const scratchProject = {
+      ...codeProjAlpha,
+      id: "00000000-0000-4000-8000-0000000000f9" as ProjectId,
+      name: "scratch-experiment",
+      origin: "scratch",
+    } as ProjectSummary;
+    const allProjects: ReadonlyArray<ProjectSummary> = [codeProjAlpha, scratchProject];
+    const projects = sidebarProjects(allProjects, ["chat", "work", "code"]);
+    // Scratch Projects stay hidden from the visible Project tree while their IDs are preserved.
+    expect(projects.active.map((project) => project.id)).toEqual([codeProjAlpha.id]);
+    expect(projects.authorizedScratchProjectIds).toEqual(new Set([String(scratchProject.id)]));
+
+    const listedScratchWorker: ThreadNavigationItem = {
+      threadId: "scratch-worker-listed",
+      title: "Scratch prototype pass",
+      projectId: String(scratchProject.id),
+      coordinatorThreadId: "scratch-coord",
+      coordinatorTitle: "Scratch coordinator",
+      mode: "code",
+      updatedAt: "2026-08-14T12:00:00.000Z",
+    };
+    const pendingScratchWorker: ThreadNavigationItem = {
+      threadId: "scratch-worker-pending",
+      title: "Approve scratch command",
+      projectId: String(scratchProject.id),
+      coordinatorThreadId: "scratch-coord",
+      coordinatorTitle: "Scratch coordinator",
+      activity: "attention",
+      awaitingKind: "approval",
+      mode: "code",
+      updatedAt: "2026-08-14T11:45:00.000Z",
+    };
+    const unknownListedWorker: ThreadNavigationItem = {
+      threadId: "unauthorized-worker-listed",
+      title: "Secret listed worker",
+      projectId: "00000000-0000-4000-8000-000000000999",
+      coordinatorThreadId: "unauthorized-coord",
+      mode: "code",
+      updatedAt: "2026-08-14T11:30:00.000Z",
+    };
+    const unknownPendingWorker: ThreadNavigationItem = {
+      threadId: "unauthorized-worker-pending",
+      title: "Secret approval worker",
+      projectId: "00000000-0000-4000-8000-000000000999",
+      coordinatorThreadId: "unauthorized-coord",
+      activity: "attention",
+      awaitingKind: "approval",
+      mode: "code",
+      updatedAt: "2026-08-14T11:20:00.000Z",
+    };
+
+    const rows = sidebarThreads({
+      readyModes: ["chat", "work", "code"],
+      allProjects,
+      coordinators: false,
+      coordinatorVisibility: { projectConversations: true, namedCoordinators: false },
+      server: { projects: [], folderProjects: [], allProjects: [], catalog: "ready" },
+      navigation: {
+        markedFolderlessThreadNavigation: [],
+        folderProjectThreads: [],
+        folderSidebarThreads: [],
+        checkoutSidebarThreads: [listedScratchWorker, unknownListedWorker],
+        hiddenAttentionWorkers: [pendingScratchWorker, unknownPendingWorker],
+        withProviderMark: (row) => row,
+      },
+    });
+
+    const first = render(
+      <ProjectSidebarSection
+        activityMode="all"
+        archivedProjects={projects.archived}
+        authorizedScratchProjectIds={projects.authorizedScratchProjectIds}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showProjectConversations: true,
+          showNamedCoordinators: false,
+        }}
+        hiddenAttentionWorkers={rows.hiddenAttentionWorkers}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projectViewsMode="all"
+        projects={projects.active}
+        threads={rows.local}
+        unfiledLabel="No Project"
+      />,
+    );
+
+    // Scratch Project never renders as a Project folder row.
+    expect(screen.queryByRole("button", { name: /Collapse scratch-experiment/ })).toBeNull();
+    // Both listed and pending-approval scratch workers appear under No Project.
+    const noProject = screen.getByRole("region", { name: "No Project" });
+    expect(
+      within(noProject).getByRole("button", { name: /^Scratch prototype pass/ }),
+    ).toBeVisible();
+    expect(
+      within(noProject).getByRole("button", { name: /^Approve scratch command/ }),
+    ).toBeVisible();
+    // Unknown unauthorized Project-bound workers stay strictly excluded.
+    expect(screen.queryByText(/Secret listed worker/)).toBeNull();
+    expect(screen.queryByText(/Secret approval worker/)).toBeNull();
+    first.unmount();
+
+    // Activity view preserves both scratch workers under No Project while excluding unauthorized workers.
+    window.localStorage.setItem("octant.sidebar.activity-view.v1.all", "status");
+    render(
+      <ProjectSidebarSection
+        activityMode="all"
+        archivedProjects={projects.archived}
+        authorizedScratchProjectIds={projects.authorizedScratchProjectIds}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showProjectConversations: true,
+          showNamedCoordinators: false,
+        }}
+        hiddenAttentionWorkers={rows.hiddenAttentionWorkers}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projectViewsMode="all"
+        projects={projects.active}
+        statusHeadings
+        threads={rows.local}
+        unfiledLabel="No Project"
+      />,
+    );
+    const needsYou = screen.getByRole("region", { name: /Needs you/ });
+    expect(
+      within(needsYou).getByRole("button", { name: /Approve scratch command.*No Project/ }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /Scratch prototype pass.*No Project/ }),
+    ).toBeVisible();
+    expect(screen.queryByText(/Secret listed worker/)).toBeNull();
+    expect(screen.queryByText(/Secret approval worker/)).toBeNull();
+  });
+
+  it("hides a Work worker owned by a Code coordinator through buildFolderThreadNavigation -> sidebarThreadsWithWorkers -> ProjectSidebarSection when Work worker listing is off", () => {
+    chooseProjectTree(["all", "code", "work"]);
+    const codeCoordId = decodeThreadId("00000000-0000-4000-8000-000000000511");
+    const workWorkerId = decodeThreadId("00000000-0000-4000-8000-000000000512");
+    const workWorker = decodeThreadWithFolderGrant({
+      id: workWorkerId,
+      projectId: workProjBeta.id,
+      title: "Draft Beta launch notes",
+      lifecycle: "active",
+      providerInstanceId: "80000000-0000-4000-8000-0000000000b1",
+      modelId: "model-one",
+      coordinatorThreadId: codeCoordId,
+      coordinatorMode: "code",
+      version: 1,
+      createdAt: "2026-08-14T11:00:00.000Z",
+      updatedAt: "2026-08-14T11:30:00.000Z",
+    });
+
+    const folderNav = buildFolderThreadNavigation(
+      [workWorker],
+      [{ threadId: workWorkerId, executing: true }],
+    );
+    expect(folderNav[0]).toMatchObject({
+      threadId: String(workWorkerId),
+      coordinatorThreadId: String(codeCoordId),
+      coordinatorMode: "code",
+      activity: "working",
+    });
+
+    const codeCoordinator: ThreadNavigationItem = {
+      threadId: String(codeCoordId),
+      title: "Alpha release lead",
+      projectId: String(codeProjAlpha.id),
+      coordinator: true,
+      mode: "code",
+      updatedAt: "2026-08-14T12:00:00.000Z",
+    };
+    const combined = sidebarThreadsWithWorkers(
+      [codeCoordinator, ...folderNav.map((row) => ({ ...row, mode: "work" as const }))],
+      { coordinatorWorkerListing: { sidebar: false, board: false } },
+    );
+
+    expect(combined.threads.map((row) => `${row.mode}:${row.threadId}`)).toEqual([
+      `code:${String(codeCoordId)}`,
+    ]);
+    expect(combined.threads[0]?.hiddenWorkers).toEqual({ working: 1, attention: 0 });
+
+    render(
+      <ProjectSidebarSection
+        activityMode="all"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[codeProjAlpha, workProjBeta]}
+        threads={combined.threads}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: /Draft Beta launch notes/ })).toBeNull();
+    const alphaRegion = screen.getByRole("region", { name: "Threads in Alpha" });
+    expect(within(alphaRegion).getByRole("button", { name: /^Alpha release lead/ })).toBeVisible();
+    expect(
+      within(alphaRegion).getByRole("img", { name: "Alpha release lead: 1 working" }),
+    ).toBeVisible();
   });
 });

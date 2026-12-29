@@ -7736,11 +7736,20 @@ function LaunchedShell(
     );
     const workerLineage = (
       coordinatorThreadId: ThreadId | undefined,
-    ): Pick<ThreadNavigationItem, "coordinatorThreadId" | "coordinatorTitle"> => {
+      coordinatorMode: ThreadRoute | undefined,
+    ): Pick<
+      ThreadNavigationItem,
+      "coordinatorThreadId" | "coordinatorMode" | "coordinatorTitle"
+    > => {
       if (coordinatorThreadId === undefined) return {};
-      const coordinatorTitle = codeCoordinatorTitles.get(String(coordinatorThreadId));
+      const resolvedMode = coordinatorMode ?? THREAD_ROUTE.checkout;
+      const coordinatorTitle =
+        resolvedMode === THREAD_ROUTE.checkout
+          ? codeCoordinatorTitles.get(String(coordinatorThreadId))
+          : undefined;
       return {
         coordinatorThreadId: String(coordinatorThreadId),
+        coordinatorMode: resolvedMode,
         ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
       };
     };
@@ -7805,7 +7814,7 @@ function LaunchedShell(
             ...(thread.coordinatorProgress === undefined
               ? {}
               : { coordinatorProgress: thread.coordinatorProgress }),
-            ...workerLineage(thread.coordinatorThreadId),
+            ...workerLineage(thread.coordinatorThreadId, thread.coordinatorMode),
             ...(thread.coordinatorChoice === undefined
               ? {}
               : { coordinatorChoice: thread.coordinatorChoice }),

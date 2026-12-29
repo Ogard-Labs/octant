@@ -44,6 +44,7 @@ import {
   type CheckoutThreadClient,
 } from "@octant/client-runtime/checkout-thread-client";
 import { type ThreadId, decodeThreadId } from "@octant/contracts/thread-id";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   CheckoutThreadBootstrap,
   CheckoutThreadNavigation,
@@ -342,6 +343,8 @@ export interface CheckoutThreadNavigationItem {
   readonly planner?: true;
   /** The coordinator that started this worker; the host records it at creation. */
   readonly coordinatorThreadId?: ThreadId;
+  /** Mode of the owning coordinator; defaults to Code when same-mode. */
+  readonly coordinatorMode?: ThreadRoute;
   /** How the host chose a worker's model from the roles. */
   readonly coordinatorChoice?: CoordinatorWorkerChoice;
   /** The review flow a worker was started with, by name. */
@@ -3126,7 +3129,11 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     );
     const activeWorkerOwners = new Set(
       activeThreads
-        .filter((thread) => thread.coordinatorThreadId !== undefined)
+        .filter(
+          (thread) =>
+            thread.coordinatorThreadId !== undefined &&
+            (thread.coordinatorMode ?? THREAD_ROUTE.checkout) === THREAD_ROUTE.checkout,
+        )
         .map((thread) => String(thread.coordinatorThreadId)),
     );
     return (
@@ -3235,7 +3242,10 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             ...(planner ? { planner: true as const } : {}),
             ...(thread.coordinatorThreadId === undefined
               ? {}
-              : { coordinatorThreadId: thread.coordinatorThreadId }),
+              : {
+                  coordinatorThreadId: thread.coordinatorThreadId,
+                  coordinatorMode: thread.coordinatorMode ?? THREAD_ROUTE.checkout,
+                }),
             ...(thread.coordinatorChoice === undefined
               ? {}
               : { coordinatorChoice: thread.coordinatorChoice }),

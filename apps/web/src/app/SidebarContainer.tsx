@@ -1240,6 +1240,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       ? {}
                       : { projectCoordinatorProgress: navigation.projectCoordinatorProgress })}
                     archivedProjects={projects.archived}
+                    authorizedScratchProjectIds={projects.authorizedScratchProjectIds}
                     availabilityByProject={availabilityByProject}
                     contextHealthByProject={contextHealthByProject}
                     onOpenContextHealth={(projectId) => void openProjectContextHealth(projectId)}

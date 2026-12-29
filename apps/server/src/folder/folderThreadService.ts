@@ -484,6 +484,7 @@ const PROJECT_OWNED_ACTIONS: ReadonlySet<FolderThreadCommand["kind"]> = new Set<
   THREAD_COMMAND.folder.snooze,
   THREAD_COMMAND.folder.snoozeAtUsageReset,
   THREAD_COMMAND.folder.move,
+  THREAD_COMMAND.folder.changeWorkingDirectory,
 ]);
 
 export class FolderThreadServiceError extends Error {

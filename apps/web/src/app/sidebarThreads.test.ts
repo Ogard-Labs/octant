@@ -41,8 +41,18 @@ describe("unified sidebar sources", () => {
     expect(sidebarProjects(allProjects, input.readyModes)).toEqual({
       active: [chat, work, code],
       archived: [archived],
+      authorizedScratchProjectIds: new Set([scratch.id]),
     });
-    expect(sidebarProjects(allProjects, ["code"])).toEqual({ active: [code], archived: [] });
+    expect(sidebarProjects(allProjects, ["code"])).toEqual({
+      active: [code],
+      archived: [],
+      authorizedScratchProjectIds: new Set([scratch.id]),
+    });
+    expect(sidebarProjects(allProjects, ["work"])).toEqual({
+      active: [work],
+      archived: [archived],
+      authorizedScratchProjectIds: new Set(),
+    });
     const { local, remote, serverProjects } = sidebarThreads(input);
     expect(local.map((row) => row.threadId)).toEqual([
       "conversation",

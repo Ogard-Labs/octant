@@ -90,15 +90,23 @@ export function buildFolderThreadNavigation(
   );
   const activeWorkerOwners = new Set(
     activeThreads
-      .filter((thread) => thread.coordinatorThreadId !== undefined)
+      .filter(
+        (thread) =>
+          thread.coordinatorThreadId !== undefined &&
+          (thread.coordinatorMode ?? THREAD_ROUTE.folder) === THREAD_ROUTE.folder,
+      )
       .map((thread) => String(thread.coordinatorThreadId)),
   );
   return activeThreads.map((thread) => {
     const live = runtimeByThread.get(String(thread.id));
     const coordinatorId =
       thread.coordinatorThreadId === undefined ? undefined : String(thread.coordinatorThreadId);
+    const coordinatorMode =
+      coordinatorId === undefined ? undefined : (thread.coordinatorMode ?? THREAD_ROUTE.folder);
     const coordinatorTitle =
-      coordinatorId === undefined ? undefined : titleByThread.get(coordinatorId);
+      coordinatorId === undefined || coordinatorMode !== THREAD_ROUTE.folder
+        ? undefined
+        : titleByThread.get(coordinatorId);
     const isProjectConversation =
       coordinatorId === undefined && projectConversationSet.has(String(thread.id));
     return {
@@ -177,7 +185,12 @@ export function buildFolderThreadNavigation(
               activeWorkerOwners.has(String(thread.id)),
           }
         : {}),
-      ...(coordinatorId === undefined ? {} : { coordinatorThreadId: coordinatorId }),
+      ...(coordinatorId === undefined
+        ? {}
+        : {
+            coordinatorThreadId: coordinatorId,
+            ...(coordinatorMode === undefined ? {} : { coordinatorMode }),
+          }),
       ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
       ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
     };
