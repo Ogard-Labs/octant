@@ -2113,7 +2113,8 @@ number, a truth value or text. No edit adds or removes a row or column: a typed
 tab or line break becomes a space, and a paste is taken whole or not at all. A
 paste that runs past the range, that holds a tab or a line break inside a cell,
 or that takes the range past 65,536 characters changes nothing and says why
-beside the actions. A pasted formula is written as copied; its references never
+beside the actions. What was copied or cut in the table pastes back whole,
+quotation marks too. A pasted formula is written as copied; its references never
 move.
 
 Mark each cell that differs from the opened version, let the bar say what it was

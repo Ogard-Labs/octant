@@ -116,6 +116,25 @@ describe("editing an opened range", () => {
     expect(text()).toBe(original);
   });
 
+  it("pastes back what was cut here, quotation marks and apostrophes too", async () => {
+    const { user, cell, text } = setup();
+    await user.click(cell("B3 North"));
+    await user.paste('"Big\n\'- size 5"');
+    // Not a block from here, so its quotes may hold one cell together.
+    expect(text()).toBe(original);
+    for (const value of ['"Big', "'- size 5\""]) await user.keyboard(value + "{Enter}");
+    await user.click(cell(/^B3/));
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
+    const before = text();
+    const cut = taken("cut") ?? "";
+    expect(cut).toBe('"Big\n\'- size 5"');
+    expect(text()).toBe("\t1\n\t2\nWest\t");
+    // Windows hands the same text back with its own line ends.
+    await user.paste(cut.replaceAll("\n", "\r\n"));
+    expect(text()).toBe(before);
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+  });
+
   it("edits a long value in the bar, on one line until it has the caret", async () => {
     const { user, cell, text } = setup();
     await user.click(cell("B3 North"));

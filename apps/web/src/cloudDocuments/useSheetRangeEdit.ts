@@ -1,5 +1,5 @@
 import { indexToColumnLetters } from "@octant/domain";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { SheetRangeEditing } from "../preview/WorkbookViewer";
 import {
   cellText,
@@ -8,6 +8,7 @@ import {
   copiedCells,
   rangeCells,
   rangeText,
+  type SheetRows,
 } from "./sheetRangeText";
 
 /** As in an artifact: a hundred steps back, and no further. */
@@ -60,6 +61,9 @@ export function useSheetRangeEdit(input: SheetRangeEditInput | undefined) {
   const [history, setHistory] = useState<History>();
   const [refusal, setRefusal] = useState<string>();
   const [changed, setChanged] = useState(false);
+  // What was last copied here. Its text alone can't say whether a quotation mark
+  // is a cell's own or holds a cell together.
+  const copied = useRef<{ readonly text: string; readonly cells: SheetRows }>(undefined);
   // A saved copy puts the original back: its steps lead nowhere any more.
   const steps = useMemo<History>(
     () =>
@@ -107,12 +111,13 @@ export function useSheetRangeEdit(input: SheetRangeEditInput | undefined) {
       original: before,
       word,
       held,
-      copy: (area) =>
-        clipboardText(
-          rows
-            .slice(area.startRow - 1, area.endRow)
-            .map((row) => row.slice(area.startColumn - 1, area.endColumn)),
-        ),
+      copy: (area) => {
+        const cells = rows
+          .slice(area.startRow - 1, area.endRow)
+          .map((row) => row.slice(area.startColumn - 1, area.endColumn));
+        copied.current = { text: clipboardText(cells), cells };
+        return copied.current.text;
+      },
       write: (area, value) => {
         const cell = cellText(value);
         return commit(
@@ -125,7 +130,8 @@ export function useSheetRangeEdit(input: SheetRangeEditInput | undefined) {
       },
       paste: (area, clipboard) => {
         if (clipboard === "") return undefined;
-        const block = copiedCells(clipboard);
+        const own = copied.current?.text === clipboard.replace(/\r\n?/g, "\n");
+        const block = own ? copied.current?.cells : copiedCells(clipboard);
         if (!block) {
           refuse("Nothing was pasted. A copied cell holds a tab or a line break.");
           return undefined;
