@@ -438,9 +438,8 @@ the CLI. The hub depends on that:
   ([decision H13](#decisions)).
 - **Background startup.** The server runs under the person's own account
   without an open window. Startup depends on the platform ([decision H13](#decisions)).
-  - On macOS, `octant hub enable --install-service` enables the same per-user
-    LaunchAgent as `octant server enable`. After a restart the Mac is
-    unavailable until that user signs in.
+  - macOS uses the per-user LaunchAgent that `octant server enable` installs.
+    After a restart the Mac is unavailable until that user signs in.
   - Linux uses a systemd user service with lingering for startup at boot.
   - Windows uses its automatic service for startup at boot.
 

@@ -931,6 +931,9 @@ describe("octant hub wake", () => {
     }));
     expect(await refused.run({ action: "wake", enabled: true })).toBe(1);
     expect(refused.errors()).toContain("hub-role-off");
+    // Nobody can turn the role on any more, so the answer names what works.
+    expect(refused.errors()).toContain("octant pair");
+    expect(refused.errors()).not.toContain("hub enable");
   });
 
   it("shows the switch, each spoke's upcoming wakes and the last result in the hub status", async () => {
