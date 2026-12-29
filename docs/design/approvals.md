@@ -1961,8 +1961,10 @@ is granted in place of what was taken away.
   longer answer is never the default. This is a hard line, with Strict off too:
   a card never says once and means longer. So a helper whose runtime has no
   one-call allow is refused without a card where answers cover one action at a
-  time, and the call says why in the helper's thread; the person lifts that by
-  setting How long approvals last to Up to the whole session. The host marks an
+  time, and a line in the helper's thread on the computer says why and names the
+  way out, a line of its own where the ask names no call Octant saw start; the
+  person lifts it with Strict off, by setting How long approvals last to Up to
+  the whole session, whose info mark says it too. The host marks an
   ask its runtime can keep (`answers.session`, or for a helper's ask
   `approvalAnswers` beside the session's asks; `offered` or `only`) only where
   answers are kept for the session where the ask stands: a general thread set to

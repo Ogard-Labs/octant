@@ -442,8 +442,8 @@ export function createNativeHarnessSessionRouteHandler(
                           ? APPROVAL_POSTURE_CHANGED_MESSAGE
                           : outcome === "session-answer-only"
                             ? decision.decision === "approve"
-                              ? "This agent only offers Always allow here. Choose Allow for this session on a card that offers it, or deny it."
-                              : "This agent only offers Always allow, and answers here now cover one action at a time. Deny it to go on."
+                              ? "This agent can only be allowed for its whole session. Choose Allow for this session on a card that offers it, or deny it."
+                              : "This agent can only be allowed for its whole session, and answers here now cover one action. Deny it, or have Strict off and How long approvals last at Up to the whole session."
                             : "No pending approval has that id on this thread.",
             };
       return json(result, result.kind === "approval-decided" ? 200 : 409, origin);

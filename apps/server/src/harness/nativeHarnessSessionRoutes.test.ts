@@ -908,11 +908,11 @@ describe("a child's request whose agent only offers Always allow", () => {
   it.each([
     [
       "approve",
-      "This agent only offers Always allow here. Choose Allow for this session on a card that offers it, or deny it.",
+      "This agent can only be allowed for its whole session. Choose Allow for this session on a card that offers it, or deny it.",
     ],
     [
       "approve-always",
-      "This agent only offers Always allow, and answers here now cover one action at a time. Deny it to go on.",
+      "This agent can only be allowed for its whole session, and answers here now cover one action. Deny it, or have Strict off and How long approvals last at Up to the whole session.",
     ],
   ] as const)("refuses %s in words a person can act on", async (decision, message) => {
     const response = await fixture()(decision);

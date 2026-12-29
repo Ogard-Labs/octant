@@ -770,9 +770,50 @@ describe("createAgentRunSessionRuntime", () => {
         toolName: "Edit file",
         state: "failed",
         summary:
-          "Denied: this agent only offers Always allow, and answers here cover one action at a time.",
+          "Denied: this agent can only be allowed for its whole session. To be asked, have Strict off and How long approvals last at Up to the whole session.",
       },
     ]);
+  });
+
+  it("says why it denied a request for a call it never saw start, as a step of its own", async () => {
+    for (const toolCallId of [undefined, "call-unseen"]) {
+      const provider = fakeProvider();
+      const steps: unknown[] = [];
+      const runtime = createAgentRunSessionRuntime(
+        runtimeOptions(provider, {
+          interactions: { approve: async () => "only-for-session" },
+          onToolActivity: ({ tool }) => steps.push(tool),
+        }),
+      );
+      const outcome = settled(runtime.start(agentRun()));
+      await vi.waitFor(() => expect(provider.turns.length).toBe(1));
+      await provider.emit({
+        kind: "approval-request",
+        sessionId,
+        requestId: "permission-1",
+        action: "execute",
+        description: "Run the database migration",
+        ...(toolCallId === undefined ? {} : { toolCallId }),
+        sessionAnswer: "only",
+      });
+      await vi.waitFor(() => expect(provider.answeredApprovals).toHaveLength(1));
+      await provider.emit({ kind: "text-delta", sessionId, text: "I did not migrate." });
+      await provider.emit({ kind: "completed", sessionId });
+      await expect(outcome).resolves.toMatchObject({ kind: "completed" });
+      expect(steps).toEqual([
+        {
+          toolCallId: "permission-1",
+          toolName: "Run the database migration",
+          state: "started",
+        },
+        {
+          toolCallId: "permission-1",
+          toolName: "Run the database migration",
+          state: "failed",
+          summary: expect.stringMatching(/^Denied: .* Up to the whole session\.$/),
+        },
+      ]);
+    }
   });
 
   it("lets a child's turn run through more than 256 events to its end", async () => {

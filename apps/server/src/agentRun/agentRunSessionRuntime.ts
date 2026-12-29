@@ -268,9 +268,9 @@ function dependencyResultBlocks(
  */
 export type AgentRunApprovalAnswer = boolean | "for-session" | "only-for-session";
 
-/** On the call in the child's thread, when its ask was denied without a card. */
+/** On the call in the child's thread, when its ask was denied without a card, with the way out. */
 const ONLY_FOR_SESSION_DENIED =
-  "Denied: this agent only offers Always allow, and answers here cover one action at a time.";
+  "Denied: this agent can only be allowed for its whole session. To be asked, have Strict off and How long approvals last at Up to the whole session.";
 
 export interface AgentRunSessionInteractions {
   /**
@@ -2295,6 +2295,32 @@ function collectSessionEvents(
           // A transient observer must never interrupt provider collection.
         }
       };
+      // The person was not asked, so the call says why it stopped. Its name is
+      // spent here, so the runtime's own failure for the same call adds no
+      // second end. An ask for a call nobody saw start, as one a runtime's own
+      // subagent makes, is a step of its own, named by what it asked.
+      const reportDeniedUnasked = (
+        event: Extract<ProviderRuntimeEvent, { kind: "approval-request" }>,
+      ): void => {
+        const { instanceId, sessionId, sequence, correlationId, occurredAt } = event;
+        const facts = { instanceId, sessionId, sequence, correlationId, occurredAt };
+        const seen = event.toolCallId?.slice(0, 255).trim();
+        const known = seen !== undefined && toolNames.has(seen);
+        const toolCallId = known ? seen : event.requestId;
+        if (!known)
+          reportToolStep({
+            ...facts,
+            kind: "tool-start",
+            toolCallId,
+            toolName: event.description,
+          });
+        reportToolStep({
+          ...facts,
+          kind: "tool-failure",
+          toolCallId,
+          message: ONLY_FOR_SESSION_DENIED,
+        });
+      };
       const collection = events.pipe(
         Stream.filter((event) => event.sessionId === input.sessionId),
         Stream.takeUntil(
@@ -2440,20 +2466,7 @@ function collectSessionEvents(
                     }),
                   });
                   if (interactionSignal?.aborted) return;
-                  // The person was not asked, so the call says why it stopped.
-                  // Its name is spent here, so the runtime's own failure for
-                  // the same call adds no second end.
-                  if (answer === "only-for-session" && event.toolCallId !== undefined)
-                    reportToolStep({
-                      instanceId: event.instanceId,
-                      sessionId: event.sessionId,
-                      sequence: event.sequence,
-                      correlationId: event.correlationId,
-                      occurredAt: event.occurredAt,
-                      kind: "tool-failure",
-                      toolCallId: event.toolCallId,
-                      message: ONLY_FOR_SESSION_DENIED,
-                    });
+                  if (answer === "only-for-session") reportDeniedUnasked(event);
                   const keeps = answer === "for-session" && !input.strict;
                   yield* connection.answerApproval({
                     sessionId: input.sessionId,

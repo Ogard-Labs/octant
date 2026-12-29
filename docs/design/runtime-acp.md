@@ -1063,8 +1063,10 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   alone, and a reviewer's allow, which covers one call, puts it to the person.
   Anywhere else no answer could approve such a request: the host denies it
   without asking anyone, the agent gets the reject and carries on, nothing is
-  recorded approved, and the call shows "Denied: this agent only offers Always
-  allow, and answers here cover one action at a time."
+  recorded approved, and the call shows "Denied: this agent can only be
+  allowed for its whole session. To be asked, have Strict off and How long
+  approvals last at Up to the whole session.", as a step of its own when Octant
+  never saw the call start (one a subagent of the agent's own makes).
 - **A warm process that survives stray updates** (`toleratesStrayUpdates`).
   Every ACP agent's session updates are read tolerantly
   ([Reading what a runtime sends](provider-runtimes.md#reading-what-a-runtime-sends)): updates

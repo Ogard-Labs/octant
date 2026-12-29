@@ -72,6 +72,10 @@ describe("ProviderAdvancedSettings", () => {
       "OpenCode running as itself still saves to its own settings what you approve in folder threads, and the card says so.",
     );
     expect(row).not.toHaveTextContent("can last its whole session");
+    // What the shorter choice costs an agent that has no one-call answer.
+    expect(row).toHaveTextContent(
+      "What an agent on Google Antigravity asks for is then refused, as under Strict, because it takes no answer for one action.",
+    );
   });
 
   it("offers the first model endpoint only while there is none", async () => {
