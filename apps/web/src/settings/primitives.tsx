@@ -22,7 +22,7 @@ import "./settings-skeleton.css";
 const SCOPE_LABELS: Readonly<Record<SettingsScope, string>> = {
   app: "This app",
   host: "This computer",
-  mode: "Thread scope",
+  mode: "Threads",
   project: "Project",
   thread: "Thread",
 };

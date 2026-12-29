@@ -975,6 +975,10 @@
   display: none;
 }
 
+.settings-view .settings-link-missing {
+  margin-bottom: var(--oct-space-4);
+}
+
 /* A row's problem stands under its control, ending on the controls' edge. The
    row's name and sentence stay at its top beside the control, and a third
    track takes the height the reason adds. */
@@ -984,15 +988,15 @@
 
 .settings-view .setrow:has(> .setrow-control > .setrow-problem) > .setrow-control {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-end;
   align-self: start;
-  justify-content: flex-end;
-  gap: var(--oct-space-1) var(--oct-space-3);
+  gap: var(--oct-space-1);
 }
 
+/* Wide enough to read: held to the control's width, a number field's reason
+   ran one or two words to a line. */
 .settings-view .setrow-control > .setrow-problem {
-  flex-basis: 100%;
   max-width: 280px;
   margin: 0;
   text-align: end;
@@ -6324,6 +6328,15 @@ html[data-octant-increased-contrast="true"]
 
 .settings-view .setrow-control [data-slot="field-error"] {
   contain: inline-size;
+}
+
+/* A row's own problem (`SettingRow problem`) does widen the column, up to its
+   limit: held to the control's width, a number field's reason ran a word to a
+   line. */
+.settings-view .setrow-control > [data-slot="field-error"].setrow-problem {
+  width: max-content;
+  contain: none;
+  text-align: end;
 }
 
 /* The range the field takes, under it while a typed number is outside it. */

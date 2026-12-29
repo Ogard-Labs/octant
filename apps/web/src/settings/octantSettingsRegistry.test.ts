@@ -14,6 +14,23 @@ import {
 const capabilities = { nativeBoundsAvailable: true, sidebarVibrancySupported: true };
 
 describe("octantSettingsRegistry", () => {
+  it("says what a row needs where its page may not draw it", () => {
+    const need = (query: string, settingId: string) =>
+      searchSettings(
+        listAvailableSections(octantSettingsRegistry, capabilities),
+        capabilities,
+        query,
+      ).find((result) => result.kind === "setting" && String(result.settingId) === settingId);
+
+    expect(need("check item", "secret-store-check")).toMatchObject({
+      needs: "linked-password-manager",
+    });
+    expect(need("data folder", "data-folder")).toMatchObject({ needs: "desktop-app" });
+    expect(need("pause remote access", "remote-access-pause")).toMatchObject({
+      needs: "desktop-app",
+    });
+  });
+
   it.each(["Google Drive", "Outlook mail", "OneDrive", "Cloud documents"])(
     "finds %s in Connectors only when document setup is available",
     (query) => {

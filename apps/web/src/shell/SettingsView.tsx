@@ -237,6 +237,7 @@ import {
   AppBackgroundSettings,
   type BackgroundImageLibrary,
 } from "../settings/AppBackgroundSettings";
+import { SettingsLinkNotShown } from "../settings/SettingsLinkNotShown";
 import { SettingsSearchResults, searchResultLink } from "../settings/SettingsSearchResults";
 import { isApplePlatform, thisComputerName, useHostPlatform } from "../platform";
 import { settingsPageScope } from "../settings/pageScope";
@@ -548,6 +549,19 @@ const ESCAPE_OWNERS =
  */
 function isDrawn(column: HTMLElement | null): boolean {
   return column !== null && getComputedStyle(column).display !== "none";
+}
+
+/** The name a setting has in search, on whichever page holds it. */
+function settingLabel(
+  sections: ReadonlyArray<SettingsSectionEntry>,
+  settingId: string | undefined,
+): string | undefined {
+  if (settingId === undefined) return undefined;
+  for (const section of sections) {
+    const found = section.settings.find((setting) => String(setting.id) === settingId);
+    if (found !== undefined) return found.label;
+  }
+  return undefined;
 }
 
 export function SettingsView(props: SettingsViewProps) {
@@ -1078,9 +1092,18 @@ export function SettingsView(props: SettingsViewProps) {
                   />
                 )}
               </div>
+              {hasQuery ? null : (
+                <SettingsLinkNotShown
+                  inBrowser={props.hostBridge === undefined}
+                  label={settingLabel(availableSections, route.focusedSetting)}
+                  page={contentRef}
+                  settingId={route.focusedSetting}
+                />
+              )}
               <SettingsPages page={hasQuery ? "search" : route.activeSection}>
                 {hasQuery ? (
                   <SettingsSearchResults
+                    inBrowser={props.hostBridge === undefined}
                     query={props.search}
                     results={searchResults}
                     sectionLabels={SECTION_PATHS}

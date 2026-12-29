@@ -205,6 +205,11 @@ The thirty count what a person passes on the page. A row that is drawn only
 inside another setting's form or fold, or only once that setting is on, is part
 of that setting: it names the setting it belongs to, it stands on the same
 page, and it does not count. Search still finds it and a link still opens it.
+A result whose row the page draws only in some windows or on some computers
+says what it needs beside its page: **needs the desktop app**, in a browser
+window, or **needs a linked password manager**. A link that still finds no row
+and nothing to stand in for it says so at the top of the page it opened.
+
 One kind is left out of search: the rows of an existing group of computers.
 Nobody can set such a group up any more, and Settings learns that a computer is
 in one only once the page is open, so on every other computer the result led to
@@ -2168,7 +2173,7 @@ line; a device the host's own person paired uses the section as a local window
 does, from Permissions in the paired browser's Computer settings (maintainer
 decision, 2026-11-12; the server refuses hub-introduced devices)
 ([rules](../architecture.md#modes-chat-work-and-code)).
-**Cleaned-up worktrees** follows the archived list and appears only when the host has cleaned one up: a row per thread with
+**Cleaned-up worktrees** follows the archived list and appears only when the host has cleaned one up, or when a link or a search result names it, where it then says that none has been: a row per thread with
 the Project, the branch in mono and what state it is in (cleaned up, cleanup
 interrupted, restore interrupted), and **Restore worktree**, which restores at
 once, since it only recreates the folder and the host checks the branch first. A
