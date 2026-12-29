@@ -609,7 +609,7 @@ describe("cloud documents in the Document tool", () => {
     await user.click(button(/^Drive/));
     await user.click(await screen.findByRole("button", { name: /Forecast/ }));
     await screen.findByRole("grid", { name: content.anchor });
-    expect(screen.getByText("Drive · Lea · Read and write")).toBeVisible();
+    expect(screen.getByText("Drive · Lea · Changes are saved as a copy")).toBeVisible();
     // One short line over the table. The account can write, so nothing says read only.
     expect(screen.getByText("Formats and formula results aren't shown.")).toBeVisible();
     expect(screen.queryByRole("heading", { name: /Costs!/ })).toBeNull();

@@ -2072,8 +2072,9 @@ access](connectors.md#operation-authority-and-handoff), **Document** offers the
 connected accounts, each with its service and access on one line and the account
 and whose sign-in reaches it ("Your Google sign-in") under them. The account's
 own page says the same. An opened folder, file or message says the service, the
-account and the access on one line and leaves the person's own sign-in out; any
-other route stays named. No such line starts with a dot (2026-12-29: four facts
+account and the access on one line and leaves the person's own sign-in out; any other route stays named. A document whose
+changes can only become a copy says "Changes are saved as a copy" there in
+place of the access. No such line starts with a dot (2026-12-29: four facts
 and a note stood as four grey lines). Choosing one opens its files or primary
 mailbox, and a folder's row ends in an arrow. A search stays with that account
 and folder. Mail is plain text, attachments open read-only and a linked
