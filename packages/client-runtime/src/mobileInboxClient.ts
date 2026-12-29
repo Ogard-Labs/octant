@@ -990,12 +990,22 @@ function unknownAsk(item: unknown): MobileListedAsk | undefined {
   };
 }
 
-function pendingRequestAsk(item: unknown): MobileListedAsk | undefined {
+type ParsedMobileWaitingAsk =
+  | { readonly kind: "listed"; readonly entry: MobileListedAsk }
+  | { readonly kind: "excluded" }
+  | { readonly kind: "invalid" };
+
+function fallbackListedAsk(item: unknown): ParsedMobileWaitingAsk {
+  const fallback = unknownAsk(item);
+  return fallback === undefined ? { kind: "invalid" } : { kind: "listed", entry: fallback };
+}
+
+function pendingRequestAsk(item: unknown): ParsedMobileWaitingAsk {
   try {
     const request = decodePendingRequestItem(item);
     // A workflow question has no thread to open, and the phone shows no row
     // for it until it can answer one.
-    if (request.kind === "workflow-question") return undefined;
+    if (request.kind === "workflow-question") return { kind: "excluded" };
     const isBrowserApproval =
       request.mode === THREAD_ROUTE.checkout &&
       request.kind === "approval" &&
@@ -1034,30 +1044,35 @@ function pendingRequestAsk(item: unknown): MobileListedAsk | undefined {
               : request.answer.turnId,
           )
         : (requestId ?? request.deferralKey ?? request.requestedAt);
-    return listedAsk(request, {
-      ...(requestId === undefined ? {} : { requestId }),
-      reviewId: JSON.stringify([request.kind, reviewId]),
-      askKind: request.kind,
-      label,
-      ...(isSecretQuestion ? {} : { text: request.text }),
-      ...(request.kind === "decision" ? { decision: true } : {}),
-      ...(request.kind === "decision" && request.urgent === true ? { urgent: true } : {}),
-      ...(request.kind === "question" ||
-      request.kind === "child-question" ||
-      request.kind === "lead-question"
-        ? { question: true }
-        : {}),
-      ...(isSecretQuestion ? { secret: true as const } : {}),
-      ...(protectedKind === undefined ? {} : { protectedKind, requiresHostHandOff: true as const }),
-      ...(request.kind === "decision" ? { requiresHostHandOff: true as const } : {}),
-      requestedAt: request.requestedAt,
-    });
+    return {
+      kind: "listed",
+      entry: listedAsk(request, {
+        ...(requestId === undefined ? {} : { requestId }),
+        reviewId: JSON.stringify([request.kind, reviewId]),
+        askKind: request.kind,
+        label,
+        ...(isSecretQuestion ? {} : { text: request.text }),
+        ...(request.kind === "decision" ? { decision: true } : {}),
+        ...(request.kind === "decision" && request.urgent === true ? { urgent: true } : {}),
+        ...(request.kind === "question" ||
+        request.kind === "child-question" ||
+        request.kind === "lead-question"
+          ? { question: true }
+          : {}),
+        ...(isSecretQuestion ? { secret: true as const } : {}),
+        ...(protectedKind === undefined
+          ? {}
+          : { protectedKind, requiresHostHandOff: true as const }),
+        ...(request.kind === "decision" ? { requiresHostHandOff: true as const } : {}),
+        requestedAt: request.requestedAt,
+      }),
+    };
   } catch {
-    return unknownAsk(item);
+    return fallbackListedAsk(item);
   }
 }
 
-function waitingAskItem(item: unknown): MobileListedAsk | undefined {
+function waitingAskItem(item: unknown): ParsedMobileWaitingAsk {
   try {
     const ask = decodeWaitingAskItem(item);
     const protectedKind: MobileWaitingAskProtectedKind | undefined =
@@ -1066,21 +1081,24 @@ function waitingAskItem(item: unknown): MobileListedAsk | undefined {
         : ask.kind === "browser-approval"
           ? "browser-approval"
           : undefined;
-    return listedAsk(ask, {
-      reviewId: JSON.stringify([ask.kind, ask.askId]),
-      askKind: ask.kind,
-      ...(ask.kind === "browser-sign-in" ? {} : { requestId: String(ask.askId) }),
-      label: WAITING_ASK_LABELS[ask.kind],
-      ...(ask.kind === "browser-sign-in" ? {} : { text: ask.text }),
-      ...(ask.kind === "memory-proposal" || ask.kind === "routine-proposal"
-        ? { decision: true }
-        : {}),
-      ...(protectedKind === undefined ? {} : { protectedKind }),
-      requiresHostHandOff: true,
-      requestedAt: ask.requestedAt,
-    });
+    return {
+      kind: "listed",
+      entry: listedAsk(ask, {
+        reviewId: JSON.stringify([ask.kind, ask.askId]),
+        askKind: ask.kind,
+        ...(ask.kind === "browser-sign-in" ? {} : { requestId: String(ask.askId) }),
+        label: WAITING_ASK_LABELS[ask.kind],
+        ...(ask.kind === "browser-sign-in" ? {} : { text: ask.text }),
+        ...(ask.kind === "memory-proposal" || ask.kind === "routine-proposal"
+          ? { decision: true }
+          : {}),
+        ...(protectedKind === undefined ? {} : { protectedKind }),
+        requiresHostHandOff: true,
+        requestedAt: ask.requestedAt,
+      }),
+    };
   } catch {
-    return unknownAsk(item);
+    return fallbackListedAsk(item);
   }
 }
 
@@ -1115,12 +1133,18 @@ async function readMobileWaitingAsksResult(
     if (!Array.isArray(requests)) return { ok: false };
     if (otherAsks !== undefined && !Array.isArray(otherAsks)) return { ok: false };
     if (truncated !== undefined && typeof truncated !== "boolean") return { ok: false };
+    let complete = truncated !== true;
     const listed = [
       ...requests.map(pendingRequestAsk),
       ...(Array.isArray(otherAsks) ? otherAsks.map(waitingAskItem) : []),
     ];
-    for (const entry of listed) {
-      if (entry === undefined) continue;
+    for (const parsed of listed) {
+      if (parsed.kind === "excluded") continue;
+      if (parsed.kind === "invalid") {
+        complete = false;
+        continue;
+      }
+      const { entry } = parsed;
       const key = `${entry.mode}:${entry.threadId}`;
       const existing = byThread.get(key);
       if (existing === undefined) {
@@ -1145,7 +1169,7 @@ async function readMobileWaitingAsksResult(
         );
       });
     }
-    return { ok: true, complete: truncated !== true, byThread };
+    return { ok: true, complete, byThread };
   } catch {
     // An older or restricted host may not offer this read at all.
     return { ok: false };

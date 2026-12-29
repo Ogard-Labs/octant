@@ -1556,6 +1556,60 @@ describe("mobileInboxClient", () => {
     await expect(
       readMobilePendingAsks(transportFor({ requests: [], asks: "bad", truncated: false })),
     ).rejects.toThrow("Could not read a complete list of pending requests.");
+    await expect(
+      readMobilePendingAsks(transportFor({ requests: [null], truncated: false })),
+    ).rejects.toThrow("Could not read a complete list of pending requests.");
+    await expect(
+      readMobilePendingAsks(transportFor({ requests: [{}], truncated: false })),
+    ).rejects.toThrow("Could not read a complete list of pending requests.");
+    await expect(
+      readMobilePendingAsks(transportFor({ requests: [], asks: [{}], truncated: false })),
+    ).rejects.toThrow("Could not read a complete list of pending requests.");
+
+    // Intentionally excluded workflow questions and supported unknown-ask fallbacks stay complete.
+    const excludedOnly = await readMobilePendingAsks(
+      transportFor({
+        requests: [
+          {
+            kind: "workflow-question",
+            requestId: "q-ship",
+            runId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            attempt: 1,
+            workflow: "ship-release",
+            projectId: "20000000-0000-4000-8000-000000000001",
+            mode: "code",
+            step: "confirm",
+            title: "Ship the release?",
+            choices: [{ value: "ship" }, { value: "hold", requireReason: true }],
+            requestedAt: "2026-10-06T08:00:00.000Z",
+          },
+        ],
+        truncated: false,
+      }),
+    );
+    expect(excludedOnly.size).toBe(0);
+
+    const unknownFallback = await readMobilePendingAsks(
+      transportFor({
+        requests: [
+          {
+            mode: "code",
+            kind: "future-host-ask",
+            threadId: "00000000-0000-4000-8000-000000000099",
+            threadTitle: "Future worker",
+            requestedAt: "2026-06-01T10:00:00.000Z",
+          },
+        ],
+        truncated: false,
+      }),
+    );
+    expect(unknownFallback.get("code:00000000-0000-4000-8000-000000000099")).toEqual([
+      expect.objectContaining({
+        askKind: "unknown",
+        protectedKind: "unsupported",
+        requiresHostHandOff: true,
+      }),
+    ]);
 
     const empty = await readMobilePendingAsks(transportFor({ requests: [], truncated: false }));
     expect(empty.size).toBe(0);
