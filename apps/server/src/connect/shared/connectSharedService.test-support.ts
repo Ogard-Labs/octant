@@ -3,6 +3,7 @@
 // with sharing beside them as a host wires it. Its clock for when a version
 // goes runs ahead of the real one as a test wants it.
 
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { ConnectSharedRight } from "@octant/contracts/connect-shared";
 import type {
@@ -11,9 +12,16 @@ import type {
   ConnectSharedHostOwn,
   ConnectSharedHostStatus,
 } from "@octant/contracts/connect-shared-host";
-import type { CanvasDefinition, CanvasId, CanvasVersion } from "@octant/contracts/canvas";
+import type {
+  CanvasDefinition,
+  CanvasId,
+  CanvasVersion,
+  CanvasVersionId,
+} from "@octant/contracts/canvas";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ConnectSharedArtifact } from "@octant/contracts/connect-shared-version";
 import { expect } from "vitest";
+import { CanvasDesignRunTickets } from "../../canvas/canvasDesignPage";
 import {
   acceptComputer,
   cleanUp,
@@ -73,6 +81,16 @@ export class SharingHost {
   readonly noted: { readonly canvasId: string; readonly share: string; readonly at: number }[] = [];
   /** How many more versions its disk takes. */
   room = Infinity;
+  /** Tickets issued for shared running prototypes. */
+  readonly designRunTickets = new CanvasDesignRunTickets();
+  /** Copies kept via Keep a copy on this host. */
+  readonly copies: Array<{
+    readonly canvasId: CanvasId;
+    readonly versionId: CanvasVersionId;
+    readonly threadId: ThreadId;
+    readonly title: string;
+    readonly definition: CanvasDefinition;
+  }> = [];
 
   private constructor(at: ConnectServiceProcess, name: string) {
     this.name = name;
@@ -162,6 +180,18 @@ export class SharingHost {
       },
       after: (ms, run) => this.#after(ms, run),
       goesAt: () => this.#now,
+      designRunTickets: this.designRunTickets,
+      createCopy: async ({ definition, title }) => {
+        const created = {
+          canvasId: randomUUID() as CanvasId,
+          versionId: randomUUID() as CanvasVersionId,
+          threadId: randomUUID() as ThreadId,
+          title,
+          definition,
+        };
+        this.copies.push(created);
+        return created;
+      },
     });
     has.onVersion = (version) => this.shares.versionMade(version);
   }

@@ -1,5 +1,31 @@
 import { Schema } from "effect";
-import { CanvasBlockId, CanvasId, CanvasVersionId } from "./canvas";
+import {
+  CanvasBlockId,
+  CanvasDesignAssetsOutcome,
+  CanvasDesignRunOutcome,
+  CanvasFrameTheme,
+  CanvasId,
+  CanvasVersionId,
+  CanvasVideoTicketOutcome,
+} from "./canvas";
+import { CanvasDocumentReviseCommand, CanvasPlanTaskReviseCommand } from "./canvasBlockRevisions";
+import {
+  CanvasDeckProposeCommand,
+  CanvasDesignSystemApplyCommand,
+  CanvasDiagramLayoutReviseCommand,
+  CanvasDiagramLayoutReviseResult,
+  CanvasSpreadsheetImportRequest,
+  CanvasSpreadsheetImportResult,
+} from "./canvasBoard";
+import { CanvasGetOutcome } from "./canvasInventory";
+import { CanvasLookFontsOutcome } from "./canvasLookFonts";
+import {
+  CanvasHistoryOutcome,
+  CanvasReviseRequest,
+  CanvasReviseResult,
+  CanvasVersionRestoreCommand,
+  CanvasVersionRestoreResult,
+} from "./canvasRevision";
 import {
   CONNECT_SHARED_MOST,
   ConnectInvitationName,
@@ -10,6 +36,7 @@ import { CONNECT_INVITATION_MOST } from "./connectSharedStore";
 import { UtcTimestamp } from "./events";
 import { ConnectEntryId, ConnectHostRefusalKind, ConnectName } from "./octantConnect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { ThreadId } from "./threadId";
 import { UserEmailAddress } from "./userProfile";
 
 // What a window on this computer asks its own host about artifacts that people
@@ -178,8 +205,25 @@ export const ConnectSharedHostOther = Schema.Struct({
   may: ConnectSharedRight,
   changedAt: Schema.optional(UtcTimestamp),
   standing: ConnectSharedHostStanding,
+  /** This computer has changes that have not gone to the service yet. */
+  unsent: Schema.optional(Schema.Literal(true)),
+  both: Schema.optional(ConnectSharedHostBoth),
+  /** Nine tenths of what its book or this person's quarter can hold are used. */
+  isNearlyFull: Schema.optional(Schema.Literal(true)),
 });
 export type ConnectSharedHostOther = typeof ConnectSharedHostOther.Type;
+
+/** What a person wrote on this computer, kept for 30 days after a share ended or moved on. */
+export const ConnectSharedHostWork = Schema.Struct({
+  workId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+  share: ConnectSharedId,
+  kind: Schema.Literals(["unsent", "sent", "merge-aside", "close-unkept"]),
+  title: Title,
+  from: Schema.optional(Schema.Struct(Somebody)),
+  writtenAt: UtcTimestamp,
+  keptUntil: UtcTimestamp,
+});
+export type ConnectSharedHostWork = typeof ConnectSharedHostWork.Type;
 
 /** Somebody who used an invitation of this person's, and is not let in yet. */
 export const ConnectSharedHostAsker = Schema.Struct({
@@ -231,10 +275,13 @@ export const ConnectSharedHostStatus = Schema.Struct({
   card: Schema.optional(Digest),
   /** Computers of the same person that this one does not know, and so lets in nowhere. */
   strangers: Schema.optional(Schema.Array(ConnectEntryId).check(Schema.isMaxLength(1_000))),
+  /** Whom to write to about misuse, as whoever runs the service set it. */
+  reportTo: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500))),
   own: Schema.Array(ConnectSharedHostOwn).check(Schema.isMaxLength(20_000)),
   others: Schema.Array(ConnectSharedHostOther).check(Schema.isMaxLength(20_000)),
   asks: Schema.Array(ConnectSharedHostAsker).check(Schema.isMaxLength(1_000)),
   asked: Schema.Array(ConnectSharedHostAsked).check(Schema.isMaxLength(1_000)),
+  work: Schema.optional(Schema.Array(ConnectSharedHostWork).check(Schema.isMaxLength(2_000))),
 });
 export type ConnectSharedHostStatus = typeof ConnectSharedHostStatus.Type;
 export const decodeConnectSharedHostStatus = Schema.decodeUnknownSync(
@@ -371,12 +418,52 @@ export const ConnectSharedHostCommand = Schema.Union([
     share: ConnectSharedId,
     all: Schema.optional(Schema.Literal(true)),
   }),
+  /** Begins one or more shares anew (after a restore, or when a book is full). */
+  Schema.Struct({
+    kind: Schema.Literal("begin-anew"),
+    shares: Schema.Array(ConnectSharedId).check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+  }),
+  /** Keeps a standalone copy of a shared artifact (or of kept 30-day work) as the person's own. */
+  Schema.Struct({
+    kind: Schema.Literal("keep-copy"),
+    from: Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("share"),
+        share: ConnectSharedId,
+        versionId: Schema.optional(CanvasVersionId),
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("work"),
+        workId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+      }),
+    ]),
+  }),
+  /** Throws away a kept 30-day work item. */
+  Schema.Struct({
+    kind: Schema.Literal("discard-work"),
+    workId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+  }),
+  /** Whose changes the artifact may lack if closed from this computer while elsewhere or in Plan. */
+  Schema.Struct({
+    kind: Schema.Literal("close-preview"),
+    share: ConnectSharedId,
+  }),
 ]);
 export type ConnectSharedHostCommand = typeof ConnectSharedHostCommand.Type;
 export const decodeConnectSharedHostCommand = Schema.decodeUnknownSync(
   ConnectSharedHostCommand,
   STRICT_DECODE_OPTIONS,
 );
+
+/** One share that was begun anew, and anyone who must be invited again. */
+export const ConnectSharedHostBegunAnew = Schema.Struct({
+  from: ConnectSharedId,
+  next: ConnectSharedId,
+  reinvite: Schema.Array(Schema.Struct(Somebody)).check(
+    Schema.isMaxLength(CONNECT_SHARED_MOST.entriesWithEnds),
+  ),
+});
+export type ConnectSharedHostBegunAnew = typeof ConnectSharedHostBegunAnew.Type;
 
 export const ConnectSharedHostAnswer = Schema.Union([
   Schema.Struct({
@@ -394,6 +481,22 @@ export const ConnectSharedHostAnswer = Schema.Union([
       ),
     ),
     found: Schema.optional(ConnectSharedHostFound),
+    copied: Schema.optional(
+      Schema.Struct({
+        canvasId: CanvasId,
+        threadId: ThreadId,
+        title: Title,
+      }),
+    ),
+    begunAnew: Schema.optional(
+      Schema.Array(ConnectSharedHostBegunAnew).check(Schema.isMaxLength(500)),
+    ),
+    closePreview: Schema.optional(
+      Schema.Struct({
+        mayLack: Schema.Boolean,
+        writers: Schema.Array(Schema.Struct(Somebody)).check(Schema.isMaxLength(500)),
+      }),
+    ),
   }),
   Schema.Struct({
     status: Schema.Literal("refused"),
@@ -409,8 +512,212 @@ export const decodeConnectSharedHostAnswer = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+// Reading and editing a shared artifact on its own page in a window on this
+// computer. Reuses Canvas contracts so the shared page can render through the
+// ordinary artifact view with a smaller client.
+
+export const ConnectSharedPageTarget = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("share"),
+    share: ConnectSharedId,
+    versionId: Schema.optional(CanvasVersionId),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("work"),
+    workId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+  }),
+]);
+export type ConnectSharedPageTarget = typeof ConnectSharedPageTarget.Type;
+
+export const ConnectSharedPagePassedOver = Schema.Struct({
+  place: PositiveInt,
+  person: NonNegativeInt,
+  name: Schema.optional(ConnectName),
+  at: UtcTimestamp,
+});
+export type ConnectSharedPagePassedOver = typeof ConnectSharedPagePassedOver.Type;
+
+export const ConnectSharedPageMeta = Schema.Struct({
+  share: ConnectSharedId,
+  workId: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128))),
+  workKind: Schema.optional(Schema.Literals(["unsent", "sent", "merge-aside", "close-unkept"])),
+  keptUntil: Schema.optional(UtcTimestamp),
+  may: Schema.Union([Schema.Literal("own"), ConnectSharedRight]),
+  standing: ConnectSharedHostStanding,
+  from: Schema.Struct(Somebody),
+  title: Schema.optional(Title),
+  unsent: Schema.optional(Schema.Literal(true)),
+  sendingProblem: Schema.optional(ConnectSharedHostRefusalKind),
+  both: Schema.optional(ConnectSharedHostBoth),
+  isNearlyFull: Schema.optional(Schema.Literal(true)),
+  isCappedHistory: Schema.optional(Schema.Literal(true)),
+  reportTo: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500))),
+  passedOver: Schema.Array(ConnectSharedPagePassedOver).check(Schema.isMaxLength(100)),
+  versionAuthor: Schema.optional(
+    Schema.Struct({
+      person: NonNegativeInt,
+      name: Schema.optional(ConnectName),
+      at: UtcTimestamp,
+      isOwn: Schema.optional(Schema.Literal(true)),
+    }),
+  ),
+});
+export type ConnectSharedPageMeta = typeof ConnectSharedPageMeta.Type;
+
+export const ConnectSharedPageGetRequest = ConnectSharedPageTarget;
+export type ConnectSharedPageGetRequest = typeof ConnectSharedPageGetRequest.Type;
+export const decodeConnectSharedPageGetRequest = Schema.decodeUnknownSync(
+  ConnectSharedPageGetRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectSharedPageGetAnswer = Schema.Struct({
+  outcome: CanvasGetOutcome,
+  meta: Schema.optional(ConnectSharedPageMeta),
+});
+export type ConnectSharedPageGetAnswer = typeof ConnectSharedPageGetAnswer.Type;
+export const decodeConnectSharedPageGetAnswer = Schema.decodeUnknownSync(
+  ConnectSharedPageGetAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectSharedPageHistoryRequest = Schema.Struct({
+  share: ConnectSharedId,
+});
+export type ConnectSharedPageHistoryRequest = typeof ConnectSharedPageHistoryRequest.Type;
+export const decodeConnectSharedPageHistoryRequest = Schema.decodeUnknownSync(
+  ConnectSharedPageHistoryRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectSharedPageHistoryAuthor = Schema.Struct({
+  person: NonNegativeInt,
+  name: Schema.optional(ConnectName),
+  isOwn: Schema.optional(Schema.Literal(true)),
+  isUnusable: Schema.optional(Schema.Literal(true)),
+  isLater: Schema.optional(Schema.Literal(true)),
+});
+export type ConnectSharedPageHistoryAuthor = typeof ConnectSharedPageHistoryAuthor.Type;
+
+export const ConnectSharedPageHistoryAnswer = Schema.Struct({
+  outcome: CanvasHistoryOutcome,
+  isCapped: Schema.Boolean,
+  passedOver: Schema.Array(ConnectSharedPagePassedOver).check(Schema.isMaxLength(100)),
+  authors: Schema.Record(Schema.String, ConnectSharedPageHistoryAuthor),
+});
+export type ConnectSharedPageHistoryAnswer = typeof ConnectSharedPageHistoryAnswer.Type;
+export const decodeConnectSharedPageHistoryAnswer = Schema.decodeUnknownSync(
+  ConnectSharedPageHistoryAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectSharedPageDesignAssetsRequest = Schema.Struct({
+  target: ConnectSharedPageTarget,
+  blockId: CanvasBlockId,
+});
+export type ConnectSharedPageDesignAssetsRequest = typeof ConnectSharedPageDesignAssetsRequest.Type;
+export const decodeConnectSharedPageDesignAssetsRequest = Schema.decodeUnknownSync(
+  ConnectSharedPageDesignAssetsRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectSharedPageLookFontsRequest = Schema.Struct({
+  target: ConnectSharedPageTarget,
+});
+export type ConnectSharedPageLookFontsRequest = typeof ConnectSharedPageLookFontsRequest.Type;
+export const decodeConnectSharedPageLookFontsRequest = Schema.decodeUnknownSync(
+  ConnectSharedPageLookFontsRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectSharedPageDesignRunRequest = Schema.Struct({
+  target: ConnectSharedPageTarget,
+  blockId: CanvasBlockId,
+  frameId: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128))),
+  frameTheme: Schema.optional(CanvasFrameTheme),
+});
+export type ConnectSharedPageDesignRunRequest = typeof ConnectSharedPageDesignRunRequest.Type;
+export const decodeConnectSharedPageDesignRunRequest = Schema.decodeUnknownSync(
+  ConnectSharedPageDesignRunRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectSharedPageVideoTicketRequest = Schema.Struct({
+  target: ConnectSharedPageTarget,
+  blockId: CanvasBlockId,
+});
+export type ConnectSharedPageVideoTicketRequest = typeof ConnectSharedPageVideoTicketRequest.Type;
+export const decodeConnectSharedPageVideoTicketRequest = Schema.decodeUnknownSync(
+  ConnectSharedPageVideoTicketRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectSharedPageEditCommand = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("document"), command: CanvasDocumentReviseCommand }),
+  Schema.Struct({ kind: Schema.Literal("layout"), command: CanvasDiagramLayoutReviseCommand }),
+  Schema.Struct({ kind: Schema.Literal("plan"), command: CanvasPlanTaskReviseCommand }),
+  Schema.Struct({ kind: Schema.Literal("deck"), command: CanvasDeckProposeCommand }),
+  Schema.Struct({ kind: Schema.Literal("design-system"), command: CanvasDesignSystemApplyCommand }),
+  Schema.Struct({ kind: Schema.Literal("restore"), command: CanvasVersionRestoreCommand }),
+  Schema.Struct({ kind: Schema.Literal("revise"), command: CanvasReviseRequest }),
+  Schema.Struct({
+    kind: Schema.Literal("spreadsheet-import"),
+    command: CanvasSpreadsheetImportRequest,
+  }),
+]);
+export type ConnectSharedPageEditCommand = typeof ConnectSharedPageEditCommand.Type;
+
+export const ConnectSharedPageEditRequest = Schema.Struct({
+  share: ConnectSharedId,
+  edit: ConnectSharedPageEditCommand,
+});
+export type ConnectSharedPageEditRequest = typeof ConnectSharedPageEditRequest.Type;
+export const decodeConnectSharedPageEditRequest = Schema.decodeUnknownSync(
+  ConnectSharedPageEditRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectSharedPageEditAnswer = Schema.Struct({
+  result: Schema.Union([
+    CanvasDiagramLayoutReviseResult,
+    CanvasVersionRestoreResult,
+    CanvasReviseResult,
+    CanvasSpreadsheetImportResult,
+  ]),
+  shares: ConnectSharedHostStatus,
+});
+export type ConnectSharedPageEditAnswer = typeof ConnectSharedPageEditAnswer.Type;
+export const decodeConnectSharedPageEditAnswer = Schema.decodeUnknownSync(
+  ConnectSharedPageEditAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const decodeConnectSharedPageDesignAssetsAnswer = Schema.decodeUnknownSync(
+  CanvasDesignAssetsOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectSharedPageLookFontsAnswer = Schema.decodeUnknownSync(
+  CanvasLookFontsOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectSharedPageDesignRunAnswer = Schema.decodeUnknownSync(
+  CanvasDesignRunOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectSharedPageVideoTicketAnswer = Schema.decodeUnknownSync(
+  CanvasVideoTicketOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+
 /** Beside the routes of Octant Connect itself, for a window on this computer only. */
 export const CONNECT_SHARED_HOST_ROUTES = {
   status: "/api/desktop/connect/shares",
   command: "/api/desktop/connect/shares/command",
+  pageGet: "/api/desktop/connect/shares/page/get",
+  pageHistory: "/api/desktop/connect/shares/page/history",
+  pageDesignAssets: "/api/desktop/connect/shares/page/design-assets",
+  pageLookFonts: "/api/desktop/connect/shares/page/look-fonts",
+  pageDesignRun: "/api/desktop/connect/shares/page/design-run",
+  pageVideoTicket: "/api/desktop/connect/shares/page/video-ticket",
+  pageEdit: "/api/desktop/connect/shares/page/edit",
 } as const;

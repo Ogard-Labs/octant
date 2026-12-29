@@ -26,7 +26,7 @@ import { readNewestCircle } from "../connectCircleKeeper";
 import { turnOver } from "../library/connectLibraryComputer";
 import type { ConnectSharedClient, SharedOutcome } from "./connectSharedClient";
 import type { SharedComputer } from "./connectSharedComputer";
-import { sealSharedKey, sharedDigestOf } from "./connectSharedKeys";
+import { sealSharedKey, sharedDigestOf, signSharedEntry } from "./connectSharedKeys";
 import { SharedRun, SharedRunRefused } from "./connectSharedRun";
 import type { KeptShare } from "./connectSharedStore";
 
@@ -506,6 +506,46 @@ export class SharedSync {
       if (notRead !== undefined) return notRead;
     }
     return stop;
+  }
+
+  /**
+   * Signs a `close` directly on top of the service's head when the service was
+   * put back from a backup and has an earlier place than this computer's book.
+   */
+  async closeHeld(
+    share: string,
+    head: Pick<ConnectShareHead, "place" | "last">,
+    next?: string,
+  ): Promise<SharedStop | undefined> {
+    const computer = this.#computer;
+    const { own } = computer;
+    const kept = computer.share(share);
+    if (own === undefined || kept === undefined || !computer.isOwnersIn(kept)) {
+      return NOT_ALLOWED;
+    }
+    const { signed } = signSharedEntry(
+      {
+        format: "octant.share-entry/1",
+        share: share as ConnectShareHead["share"],
+        place: head.place + 1,
+        previous: head.last,
+        at: this.#at(),
+        card: own.name,
+        says:
+          next === undefined
+            ? { kind: "close" }
+            : { kind: "close", next: next as ConnectShareHead["share"] },
+      } as Parameters<typeof signSharedEntry>[0],
+      own,
+    );
+    const reply = await this.#client.add({
+      share: share as ConnectShareHead["share"],
+      entries: [signed],
+      seals: [],
+    });
+    if (reply.status !== "done") return reply;
+    computer.closedElsewhere(share, signed);
+    return undefined;
   }
 
   /** Says it in the book here alone, since the service has none that it could go into. */

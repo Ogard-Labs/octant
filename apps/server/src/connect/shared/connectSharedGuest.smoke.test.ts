@@ -1,0 +1,432 @@
+// The other person's side of sharing artifacts against a real Octant Connect:
+// reading, fetching pictures on demand, running prototypes closed in, editing
+// on cadence, merging concurrent changes, keeping 30-day work when a share
+// ends or moves on, keeping a standalone copy, and beginning a share anew.
+
+import { randomUUID } from "node:crypto";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasActor,
+  decodeCanvasBlockId,
+  decodeCanvasVersionId,
+  type CanvasBlock,
+  type CanvasDesignBlock,
+} from "@octant/contracts/canvas";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
+import type { ConnectSharedRight } from "@octant/contracts/connect-shared";
+import { afterEach, describe, expect, it } from "vitest";
+import { OTHER } from "../connectHost.test-support";
+import { madePicture, picture } from "../library/connectLibraryService.test-support";
+import { isConnectorAppRunGrant } from "../../canvas/canvasDesignPage";
+import {
+  gives,
+  paragraph,
+  says,
+  SharingHost,
+  stopSharingHosts,
+  texts,
+} from "./connectSharedService.test-support";
+import { sharingService } from "./connectSharedSync.test-support";
+
+const ACTOR = decodeCanvasActor({
+  kind: "local-user",
+  actorId: "00000000-0000-4000-8000-000000000000",
+});
+
+afterEach(stopSharingHosts);
+
+async function shareBetweenHosts(
+  may: ConnectSharedRight = "edit",
+  setup?: (anna: SharingHost) => { readonly shows?: ReadonlyArray<CanvasBlock> },
+) {
+  const at = await sharingService();
+  const anna = await SharingHost.signedIn(at, "Anna");
+  const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+  const extra = setup?.(anna) ?? {};
+  const written = await anna.has.write("Lighthouse", extra);
+  const canvasId = String(written.canvasId);
+  const { code, share } = await gives(anna, canvasId, may);
+  await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+  await anna.looks();
+  const asker = anna.status.asks[0];
+  if (asker === undefined) throw new Error("Ben's ask did not arrive.");
+  await anna.does({
+    kind: "let-in",
+    invitation: asker.invitation,
+    answer: asker.answer,
+    may,
+    hasCompared: false,
+  });
+  await ben.looks();
+  return { at, anna, ben, canvasId, share };
+}
+
+function docEdit(
+  canvasId: string,
+  expectedSequence: number,
+  blocks: ReadonlyArray<CanvasBlock>,
+  title?: string,
+) {
+  return {
+    kind: "document" as const,
+    command: {
+      kind: "canvas-document-revise" as const,
+      canvasId: canvasId as never,
+      versionId: decodeCanvasVersionId(randomUUID()),
+      actor: ACTOR,
+      expectedSequence,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+      blocks,
+      ...(title === undefined ? {} : { title }),
+    },
+  };
+}
+
+describe("Connect shared artifacts (guest reading, editing, copy & beginning anew)", () => {
+  it("reads an artifact, fetches pictures on demand, runs prototypes closed in, and lists history", async () => {
+    const png = picture(4_000);
+    const { ben, share } = await shareBetweenHosts("view", (anna) => {
+      const pic = madePicture(anna.has, png);
+      const proto = {
+        blockId: "proto",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "design",
+        title: "Interactive card",
+        size: "desktop",
+        runsScript: true,
+        assets: [
+          {
+            assetId: "hero",
+            source: { kind: "generated-image", imageId: pic.name.slice("generated-image:".length) },
+          },
+        ],
+        frames: [
+          {
+            frameId: "home",
+            title: "Home",
+            html: '<img src="octant-asset:hero" alt="Hero"><button onclick="1">Go</button>',
+          },
+        ],
+      } as unknown as CanvasDesignBlock;
+      return { shows: [pic.block, proto] };
+    });
+
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    expect(got.outcome.kind).toBe("ready");
+    if (got.outcome.kind !== "ready") return;
+    expect(got.meta).toMatchObject({
+      share,
+      may: "view",
+      standing: { kind: "in-step" },
+      from: { name: "Anna" },
+    });
+    const { version } = got.outcome;
+    expect(version.definition.title).toBe("Lighthouse");
+
+    // Fetch design picture on demand from Connect and decrypt it.
+    const assets = await ben.shares.pageDesignAssets({
+      target: { kind: "share", share },
+      blockId: decodeCanvasBlockId("proto"),
+    });
+    expect(assets.kind).toBe("ready");
+    if (assets.kind === "ready") {
+      expect(assets.assets).toHaveLength(1);
+      expect(assets.assets[0]).toMatchObject({
+        assetId: "hero",
+        status: "resolved",
+        data: Buffer.from(png).toString("base64"),
+      });
+    }
+
+    // Running prototype ticket carries shared assets and NEVER allows network.
+    const run = await ben.shares.pageDesignRun({
+      target: { kind: "share", share },
+      blockId: decodeCanvasBlockId("proto"),
+    });
+    expect(run.kind).toBe("ready");
+    if (run.kind === "ready") {
+      const ticket = new URL(run.page, "http://127.0.0.1").searchParams.get("ticket") ?? "";
+      const grant = ben.designRunTickets.redeem(ticket);
+      expect(grant).toBeDefined();
+      if (grant !== undefined && !isConnectorAppRunGrant(grant)) {
+        expect(grant.network).toBeUndefined();
+        expect(grant.provenance).toBeUndefined();
+        expect(grant.sharedAssets?.[0]).toMatchObject({ status: "resolved" });
+      }
+    }
+
+    // History lists author names.
+    const history = await ben.shares.pageHistory(share);
+    expect(history.outcome.kind).toBe("ready");
+    if (history.outcome.kind === "ready") {
+      expect(history.outcome.history.entries).toHaveLength(1);
+      const entryId = String(history.outcome.history.entries[0]?.versionId);
+      expect(history.authors[entryId]).toMatchObject({ person: 0, name: "Anna" });
+    }
+
+    // View-only guest cannot edit.
+    const refused = await ben.shares.pageEdit(
+      share,
+      docEdit(String(version.canvasId), version.sequence, [paragraph("t1", "Nope")]),
+    );
+    expect(refused.result).toMatchObject({ kind: "denied", denialCode: "unauthorized" });
+  });
+
+  it("edits as a guest on cadence, blocks disallowed content, restores earlier versions, and syncs back to the owner", async () => {
+    const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+
+    const first = await ben.shares.pageGet({ kind: "share", share });
+    expect(first.outcome.kind).toBe("ready");
+    if (first.outcome.kind !== "ready") return;
+    const { version: v1 } = first.outcome;
+
+    // Action blocks and private paths are refused before saving.
+    const actionBlock = {
+      blockId: "act",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "action",
+      label: "Run",
+      command: { kind: "navigate-canvas", canvasId: String(v1.canvasId) },
+    } as unknown as CanvasBlock;
+    const refusedAction = await ben.shares.pageEdit(
+      share,
+      docEdit(String(v1.canvasId), v1.sequence, [...v1.definition.blocks, actionBlock]),
+    );
+    expect(refusedAction.result.kind).toBe("denied");
+
+    const refusedSecret = await ben.shares.pageEdit(
+      share,
+      docEdit(String(v1.canvasId), v1.sequence, [
+        paragraph("t1", "Token ghp_1234567890abcdef1234567890abcdef1234"),
+      ]),
+    );
+    expect(refusedSecret.result.kind).toBe("denied");
+
+    // New external picture cannot be added by a guest.
+    const newImage = {
+      blockId: "pic-new",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      alt: "Sneaky",
+      generatedImageId: randomUUID(),
+    } as unknown as CanvasBlock;
+    const refusedImage = await ben.shares.pageEdit(
+      share,
+      docEdit(String(v1.canvasId), v1.sequence, [...v1.definition.blocks, newImage]),
+    );
+    expect(refusedImage.result.kind).toBe("denied");
+
+    // Valid edit saves immediately as unsent draft, supports consecutive edits, then sends after 10s quiet.
+    const edit1 = await ben.shares.pageEdit(
+      share,
+      docEdit(String(v1.canvasId), v1.sequence, [paragraph("t1", "Ben's first edit")]),
+    );
+    expect(edit1.result.kind).toBe("accepted");
+    if (edit1.result.kind !== "accepted" || !("sequence" in edit1.result)) return;
+
+    const edit2 = await ben.shares.pageEdit(
+      share,
+      docEdit(String(v1.canvasId), edit1.result.sequence, [paragraph("t1", "Ben's second edit")]),
+    );
+    expect(edit2.result.kind).toBe("accepted");
+    expect(ben.status.others[0]?.unsent).toBe(true);
+
+    // Wait 10s quiet so Ben's edit goes to Connect.
+    const waited = await ben.waits();
+    expect(waited).toBeGreaterThanOrEqual(9_500);
+    expect(waited).toBeLessThanOrEqual(10_000);
+    expect(ben.status.others[0]?.unsent).toBeUndefined();
+
+    // Anna receives Ben's edit and marks her artifact as having outside content.
+    await anna.looks();
+    expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Ben's second edit" });
+    expect(anna.noted).toHaveLength(1);
+
+    // Ben can restore the earlier version (Anna's original), which becomes a new version in the book.
+    const hist = await ben.shares.pageHistory(share);
+    expect(hist.outcome.kind).toBe("ready");
+    if (hist.outcome.kind !== "ready") return;
+    const originalId = hist.outcome.history.entries[0]?.versionId;
+    const latestSeq = hist.outcome.history.entries.at(-1)?.sequence ?? 0;
+    const restored = await ben.shares.pageEdit(share, {
+      kind: "restore",
+      command: {
+        kind: "canvas-version-restore",
+        canvasId: v1.canvasId,
+        versionId: decodeCanvasVersionId(randomUUID()),
+        targetVersionId: originalId!,
+        scope: { kind: "whole-version" },
+        expectedSequence: latestSeq,
+        acknowledgeConflicts: true,
+        actor: ACTOR,
+        issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+      },
+    });
+    expect(restored.result.kind).toBe("accepted");
+    await ben.passes(70_000);
+    await anna.looks();
+    expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Lighthouse" });
+  });
+
+  it("merges concurrent edits by block and reports overlapping edits via both", async () => {
+    const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+    // Give both a shared starting point and advance past the 1m pace limit.
+    await anna.passes(70_000);
+    await ben.passes(70_000);
+
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    const { version } = got.outcome;
+
+    // Anna edits t1 and publishes to the book first.
+    await anna.has.write("Lighthouse", { canvasId, change: says("t1", "Anna's line") });
+    await anna.passes(70_000);
+
+    // Meanwhile Ben (still on the old base) edits t1 too, then sends.
+    const edited = await ben.shares.pageEdit(
+      share,
+      docEdit(String(version.canvasId), version.sequence, [paragraph("t1", "Ben's line")]),
+    );
+    expect(edited.result.kind).toBe("accepted");
+    await ben.passes(70_000);
+
+    // Both lines stay in the merged version, and Ben gets a `both` notice naming t1.
+    expect(ben.status.others[0]?.both?.twice).toEqual(["t1"]);
+    const after = await ben.shares.pageGet({ kind: "share", share });
+    if (after.outcome.kind !== "ready") throw new Error("expected ready");
+    expect(texts(after.outcome.version.definition).t1).toContain("Anna's line");
+    expect(texts(after.outcome.version.definition).t1).toContain("Ben's line");
+
+    // Dismissing the notice clears `both`.
+    await ben.does({ kind: "both-seen", share });
+    expect(ben.status.others[0]?.both).toBeUndefined();
+  });
+
+  it("keeps what Ben wrote for 30 days when a share ends, supports Keep a copy with pictures, and lets him discard it", async () => {
+    const png = picture(3_000);
+    const { anna, ben, share } = await shareBetweenHosts("edit", (owner) => {
+      const pic = madePicture(owner.has, png);
+      return { shows: [pic.block] };
+    });
+
+    // Open picture first so it is cached, then keep a copy while the share is open.
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    const { version } = got.outcome;
+    const imgBlock = version.definition.blocks.find((b) => b.kind === "image");
+    expect(imgBlock).toBeDefined();
+
+    const copyRes = await ben.does({ kind: "keep-copy", from: { kind: "share", share } });
+    expect(copyRes.copied).toMatchObject({ title: "Lighthouse" });
+    expect(ben.copies).toHaveLength(1);
+    const copiedCanvasId = String(copyRes.copied!.canvasId);
+    const enclosedNames = ben.has.enclosures.namesOf(copiedCanvasId);
+    expect(enclosedNames.size).toBe(1);
+
+    // Now Ben makes an unsent edit, and Anna stops sharing before Ben sends it.
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(version.canvasId), version.sequence, [
+        paragraph("t1", "Ben's unsent notes"),
+        ...version.definition.blocks.filter((b) => b.blockId !== "t1"),
+      ]),
+    );
+    await anna.does({ kind: "stop", share });
+    await ben.looks();
+
+    // Share is gone from Ben's list, but Ben's unsent work is preserved in status.work for 30 days.
+    expect(ben.status.others).toEqual([]);
+    expect(ben.status.work).toHaveLength(1);
+    const work = ben.status.work![0]!;
+    expect(work).toMatchObject({ share, kind: "unsent", title: "Lighthouse" });
+
+    // Ben can read the kept work and keep a copy of it, then discard it.
+    const workPage = await ben.shares.pageGet({ kind: "work", workId: work.workId });
+    expect(workPage.outcome.kind).toBe("ready");
+    if (workPage.outcome.kind === "ready") {
+      expect(texts(workPage.outcome.version.definition).t1).toBe("Ben's unsent notes");
+    }
+    const copyWork = await ben.does({
+      kind: "keep-copy",
+      from: { kind: "work", workId: work.workId },
+    });
+    expect(copyWork.copied?.title).toBe("Lighthouse");
+    await ben.does({ kind: "discard-work", workId: work.workId });
+    expect(ben.status.work).toBeUndefined();
+  });
+
+  it("begins a share anew without a new invitation and carries over Ben's unsent edits", async () => {
+    const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+    await anna.passes(70_000);
+    await ben.passes(70_000);
+
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    const { version } = got.outcome;
+
+    // Ben makes an unsent edit on the old share.
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(version.canvasId), version.sequence, [paragraph("t1", "Carried edit")]),
+    );
+    expect(ben.status.others[0]?.unsent).toBe(true);
+
+    // Anna begins the share anew.
+    const begun = await anna.does({ kind: "begin-anew", shares: [share] });
+    const nextShare = begun.begunAnew?.[0]?.next;
+    expect(nextShare).toBeDefined();
+    expect(begun.begunAnew?.[0]?.reinvite).toEqual([]);
+
+    // Ben looks -> old share closed, new share arrives with his unsent edit carried over and sends!
+    await ben.looks();
+    expect(ben.status.others.map((o) => o.share)).toEqual([nextShare]);
+    await ben.passes(70_000);
+    await anna.looks();
+    expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Carried edit" });
+  });
+
+  it("warns via close-preview and preserves the standing version when the owner closes while in Plan", async () => {
+    const { anna, ben, share } = await shareBetweenHosts("edit");
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(got.outcome.version.canvasId), got.outcome.version.sequence, [
+        paragraph("t1", "Ben's unkept change"),
+      ]),
+    );
+    await ben.waits();
+
+    // Anna's thread is in Plan mode when she looks and decides to close.
+    anna.has.isPlan = true;
+    await anna.looks();
+    const preview = await anna.does({ kind: "close-preview", share });
+    expect(preview.closePreview?.mayLack).toBe(true);
+    expect(preview.closePreview?.writers).toMatchObject([{ name: "Ben" }]);
+
+    await anna.does({ kind: "stop", share });
+    expect(anna.status.work).toHaveLength(1);
+    expect(anna.status.work?.[0]).toMatchObject({ share, kind: "close-unkept" });
+  });
+
+  it("preserves Ben's unsent draft for 30 days if the owner downgrades him to view-only", async () => {
+    const { anna, ben, share } = await shareBetweenHosts("edit");
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(got.outcome.version.canvasId), got.outcome.version.sequence, [
+        paragraph("t1", "Draft before view-only"),
+      ]),
+    );
+    expect(ben.status.others[0]?.unsent).toBe(true);
+
+    await anna.does({ kind: "change-right", share, person: 1, may: "view" });
+    await ben.looks();
+    expect(ben.status.others[0]?.may).toBe("view");
+    expect(ben.status.others[0]?.unsent).toBeUndefined();
+    expect(ben.status.work).toHaveLength(1);
+    expect(ben.status.work?.[0]).toMatchObject({ share, kind: "unsent" });
+  });
+});

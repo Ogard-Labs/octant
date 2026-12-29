@@ -38,6 +38,7 @@ import {
   sharedKeyName,
   sharedKeysAt,
   type KeptShare,
+  type SharedGuestKept,
   type SharedHomeKept,
   type SharedStore,
 } from "./connectSharedStore";
@@ -445,6 +446,18 @@ export class SharedComputer {
   setHome(share: string, home: SharedHomeKept): void {
     const kept = this.share(share);
     if (kept !== undefined) this.#store.put({ ...kept, home });
+  }
+
+  /** What this computer keeps for a guest's editing in a share. */
+  setGuest(share: string, guest: SharedGuestKept | undefined): void {
+    const kept = this.share(share);
+    if (kept === undefined) return;
+    if (guest === undefined) {
+      const { guest: _guest, ...rest } = kept;
+      this.#store.put(rest);
+      return;
+    }
+    this.#store.put({ ...kept, guest });
   }
 
   // Addresses.

@@ -1,0 +1,371 @@
+// What a shared artifact shows (pictures, videos, and fonts): fetched in
+// pieces when opened, checked against the book's digests, opened with each
+// thing's own key, and handed to the ordinary Canvas renderers through
+// `CanvasEnclosedCopies`. Nothing touches this computer's own files or
+// network. docs/design/connect-shared-artifacts.md, "The files" and "What a
+// computer keeps", owns the rules.
+
+import { renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type {
+  CanvasBlockId,
+  CanvasDefinition,
+  CanvasDesignAssetResolution,
+  CanvasDesignBlock,
+  CanvasDesignFontFaceResolution,
+  CanvasDesignRunOutcome,
+  CanvasDesignAssetsOutcome,
+  CanvasFrameTheme,
+  CanvasId,
+  CanvasVersionId,
+  CanvasVideoBlock,
+} from "@octant/contracts/canvas";
+import { canvasImageBlockAssets, canvasImageBlockDrawsPicture } from "@octant/contracts/canvas";
+import type { CanvasLookFontsOutcome } from "@octant/contracts/canvas-look-fonts";
+import { canvasDesignPageData, referencedBundledDesignFonts } from "@octant/domain";
+import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
+import { canvasVideoName } from "@octant/domain/canvas-enclosures";
+import type { LibraryThing } from "@octant/domain/connect-library-enclosures";
+import {
+  resolveCanvasDesignAssets,
+  type CanvasDesignAssetPorts,
+} from "../../canvas/canvasDesignAssets";
+import { canvasDesignPagePath, type CanvasDesignRunTickets } from "../../canvas/canvasDesignPage";
+import type { CanvasEnclosedCopies } from "../../canvas/canvasEnclosedCopies";
+import { CANVAS_SHOWN_BY, type CanvasEnclosureStore } from "../../canvas/canvasEnclosureStore";
+import type { CanvasFontCatalogService } from "../../canvas/canvasFontCatalogService";
+import type { ConnectSharedClient } from "./connectSharedClient";
+import { openSharedPiece } from "./connectSharedFiles";
+import { sharedDigestOf } from "./connectSharedKeys";
+import type { SharedKeptShown, SharedStore } from "./connectSharedStore";
+
+/** Combined wire-size cap matching `canvasRoutes.ts` so responses stay bounded. */
+const DESIGN_ASSETS_RESPONSE_MAX_BYTES = 8 * 1_024 * 1_024 - 64 * 1_024;
+
+/** A shared artifact never reads live files, captures, or generated images from this computer. */
+const NO_LIVE_PORTS: CanvasDesignAssetPorts = {
+  generatedImage: async () => ({ status: "unavailable", reason: "missing" }),
+  browserCapture: async () => ({ status: "unavailable", reason: "missing" }),
+  projectFile: async () => ({ status: "unavailable", reason: "missing" }),
+  keptImage: async () => ({ status: "unavailable", reason: "missing" }),
+};
+
+export interface SharedAssetSource {
+  readonly share: string;
+  /** Present when reading a 30-day kept work item rather than an open share. */
+  readonly workId?: string;
+  /** Whether the service can still be asked for pieces that are not cached locally. */
+  readonly canFetch: boolean;
+  readonly shows: ReadonlyMap<string, SharedKeptShown>;
+}
+
+export interface SharedAssetDeps {
+  readonly store: SharedStore;
+  readonly client: Pick<ConnectSharedClient, "file">;
+}
+
+/** Fetches (when needed), verifies, and opens all pieces of one shown thing. */
+export async function readSharedShownBytes(
+  { client, store }: SharedAssetDeps,
+  source: SharedAssetSource,
+  shown: SharedKeptShown,
+): Promise<Buffer | undefined> {
+  const { canFetch, share, workId } = source;
+  const pieces: Buffer[] = [];
+  for (let index = 0; index < shown.files.length; index += 1) {
+    const file = shown.files[index];
+    if (file === undefined) return undefined;
+    let locked =
+      (workId === undefined ? undefined : store.workShown(workId, file.digest)) ??
+      store.shown(share, file.digest);
+    if (locked === undefined) {
+      if (!canFetch) return undefined;
+      const reply = await client.file(share, file.digest);
+      if (reply.status !== "ok") return undefined;
+      const bytes = reply.value;
+      if (bytes.byteLength !== file.bytes || sharedDigestOf(bytes) !== file.digest) {
+        return undefined;
+      }
+      locked = Buffer.from(bytes);
+      if (workId !== undefined) store.putWorkShown(workId, file.digest, locked);
+      else store.putShown(share, file.digest, locked);
+    }
+    const opened = openSharedPiece(share, shown, index, locked);
+    if (opened === undefined) return undefined;
+    pieces.push(opened);
+  }
+  const whole = Buffer.concat(pieces);
+  if (whole.byteLength !== shown.bytes || sharedDigestOf(whole) !== shown.sha256) {
+    return undefined;
+  }
+  return whole;
+}
+
+/**
+ * Exposes what a shared version shows through `CanvasEnclosedCopies` so the
+ * ordinary design-asset, font, and video resolvers draw it without touching
+ * anything local.
+ */
+export function sharedEnclosedCopies(
+  deps: SharedAssetDeps,
+  source: SharedAssetSource,
+): CanvasEnclosedCopies {
+  const byDigest = new Map<string, SharedKeptShown>();
+  for (const shown of source.shows.values()) byDigest.set(shown.sha256, shown);
+  const inFlight = new Map<string, Promise<Uint8Array | undefined>>();
+  return {
+    isFromElsewhere: true,
+    names: () => new Set(source.shows.keys()),
+    find: (name) => {
+      const shown = source.shows.get(name);
+      return shown === undefined
+        ? undefined
+        : { status: "here", sha256: shown.sha256, bytes: shown.bytes, isOfVersion: true };
+    },
+    read: async (sha256) => {
+      const shown = byDigest.get(sha256);
+      if (shown === undefined) return undefined;
+      let pending = inFlight.get(sha256);
+      if (pending === undefined) {
+        pending = readSharedShownBytes(deps, source, shown).then((buf) =>
+          buf === undefined ? undefined : new Uint8Array(buf),
+        );
+        inFlight.set(sha256, pending);
+      }
+      return await pending;
+    },
+  };
+}
+
+/** Resolves images and declared fonts for one design or image block of a shared artifact. */
+export async function resolveSharedDesignAssets(input: {
+  readonly deps: SharedAssetDeps;
+  readonly source: SharedAssetSource;
+  readonly definition: CanvasDefinition;
+  readonly canvasId: CanvasId;
+  readonly versionId: CanvasVersionId;
+  readonly blockId: CanvasBlockId;
+  readonly fontCatalog?: CanvasFontCatalogService | undefined;
+}): Promise<CanvasDesignAssetsOutcome> {
+  const { blockId, canvasId, definition, deps, fontCatalog, source, versionId } = input;
+  const found = definition.blocks.find(
+    (candidate) => String(candidate.blockId) === String(blockId),
+  );
+  const block =
+    found?.kind === "design"
+      ? found
+      : found?.kind === "image" && canvasImageBlockDrawsPicture(found)
+        ? { blockId: found.blockId, assets: canvasImageBlockAssets(found) }
+        : undefined;
+  if (block === undefined) {
+    return {
+      kind: "unavailable",
+      canvasId,
+      reason: "That design is not in this artifact version.",
+    };
+  }
+  const copies = sharedEnclosedCopies(deps, source);
+  const assets = await resolveCanvasDesignAssets(block, definition.provenance, NO_LIVE_PORTS, {
+    copies,
+  });
+  const resolvedFonts =
+    found?.kind === "design" && (found.fonts?.length ?? 0) > 0 && fontCatalog !== undefined
+      ? await fontCatalog.resolveDesignFonts({ fonts: found.fonts }, undefined, undefined, copies)
+      : undefined;
+  const baseOutcome: Extract<CanvasDesignAssetsOutcome, { readonly kind: "ready" }> = {
+    kind: "ready",
+    canvasId,
+    versionId,
+    blockId: block.blockId,
+    assets,
+  };
+  const boundedFonts = fitFontsToBudget(baseOutcome, resolvedFonts);
+  return {
+    ...baseOutcome,
+    ...(boundedFonts === undefined ? {} : { resolvedFonts: boundedFonts }),
+  };
+}
+
+/** Resolves fonts declared by a shared artifact's look from bundled and enclosed faces only. */
+export async function resolveSharedLookFonts(input: {
+  readonly deps: SharedAssetDeps;
+  readonly source: SharedAssetSource;
+  readonly definition: CanvasDefinition;
+  readonly canvasId: CanvasId;
+  readonly versionId: CanvasVersionId;
+  readonly fontCatalog?: CanvasFontCatalogService | undefined;
+}): Promise<CanvasLookFontsOutcome> {
+  const { canvasId, definition, deps, fontCatalog, source, versionId } = input;
+  const fonts = definition.designSystem?.fonts ?? [];
+  const base = { kind: "ready" as const, canvasId, versionId };
+  if (fonts.length === 0 || fontCatalog === undefined) {
+    return { ...base, resolvedFonts: [] };
+  }
+  const copies = sharedEnclosedCopies(deps, source);
+  const resolved = await fontCatalog.resolveDesignFonts({ fonts }, undefined, undefined, copies);
+  return { ...base, resolvedFonts: fitFontsToBudget(base, resolved) ?? [] };
+}
+
+/**
+ * Issues a single-use sandboxed page ticket for a running design in a shared
+ * artifact. It always runs closed in with no network, using the share's own
+ * enclosed images and fonts.
+ */
+export async function issueSharedDesignRunTicket(input: {
+  readonly deps: SharedAssetDeps;
+  readonly source: SharedAssetSource;
+  readonly definition: CanvasDefinition;
+  readonly canvasId: CanvasId;
+  readonly versionId: CanvasVersionId;
+  readonly blockId: CanvasBlockId;
+  readonly frameId?: string | undefined;
+  readonly frameTheme?: CanvasFrameTheme | undefined;
+  readonly fontCatalog?: CanvasFontCatalogService | undefined;
+  readonly tickets?: CanvasDesignRunTickets | undefined;
+}): Promise<CanvasDesignRunOutcome> {
+  const {
+    blockId,
+    canvasId,
+    definition,
+    deps,
+    fontCatalog,
+    frameId,
+    frameTheme,
+    source,
+    tickets,
+    versionId,
+  } = input;
+  const unavailable = (reason: string): CanvasDesignRunOutcome => ({
+    kind: "unavailable",
+    canvasId,
+    reason,
+  });
+  if (tickets === undefined) return unavailable("This host does not run prototypes.");
+  const block = definition.blocks.find(
+    (candidate): candidate is CanvasDesignBlock =>
+      candidate.kind === "design" && String(candidate.blockId) === String(blockId),
+  );
+  if (block === undefined || block.runsScript !== true) {
+    return unavailable("That prototype is not in this artifact version.");
+  }
+  const startFrameId = frameId ?? block.frames[0]?.frameId;
+  if (
+    startFrameId === undefined ||
+    !block.frames.some((frame) => String(frame.frameId) === String(startFrameId))
+  ) {
+    return unavailable("That screen is not in this prototype.");
+  }
+  const copies = sharedEnclosedCopies(deps, source);
+  const sharedAssets: ReadonlyArray<CanvasDesignAssetResolution> =
+    (block.assets?.length ?? 0) === 0
+      ? []
+      : await resolveCanvasDesignAssets(block, definition.provenance, NO_LIVE_PORTS, { copies });
+  const runTheme = canvasLookFrameTheme(definition.designSystem) ?? frameTheme;
+  const fontTarget = runTheme === undefined ? block : { ...block, frameTheme: runTheme };
+  const sharedFonts =
+    fontCatalog !== undefined &&
+    ((block.fonts?.length ?? 0) > 0 || referencedBundledDesignFonts(fontTarget).length > 0)
+      ? await fontCatalog.resolveDesignFonts(fontTarget, undefined, undefined, copies)
+      : [];
+  const ticket = tickets.issue({
+    canvasId,
+    versionId,
+    blockId: block.blockId,
+    startFrameId: String(startFrameId),
+    ...(frameId === undefined ? {} : { soleFrame: true as const }),
+    block,
+    sharedAssets,
+    sharedFonts,
+    ...(block.data === undefined ? {} : { data: canvasDesignPageData(block, definition.blocks) }),
+    ...(runTheme === undefined ? {} : { frameTheme: runTheme }),
+  });
+  return {
+    kind: "ready",
+    canvasId,
+    versionId,
+    blockId: block.blockId,
+    page: canvasDesignPagePath(ticket),
+  };
+}
+
+/** Opens a shared video block to a verified local playback file under the share's video cache. */
+export async function readSharedVideoFile(input: {
+  readonly deps: SharedAssetDeps;
+  readonly source: SharedAssetSource;
+  readonly definition: CanvasDefinition;
+  readonly blockId: CanvasBlockId;
+}): Promise<{ readonly path: string; readonly size: number } | undefined> {
+  const { blockId, definition, deps, source } = input;
+  const block = definition.blocks.find(
+    (candidate): candidate is CanvasVideoBlock =>
+      candidate.kind === "video" && String(candidate.blockId) === String(blockId),
+  );
+  if (block === undefined) return undefined;
+  const name = canvasVideoName(String(block.generatedVideoJobId));
+  const shown = source.shows.get(name);
+  if (shown === undefined) return undefined;
+  const bytes = await readSharedShownBytes(deps, source, shown);
+  if (bytes === undefined) return undefined;
+  const folder = deps.store.videoCacheFolder(source.share);
+  const path = join(folder, shown.sha256);
+  const temp = `${path}.new`;
+  writeFileSync(temp, bytes, { mode: 0o600 });
+  renameSync(temp, path);
+  return { path, size: bytes.byteLength };
+}
+
+/** Copies every shown picture, video, and font into the person's own enclosure store for Keep a copy. */
+export async function copySharedEnclosuresToLocal(input: {
+  readonly deps: SharedAssetDeps;
+  readonly source: SharedAssetSource;
+  readonly targetCanvasId: string;
+  readonly targetVersionId: string;
+  readonly madeAt: number;
+  readonly enclosures: CanvasEnclosureStore;
+}): Promise<void> {
+  const { deps, enclosures, madeAt, source, targetCanvasId, targetVersionId } = input;
+  const things: LibraryThing[] = [];
+  for (const [name, shown] of source.shows) {
+    const bytes = await readSharedShownBytes(deps, source, shown);
+    if (bytes === undefined) continue;
+    const kept = enclosures.keepBytes(targetCanvasId, bytes);
+    if (kept !== undefined) things.push({ name, sha256: kept.sha256, bytes: kept.bytes });
+  }
+  const version = { canvasId: targetCanvasId, versionId: targetVersionId, madeAt };
+  enclosures.wereMade([version]);
+  enclosures.tell(version, things, CANVAS_SHOWN_BY.here, { isAll: true });
+}
+
+function fitFontsToBudget(
+  baseOutcome: object,
+  resolvedFonts: ReadonlyArray<CanvasDesignFontFaceResolution> | undefined,
+): ReadonlyArray<CanvasDesignFontFaceResolution> | undefined {
+  if (resolvedFonts === undefined || resolvedFonts.length === 0) return undefined;
+  const baseBytes = Buffer.byteLength(JSON.stringify(baseOutcome), "utf8");
+  let spent = baseBytes + Buffer.byteLength(',"resolvedFonts":[]', "utf8");
+  const kept: CanvasDesignFontFaceResolution[] = [];
+  const omittedFamilies = new Set<string>();
+  for (const face of resolvedFonts) {
+    const faceBytes = Buffer.byteLength(JSON.stringify(face), "utf8") + (kept.length > 0 ? 1 : 0);
+    if (spent + faceBytes <= DESIGN_ASSETS_RESPONSE_MAX_BYTES) {
+      spent += faceBytes;
+      kept.push(face);
+      continue;
+    }
+    if (face.status === "resolved" && !omittedFamilies.has(face.family)) {
+      const unavailable: CanvasDesignFontFaceResolution = {
+        family: face.family,
+        status: "unavailable",
+        reason: "design-budget",
+      };
+      const unavailableBytes =
+        Buffer.byteLength(JSON.stringify(unavailable), "utf8") + (kept.length > 0 ? 1 : 0);
+      if (spent + unavailableBytes <= DESIGN_ASSETS_RESPONSE_MAX_BYTES) {
+        spent += unavailableBytes;
+        kept.push(unavailable);
+        omittedFamilies.add(face.family);
+      }
+    }
+  }
+  return kept.length === 0 ? undefined : kept;
+}

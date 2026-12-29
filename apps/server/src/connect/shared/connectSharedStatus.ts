@@ -10,6 +10,7 @@ import type {
   ConnectSharedHostRefusalKind,
   ConnectSharedHostStanding,
   ConnectSharedHostStatus,
+  ConnectSharedHostWork,
 } from "@octant/contracts/connect-shared-host";
 import type {
   ConnectShareHead,
@@ -20,11 +21,12 @@ import type { UtcTimestamp } from "@octant/contracts/events";
 import { ConnectName, type ConnectEntryId } from "@octant/contracts/octant-connect";
 import { SHARED_OWNER, sharedBookUse } from "@octant/domain/connect-shared-book";
 import { Schema } from "effect";
-import type { SharedComputer } from "./connectSharedComputer";
+import { SHARED_END_COUNTS_MS, type SharedComputer } from "./connectSharedComputer";
+import type { SharedGuest } from "./connectSharedGuest";
 import type { SharedHomeLook } from "./connectSharedHome";
 import type { SharedInvitations } from "./connectSharedInvitations";
 import { SharedPeople } from "./connectSharedPeople";
-import type { KeptShare } from "./connectSharedStore";
+import type { KeptShare, SharedStore } from "./connectSharedStore";
 import type { SharedStop, SharedSync, SharedTrouble } from "./connectSharedSync";
 
 const isName = Schema.is(ConnectName);
@@ -40,7 +42,9 @@ export interface SharedStatusGiven {
   readonly now: number;
   readonly open:
     | {
+        readonly store: SharedStore;
         readonly computer: SharedComputer;
+        readonly guest: SharedGuest;
         readonly sync: SharedSync;
         readonly invitations: SharedInvitations;
         readonly people: SharedPeople;
@@ -107,6 +111,8 @@ export function sharedHostStatus(given: SharedStatusGiven): ConnectSharedHostSta
   const strangers = (open?.computer.strangers(open.sync.cards) ?? []).flatMap(
     (member) => given.entryOf(member) ?? [],
   );
+  const reportTo = state?.reportTo;
+  const work = open === undefined ? [] : workOf(open.store, given.now);
   return {
     ...(address === undefined ? {} : { address }),
     ...(why === undefined ? {} : { problem: why }),
@@ -116,10 +122,12 @@ export function sharedHostStatus(given: SharedStatusGiven): ConnectSharedHostSta
     ...(isName(name) ? { name } : {}),
     ...(card === undefined ? {} : { card }),
     ...(strangers.length === 0 ? {} : { strangers }),
+    ...(reportTo === undefined ? {} : { reportTo }),
     own: open === undefined ? [] : own.flatMap((each) => ownOf(open, each, given)),
     others: open === undefined ? [] : others.flatMap((each) => otherOf(open, each, given)),
     asks: open === undefined ? [] : asksOf(open),
     asked: askedOf(given),
+    ...(work.length === 0 ? {} : { work }),
   };
 }
 
@@ -259,7 +267,7 @@ function otherOf(
   seen: ShareSeen,
   given: SharedStatusGiven,
 ): ReadonlyArray<ConnectSharedHostOther> {
-  const { computer, people } = open;
+  const { computer, guest, people } = open;
   const { kept, person, share } = seen;
   const trouble = troubleOf(open, seen, given);
   if (kept === undefined) {
@@ -270,20 +278,43 @@ function otherOf(
   const may = kept.book.people[person]?.may;
   if (may === undefined || may === "own") return [];
   const isLater = computer.standing(kept).standing.kind === "later";
+  const problem = guest.problemOf(share);
   const standing = trouble ??
     (computer.hasPresentKey(kept) ? undefined : { kind: "no-key" as const }) ??
     (isLater ? { kind: "later" as const } : undefined) ??
+    (problem === undefined ? undefined : { kind: "refused" as const, why: problem }) ??
     waitingOf(open, share) ?? { kind: "in-step" as const };
+  const draft = kept.guest?.draft;
+  const both = kept.guest?.both;
+  const title = draft?.artifact.title ?? textOf(computer, kept)?.artifact.title;
   return [
     {
       share,
-      ...titled(textOf(computer, kept)?.artifact.title),
+      ...titled(title),
       from: people.who(kept, SHARED_OWNER),
       may,
-      ...changedAt(kept),
+      ...(draft !== undefined ? { changedAt: timeOf(draft.last) } : changedAt(kept)),
       standing,
+      ...(draft === undefined ? {} : { unsent: true as const }),
+      ...(both === undefined ? {} : { both: both as NonNullable<ConnectSharedHostOther["both"]> }),
+      ...(sharedBookUse(kept.book, person) >= NEARLY_FULL ? { isNearlyFull: true as const } : {}),
     },
   ];
+}
+
+function workOf(store: SharedStore, now: number): ReadonlyArray<ConnectSharedHostWork> {
+  return [...store.works.values()]
+    .filter((work) => now - Date.parse(work.keptAt) < SHARED_END_COUNTS_MS)
+    .toSorted((one, other) => Date.parse(other.writtenAt) - Date.parse(one.writtenAt))
+    .map((work) => ({
+      workId: work.workId,
+      share: work.share as ConnectSharedHostWork["share"],
+      kind: work.kind,
+      title: work.title.slice(0, TITLE_MOST),
+      ...(work.from === undefined ? {} : { from: work.from as ConnectSharedHostWork["from"] }),
+      writtenAt: work.writtenAt as UtcTimestamp,
+      keptUntil: timeOf(Date.parse(work.keptAt) + SHARED_END_COUNTS_MS),
+    }));
 }
 
 function textOf(computer: SharedComputer, kept: KeptShare) {

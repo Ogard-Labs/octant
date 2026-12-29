@@ -4,8 +4,13 @@
 // what counts. docs/design/connect-shared-artifacts.md, "What a computer
 // keeps", owns the rules.
 
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ConnectSharedFile } from "@octant/contracts/connect-shared";
+import type {
+  ConnectSharedArtifact,
+  ConnectSharedShown,
+} from "@octant/contracts/connect-shared-version";
 import type { SharedBook } from "@octant/domain/connect-shared-book";
 import { openSqlite, type SqliteConnection } from "../../persistence/sqlitePort";
 import { ConnectKept } from "../connectKept";
@@ -48,6 +53,56 @@ export interface SharedBoth {
   readonly isAside?: true;
 }
 
+/** What a kept version shows, with the piece files that lock it. */
+export interface SharedKeptShown extends ConnectSharedShown {
+  readonly files: ReadonlyArray<ConnectSharedFile>;
+}
+
+/** Local edits by a guest that have not gone to the service yet. */
+export interface SharedGuestDraft {
+  /** Monotonic local revision so the UI sees every edit immediately. */
+  readonly revision: number;
+  /** Monotonic synthetic Canvas sequence for consecutive local edits before sending. */
+  readonly sequence: number;
+  /** The book entry digest that `base` came from (or empty if begun from scratch). */
+  readonly baseEntry: string;
+  readonly base: ConnectSharedArtifact;
+  readonly artifact: ConnectSharedArtifact;
+  readonly shows: ReadonlyArray<SharedKeptShown>;
+  readonly since: number;
+  readonly last: number;
+}
+
+/** The last version this computer sent as a guest in a share. */
+export interface SharedGuestLastSent {
+  readonly entry: string;
+  readonly place: number;
+  readonly at: string;
+  readonly artifact: ConnectSharedArtifact;
+  readonly shows: ReadonlyArray<SharedKeptShown>;
+}
+
+/** What this computer keeps for a guest's editing in a share. */
+export interface SharedGuestKept {
+  readonly draft?: SharedGuestDraft;
+  readonly lastSent?: SharedGuestLastSent;
+  /** What the last concurrent merge left for the person to look at. */
+  readonly both?: SharedBoth;
+}
+
+/** What a person wrote on this computer, kept for 30 days after a share ended or moved on. */
+export interface SharedKeptWork {
+  readonly workId: string;
+  readonly share: string;
+  readonly kind: "unsent" | "sent" | "merge-aside" | "close-unkept";
+  readonly title: string;
+  readonly from?: { readonly name?: string | undefined; readonly address?: string | undefined };
+  readonly writtenAt: string;
+  readonly keptAt: string;
+  readonly artifact: ConnectSharedArtifact;
+  readonly shows: ReadonlyArray<SharedKeptShown>;
+}
+
 export interface KeptShare {
   readonly book: SharedBook;
   /** What each key shows of itself, by its number, while something is locked with it. */
@@ -64,6 +119,7 @@ export interface KeptShare {
   /** The numbers of those whose computers sealed something else than the key that the book means. */
   readonly sealedWrong?: ReadonlyArray<number>;
   readonly home?: SharedHomeKept;
+  readonly guest?: SharedGuestKept;
 }
 
 const SCHEMA = `
@@ -75,12 +131,23 @@ const SCHEMA = `
     data BLOB NOT NULL,
     PRIMARY KEY (share, digest)
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS work (work_id TEXT PRIMARY KEY, kept TEXT NOT NULL) STRICT;
 `;
+
+const SHARE_ID = /^[0-9a-f]{32}$/;
+const DIGEST = /^[0-9a-f]{64}$/;
+const WORK_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+function assertToken(pattern: RegExp, value: string, label: string): string {
+  if (!pattern.test(value)) throw new Error(`Invalid ${label}.`);
+  return value;
+}
 
 export class SharedStore {
   readonly #folder: string;
   readonly #database: SqliteConnection;
   readonly #shares: Map<string, KeptShare>;
+  readonly #works: Map<string, SharedKeptWork>;
   /** What goes on between runs, each by a name of its own, and keys. */
   readonly kept: ConnectKept;
 
@@ -95,9 +162,14 @@ export class SharedStore {
       readonly kept: string;
     }>;
     this.#shares = new Map(rows.map(({ kept, share }) => [share, JSON.parse(kept)]));
+    const workRows = this.#database
+      .prepare("SELECT work_id, kept FROM work")
+      .all() as ReadonlyArray<{ readonly work_id: string; readonly kept: string }>;
+    this.#works = new Map(workRows.map(({ kept, work_id }) => [work_id, JSON.parse(kept)]));
   }
 
   close(): void {
+    this.clearVideoCache();
     this.#database.close();
   }
 
@@ -135,6 +207,7 @@ export class SharedStore {
     this.kept.forgetSecrets(sharedKeysAt(share));
     this.kept.forgetSecrets(sharedBringsAt(share));
     this.#dropShown(share, except);
+    this.clearVideoCache(share);
   }
 
   // The versions, each as its locked file came.
@@ -174,7 +247,7 @@ export class SharedStore {
   // What versions show: each piece as its locked file came.
 
   #shownIn(share: string): string {
-    return join(this.#folder, "shown", share);
+    return join(this.#folder, "shown", assertToken(SHARE_ID, share, "share"));
   }
 
   /** The names of the files that are here, each by its digest. */
@@ -187,12 +260,110 @@ export class SharedStore {
     }
   }
 
+  hasShown(share: string, digest: string): boolean {
+    if (!SHARE_ID.test(share) || !DIGEST.test(digest)) return false;
+    return existsSync(join(this.#shownIn(share), digest));
+  }
+
+  shown(share: string, digest: string): Buffer | undefined {
+    if (!SHARE_ID.test(share) || !DIGEST.test(digest)) return undefined;
+    try {
+      return readFileSync(join(this.#shownIn(share), digest));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    }
+  }
+
+  putShown(share: string, digest: string, data: Uint8Array): void {
+    const folder = this.#shownIn(share);
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    writeFileSync(join(folder, assertToken(DIGEST, digest, "digest")), data, { mode: 0o600 });
+  }
+
+  /** Drops any shown piece of a share that no kept version needs any more. */
+  keepShown(share: string, digests: ReadonlySet<string>): void {
+    this.#dropShown(share, digests);
+  }
+
   #dropShown(share: string, except: ReadonlySet<string>): void {
+    if (!SHARE_ID.test(share)) return;
     const folder = this.#shownIn(share);
     if (except.size === 0) return rmSync(folder, { recursive: true, force: true });
     for (const digest of this.#shown(share)) {
       if (!except.has(digest)) rmSync(join(folder, digest), { force: true });
     }
+  }
+
+  // What was written here, kept for 30 days after a share ended or moved on.
+
+  get works(): ReadonlyMap<string, SharedKeptWork> {
+    return this.#works;
+  }
+
+  work(workId: string): SharedKeptWork | undefined {
+    return this.#works.get(workId);
+  }
+
+  putWork(kept: SharedKeptWork): void {
+    assertToken(WORK_ID, kept.workId, "workId");
+    this.#database
+      .prepare("INSERT INTO work VALUES (?, ?) ON CONFLICT DO UPDATE SET kept = excluded.kept")
+      .run(kept.workId, JSON.stringify(kept));
+    this.#works.set(kept.workId, kept);
+  }
+
+  deleteWork(workId: string): void {
+    if (!WORK_ID.test(workId)) return;
+    this.#database.prepare("DELETE FROM work WHERE work_id = ?").run(workId);
+    this.#works.delete(workId);
+    rmSync(this.#workShownIn(workId), { recursive: true, force: true });
+  }
+
+  #workShownIn(workId: string): string {
+    return join(this.#folder, "work-shown", assertToken(WORK_ID, workId, "workId"));
+  }
+
+  workShown(workId: string, digest: string): Buffer | undefined {
+    if (!WORK_ID.test(workId) || !DIGEST.test(digest)) return undefined;
+    try {
+      return readFileSync(join(this.#workShownIn(workId), digest));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    }
+  }
+
+  putWorkShown(workId: string, digest: string, data: Uint8Array): void {
+    const folder = this.#workShownIn(workId);
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    writeFileSync(join(folder, assertToken(DIGEST, digest, "digest")), data, { mode: 0o600 });
+  }
+
+  /** Preserves any already-fetched locked pieces for a kept work item before the share empties. */
+  copyShownToWork(share: string, workId: string, digests: Iterable<string>): void {
+    for (const digest of digests) {
+      const data = this.shown(share, digest);
+      if (data !== undefined) this.putWorkShown(workId, digest, data);
+    }
+  }
+
+  /** Folder for decrypted video files served to this computer's own windows. */
+  videoCacheFolder(share?: string): string {
+    const base = join(this.#folder, "video-cache");
+    const folder = share === undefined ? base : join(base, assertToken(SHARE_ID, share, "share"));
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    return folder;
+  }
+
+  clearVideoCache(share?: string): void {
+    const base = join(this.#folder, "video-cache");
+    if (share === undefined) {
+      rmSync(base, { recursive: true, force: true });
+      return;
+    }
+    if (!SHARE_ID.test(share)) return;
+    rmSync(join(base, share), { recursive: true, force: true });
   }
 }
 

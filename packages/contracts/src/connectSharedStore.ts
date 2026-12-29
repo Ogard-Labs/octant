@@ -132,6 +132,8 @@ export const ConnectShares = Schema.Struct({
   rules: PositiveInt,
   /** Whether the operator lets shares, people and versions in. Reading and ending go on without. */
   takes: Schema.Boolean,
+  /** Whom to write to about misuse, where the operator set it. */
+  reportTo: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500))),
   /** What the person keeps here in all, with what others wrote in their shares. */
   space: Schema.Struct({ bytes: NonNegativeInt, mostBytes: NonNegativeInt }),
   /** With how many others the person shares, and the most where there is one. */

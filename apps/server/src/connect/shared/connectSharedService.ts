@@ -8,17 +8,37 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { CanvasVersion } from "@octant/contracts";
+import type {
+  CanvasDesignAssetsOutcome,
+  CanvasDesignRunOutcome,
+  CanvasVersion,
+  CanvasVideoTicketOutcome,
+  WindowId,
+} from "@octant/contracts";
+import type { CanvasLookFontsOutcome } from "@octant/contracts/canvas-look-fonts";
 import type {
   ConnectSharedHostAnswer,
   ConnectSharedHostCommand,
   ConnectSharedHostPreview,
   ConnectSharedHostRefusalKind,
   ConnectSharedHostStatus,
+  ConnectSharedPageDesignAssetsRequest,
+  ConnectSharedPageDesignRunRequest,
+  ConnectSharedPageEditAnswer,
+  ConnectSharedPageEditCommand,
+  ConnectSharedPageGetAnswer,
+  ConnectSharedPageHistoryAnswer,
+  ConnectSharedPageLookFontsRequest,
+  ConnectSharedPageTarget,
+  ConnectSharedPageVideoTicketRequest,
 } from "@octant/contracts/connect-shared-host";
 import type { ConnectShares } from "@octant/contracts/connect-shared-store";
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
 import { connectSharedDeparture } from "@octant/domain/connect-shared-artifact";
+import { SHARED_OWNER } from "@octant/domain/connect-shared-book";
+import type { CanvasDesignRunTickets } from "../../canvas/canvasDesignPage";
+import type { CanvasFontCatalogService } from "../../canvas/canvasFontCatalogService";
+import type { ClientPrincipal } from "../../clientPrincipal";
 import { publicKeyFingerprint } from "../../hub/hubCrypto";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import type { ConnectAsk } from "../connectAsker";
@@ -30,6 +50,7 @@ import { LibraryVault } from "../library/connectLibraryVault";
 import type { SharedArtifacts, SharedOwnArtifact } from "./connectSharedArtifacts";
 import { ConnectSharedClient } from "./connectSharedClient";
 import { SharedComputer } from "./connectSharedComputer";
+import { sharedCanvasIdOf, SharedGuest, type SharedGuestOptions } from "./connectSharedGuest";
 import {
   isMadeHere,
   SharedHome,
@@ -66,11 +87,17 @@ export interface ConnectSharedServiceOptions {
   readonly patienceMs?: number;
   /** and a clock that runs ahead for when a version goes. */
   readonly goesAt?: () => number;
+  /** For rendering shared artifacts on their own page and keeping standalone copies. */
+  readonly fontCatalog?: CanvasFontCatalogService | undefined;
+  readonly designRunTickets?: CanvasDesignRunTickets | undefined;
+  readonly issueVideoClipTicket?: SharedGuestOptions["issueVideoClipTicket"];
+  readonly createCopy?: SharedGuestOptions["createCopy"];
 }
 
 interface Engine {
   readonly client: ConnectSharedClient;
   readonly computer: SharedComputer;
+  readonly guest: SharedGuest;
   readonly home: SharedHome;
   readonly invitations: SharedInvitations;
   readonly people: SharedPeople;
@@ -249,6 +276,7 @@ export class ConnectSharedService {
     const { publicKey, sign } = host.identity();
     const member = publicKeyFingerprint(publicKey);
     const computer = new SharedComputer({ store, vault, sign, now });
+    let guestRef: SharedGuest | undefined;
     const sync = new SharedSync({
       computer,
       client,
@@ -256,7 +284,7 @@ export class ConnectSharedService {
       circleIsNewer: host.circleIsNewer,
       member: () => member,
       knows: () => [...host.matched(), ...this.#options.knows()],
-      shown: () => new Set(),
+      shown: (share) => guestRef?.shownDigests(share) ?? new Set(),
       needs: (share) => home.isWaiting(share),
       now,
     });
@@ -280,8 +308,23 @@ export class ConnectSharedService {
       vault,
     });
     const people = new SharedPeople({ computer, sync });
+    const guest = new SharedGuest({
+      store,
+      computer,
+      client,
+      sync,
+      people,
+      now,
+      goesAt: this.#goesAt,
+      fontCatalog: this.#options.fontCatalog,
+      designRunTickets: this.#options.designRunTickets,
+      issueVideoClipTicket: this.#options.issueVideoClipTicket,
+      enclosures: enclosures.store,
+      createCopy: this.#options.createCopy,
+    });
+    guestRef = guest;
     looks.clear();
-    opened.engine = { client, computer, home, invitations, people, sync };
+    opened.engine = { client, computer, guest, home, invitations, people, sync };
     return opened.engine;
   }
 
@@ -380,7 +423,7 @@ export class ConnectSharedService {
   }
 
   async #readWith(
-    { home, invitations, sync }: Engine,
+    { guest, home, invitations, sync }: Engine,
     begins: boolean,
   ): Promise<ConnectHostRefusalKind | undefined> {
     const refusal = await sync.read({ begins });
@@ -390,6 +433,7 @@ export class ConnectSharedService {
     if (typeof stop === "string") return stop;
     if (stop !== undefined && isSharedStopOfAll(stop)) return stop.kind;
     home.find();
+    guest.reconcile();
     return undefined;
   }
 
@@ -409,7 +453,7 @@ export class ConnectSharedService {
   /** What was looked after longest ago goes first, and whatever waits meanwhile comes before the rest. */
   async #send(ready: Ready): Promise<void> {
     const { engine, opened } = ready;
-    const { computer, sync } = engine;
+    const { computer, guest, sync } = engine;
     const at = (share: string): number => opened.looks.get(share)?.at ?? 0;
     const shares = [...computer.shares.values()]
       .filter((kept) => this.#isToTend(ready, kept))
@@ -425,7 +469,32 @@ export class ConnectSharedService {
       await turnOver();
       if (this.#turns.isWaitedFor && share !== shares.at(-1)) return this.#take("send");
     }
+    // Send any pending guest edits on cadence as well.
+    const guestShares = [...computer.shares.values()]
+      .filter((kept) => kept.guest?.draft !== undefined && kept.end === undefined)
+      .map(({ book }) => book.share);
+    for (const share of guestShares) {
+      const outcome = await guest.tend(
+        share,
+        () => !this.#turns.isWaitedFor && this.#isStill(opened),
+      );
+      if (!this.#isStill(opened)) return;
+      if (outcome.state === "waiting") {
+        this.#setDue(share, outcome.next);
+      } else if (outcome.state === "stopped") {
+        if (isSharedStopOfAll(outcome.stop)) {
+          this.#hearsNow(outcome.stop.kind);
+          return;
+        }
+        this.#setDue(share, outcome.next);
+      } else {
+        this.#setDue(share, undefined);
+      }
+      await turnOver();
+      if (this.#turns.isWaitedFor && share !== guestShares.at(-1)) return this.#take("send");
+    }
     if (!this.#isStill(opened)) return;
+    guest.reconcile();
     sync.sweep();
     for (const share of opened.looks.keys()) {
       if (computer.share(share) === undefined) opened.looks.delete(share);
@@ -570,7 +639,12 @@ export class ConnectSharedService {
       open:
         opened === undefined || engine === undefined
           ? undefined
-          : { ...engine, looks: opened.looks, titleOf: this.#options.artifacts.title },
+          : {
+              ...engine,
+              store: opened.store,
+              looks: opened.looks,
+              titleOf: this.#options.artifacts.title,
+            },
       entryOf: (member) => this.#host?.entryOf(member),
     });
   }
@@ -629,7 +703,181 @@ export class ConnectSharedService {
         return await this.#ask(command);
       case "leave":
         return await this.#change((engine) => leaveShares(engine, command));
+      case "begin-anew":
+        return await this.#beginAnew(command.shares);
+      case "keep-copy":
+        return await this.#keepCopy(command.from);
+      case "discard-work":
+        return this.#discardWork(command.workId);
+      case "close-preview":
+        return await this.#closePreview(command.share);
     }
+  }
+
+  // Reading and editing a shared artifact on its own page.
+
+  async pageGet(target: ConnectSharedPageTarget): Promise<ConnectSharedPageGetAnswer> {
+    const ready = await this.#turns.inTime("shares-busy" as const, () => this.#ensureOpen());
+    if (typeof ready !== "object") {
+      const canvasId =
+        target.kind === "share" ? sharedCanvasIdOf(target.share) : sharedCanvasIdOf(target.workId);
+      return {
+        outcome: {
+          kind: "unavailable",
+          canvasId,
+          reason: "Sign in to Octant Connect to open shared artifacts.",
+        },
+      };
+    }
+    return await this.#turns
+      .inTime("shares-busy" as const, async () => {
+        return await ready.engine.guest.get(target);
+      })
+      .then((answer) =>
+        typeof answer === "string"
+          ? {
+              outcome: {
+                kind: "unavailable",
+                canvasId:
+                  target.kind === "share"
+                    ? sharedCanvasIdOf(target.share)
+                    : sharedCanvasIdOf(target.workId),
+                reason: "Octant is busy with another sharing request. Try again in a moment.",
+              },
+            }
+          : answer,
+      );
+  }
+
+  async pageHistory(share: string): Promise<ConnectSharedPageHistoryAnswer> {
+    const canvasId = sharedCanvasIdOf(share);
+    const unavailable: ConnectSharedPageHistoryAnswer = {
+      outcome: { kind: "unavailable", canvasId, reason: "This shared artifact is unavailable." },
+      isCapped: false,
+      passedOver: [],
+      authors: {},
+    };
+    const answer = await this.#turns.inTime("shares-busy" as const, async () => {
+      const ready = await this.#ensureOpen();
+      if (typeof ready !== "object") return unavailable;
+      return await ready.engine.guest.history(share);
+    });
+    return typeof answer === "string" ? unavailable : answer;
+  }
+
+  async pageDesignAssets(
+    request: ConnectSharedPageDesignAssetsRequest,
+  ): Promise<CanvasDesignAssetsOutcome> {
+    const canvasId =
+      request.target.kind === "share"
+        ? sharedCanvasIdOf(request.target.share)
+        : sharedCanvasIdOf(request.target.workId);
+    const answer = await this.#turns.inTime("shares-busy" as const, async () => {
+      const ready = await this.#ensureOpen();
+      if (typeof ready !== "object") {
+        return { kind: "unavailable" as const, canvasId, reason: "Shared artifact unavailable." };
+      }
+      return await ready.engine.guest.designAssets(request);
+    });
+    return typeof answer === "string"
+      ? { kind: "unavailable", canvasId, reason: "Octant is busy. Try again in a moment." }
+      : answer;
+  }
+
+  async pageLookFonts(request: ConnectSharedPageLookFontsRequest): Promise<CanvasLookFontsOutcome> {
+    const canvasId =
+      request.target.kind === "share"
+        ? sharedCanvasIdOf(request.target.share)
+        : sharedCanvasIdOf(request.target.workId);
+    const answer = await this.#turns.inTime("shares-busy" as const, async () => {
+      const ready = await this.#ensureOpen();
+      if (typeof ready !== "object") {
+        return { kind: "unavailable" as const, canvasId, reason: "Shared artifact unavailable." };
+      }
+      return await ready.engine.guest.lookFonts(request);
+    });
+    return typeof answer === "string"
+      ? { kind: "unavailable", canvasId, reason: "Octant is busy. Try again in a moment." }
+      : answer;
+  }
+
+  async pageDesignRun(request: ConnectSharedPageDesignRunRequest): Promise<CanvasDesignRunOutcome> {
+    const canvasId =
+      request.target.kind === "share"
+        ? sharedCanvasIdOf(request.target.share)
+        : sharedCanvasIdOf(request.target.workId);
+    const answer = await this.#turns.inTime("shares-busy" as const, async () => {
+      const ready = await this.#ensureOpen();
+      if (typeof ready !== "object") {
+        return { kind: "unavailable" as const, canvasId, reason: "Shared artifact unavailable." };
+      }
+      return await ready.engine.guest.designRun(request);
+    });
+    return typeof answer === "string"
+      ? { kind: "unavailable", canvasId, reason: "Octant is busy. Try again in a moment." }
+      : answer;
+  }
+
+  async pageVideoTicket(
+    request: ConnectSharedPageVideoTicketRequest,
+    holder: {
+      readonly windowId: WindowId;
+      readonly principal: ClientPrincipal;
+      readonly sessionNow?: () => number;
+    },
+  ): Promise<CanvasVideoTicketOutcome> {
+    const canvasId =
+      request.target.kind === "share"
+        ? sharedCanvasIdOf(request.target.share)
+        : sharedCanvasIdOf(request.target.workId);
+    const answer = await this.#turns.inTime("shares-busy" as const, async () => {
+      const ready = await this.#ensureOpen();
+      if (typeof ready !== "object") {
+        return { kind: "unavailable" as const, canvasId, reason: "Shared artifact unavailable." };
+      }
+      return await ready.engine.guest.videoTicket(request, holder);
+    });
+    return typeof answer === "string"
+      ? { kind: "unavailable", canvasId, reason: "Octant is busy. Try again in a moment." }
+      : answer;
+  }
+
+  async pageEdit(
+    share: string,
+    edit: ConnectSharedPageEditCommand,
+  ): Promise<ConnectSharedPageEditAnswer> {
+    const answer = await this.#turns.inTime("shares-busy" as const, async () => {
+      const ready = await this.#ensureOpen();
+      if (typeof ready !== "object") {
+        return {
+          kind: "denied" as const,
+          denialCode: "unavailable" as const,
+          message: "Sign in to Octant Connect to edit shared artifacts.",
+        };
+      }
+      const { dueAt, result } = await ready.engine.guest.edit(share, edit);
+      if (dueAt !== undefined) this.#setDue(share, dueAt);
+      return result;
+    });
+    const result =
+      typeof answer === "string"
+        ? {
+            kind: "denied" as const,
+            denialCode: "unavailable" as const,
+            message: "Octant is busy with another sharing request. Try again in a moment.",
+          }
+        : answer;
+    return { result, shares: this.status() };
+  }
+
+  /** Ensures the local store & engine are open without requiring a network round-trip. */
+  async #ensureOpen(): Promise<Ready | ConnectSharedHostRefusalKind | undefined> {
+    const existing = this.#readBefore();
+    if (existing !== undefined) return existing;
+    const opened = this.#open();
+    if (opened === undefined) return await this.#read({ unlessJustNow: true });
+    const engine = await this.#engine(opened);
+    return typeof engine === "string" ? engine : { opened, engine };
   }
 
   /** Changes something once all that is new was read, and reads once more so that it shows at once. */
@@ -746,12 +994,115 @@ export class ConnectSharedService {
   }
 
   #bothSeen(share: string): Outcome {
-    const computer = this.#readBefore()?.engine.computer;
-    const home = computer?.share(share)?.home;
-    if (computer === undefined || home === undefined) return {};
-    const { both: _both, ...rest } = home;
-    computer.setHome(share, rest);
+    const engine = this.#readBefore()?.engine;
+    if (engine === undefined) return {};
+    const home = engine.computer.share(share)?.home;
+    if (home !== undefined) {
+      const { both: _both, ...rest } = home;
+      engine.computer.setHome(share, rest);
+    }
+    engine.guest.markBothSeen(share);
     return {};
+  }
+
+  async #keepCopy(from: Command<"keep-copy">["from"]): Promise<Outcome> {
+    const ready = await this.#ensureOpen();
+    if (typeof ready !== "object") return ready ?? "share-over";
+    const outcome = await ready.engine.guest.keepCopy(from);
+    if (outcome.status === "refused") return outcome.kind;
+    const { canvasId, threadId, title } = outcome.copied;
+    return { copied: { canvasId, threadId, title } };
+  }
+
+  #discardWork(workId: string): Outcome {
+    const opened = this.#open();
+    if (opened === undefined) return {};
+    opened.store.deleteWork(workId);
+    return {};
+  }
+
+  async #closePreview(share: string): Promise<Outcome> {
+    await this.#read({ unlessJustNow: true });
+    const engine = this.#readBefore()?.engine;
+    const kept = engine?.computer.share(share);
+    if (engine === undefined || kept === undefined || !engine.computer.isOwnersIn(kept)) {
+      return "share-over";
+    }
+    const canvasId = kept.home?.canvasId;
+    const here = canvasId === undefined ? undefined : this.#options.artifacts.read(canvasId);
+    const mayLack = here === undefined || here.stays !== undefined;
+    if (!mayLack) return { closePreview: { mayLack: false, writers: [] } };
+    const seen = new Set<number>();
+    const writers: Array<{
+      readonly name?: string | undefined;
+      readonly address?: string | undefined;
+    }> = [];
+    for (const at of kept.book.versions) {
+      if (at.person === SHARED_OWNER || seen.has(at.person)) continue;
+      seen.add(at.person);
+      writers.push(engine.people.who(kept, at.person));
+    }
+    return {
+      closePreview: {
+        mayLack: true,
+        writers: writers as NonNullable<Done["closePreview"]>["writers"],
+      },
+    };
+  }
+
+  async #beginAnew(shares: ReadonlyArray<Share>): Promise<Outcome> {
+    const ready = await this.#read({ begins: true });
+    if (typeof ready !== "object") return ready ?? "unavailable";
+    const { engine } = ready;
+    const { computer, people, sync } = engine;
+    const results: NonNullable<Done["begunAnew"]>[number][] = [];
+    for (const oldShare of shares) {
+      const kept = computer.share(oldShare);
+      if (kept === undefined || !computer.isOwnersIn(kept)) continue;
+      const canvasId = kept.home?.canvasId;
+      if (canvasId === undefined) continue;
+      const ownerName =
+        people.who(kept, SHARED_OWNER).name ??
+        ready.opened.store.kept.read<string>(NAME) ??
+        "Owner";
+      const begun = await sync.begin({
+        canvasId,
+        name: ownerName,
+        after: { share: oldShare, place: kept.book.place, entry: kept.book.last },
+      });
+      if (begun.status !== "begun") return refusalOf(begun);
+      const nextShare = begun.share as Share;
+      computer.setHome(nextShare, { canvasId });
+      // Send the standing version first so nobody enters an empty share.
+      await engine.home.tend(nextShare);
+      if ((computer.share(nextShare)?.book.versions.length ?? 0) === 0) {
+        await endShare(engine, nextShare, "close");
+        return "shares-wait";
+      }
+      // Give the new share to every guest who is in the old one; anyone unknown to the service needs a new invitation.
+      const reinvite: Array<{
+        readonly name?: string | undefined;
+        readonly address?: string | undefined;
+      }> = [];
+      for (let person = 1; person < kept.book.people.length; person += 1) {
+        const entry = kept.book.people[person];
+        if (entry === undefined || !entry.isIn || entry.may === "own") continue;
+        const stop = await people.give(nextShare, { share: oldShare, person }, entry.may);
+        if (stop !== undefined) {
+          if (stop.status !== "not-met" && isSharedStopOfAll(stop)) return refusalOf(stop);
+          reinvite.push(people.who(kept, person));
+        }
+      }
+      await endShare(engine, oldShare, "close", nextShare);
+      results.push({
+        from: oldShare,
+        next: nextShare,
+        reinvite: reinvite as NonNullable<Done["begunAnew"]>[number]["reinvite"],
+      });
+    }
+    await this.#read();
+    this.#take("send");
+    return { begunAnew: results };
   }
 
   // Somebody else's invitation.
@@ -845,18 +1196,34 @@ function leavesOf(
  * it has none any more this computer lets go of it alone.
  */
 async function endShare(
-  { client, computer, home, sync }: Engine,
+  { client, computer, guest, home, sync }: Engine,
   share: string,
   kind: "close" | "left",
+  next?: Share,
 ): Promise<SharedStop | undefined> {
-  const says = (run: SharedRun): void => run.say({ kind });
+  const says = (run: SharedRun): void =>
+    run.say(kind === "close" && next !== undefined ? { kind: "close", next } : { kind });
   const { head, trouble } = sync.there(share);
   const kept = computer.share(share);
   if (kept?.end !== undefined) return undefined;
   const isIn = kept !== undefined && computer.personIn(kept) !== undefined;
   const isThere = trouble !== "gone" && trouble !== "over" && head?.stopped !== true;
-  // The artifact has what others wrote before they lose it.
-  if (kind === "close" && isIn) await home.take(share);
+  // The artifact has what others wrote before they lose it; if it cannot take it in, keep it for 30 days.
+  if (kind === "close" && isIn) {
+    const took = await home.take(share);
+    if (took.kind === "elsewhere" || took.kind === "stays") {
+      guest.saveCloseUnkept(share);
+    }
+  }
+  if (
+    kind === "close" &&
+    isIn &&
+    head?.held === true &&
+    head.stopped !== true &&
+    (head.place !== kept.book.place || head.last !== kept.book.last)
+  ) {
+    return await sync.closeHeld(share, head, next);
+  }
   if (isThere && isIn && trouble === undefined && (kind === "close" || head?.held !== true)) {
     return await sync.say(share, says);
   }
