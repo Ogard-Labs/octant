@@ -10,6 +10,15 @@ import { PendingRequests } from "../transcript/PendingRequests";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { ProviderQuestionCard } from "../transcript/ProviderQuestionCard";
 import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import {
+  OctantMenuItem,
+  OctantMenuPopup,
+  OctantMenuPortal,
+  OctantMenuPositioner,
+  OctantMenuRoot,
+  OctantMenuTrigger,
+} from "../ui/base/OctantMenu";
+import { PlainDictationPill } from "../voice/composerDictation";
 import type { ZenRequestRoom } from "./zenGeometry";
 import { ZenThreadElement, type ZenLiveThreadCard } from "./ZenThreadElement";
 import { entry } from "./ZenThreadPicker.test-fixture";
@@ -25,7 +34,19 @@ let longPart = 52;
 
 const isSurface = (box: HTMLElement) => box.classList.contains("zen-thread-element__surface");
 
+let desk: HTMLElement;
+/** Draws on the desk, and not over it as a dialog is. */
+const onDesk = (ui: ReactNode) =>
+  render(ui, { container: desk.appendChild(document.createElement("div")) });
+
 beforeEach(() => {
+  desk = document.body.appendChild(document.createElement("div"));
+  desk.className = "zen-surface";
+  // Nothing moves here, so a menu that closes is gone as soon as it asks.
+  Object.defineProperty(Element.prototype, "getAnimations", {
+    configurable: true,
+    value: () => [],
+  });
   takes = { ...TAKES };
   longPart = 52;
   noteWorkspaceCovered(true);
@@ -45,6 +66,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  desk.remove();
+  Reflect.deleteProperty(Element.prototype, "getAnimations");
   noteWorkspaceCovered(false);
   vi.restoreAllMocks();
 });
@@ -104,6 +127,29 @@ const signIn = (
   />
 );
 
+/** A recording that runs until it is dropped. */
+function Dictation() {
+  const [on, setOn] = useState(true);
+  if (!on) return null;
+  const idle = { refusedSends: 0, refuseSend: () => undefined };
+  return (
+    <PlainDictationPill dictation={{ ...idle, cancel: () => setOn(false), phase: "recording" }} />
+  );
+}
+
+const addMenu = (
+  <OctantMenuRoot>
+    <OctantMenuTrigger aria-label="Add">+</OctantMenuTrigger>
+    <OctantMenuPortal>
+      <OctantMenuPositioner>
+        <OctantMenuPopup>
+          <OctantMenuItem>Add a file</OctantMenuItem>
+        </OctantMenuPopup>
+      </OctantMenuPositioner>
+    </OctantMenuPortal>
+  </OctantMenuRoot>
+);
+
 function pin(
   props: ThreadProps & {
     readonly onOpenThread?: ((thread: typeof entry) => void) | undefined;
@@ -121,7 +167,7 @@ function pin(
   );
   const streaming = (ask: ReactNode) =>
     card({ status: "streaming", surface: <Thread {...props} ask={ask} /> });
-  const { container, rerender } = render(streaming(props.ask));
+  const { container, rerender } = onDesk(streaming(props.ask));
   const surface = () => container.querySelector<HTMLElement>(".zen-thread-element__surface");
   /** The thread's own view changes, and the card round it hears of it from the page alone. */
   const change = async (next: ReactNode) => {
@@ -240,6 +286,61 @@ describe("a request in a thread's card on the desk", () => {
     await waitFor(() => expect(thread.shows()).toBe("card"));
   });
 
+  it("leaves a dictation in sight wherever the caret is, and comes forward once it ends", async () => {
+    cardHeight = 300;
+    const user = userEvent.setup();
+    const thread = pin({ attached: <Dictation /> });
+    await thread.ask(command);
+    expect(thread.shows()).toBe("line composer conversation");
+    await user.click(screen.getByRole("button", { name: "Cancel dictating" }));
+    await waitFor(() => expect(thread.shows()).toBe("card"));
+  });
+
+  it.each([
+    { field: "an empty field", words: "", then: "card" },
+    { field: "a message", words: "Go on, please", then: "line composer conversation" },
+  ])("moves no open menu of $field, and goes by the field once it closes", async (row) => {
+    cardHeight = 300;
+    const user = userEvent.setup();
+    const thread = pin({ attached: addMenu });
+    await user.click(theField());
+    if (row.words !== "") await user.keyboard(row.words);
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(screen.getByRole("menu")).toHaveFocus());
+    await thread.ask(command);
+    expect(thread.shows()).toBe("line composer conversation");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(thread.surface()).toContainElement(document.activeElement as never));
+    await waitFor(() => expect(thread.shows()).toBe(row.then));
+    // The caret is where the next words are written, now or once the field is back.
+    if (row.words === "") expect(thread.surface()).toHaveFocus();
+    else expect(screen.getByRole("button", { name: "Add" })).toHaveFocus();
+  });
+
+  it("stands still under a dialog over the desk, which gives the caret back", async () => {
+    cardHeight = 300;
+    const user = userEvent.setup();
+    render(<button type="button">In a dialog</button>);
+    const dialog = screen.getByRole("button", { name: "In a dialog" });
+    const thread = pin({});
+    await user.type(theField(), "Go on, please");
+    await thread.ask(command);
+    act(() => dialog.focus());
+    expect(thread.shows()).toBe("line composer conversation");
+    act(() => theField().focus());
+    expect(thread.shows()).toBe("line composer conversation");
+    cleanup();
+
+    const empty = pin({});
+    render(<button type="button">In a dialog</button>);
+    await user.click(theField());
+    await empty.ask(command);
+    act(() => screen.getByRole("button", { name: "In a dialog" }).focus());
+    act(() => empty.surface()?.focus());
+    await empty.ask(undefined);
+    expect(theField()).toHaveFocus();
+  });
+
   it("takes the place of an empty field, where no key answers it, and gives the caret back", async () => {
     cardHeight = 300;
     const user = userEvent.setup();
@@ -287,7 +388,7 @@ describe("a request in a thread's card on the desk", () => {
   it("does not call back a person who has gone elsewhere on the desk", async () => {
     cardHeight = 300;
     const user = userEvent.setup();
-    render(<button type="button">Another card</button>);
+    onDesk(<button type="button">Another card</button>);
     const thread = pin({});
     await user.click(theField());
     await thread.ask(command);

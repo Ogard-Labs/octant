@@ -2627,7 +2627,11 @@ answers out of view. A timer too low for its keys has them beside the clock.
 
 A message is being written while the caret is in the composer and the composer
 holds something a person put there: words, a pill or an attachment. An empty field
-holds no request back (2026-12-28). The caret of a field that gives way waits on the
+holds no request back (2026-12-28). A dictation is a message being written wherever
+the caret is, because a microphone that records is never out of sight, and so is a
+composer with one of its menus open, because the menu stands on it. A menu or a
+dialog over the desk gives the caret back, so a composer that stood there as it
+opened stands there as it closes. The caret of a field that gives way waits on the
 card's own content, where a key answers nothing, sends nothing and moves nothing.
 It is in the field again when the composer is back, once the request is answered or
 folded, unless the person has gone elsewhere on the desk. A thread takes no caret as

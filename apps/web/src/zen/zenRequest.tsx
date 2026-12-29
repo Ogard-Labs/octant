@@ -105,13 +105,20 @@ export function ZenRequestLine({
   );
 }
 
+/** A dictation under way, and a control of the composer whose menu is open. */
+const IN_USE = ".dictation-pill, [aria-haspopup][aria-expanded='true']";
+
 /**
  * A message is being written while the caret is in the composer and the composer
  * holds what a person put there: words or a pill in its field, or a file or a
- * selection above it. An empty field holds no request back.
+ * selection above it. An empty field holds no request back. Wherever the caret
+ * is, a microphone that records is never out of sight, and a menu stands on the
+ * control that opened it.
  */
 function isBeingWritten(composer: Element | null): boolean {
-  if (composer?.contains(document.activeElement) !== true) return false;
+  if (composer === null) return false;
+  if (composer.querySelector(IN_USE) !== null) return true;
+  if (!composer.contains(document.activeElement)) return false;
   const words = composer.querySelector(".composer-input")?.textContent?.trim() ?? "";
   return words !== "" || composer.querySelector(".chip") !== null;
 }
@@ -155,6 +162,7 @@ function watchRequest(
   surface: HTMLElement,
   report: (request: WaitingRequest | undefined) => void,
 ): () => void {
+  const desk = surface.closest(".zen-surface") ?? document.body;
   const used = new WeakSet<HTMLElement>();
   let card: HTMLElement | undefined;
   let stack: Element | null = null;
@@ -202,42 +210,51 @@ function watchRequest(
     }
     read();
   };
+  /**
+   * The composer the request made room for is left: the message was sent or
+   * taken out, the dictation ended, or the caret is elsewhere on the desk. Not
+   * by a press on the request's line, which opens the thread, so the line stands
+   * still for it, nor for a menu or a dialog over the desk, which gives the
+   * caret back.
+   */
+  const isLeft = (caret: EventTarget | null) => {
+    if (!written || isBeingWritten(composer)) return false;
+    if (!(caret instanceof Node) || caret === document.body) return true;
+    return composer?.contains(caret) === true || (desk.contains(caret) && !surface.contains(caret));
+  };
   // The thread's view is read after the card is drawn, and its stack comes with it.
   const around = new MutationObserver(() => {
     if (stack?.isConnected !== true) flushSync(findStack);
-    // The message the request waited for was sent, or taken out again.
-    else if (written && composer?.contains(document.activeElement) && !isBeingWritten(composer))
-      flushSync(read);
+    else if (isLeft(document.activeElement)) flushSync(read);
   });
   const use = (event: Event) => {
     const target = event.target instanceof Element ? event.target.closest(".ask-card") : null;
     if (target instanceof HTMLElement) used.add(target);
   };
-  // The request waited for the message being written to be left. A press on the
-  // line opens the thread, so the line stands still for it.
-  const leave = ({ relatedTarget, target }: FocusEvent) => {
-    const stays = relatedTarget instanceof Node && surface.contains(relatedTarget);
-    if (!stays && target instanceof Node && composer?.contains(target) === true) read();
+  const toNothing = ({ relatedTarget }: FocusEvent) => {
+    if (relatedTarget === null && isLeft(null)) read();
   };
-  // Whoever has gone elsewhere on the desk is not called back to the field.
-  const goElsewhere = ({ target }: FocusEvent) => {
-    if (target instanceof Node && !surface.contains(target)) surface.removeAttribute("tabindex");
+  const toCaret = ({ target }: FocusEvent) => {
+    // Whoever has gone elsewhere on the desk is not called back to the field.
+    const elsewhere = target instanceof Node && desk.contains(target) && !surface.contains(target);
+    if (elsewhere) surface.removeAttribute("tabindex");
+    if (isLeft(target)) read();
   };
 
   findStack();
-  around.observe(surface, { childList: true, subtree: true });
+  around.observe(surface, { attributeFilter: ["aria-expanded"], childList: true, subtree: true });
   sizes?.observe(surface);
   for (const type of ["pointerdown", "keydown"]) surface.addEventListener(type, use, true);
-  surface.addEventListener("focusout", leave);
-  document.addEventListener("focusin", goElsewhere);
+  surface.addEventListener("focusout", toNothing);
+  document.addEventListener("focusin", toCaret);
   return () => {
     stopFade?.();
     around.disconnect();
     inside.disconnect();
     sizes?.disconnect();
     for (const type of ["pointerdown", "keydown"]) surface.removeEventListener(type, use, true);
-    surface.removeEventListener("focusout", leave);
-    document.removeEventListener("focusin", goElsewhere);
+    surface.removeEventListener("focusout", toNothing);
+    document.removeEventListener("focusin", toCaret);
   };
 }
 
