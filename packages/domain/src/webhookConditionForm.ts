@@ -250,18 +250,41 @@ export function webhookConditionHint(
     : undefined;
 }
 
-/** What stops a form from being saved, each condition named by where its row stands. */
-export function webhookConditionIssues(
+/** The conditions the person changed and has not finished, by where their rows stand. */
+function unfinishedConditions(
   form: WebhookConditionForm,
-  say: Say = inEnglish,
-): ReadonlyArray<string> {
+  say: Say,
+): ReadonlyArray<{ readonly id: string; readonly position: number; readonly text: string }> {
   if (form.kind !== "integration-event" || form.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID)
     return [];
   return webhookConditionRows(form).flatMap(({ id, edit }, index) => {
     if (!Object.hasOwn(form.conditionEdits, id)) return [];
     const problem = webhookConditionProblem(edit, say);
-    return problem === undefined ? [] : [say`Condition ${index + 1}: ${problem.text}`];
+    return problem === undefined ? [] : [{ id, position: index + 1, text: problem.text }];
   });
+}
+
+/** What stops a form from being saved, each condition named by where its row stands. */
+export function webhookConditionIssues(
+  form: WebhookConditionForm,
+  say: Say = inEnglish,
+): ReadonlyArray<string> {
+  return unfinishedConditions(form, say).map(
+    ({ position, text }) => say`Condition ${position}: ${text}`,
+  );
+}
+
+/**
+ * The form to judge the rest of a save by. An unfinished condition says itself
+ * what it lacks, and one that is too long would have the whole source called wrong.
+ */
+export function withoutUnfinishedWebhookConditions<Form extends WebhookConditionForm>(
+  form: Form,
+): Form {
+  return unfinishedConditions(form, inEnglish).reduce(
+    (rest, { id }) => removeWebhookCondition(rest, id),
+    form,
+  );
 }
 
 /** The line under the list's name: what the conditions decide, and how a row is filled in. */

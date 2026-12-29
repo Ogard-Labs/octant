@@ -15,6 +15,7 @@ import {
   webhookConditionText,
   webhookFieldsSeen,
   webhookFieldHoldsSpace,
+  withoutUnfinishedWebhookConditions,
   withWebhookConditionEdits,
   type WebhookComparison,
   type WebhookConditionEdit,
@@ -196,6 +197,10 @@ describe("what a row lacks", () => {
       { "when-5": parts("body.a"), "when-6": EMPTY_WEBHOOK_CONDITION },
     );
     expect(webhookConditionIssues(changed)).toEqual([`Condition 2: ${value}`]);
+    // What is left holds only the rows that can be judged with the rest of the form.
+    const rest = withoutUnfinishedWebhookConditions(changed);
+    expect(webhookConditionRows(rest).map((row) => row.id)).toEqual(["when-2", "when-6"]);
+    expect(withoutUnfinishedWebhookConditions(rest)).toBe(rest);
     expect(webhookConditionIssues({ ...changed, kind: "once" })).toEqual([]);
     expect(webhookConditionIssues({ ...changed, integrationId: "another" })).toEqual([]);
     expect(

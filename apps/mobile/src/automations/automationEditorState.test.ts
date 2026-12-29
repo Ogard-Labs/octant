@@ -224,6 +224,20 @@ describe("the phone's automation form", () => {
       kind: "invalid",
       issues: ["Condition 4: Enter a value, or choose “is present”."],
     });
+    // One that is too long is all that is wrong, not the source it belongs to.
+    expect(
+      triggerOf(
+        changeWebhookCondition(opened.trigger, "when-4", {
+          kind: "parts",
+          field: "body.repository.full_name",
+          comparison: "is",
+          value: "acme/some-repository, ".repeat(11),
+        }),
+      ),
+    ).toEqual({
+      kind: "invalid",
+      issues: ["Condition 4: This condition is too long. Keep it to 256 characters."],
+    });
     expect(
       triggerOf(
         changeWebhookCondition(added, "when-4", {

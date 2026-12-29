@@ -489,6 +489,34 @@ describe("AutomationDefinitionEditor creation", () => {
     });
   });
 
+  it("leaves a condition that is too long to its own line, beside what else is missing", async () => {
+    const props = editorProps({ catalog: webhookCatalog() });
+    render(<AutomationDefinitionEditor {...props} />);
+    await fillWorkRoutine();
+    await chooseLabeledOption("Schedule", "When an integration event arrives");
+    await chooseLabeledOption("Event source", "Webhook");
+    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "endpoint-id" } });
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    fireEvent.change(screen.getByLabelText("Condition 1 field"), {
+      target: { value: "body.repository.full_name" },
+    });
+    fireEvent.change(screen.getByLabelText("Condition 1 value"), {
+      target: { value: "acme/some-repository, ".repeat(11) },
+    });
+    const save = screen.getByRole("button", { name: "Save automation" });
+    await userEvent.click(save);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^This condition is too long\. Keep it to 256 characters\.$/,
+    );
+    expect(props.onSubmit).not.toHaveBeenCalled();
+    // The rest of the source is still judged.
+    const source = /Choose a connected event source/;
+    expect(screen.queryByText(source)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Check every (minutes)"), { target: { value: "90" } });
+    await userEvent.click(save);
+    expect(screen.getByText(source)).toBeInTheDocument();
+  });
+
   it("shows every numbered field of a source other than the Webhook source at once", async () => {
     const props = editorProps({
       catalog: catalog({

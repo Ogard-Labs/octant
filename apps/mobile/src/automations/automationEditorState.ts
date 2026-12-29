@@ -32,7 +32,10 @@ import {
   routineTriggerToSave,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
-import { webhookConditionIssues } from "@octant/domain/webhook-condition-form";
+import {
+  webhookConditionIssues,
+  withoutUnfinishedWebhookConditions,
+} from "@octant/domain/webhook-condition-form";
 import { spokenLabels } from "../language/translate";
 import { AUTOMATIONS_COPY } from "./automationsCopy";
 
@@ -326,7 +329,10 @@ export function automationEditorResult(
     project: offer.project,
     executionProfile: execution,
     authorityProfile: offer.authority?.receipt,
-    trigger: routineTriggerToSave(initial?.trigger, state.trigger),
+    trigger: routineTriggerToSave(
+      initial?.trigger,
+      withoutUnfinishedWebhookConditions(state.trigger),
+    ),
     missedRunPolicy: state.missedRunPolicy,
     runConfirmed: state.runConfirmed,
     runLevel: offer.runLevels.shown,

@@ -36,7 +36,10 @@ import {
   routineTriggerToSave,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
-import { webhookConditionIssues } from "@octant/domain/webhook-condition-form";
+import {
+  webhookConditionIssues,
+  withoutUnfinishedWebhookConditions,
+} from "@octant/domain/webhook-condition-form";
 import type { LoadWebhookDeliveries } from "./AutomationWebhookDeliveries";
 import { RoutineScheduleFields } from "./RoutineScheduleFields";
 import { useWebhookFieldsSeen } from "./useWebhookFieldsSeen";
@@ -234,7 +237,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       project: selectedProject,
       executionProfile: selectedExecution?.receipt,
       authorityProfile: selectedAuthority?.receipt,
-      trigger: routineTriggerToSave(initial?.trigger, trigger),
+      trigger: routineTriggerToSave(initial?.trigger, withoutUnfinishedWebhookConditions(trigger)),
       missedRunPolicy,
       runConfirmed,
       runLevel: runLevelShown,
