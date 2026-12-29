@@ -133,6 +133,12 @@ describe("CodeDiffPane", () => {
     expect(file.queryByTitle("Not yet recorded")).toBeNull();
 
     await chooseSideBySide();
+    // Each side is numbered as in the file, not from the top of what is shown.
+    await waitFor(() =>
+      expect(fixture.session?.setLineNumbers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modified: [12, 13] }),
+      ),
+    );
     await userEvent.setup().click(screen.getByRole("button", { name: "Attribute lines" }));
     await waitFor(() =>
       expect(fixture.session?.setLineAttribution).toHaveBeenLastCalledWith([
@@ -1369,6 +1375,7 @@ function runtime() {
         setValues: vi.fn(),
         setIgnoreTrimWhitespace: vi.fn(),
         setLineAttribution: vi.fn(),
+        setLineNumbers: vi.fn(),
       };
       return session;
     },

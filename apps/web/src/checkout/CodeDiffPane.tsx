@@ -50,7 +50,12 @@ import { ReviewDiffShownContext, ReviewToolbarSlotContext } from "./reviewToolba
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { MonacoDiffAdapter } from "./MonacoDiffAdapter";
 import type { MonacoDiffRuntime } from "./MonacoEditorAdapter";
-import { parseUnifiedDiff, diffModelRowSources, type ParsedDiffFile } from "./unifiedDiff";
+import {
+  parseUnifiedDiff,
+  diffModelLineNumbers,
+  diffModelRowSources,
+  type ParsedDiffFile,
+} from "./unifiedDiff";
 import { inferDiffLanguage } from "./inferDiffLanguage";
 import { useDiffDisplay, useDiffSides } from "./diffDisplayMask";
 import { DiffPath, UnifiedDiffList } from "./UnifiedDiffList";
@@ -560,6 +565,10 @@ function AvailableDiff(
       />
     );
   }
+  const selectedLineNumbers = useMemo(
+    () => (selected === undefined ? undefined : diffModelLineNumbers(selected)),
+    [selected],
+  );
   const selectedAttribution = useMemo(
     () =>
       selected === undefined ||
@@ -1097,6 +1106,7 @@ function AvailableDiff(
                 modified={sides.modified}
                 original={sides.original}
                 renderSideBySide={sideBySide}
+                {...(selectedLineNumbers === undefined ? {} : { lineNumbers: selectedLineNumbers })}
                 {...(selectedAttribution === undefined
                   ? {}
                   : { lineAttribution: selectedAttribution })}

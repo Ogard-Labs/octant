@@ -703,6 +703,15 @@ export const mountDiff: MonacoDiffRuntime["mountDiff"] = (element, options) => {
         fontLigatures: next.fontLigatures,
       });
     },
+    setLineNumbers: (numbers) => {
+      // The models hold only the compared parts, so their own count starts at
+      // one in every file.
+      for (const [pane, lines] of [
+        [editor.getOriginalEditor(), numbers.original],
+        [editor.getModifiedEditor(), numbers.modified],
+      ] as const)
+        pane.updateOptions({ lineNumbers: (row) => String(lines[row - 1] ?? "") });
+    },
     setValues: (values) => {
       const viewState = editor.saveViewState();
       if (original.getValue(undefined, true) !== values.original)
