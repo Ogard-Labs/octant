@@ -263,7 +263,13 @@ describe("CheckoutSettingsView", () => {
 
   it("says in the open Default access list what each level does", async () => {
     const user = userEvent.setup();
-    render(<CheckoutSettingsView part="threads" settings={settings as never} />);
+    render(
+      <CheckoutSettingsView
+        onUpdate={async () => true}
+        part="threads"
+        settings={settings as never}
+      />,
+    );
 
     await user.click(screen.getByRole("combobox", { name: "Default access" }));
 

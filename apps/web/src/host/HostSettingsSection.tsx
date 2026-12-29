@@ -57,7 +57,6 @@ import {
 import type { HostDataMap } from "@octant/contracts/host-data-map";
 import { HostDataMapView } from "./HostDataMap";
 import { HostValueRows } from "./HostValueRows";
-import { OctantAlert } from "../ui/base/OctantAlert";
 import { formatMemoryEventTime, hostMemoryFact, hostReliefFact } from "./hostMemoryNotice";
 import { copyToClipboard } from "./hubEntranceAction";
 import { interfaceLocale } from "../theme/interfaceLocale";

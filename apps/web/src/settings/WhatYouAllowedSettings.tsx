@@ -5,7 +5,7 @@ import { browserProfileKey } from "@octant/domain";
 import { useState } from "react";
 import { RememberedToolApprovalsPanel } from "../extensions/RememberedToolApprovalsPanel";
 import { OctantButton } from "../ui/base/OctantButton";
-import { SettingRow, SettingsFold, SettingsSection, SettingsState } from "./primitives";
+import { SettingRow, SettingsFold, SettingsSection } from "./primitives";
 
 export interface WhatYouAllowedSettingsProps {
   readonly settings: ShellSettings;
