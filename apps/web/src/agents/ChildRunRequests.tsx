@@ -5,7 +5,7 @@ import type {
 } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { AskPresentationState } from "@octant/theme/status-presentation";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useReducer, useRef, useState } from "react";
 import { useRequestChanges, useRequestRereadMs } from "../polling/ThreadActivityRevisions";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { HarnessApprovalPanel } from "../harness/HarnessApprovalPanel";
@@ -49,9 +49,17 @@ export function ChildRunRequests(props: ChildRunRequestsProps) {
   const submitting = useRef(false);
   const generation = useRef(0);
   const reading = useRef<string | undefined>(undefined);
+  // Asked for while a read was out, which may be from before what changed: one
+  // more follows it. An answer waits for its own read alone.
+  const overtaken = useRef(false);
+  const [followUps, readOnceMore] = useReducer((count: number) => count + 1, 0);
   const reload = useCallback(async () => {
-    if (reading.current === props.threadId) return;
+    if (reading.current === props.threadId) {
+      overtaken.current = true;
+      return;
+    }
     reading.current = props.threadId;
+    overtaken.current = false;
     const mine = ++generation.current;
     try {
       const view =
@@ -65,13 +73,17 @@ export function ChildRunRequests(props: ChildRunRequestsProps) {
     } catch {
       if (mine === generation.current) setStale(true);
     } finally {
-      if (reading.current === props.threadId) reading.current = undefined;
+      if (mine === generation.current) {
+        reading.current = undefined;
+        if (overtaken.current) readOnceMore();
+      }
     }
   }, [props.client, props.threadId]);
-  useVisibleRefresh(reload, useRequestChanges(), useRequestRereadMs(1_500));
+  useVisibleRefresh(reload, (useRequestChanges() ?? 0) + followUps, useRequestRereadMs(1_500));
   useEffect(
     () => () => {
       generation.current += 1;
+      reading.current = undefined;
     },
     [reload],
   );
