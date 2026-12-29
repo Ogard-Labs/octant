@@ -99,7 +99,7 @@ describe("Connect shared artifacts lifecycle rules", () => {
     const ben = await SharingHost.signedIn(at, "Ben", OTHER);
     const written = await anna.has.write("Notes");
     const canvasId = String(written.canvasId);
-    const { code, share } = await gives(anna, canvasId, "view");
+    const { code } = await gives(anna, canvasId, "view");
     await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
     await anna.looks();
     const asker = anna.status.asks[0]!;

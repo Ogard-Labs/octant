@@ -534,7 +534,7 @@ export class ConnectSharedService {
   async #closeIdleEmpty({ engine }: Ready): Promise<void> {
     const { computer, invitations, sync } = engine;
     const now = this.#now();
-    for (const kept of [...computer.shares.values()]) {
+    for (const kept of computer.shares.values()) {
       const { book, end, home } = kept;
       if (end !== undefined || home === undefined || !computer.isOwnersIn(kept)) continue;
       const { head, trouble } = sync.there(book.share);
@@ -637,7 +637,7 @@ export class ConnectSharedService {
       const { computer } = engine;
       const ownCard = computer.own?.name;
       if (ownCard === undefined) return;
-      for (const kept of [...computer.shares.values()]) {
+      for (const kept of computer.shares.values()) {
         if (kept.end !== undefined || kept.isMet !== true) continue;
         const person = computer.personIn(kept);
         if (person === undefined) continue;

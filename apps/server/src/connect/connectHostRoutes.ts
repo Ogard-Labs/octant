@@ -16,35 +16,63 @@ import {
   CONNECT_LIBRARY_HOST_ROUTES,
   decodeConnectLibraryHostCommand,
 } from "@octant/contracts/connect-library-host";
+import {
+  CONNECT_SHARED_HOST_ROUTES,
+  decodeConnectSharedHostCommand,
+  decodeConnectSharedPageDesignAssetsRequest,
+  decodeConnectSharedPageDesignRunRequest,
+  decodeConnectSharedPageEditRequest,
+  decodeConnectSharedPageGetRequest,
+  decodeConnectSharedPageHistoryRequest,
+  decodeConnectSharedPageLookFontsRequest,
+  decodeConnectSharedPageVideoTicketRequest,
+} from "@octant/contracts/connect-shared-host";
 import { decodeConnectHostAddRequest } from "@octant/contracts/octant-connect-circle";
 import { isLoopbackHostname } from "../shellRoutes";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { ConnectHostService } from "./connectHostService";
 import type { ConnectLibraryService } from "./library/connectLibraryService";
+import type { ConnectSharedService } from "./shared/connectSharedService";
 
 const MAX_BODY_BYTES = 64 * 1_024;
+/** Document/spreadsheet edits on a shared artifact carry block payloads up to the Canvas route cap. */
+const MAX_SHARED_EDIT_BODY_BYTES = 8 * 1_024 * 1_024;
 
 export interface ConnectHostRouteOptions {
   readonly desktopBridgeSecret: string | undefined;
-  readonly windowAuthorityStore: Pick<WindowAuthorityStore, "authenticate">;
+  readonly windowAuthorityStore: Pick<WindowAuthorityStore, "authenticate"> &
+    Partial<Pick<WindowAuthorityStore, "authenticateAuthority">>;
   readonly connect: Pick<
     ConnectHostService,
     "status" | "command" | "lookAt" | "account" | "open" | "addComputer"
   >;
   readonly library: Pick<ConnectLibraryService, "status" | "command">;
+  readonly shares?: Pick<
+    ConnectSharedService,
+    | "status"
+    | "command"
+    | "pageGet"
+    | "pageHistory"
+    | "pageDesignAssets"
+    | "pageLookFonts"
+    | "pageDesignRun"
+    | "pageVideoTicket"
+    | "pageEdit"
+  >;
   readonly now?: () => number;
 }
 
 const ROUTES: ReadonlySet<string> = new Set([
   ...Object.values(CONNECT_HOST_ROUTES),
   ...Object.values(CONNECT_LIBRARY_HOST_ROUTES),
+  ...Object.values(CONNECT_SHARED_HOST_ROUTES),
 ]);
 
 export function createConnectHostRouteHandler(
   options: ConnectHostRouteOptions,
 ): (request: Request) => Promise<Response | undefined> {
   const now = options.now ?? Date.now;
-  const { connect, library } = options;
+  const { connect, library, shares } = options;
   return async (request) => {
     const url = new URL(request.url);
     if (!ROUTES.has(url.pathname)) return undefined;
@@ -59,11 +87,17 @@ export function createConnectHostRouteHandler(
     ) {
       return failure("unauthorized", 401);
     }
+    let windowId;
+    let capabilityGeneration = 0;
     try {
-      options.windowAuthorityStore.authenticate(
-        request.headers.get("x-octant-window-capability") ?? "",
-        now(),
-      );
+      const capability = request.headers.get("x-octant-window-capability") ?? "";
+      if (options.windowAuthorityStore.authenticateAuthority !== undefined) {
+        const authority = options.windowAuthorityStore.authenticateAuthority(capability, now());
+        windowId = authority.windowId;
+        capabilityGeneration = authority.generation ?? 0;
+      } else {
+        windowId = options.windowAuthorityStore.authenticate(capability, now());
+      }
     } catch {
       return failure("unauthorized", 401);
     }
@@ -73,11 +107,18 @@ export function createConnectHostRouteHandler(
       if (url.pathname === CONNECT_HOST_ROUTES.status) return answer(connect.status());
       if (url.pathname === CONNECT_HOST_ROUTES.account) return answer(await connect.account());
       if (url.pathname === CONNECT_LIBRARY_HOST_ROUTES.status) return answer(library.status());
+      if (url.pathname === CONNECT_SHARED_HOST_ROUTES.status) {
+        return shares === undefined ? failure("unavailable", 503) : answer(shares.status());
+      }
       return failure("invalid", 400);
     }
     if (request.method !== "POST") return failure("invalid", 400);
+    const maxBytes =
+      url.pathname === CONNECT_SHARED_HOST_ROUTES.pageEdit
+        ? MAX_SHARED_EDIT_BODY_BYTES
+        : MAX_BODY_BYTES;
     const text = await request.text();
-    if (Buffer.byteLength(text) > MAX_BODY_BYTES) return failure("invalid", 413);
+    if (Buffer.byteLength(text) > maxBytes) return failure("invalid", 413);
     let act: () => Promise<unknown>;
     try {
       const body: unknown = JSON.parse(text);
@@ -105,6 +146,62 @@ export function createConnectHostRouteHandler(
         case CONNECT_LIBRARY_HOST_ROUTES.command: {
           const command = decodeConnectLibraryHostCommand(body);
           act = () => library.command(command);
+          break;
+        }
+        case CONNECT_SHARED_HOST_ROUTES.command: {
+          if (shares === undefined) return failure("unavailable", 503);
+          const command = decodeConnectSharedHostCommand(body);
+          act = () => shares.command(command);
+          break;
+        }
+        case CONNECT_SHARED_HOST_ROUTES.pageGet: {
+          if (shares === undefined) return failure("unavailable", 503);
+          const target = decodeConnectSharedPageGetRequest(body);
+          act = () => shares.pageGet(target);
+          break;
+        }
+        case CONNECT_SHARED_HOST_ROUTES.pageHistory: {
+          if (shares === undefined) return failure("unavailable", 503);
+          const { share } = decodeConnectSharedPageHistoryRequest(body);
+          act = () => shares.pageHistory(share);
+          break;
+        }
+        case CONNECT_SHARED_HOST_ROUTES.pageDesignAssets: {
+          if (shares === undefined) return failure("unavailable", 503);
+          const req = decodeConnectSharedPageDesignAssetsRequest(body);
+          act = () => shares.pageDesignAssets(req);
+          break;
+        }
+        case CONNECT_SHARED_HOST_ROUTES.pageLookFonts: {
+          if (shares === undefined) return failure("unavailable", 503);
+          const req = decodeConnectSharedPageLookFontsRequest(body);
+          act = () => shares.pageLookFonts(req);
+          break;
+        }
+        case CONNECT_SHARED_HOST_ROUTES.pageDesignRun: {
+          if (shares === undefined) return failure("unavailable", 503);
+          const req = decodeConnectSharedPageDesignRunRequest(body);
+          act = () => shares.pageDesignRun(req);
+          break;
+        }
+        case CONNECT_SHARED_HOST_ROUTES.pageVideoTicket: {
+          if (shares === undefined) return failure("unavailable", 503);
+          const req = decodeConnectSharedPageVideoTicketRequest(body);
+          act = () =>
+            shares.pageVideoTicket(req, {
+              windowId,
+              principal: {
+                kind: "local-window",
+                windowId: String(windowId),
+                capabilityGeneration,
+              },
+            });
+          break;
+        }
+        case CONNECT_SHARED_HOST_ROUTES.pageEdit: {
+          if (shares === undefined) return failure("unavailable", 503);
+          const req = decodeConnectSharedPageEditRequest(body);
+          act = () => shares.pageEdit(req.share, req.edit);
           break;
         }
         default:

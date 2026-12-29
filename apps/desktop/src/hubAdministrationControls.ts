@@ -67,6 +67,17 @@ import {
   CONNECT_LIBRARY_HOST_ROUTES,
   decodeConnectLibraryHostCommand,
 } from "@octant/contracts/connect-library-host";
+import {
+  CONNECT_SHARED_HOST_ROUTES,
+  decodeConnectSharedHostCommand,
+  decodeConnectSharedPageDesignAssetsRequest,
+  decodeConnectSharedPageDesignRunRequest,
+  decodeConnectSharedPageEditRequest,
+  decodeConnectSharedPageGetRequest,
+  decodeConnectSharedPageHistoryRequest,
+  decodeConnectSharedPageLookFontsRequest,
+  decodeConnectSharedPageVideoTicketRequest,
+} from "@octant/contracts/connect-shared-host";
 import { Schema } from "effect";
 
 type BodyDecoder = (value: unknown) => unknown;
@@ -78,6 +89,8 @@ interface HubAdministrationRoute {
   readonly decodeBody?: BodyDecoder;
   /** The body may be left out; when sent, it still decodes. */
   readonly bodyOptional?: true;
+  /** Largest accepted JSON body when larger than the default 64 KiB bound. */
+  readonly maxBodyBytes?: number;
 }
 
 const JoinCodeBody = Schema.Struct({ owner: Schema.Boolean });
@@ -436,6 +449,49 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     path: CONNECT_LIBRARY_HOST_ROUTES.command,
     decodeBody: decodeConnectLibraryHostCommand,
   },
+  // Artifacts shared with other people through Octant Connect.
+  "connect-shares": { method: "GET", path: CONNECT_SHARED_HOST_ROUTES.status },
+  "connect-shares-command": {
+    method: "POST",
+    path: CONNECT_SHARED_HOST_ROUTES.command,
+    decodeBody: decodeConnectSharedHostCommand,
+  },
+  "connect-shares-page-get": {
+    method: "POST",
+    path: CONNECT_SHARED_HOST_ROUTES.pageGet,
+    decodeBody: decodeConnectSharedPageGetRequest,
+  },
+  "connect-shares-page-history": {
+    method: "POST",
+    path: CONNECT_SHARED_HOST_ROUTES.pageHistory,
+    decodeBody: decodeConnectSharedPageHistoryRequest,
+  },
+  "connect-shares-page-design-assets": {
+    method: "POST",
+    path: CONNECT_SHARED_HOST_ROUTES.pageDesignAssets,
+    decodeBody: decodeConnectSharedPageDesignAssetsRequest,
+  },
+  "connect-shares-page-look-fonts": {
+    method: "POST",
+    path: CONNECT_SHARED_HOST_ROUTES.pageLookFonts,
+    decodeBody: decodeConnectSharedPageLookFontsRequest,
+  },
+  "connect-shares-page-design-run": {
+    method: "POST",
+    path: CONNECT_SHARED_HOST_ROUTES.pageDesignRun,
+    decodeBody: decodeConnectSharedPageDesignRunRequest,
+  },
+  "connect-shares-page-video-ticket": {
+    method: "POST",
+    path: CONNECT_SHARED_HOST_ROUTES.pageVideoTicket,
+    decodeBody: decodeConnectSharedPageVideoTicketRequest,
+  },
+  "connect-shares-page-edit": {
+    method: "POST",
+    path: CONNECT_SHARED_HOST_ROUTES.pageEdit,
+    decodeBody: decodeConnectSharedPageEditRequest,
+    maxBodyBytes: 8 * 1_024 * 1_024,
+  },
 } as const satisfies Readonly<Record<string, HubAdministrationRoute>>;
 
 export type HubAdministrationOperation = keyof typeof HUB_ADMINISTRATION_OPERATIONS;
@@ -494,7 +550,7 @@ export async function sendHubAdministrationOperation(
       return refusal(400, "Octant refused a hub request that is not valid.");
     }
     encoded = JSON.stringify(decoded);
-    if (Buffer.byteLength(encoded, "utf8") > MAX_BODY_BYTES) {
+    if (Buffer.byteLength(encoded, "utf8") > (route.maxBodyBytes ?? MAX_BODY_BYTES)) {
       return refusal(413, "Octant refused a hub request that is too large.");
     }
   } else if (body !== undefined) {

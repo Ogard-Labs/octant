@@ -161,6 +161,10 @@ export interface SharedGuestOptions {
         readonly title: string;
         readonly definition: CanvasDefinition;
         readonly occurredAt: UtcTimestamp;
+        readonly copyEnclosures?: (
+          targetCanvasId: string,
+          targetVersionId: string,
+        ) => Promise<void>;
       }) => Promise<SharedGuestCopyCreated | undefined>)
     | undefined;
 }
@@ -1197,22 +1201,29 @@ export class SharedGuest {
       return { status: "refused", kind: "share-over" };
     }
     const at = now();
+    let enclosuresCopied = false;
+    const copyEnclosures = async (targetCanvasId: string, targetVersionId: string) => {
+      if (enclosuresCopied) return;
+      enclosuresCopied = true;
+      if (enclosures !== undefined && resolved.source.shows.size > 0) {
+        await copySharedEnclosuresToLocal({
+          deps: { store, client },
+          source: resolved.source,
+          targetCanvasId,
+          targetVersionId,
+          madeAt: at,
+          enclosures,
+        });
+      }
+    };
     const created = await createCopy({
       title: resolved.artifact.title,
       definition: resolved.definition,
       occurredAt: new Date(at).toISOString() as UtcTimestamp,
+      copyEnclosures,
     });
     if (created === undefined) return { status: "refused", kind: "unavailable" };
-    if (enclosures !== undefined && resolved.source.shows.size > 0) {
-      await copySharedEnclosuresToLocal({
-        deps: { store, client },
-        source: resolved.source,
-        targetCanvasId: String(created.canvasId),
-        targetVersionId: String(created.versionId),
-        madeAt: at,
-        enclosures,
-      });
-    }
+    await copyEnclosures(String(created.canvasId), String(created.versionId));
     return { status: "copied", copied: created };
   }
 
