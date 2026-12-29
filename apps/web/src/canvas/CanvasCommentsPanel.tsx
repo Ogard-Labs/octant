@@ -746,6 +746,18 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
     }
   };
 
+  // Opened on a part, the drawer is there to write in: the words go where the
+  // caret is, so each opening puts it in the comment field once, as soon as
+  // the field is drawn.
+  const composeField = useRef<HTMLTextAreaElement>(null);
+  const focusedOpening = useRef(0);
+  useEffect(() => {
+    const opening = props.openings ?? 0;
+    if (focusedOpening.current === opening || composeField.current === null) return;
+    focusedOpening.current = opening;
+    if (props.focusedBlockId !== undefined) composeField.current.focus();
+  });
+
   if (outcome === undefined) return null;
   if (outcome.kind === "unauthorized") return null;
   if (outcome.kind === "unavailable") {
@@ -865,7 +877,9 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                       })()}
                     </>
                   ) : null}
-                  {thread.comment.context !== undefined && props.onOpenInContext !== undefined ? (
+                  {thread.comment.context !== undefined &&
+                  props.onOpenInContext !== undefined &&
+                  String(thread.comment.context.versionId) !== props.currentVersionId ? (
                     <OctantButton
                       onClick={() => {
                         const ctx = thread.comment.context;
@@ -875,7 +889,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                       type="button"
                       variant="ghost"
                     >
-                      Open in v{String(thread.comment.context.sequence)} context
+                      Show version {String(thread.comment.context.sequence)}
                     </OctantButton>
                   ) : null}
                 </p>
@@ -1102,6 +1116,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
             maxLength={CANVAS_COMMENT_BODY_MAX_CHARS}
             onChange={(event) => setBody(event.target.value)}
             placeholder="Add a comment…"
+            ref={composeField}
             rows={2}
             value={body}
           />

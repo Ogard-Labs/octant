@@ -3297,6 +3297,12 @@
   color: var(--oct-meta);
 }
 
+/* A borderless button's words, not its unseen edge, stand in line with the
+   words around it. */
+.canvas-comments__meta > button {
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+}
+
 .canvas-comments__message {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

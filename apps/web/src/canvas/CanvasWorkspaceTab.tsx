@@ -784,8 +784,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     }
   }, [clearCanvas, props.client, props.tab.canvasId]);
 
+  // Opened on a part, the drawer has already put focus in its comment field;
+  // opened on them all, or before the field is drawn, it takes focus itself.
   useEffect(() => {
-    if (commentsOpen) closeCommentsButton.current?.focus();
+    if (!commentsOpen) return;
+    const close = closeCommentsButton.current;
+    const drawer = close?.closest(".canvas-workspace-tab__drawer");
+    if (drawer?.contains(document.activeElement) !== true) close?.focus();
   }, [commentsOpen, focusedBlockId, focusedRowId]);
   // The drawer takes its own room and the document reflows narrower, which
   // can carry the block the comments are on below the fold: it is brought

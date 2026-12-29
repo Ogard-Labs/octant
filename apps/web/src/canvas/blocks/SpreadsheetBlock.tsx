@@ -763,6 +763,12 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
             event.preventDefault();
             state.commitCellValue(row, col, state.formulaBarValue);
             state.moveTo(row + 1, col, false);
+          } else if (event.key === "Tab") {
+            // Tab ends the edit as Enter does, one cell across, so a row is
+            // typed without leaving the grid.
+            event.preventDefault();
+            state.commitCellValue(row, col, state.formulaBarValue);
+            state.moveTo(row, col + (event.shiftKey ? -1 : 1), false);
           }
           return;
         }

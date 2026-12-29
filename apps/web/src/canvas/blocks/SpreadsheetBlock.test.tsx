@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -92,6 +93,34 @@ describe("SpreadsheetBlock", () => {
     expect(view.getByTestId("canvas-spreadsheet-arguments")).toHaveTextContent(
       "ROUND(number, [digits])",
     );
+  });
+
+  it("types across a row: Tab keeps what was typed and moves one cell on, Shift Tab one back", async () => {
+    function Sheet() {
+      const [block, setBlock] = useState(makeBlock());
+      return (
+        <SpreadsheetBlock
+          block={block}
+          editRuntime={{
+            onUpdateBlock: (next) => {
+              if (next.kind === "spreadsheet") setBlock(next);
+            },
+          }}
+        />
+      );
+    }
+    const user = userEvent.setup();
+    const view = render(<Sheet />);
+    const cell = (address: string) => view.container.querySelector(`[data-cell="${address}"]`);
+    const first = cell("A1");
+    if (first === null) throw new Error("expected A1");
+    await user.click(first);
+    await user.keyboard("Beta{Tab}");
+    expect(cell("A1")).toHaveTextContent("Beta");
+    expect(cell("B1")).toHaveFocus();
+    await user.keyboard("25{Shift>}{Tab}{/Shift}");
+    expect(cell("B1")).toHaveTextContent("25");
+    expect(cell("A1")).toHaveFocus();
   });
 
   it("names the one row Delete row takes, with a cell and with several rows selected", () => {

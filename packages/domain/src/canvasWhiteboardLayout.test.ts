@@ -219,6 +219,24 @@ describe("whiteboard layout", () => {
     expect(addWhiteboardNote(full, { x: 0, y: 0 }, "One more")).toBeUndefined();
   });
 
+  it("puts each new note beside what stands there, never on top of it", () => {
+    const [first] = board.items;
+    let grown: typeof board = { ...board, items: [first], sections: [], connectors: [] };
+    const box = layoutCanvasWhiteboard(grown).items[0]?.box;
+    if (box === undefined) throw new Error("Expected a placed item.");
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    for (let count = 0; count < 12; count += 1) {
+      const added = addWhiteboardNote(grown, at, "One more");
+      if (added === undefined) throw new Error("Expected room for a note.");
+      grown = added.block;
+    }
+    const boxes = layoutCanvasWhiteboard(grown).items.map((placed) => placed.box);
+    expect(boxes).toHaveLength(13);
+    for (const [index, one] of boxes.entries()) {
+      for (const other of boxes.slice(index + 1)) expect(overlaps(one, other)).toBe(false);
+    }
+  });
+
   it("removes an item with the connectors that join it, and keeps a board's last item", () => {
     const removed = removeWhiteboardItem(board, "sample");
     expect(removed?.items.some((item) => String(item.itemId) === "sample")).toBe(false);

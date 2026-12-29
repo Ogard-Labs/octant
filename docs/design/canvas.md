@@ -1094,7 +1094,9 @@ and the envelope, refused every sheet with a cell.
   to the sheet's limit, or one value into every selected cell. A formula
   filled or pasted into a range moves its relative references as far as each
   copy moved. Typing
-  replaces a cell's value; Enter or a double click edits it; the formula bar
+  replaces a cell's value; Enter or a double click edits it. Enter also ends the
+  edit and goes one cell down, and Tab one cell across (Shift with Tab, back),
+  so a row is typed without leaving the grid. The formula bar
   shows and edits the active cell's raw value. A column is widened at its
   header's edge, by dragging or with the arrow keys (8px a step, 32px with
   Shift). Frozen rows stay under the header and frozen columns after the row
@@ -2659,7 +2661,12 @@ On head, with the document's edit runtime, a person drags a note, a shape, or
 a section by its label band (a section carries the notes filed in it),
 nudges a focused item with the arrow keys (Shift for larger steps), writes an
 item's words on the item itself, adds a note in view ready to write on, and
-removes an item with its connectors. A double-click, Enter on a focused item,
+removes an item with its connectors. A new note stands in the middle of the
+view, or, where something stands there, in the nearest free place beside what
+is on the board and in line with it, so it never covers a note; a board zoomed
+in past that place fits itself to show it. A fitted board shows at least 720 by
+480 points, so a board of one note has room for the next ones around it and is
+never blown up to fill its frame. A double-click, Enter on a focused item,
 or **Edit words** beside the picked item's name under the board opens the
 words in the item's own size and place; leaving them (or ⌘Enter) keeps the
 whole change as one edit, and Escape leaves them as they were. Each change is a local edit journaled through the Canvas's own
@@ -3441,7 +3448,9 @@ drawer a board's box takes its picture's own proportions, as it does in a
 thread, up to 70% of the window's height: a 16:9 box in that column bounds the
 picture by its height, so a flow's two phone screens drew 64px wide in a
 900-wide window with the column empty under them. Opened on
-a block, the drawer brings that block back into view after the reflow. A
+a block, the drawer brings that block back into view after the reflow, and the
+caret stands in the comment box, whichever way the part was chosen; opened on
+the whole artifact, focus goes to **Close comments**. A
 narrower Canvas, the 900-wide window's and the dock's, keeps the drawer laid
 over it as a sheet, and the board keeps its size and can be panned out from
 under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
@@ -3471,7 +3480,8 @@ comment stores it, so it changes when a part before it comes or goes. Each
 message follows under its writer: a round 24px mark (a person or the agent), the
 name in the medium weight, and when it was written (its age, the whole date in
 its title), then the words. Resolve and Delete are a tick and a bin at the end
-of the first message's name line. The reply field is one line tall until
+of the first message's name line. Under what it is on, a comment written on
+another version than the one on screen offers that one (**Show version 3**). The reply field is one line tall until
 something is typed, and Reply comes with the first word, since a button that can
 never be pressed at rest is noise. Send to agent stands last, at its own width.
 

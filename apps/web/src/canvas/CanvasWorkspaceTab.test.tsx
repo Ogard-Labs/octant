@@ -1113,7 +1113,7 @@ describe("CanvasWorkspaceTab", () => {
     marker.focus();
     fireEvent.click(marker);
     const close = screen.getByRole("button", { name: "Close comments" });
-    await waitFor(() => expect(close).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText("New comment")).toHaveFocus());
 
     fireEvent.keyDown(close, { key: "Escape" });
     expect(screen.queryByRole("complementary", { name: "Comments" })).toBeNull();
@@ -1216,7 +1216,7 @@ describe("CanvasWorkspaceTab", () => {
     fireEvent.click(tool);
     fireEvent.click(await boardNode("b"), { detail: 1 });
     const close = screen.getByRole("button", { name: "Close comments" });
-    await waitFor(() => expect(close).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText("New comment")).toHaveFocus());
     fireEvent.click(await boardNode("a"), { detail: 1 });
     expect(screen.getByRole("combobox", { name: "Comment anchor" })).toHaveTextContent(
       "Board · Ingest",
@@ -1514,7 +1514,7 @@ describe("CanvasWorkspaceTab", () => {
     marker.focus();
     fireEvent.click(marker);
     const close = screen.getByRole("button", { name: "Close comments" });
-    await waitFor(() => expect(close).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText("New comment")).toHaveFocus());
     expect(screen.getByText("Globex is cheaper")).toBeInTheDocument();
     expect(screen.queryByText("Hooli dropped out")).toBeNull();
 
