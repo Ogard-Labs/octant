@@ -3801,7 +3801,8 @@ stands in [its pill](#the-composers-pill), outside the stack, because it asks
 nothing either.
 
 **The look is locked** (maintainer decision, 2026-12-26: the whole family was drawn
-again with the rest of the window, and that drawing is what is locked). Every kind
+again with the rest of the window, and that drawing is what is locked, the question
+card's calmer whites included, 2026-12-29). Every kind
 uses this same surface.
 Changing the fill, edge, corners, kind, layout, answer treatment or distance
 above the composer requires a specific maintainer request. A general polish pass or redesign leaves these
