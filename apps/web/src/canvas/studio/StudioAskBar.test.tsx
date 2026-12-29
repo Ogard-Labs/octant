@@ -64,12 +64,63 @@ describe("what the Ask box calls a picked part", () => {
 
   it("says no more than it knows of a part without words or an edited-away one", () => {
     expect(called(onLayer("div-1"))).toBe("Box");
-    expect(called(onLayer("gone"))).toBe("Layer");
+    expect(called(onLayer("gone"))).toBe("Deleted layer");
     expect(called(onRegion())).toBe("Region");
     expect(called(onRegion("gone"))).toBe("Region");
     expect(called(onRegion("div-1"))).toBe("Region · Box");
     expect(called(onRegion("headline", "grid"))).toBe("Region · 2 layers");
     expect(called({ kind: "frame", frameId: "landing" })).toBe("Landing");
+  });
+
+  it("tells apart picks that would read the same", () => {
+    const plans = readDesignFrameLayers(
+      [
+        '<main data-octant-id="page">',
+        '<button data-octant-id="starter">Choose plan</button>',
+        '<button data-octant-id="team">Choose plan</button>',
+        '<h2 data-octant-id="title">Plans</h2>',
+        "</main>",
+      ].join(""),
+    );
+    const on = (frameId: string, layerId: string): StudioPick => ({
+      kind: "layer",
+      frameId,
+      layerId,
+    });
+    render(
+      <StudioAskBar
+        frameTitle={(frameId) => (frameId === "pricing" ? "Pricing" : "Pricing on a phone")}
+        layerOf={(_, layerId) => plans.find((layer) => layer.id === layerId)}
+        markKind="arrow"
+        marks={[]}
+        onClearMarks={noop}
+        onClose={noop}
+        onRemovePick={noop}
+        onSend={async () => ({ status: "sent" })}
+        onSetMarkKind={noop}
+        onSetTool={noop}
+        picks={[
+          on("pricing", "starter"),
+          on("pricing", "team"),
+          on("pricing", "title"),
+          on("phone", "title"),
+          on("pricing", "gone"),
+        ]}
+        tool="select"
+      />,
+    );
+    const names = [
+      "Button · Choose plan",
+      "Button · Choose plan (2)",
+      "Heading · Plans · Pricing",
+      "Heading · Plans · Pricing on a phone",
+      "Deleted layer",
+    ];
+    const picked = within(screen.getByRole("list", { name: "Picked" }));
+    expect(picked.getAllByRole("listitem").map((chip) => chip.textContent)).toEqual(names);
+    expect(
+      picked.getAllByRole("button").map((button) => button.getAttribute("aria-label")),
+    ).toEqual(names.map((name) => `Remove ${name}`));
   });
 
   it("uses the same kind and words as the layer's row under Layers", () => {

@@ -74,7 +74,7 @@ export function studioPickLabel(
       return frameTitle(pick.frameId);
     case "layer": {
       const layer = layerOf(pick.frameId, pick.layerId);
-      if (layer === undefined) return "Layer";
+      if (layer === undefined) return "Deleted layer";
       const kind = studioLayerRole(layer).name;
       const words = studioLayerWords(layer);
       return words === undefined ? kind : `${kind} · ${words}`;
@@ -88,6 +88,30 @@ export function studioPickLabel(
       return `Region · ${studioLayerWords(layer) ?? studioLayerRole(layer).name}`;
     }
   }
+}
+
+/**
+ * What every chip is called. Two that would read the same say which frame they
+ * are on when those differ, and otherwise count in the order they were picked,
+ * so each Remove says which one it drops.
+ */
+export function studioPickLabels(
+  picks: ReadonlyArray<StudioPick>,
+  frameTitle: (frameId: string) => string,
+  layerOf: StudioLayerLookup,
+): ReadonlyArray<string> {
+  const plain = picks.map((pick) => studioPickLabel(pick, frameTitle, layerOf));
+  const named = picks.map((pick, index) => {
+    const label = plain[index] ?? "";
+    const elsewhere = picks.some(
+      (other, at) => plain[at] === label && other.frameId !== pick.frameId,
+    );
+    return elsewhere && pick.kind !== "frame" ? `${label} · ${frameTitle(pick.frameId)}` : label;
+  });
+  return named.map((label, index) => {
+    const nth = named.slice(0, index + 1).filter((other) => other === label).length;
+    return nth === 1 ? label : `${label} (${String(nth)})`;
+  });
 }
 
 /**
@@ -129,6 +153,7 @@ export function StudioAskBar({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | undefined>(undefined);
   const empty = prompt.trim() === "";
+  const labels = studioPickLabels(picks, frameTitle, layerOf);
   const send = async (request = prompt.trim()) => {
     if (busy || request === "") return;
     setBusy(true);
@@ -154,7 +179,7 @@ export function StudioAskBar({
       <div className="design-studio__ask-row">
         <ul aria-label="Picked" className="design-studio__ask-picks">
           {picks.map((pick, index) => {
-            const label = studioPickLabel(pick, frameTitle, layerOf);
+            const label = labels[index] ?? "";
             return (
               <li className="design-studio__ask-chip" key={`${pick.kind}:${String(index)}`}>
                 <span>{label}</span>

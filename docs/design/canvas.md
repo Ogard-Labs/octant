@@ -5785,7 +5785,10 @@ agent co-editing cues without widening frame isolation.
   text actions, and Send at the end; since 2026-12-29 a chip names a layer as
   its row under Layers does, its kind and then its own words, as in "Heading ·
   Plan the trip together" or "Region · Grid", never by the id the agent is
-  sent), **Critique**, **Explore
+  sent; chips that would read the same add their frame's title when they are on
+  different frames, and otherwise a count in the order they were picked, as in
+  "Button · Choose plan (2)", and one whose layer is gone reads "Deleted
+  layer"), **Critique**, **Explore
   directions**, and, in Work and Code, **Start from a picture**. Each saves the
   person's Studio edits first and is then the person's ordinary message in the
   owning thread's queue, like **Send to agent**, run under that thread's own
