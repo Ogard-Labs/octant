@@ -33,6 +33,7 @@ import { decodeWindowId, decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { shownNotice } from "./composer/composerNotices.test-support";
+import { troubleshootingAccount } from "./support/troubleshooting.test-fixtures";
 import {
   backFromLaunchHome,
   bootstrap,
@@ -3569,5 +3570,133 @@ describe("Work scratch folders and Turn into Project", () => {
     await act(() => vi.dynamicImportSettled());
     const codePrompt = await screen.findByRole("textbox", { name: "First message" });
     expect(codePrompt).toHaveValue("");
+  });
+
+  it("ignores a delayed Tools off refusal after a newer Code draft submission produces its own error", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    let rejectToolsOff!: (error: unknown) => void;
+    const toolsOffGate = new Promise<never>((_resolve, reject) => {
+      rejectToolsOff = reject;
+    });
+    const folderlessApi = chats();
+    let toolsOffCalls = 0;
+    vi.mocked(folderlessApi.execute).mockImplementation(async (command) => {
+      if (command.kind === THREAD_COMMAND.text.createToolsOff) {
+        toolsOffCalls += 1;
+        return toolsOffGate;
+      }
+      return chats().execute(command);
+    });
+    const baseCode = codes();
+    const baseCodeBootstrap = baseCode.bootstrap;
+    const codeApi = {
+      ...baseCode,
+      bootstrap: vi.fn(async () => {
+        const value = await baseCodeBootstrap();
+        return { ...value, settings: { ...value.settings, requireGitRepository: false } };
+      }),
+      execute: vi.fn(async () => {
+        throw new CheckoutThreadClientFailure({
+          category: "unavailable",
+          message: "New code draft refusal",
+        });
+      }),
+    };
+    const { client: baseProviderApi } = troubleshootingAccount();
+    const toolProviders = providersWithToolModel();
+    const toolInstanceId = "90000000-0000-4000-8000-000000000002" as never;
+    const providerApi = {
+      ...baseProviderApi,
+      bootstrap: vi.fn(async () => {
+        const [direct, tool] = await Promise.all([
+          baseProviderApi.bootstrap(),
+          toolProviders.bootstrap(),
+        ]);
+        return {
+          ...direct,
+          instances: [
+            ...direct.instances,
+            ...tool.instances.map((item) => ({ ...item, id: toolInstanceId })),
+          ],
+          observedStates: [
+            ...direct.observedStates,
+            ...tool.observedStates.map((item) => ({ ...item, instanceId: toolInstanceId })),
+          ],
+        };
+      }),
+    };
+    const shell = checkoutDraftShellBootstrap(projectId);
+
+    render(
+      <App
+        checkoutThreadClient={codeApi as never}
+        contextClient={contextClient()}
+        folderlessThreadClient={folderlessApi}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providerApi}
+        shellClient={client({
+          ...shell,
+          settings: { ...shell.settings, textThreadsEnabled: true },
+        })}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await act(() => vi.dynamicImportSettled());
+
+    // Switch to No Project so Tools off is available in the draft plus menu,
+    // turn Tools off, and submit (deferred).
+    await user.click(await screen.findByRole("button", { name: "Project: Octant" }));
+    await user.click(
+      within(await screen.findByRole("listbox", { name: "Project options" })).getByRole("option", {
+        name: /^No Project/,
+      }),
+    );
+    await screen.findByRole("button", { name: "Project: No Project" });
+    await chooseFromPlus(user, "Turn tools off");
+    await screen.findByRole("button", { name: "Tools off, turn tools on" });
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "First tools-off prompt",
+    );
+    await user.click(await screen.findByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(toolsOffCalls).toBe(1));
+
+    // Starting another thread while Tools off is still pending refuses until the
+    // Tools off draft is turned off or discarded, then starting a fresh Code draft
+    // in Octant supersedes the pending Tools off submission and records its own error.
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: "New thread in Octant" }));
+    await waitFor(() =>
+      expect(shownNotice()).toHaveTextContent(
+        "Send or discard your Tools off draft before starting another thread.",
+      ),
+    );
+    await user.click(await screen.findByRole("button", { name: "Tools off, turn tools on" }));
+    await user.click(await sidebar.findByRole("button", { name: "New thread in Octant" }));
+    await act(() => vi.dynamicImportSettled());
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Replacement code prompt",
+    );
+    await user.click(await screen.findByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(shownNotice()).toHaveTextContent("New code draft refusal"));
+
+    // Resolve the stale Tools off refusal: it must NOT overwrite the newer Code draft's error.
+    await act(async () => {
+      rejectToolsOff(
+        new FolderlessThreadClientFailure({
+          category: "unavailable",
+          message: "Old tools-off refusal",
+        }),
+      );
+      await Promise.resolve();
+    });
+    expect(shownNotice()).toHaveTextContent("New code draft refusal");
+    expect(shownNotice()).not.toHaveTextContent("Old tools-off refusal");
   });
 });

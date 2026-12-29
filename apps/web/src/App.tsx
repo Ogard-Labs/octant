@@ -11064,7 +11064,7 @@ function LaunchedShell(
     return createToolsOffConversation(prompt, selection, {
       mode: THREAD_ROUTE.checkout,
       title: prompt.length > 60 ? prompt.slice(0, 57) + "…" : prompt,
-      onRefuse: (message) => setDraftError(message, THREAD_ROUTE.checkout),
+      onRefuse: (message, owner) => setDraftError(message, owner ?? THREAD_ROUTE.checkout),
       onCreated: () => {
         if (generation === newTaskDrafts.generation(scope))
           discardNewThreadDraft(newTaskDrafts, THREAD_ROUTE.checkout);
@@ -11080,7 +11080,10 @@ function LaunchedShell(
     draft: {
       readonly mode?: ThreadRoute;
       readonly title: string;
-      readonly onRefuse: (message: string | undefined) => void;
+      readonly onRefuse: (
+        message: string | undefined,
+        owner?: ReturnType<typeof beginDraftCreate>,
+      ) => void;
       readonly onCreated: () => void;
       readonly reviewed?: { readonly digest: string | undefined; readonly changed: () => void };
     },
@@ -11090,13 +11093,13 @@ function LaunchedShell(
       refuseUnlessCreatableDestination({
         action: THREAD_COMMAND.text.createToolsOff,
         onlyThisHost: true,
-        onRefuse: draft.onRefuse,
+        onRefuse: (message) => draft.onRefuse(message),
       }) === undefined
     )
       return false;
     const submitOwner = beginDraftCreate(draft.mode ?? activeMode);
     setDraftCreating(true, submitOwner);
-    draft.onRefuse(undefined);
+    draft.onRefuse(undefined, submitOwner);
     try {
       const created = await folderlessThreadController.execute(
         {
@@ -11120,10 +11123,13 @@ function LaunchedShell(
         created.thread.providerInstanceId !== selection.providerInstanceId ||
         created.thread.modelId !== selection.modelId
       ) {
-        draft.onRefuse(
-          folderlessThreadController.lastExecuteError.current ??
-            "This computer could not start a thread with tools off.",
-        );
+        if (isDraftCreateCurrent(submitOwner)) {
+          draft.onRefuse(
+            folderlessThreadController.lastExecuteError.current ??
+              "This computer could not start a thread with tools off.",
+            submitOwner,
+          );
+        }
         return false;
       }
       const { thread } = created;
