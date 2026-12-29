@@ -3,6 +3,7 @@ import {
   addElement,
   createZenSpace,
   removeElement,
+  renumberElements,
   updateElement,
   updateViewport,
   updateAppearance,
@@ -668,6 +669,28 @@ describe("timer lifecycle", () => {
         { wallTimeMs: Date.now(), monotonicTimeMs: 100, sessionId: "session-a" },
       ),
     ).toThrow(ZenPolicyRejected);
+  });
+});
+
+describe("renumberElements", () => {
+  it("puts one in front of the others, and moves none in the space", () => {
+    const elements = [
+      makeNotesElement(makeId("aaaa"), 7),
+      makeNotesElement(makeId("bbbb"), 2),
+      makeNotesElement(makeId("cccc"), 3),
+    ];
+    const layers = (front?: ZenElementId) =>
+      renumberElements(elements, front).map(({ elementId, zIndex }) => [elementId, zIndex]);
+    expect(layers()).toEqual([
+      [makeId("aaaa"), 3],
+      [makeId("bbbb"), 1],
+      [makeId("cccc"), 2],
+    ]);
+    expect(layers(makeId("bbbb") as ZenElementId)).toEqual([
+      [makeId("aaaa"), 2],
+      [makeId("bbbb"), 3],
+      [makeId("cccc"), 1],
+    ]);
   });
 });
 

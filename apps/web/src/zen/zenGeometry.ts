@@ -527,8 +527,8 @@ const STEP_ASIDE = 32;
  * would be squeezed or tiled for that one. A card may stand over others, and
  * steps aside from one with its corner on that very spot, which it would hide:
  * right and up to the top right corner, then back along the top edge. No two
- * cards then have one corner, but among ten or more one can still be out of
- * sight until the desk is tidied.
+ * cards then have one corner, but one can still be out of sight behind the
+ * others until the desk is tidied.
  *
  * There are none where a card the window knows stands past the edge: that desk
  * was arranged in a larger window, and is fitted to this one. A new card keeps

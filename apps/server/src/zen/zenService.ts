@@ -61,6 +61,7 @@ import {
   timerRemainingMs,
   type ZenTimerClockSample,
   recoverSpace,
+  renumberElements,
   ZenPolicyRejected,
   applyZenFocusZoneCommand,
   createZenFocusZone,
@@ -953,13 +954,9 @@ export class ZenService {
       if (space.version !== input.expectedVersion) {
         throw new ZenError({ reason: "stale-version", spaceId: space.spaceId });
       }
-      const reordered = [
-        ...space.elements.filter((candidate) => candidate.elementId !== input.elementId),
-        element,
-      ].map((candidate, index) => ({ ...candidate, zIndex: index + 1 }));
       try {
         const committed = this.deps.eventStore.append(
-          { ...space, elements: reordered },
+          { ...space, elements: renumberElements(space.elements, input.elementId) },
           input.expectedVersion,
         );
         return { result: "mutation", space: committed };
@@ -1551,12 +1548,9 @@ function allocateZenElementZOrder(space: ZenSpace): {
   if (nextZIndex <= MAX_ZEN_ELEMENT_Z_INDEX) {
     return { space, zIndex: nextZIndex };
   }
-  const elements = [...space.elements]
-    .sort((left, right) => left.zIndex - right.zIndex)
-    .map((element, index) => ({ ...element, zIndex: index + 1 }));
   return {
-    space: { ...space, elements },
-    zIndex: elements.length + 1,
+    space: { ...space, elements: renumberElements(space.elements) },
+    zIndex: space.elements.length + 1,
   };
 }
 
