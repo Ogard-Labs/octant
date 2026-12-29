@@ -2209,7 +2209,9 @@ is costly to render mounts only while open.
   palette and the narrow window's drawer share it. Zen's dimmer is the person's own
   setting and keeps its strength.
 - **States.** Leaving: backdrop and popup are `inert`. Glass: dense float.
-- **Accessibility.** Modal; Escape and an outside press call `onClose`; a
+- **Accessibility.** Modal; Escape and an outside press call `onClose`, and a dialog
+  that asks for written text keeps it for the next time (`useKeptDraft`), as only
+  Cancel throws it away; a
   visually hidden title from `label` when there is no visible heading; focus
   returns as the exit starts (`useLeavingFocus`).
 - **Parts.** `OctantDialogHeader` (`title`, `titleId`, `description`,

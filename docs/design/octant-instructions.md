@@ -267,6 +267,10 @@ the root brief's section headings. The call uses the Project's model and data
 rules, account readiness and spend limits, with tools disabled. A refused,
 unavailable or malformed answer leaves an editable rule in the thread.
 
+What the person typed in **Teach the repo** is kept for that message while the window is
+open when Escape or an outside press closes the dialog; **Cancel** and a proposal that was
+made forget it.
+
 The proposal appears in the thread and in Needs you. It targets the bound Work
 folder or Code checkout, including its branch when applicable. It chooses
 `AGENTS.md`, falls back to an existing `CLAUDE.md` when `AGENTS.md` is absent,

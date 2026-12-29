@@ -350,30 +350,32 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
       />
       {props.overview.sharingEnabled ? (
         <div className="canvas-share__form">
-          <label className="canvas-share__field">
-            <span>Name</span>
-            <OctantInput
-              data-testid="canvas-share-label"
-              disabled={working}
-              maxLength={128}
-              onChange={(event) => setLabel(event.target.value)}
-              type="text"
-              value={label}
-            />
-          </label>
-          <label className="canvas-share__field">
-            <span>Expires after</span>
-            <OctantSelectField
-              data-testid="canvas-share-expiry"
-              disabled={working}
-              onValueChange={(value) => setExpiry(value)}
-              options={EXPIRY_CHOICES.map((choice) => ({
-                id: choice.id,
-                label: choice.label,
-              }))}
-              value={expiry}
-            />
-          </label>
+          <div className="canvas-share__terms">
+            <label className="canvas-share__field">
+              <span>Name</span>
+              <OctantInput
+                data-testid="canvas-share-label"
+                disabled={working}
+                maxLength={128}
+                onChange={(event) => setLabel(event.target.value)}
+                type="text"
+                value={label}
+              />
+            </label>
+            <label className="canvas-share__field">
+              <span>Expires after</span>
+              <OctantSelectField
+                data-testid="canvas-share-expiry"
+                disabled={working}
+                onValueChange={(value) => setExpiry(value)}
+                options={EXPIRY_CHOICES.map((choice) => ({
+                  id: choice.id,
+                  label: choice.label,
+                }))}
+                value={expiry}
+              />
+            </label>
+          </div>
           <p className="canvas-share__note">
             Only you, signed in on {computer}, can open it. Passwords, file paths and live sources
             are left out.

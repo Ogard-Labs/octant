@@ -12,6 +12,7 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { useKeptDraft } from "../ui/useKeptDraft";
 import { selectedModelReadsImages } from "../folder/composer/useFolderComposerImages";
 import {
   CANVAS_GENERATOR_KINDS,
@@ -121,7 +122,9 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
   const fieldId = useId();
   const { project, pictures: pictureSource } = props;
   const [kind, setKind] = useState<CanvasGeneratorKind>(props.initialKind);
-  const [description, setDescription] = useState("");
+  // A look and a template are asked for in different words, so each keeps its own.
+  const draftKey = `canvas-generator:${props.initialKind === "look" ? "look" : "template"}`;
+  const [description, setDescription, dropDescription] = useKeptDraft(draftKey, "");
   // The current Project is the default place: its files are what a person
   // starting there most likely means.
   const [inProject, setInProject] = useState(project !== undefined);
@@ -136,7 +139,11 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
   const [chosen, setChosen] = useState<ReadonlyArray<ChosenPicture>>([]);
   const [list, setList] = useState<PictureList>({ status: "closed" });
   const [fetching, setFetching] = useState<string | undefined>(undefined);
-  const [files, setFiles] = useState<ReadonlyArray<string>>([]);
+  const [files, setFiles, dropFiles] = useKeptDraft<ReadonlyArray<string>>(`${draftKey}:files`, []);
+  const dropDrafts = () => {
+    dropDescription();
+    dropFiles();
+  };
   const [fileDraft, setFileDraft] = useState("");
   const [fileRefusal, setFileRefusal] = useState<string | undefined>(undefined);
   const previews = useRef(new Set<string>());
@@ -222,7 +229,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
       setFileRefusal("That picture is already a reference.");
       return;
     }
-    setFiles((current) => [...current, path]);
+    setFiles([...files, path]);
     setFileDraft("");
     setFileRefusal(undefined);
   }
@@ -258,8 +265,10 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
       failed = "The thread could not be started. Try again.";
     }
     setBusy(false);
-    if (failed === undefined) props.onClose();
-    else setRefusal(failed);
+    if (failed === undefined) {
+      dropDrafts();
+      props.onClose();
+    } else setRefusal(failed);
   }
 
   const placeName = project?.name;
@@ -375,9 +384,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                       <OctantButton
                         aria-label={`Remove ${path}`}
                         disabled={busy}
-                        onClick={() =>
-                          setFiles((current) => current.filter((file) => file !== path))
-                        }
+                        onClick={() => setFiles(files.filter((file) => file !== path))}
                         type="button"
                         variant="ghost"
                       >
@@ -517,7 +524,15 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           </OctantAlert>
         )}
         <OctantDialogFooter className="canvas-create__actions">
-          <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
+          <OctantButton
+            disabled={busy}
+            onClick={() => {
+              dropDrafts();
+              props.onClose();
+            }}
+            type="button"
+            variant="outline"
+          >
             Cancel
           </OctantButton>
           <OctantButton disabled={busy || selection === undefined || unreadable} type="submit">

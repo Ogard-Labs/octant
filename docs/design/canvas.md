@@ -581,7 +581,7 @@ exactly as brands did before looks.
   its own ground, through the same roles a Canvas wearing it takes
   (`CanvasLookTile`). The tile is the button, and the worn one carries the
   accent ring. The Project's design systems and
-  **Use the workspace colours** follow. A Canvas without a Project offers the looks
+  **Use the workspace colors** follow. A Canvas without a Project offers the looks
   alone. Choosing one sends `canvas-design-system-apply` naming
   `{ look, scheme }`. The host journals a version whose `designSystem` holds a
   copy of the look's tokens, and redraws brand designs as a design system
@@ -729,7 +729,9 @@ library stays on this host, and a Canvas made from it holds its own copy.
 
 **New look…** in the **Look** panel and in the Artifacts page's **New** menu,
 and **New template…** in the footer of the New dialog and of From a template, open
-the same dialog. It asks what to make (a look, or a deck, document,
+the same dialog. The description and the Project pictures named in it are kept while the
+window is open when Escape or an outside press closes the dialog, apart for a look and a
+template; **Cancel** and a thread that started forget them. It asks what to make (a look, or a deck, document,
 dashboard, or sheet template), a description, where the thread opens,
 references, and the model, from the picker a new thread uses, on one line. It offers only
 models that can call tools and that are set up and available. It adds no tool
@@ -2469,6 +2471,10 @@ carried), as bytes in the document's `images`,
 resolved under the version's own authority when the share is made and named
 only by the share's own references (maintainer decision, 2026-11-22; see
 [Canvas public links](canvas-public-links.md) for the limits and the card).
+The Share dialog says in one line what a share is, then asks for its name and how
+long it opens, side by side, and gives one box to tick per thing the person agrees
+to. What this artifact already shares and its public links follow. The answers stand
+in the footer, which says "Tick the boxes to share." while one is missing.
 The share panel shows each image an authenticated snapshot would copy, as
 thumbnails beside the consent ticks, and the share request names their
 digests (`acknowledgedImages`); the host refuses a snapshot that would copy an
@@ -6426,6 +6432,11 @@ its existing port. Only the approval holds the choice and preview. The
 intent and outcome keep the same `pptx` format and digest of the reviewed
 file name and bytes. History and interruption notices say **PowerPoint
 (.pptx)** because the journal does not distinguish the two renderings.
+
+**The Export dialog.** Destination comes first, and none outside this computer is
+chosen for the person. The folder has its row under it while the folder is the
+destination chosen or none is. Under them stands one line per destination that cannot
+be used yet, with the reason, said once.
 
 **Export history.** **Save a copy** shows the folder history across versions.
 **Export…** in Canvas and the Artifacts library shows all destinations.

@@ -102,6 +102,34 @@ describe("CanvasGeneratorDialog", () => {
     expect(screen.queryByText("References")).toBeNull();
   });
 
+  it("keeps the description when Escape closes it, apart for a look and a template", async () => {
+    const onClose = vi.fn();
+    const dialog = (initialKind: "look" | "deck") => (
+      <CanvasGeneratorDialog
+        groups={groups}
+        initialKind={initialKind}
+        onClose={onClose}
+        onStart={vi.fn(async () => undefined)}
+      />
+    );
+    const first = render(dialog("look"));
+    await userEvent.type(screen.getByLabelText("Describe it"), "Warm, with a serif");
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
+    first.unmount();
+
+    const template = render(dialog("deck"));
+    expect(screen.getByLabelText("Describe it")).toHaveValue("");
+    template.unmount();
+
+    const again = render(dialog("look"));
+    expect(screen.getByLabelText("Describe it")).toHaveValue("Warm, with a serif");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    again.unmount();
+    render(dialog("look"));
+    expect(screen.getByLabelText("Describe it")).toHaveValue("");
+  });
+
   it("says why the thread could not start, and stays open", async () => {
     const onClose = vi.fn();
     render(

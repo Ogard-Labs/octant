@@ -762,6 +762,15 @@
   line-height: 1.45;
 }
 
+/* A question over its one field, where a dialog asks a single thing. */
+.octant-dialog__field {
+  display: grid;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
 /* The close mark keeps the title's line at the title's height and its glyph
    on the content's trailing edge, so a dialog with one has its title where
    every other dialog has it. */

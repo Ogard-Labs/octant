@@ -6437,7 +6437,15 @@
 .canvas-share__form {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
+}
+
+/* What the copy is called and how long it opens, side by side: two short
+   answers stacked made the form twice as tall. */
+.canvas-share__terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--oct-space-3);
 }
 
 .canvas-share__field {
@@ -6451,9 +6459,14 @@
 .canvas-share__consent {
   display: flex;
   align-items: flex-start;
-  gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
+  gap: var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+  color: var(--oct-fg);
+}
+
+/* The box stands in the middle of the statement's first line. */
+.canvas-share__consent > :first-child {
+  margin-top: calc((1lh - 1em) / 2);
 }
 
 .canvas-share__status {
