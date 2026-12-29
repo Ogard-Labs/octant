@@ -245,6 +245,7 @@ import { PathMentionTypeahead } from "../checkout/CodePathMentionPicker";
 import {
   selectedModelReadsImages,
   useFolderComposerImages,
+  type CapturedFolderImage,
 } from "./composer/useFolderComposerImages";
 import { useSeesImages } from "../harness/useSeesImages";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
@@ -2963,7 +2964,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       enqueue = false,
       toolCatalogHandoff = false,
       timing?: "next-turn",
-      atSend?: { readonly text: string; readonly revision: number },
+      atSend?: {
+        readonly text: string;
+        readonly revision: number;
+        readonly images?: ReadonlyArray<CapturedFolderImage>;
+        readonly fileMentionPaths?: ReadonlyArray<string>;
+      },
     ): Promise<boolean> => {
       if (
         thread !== undefined &&
@@ -2995,6 +3001,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         return false;
       }
       const sideChatReturns = composerDraft.sideChatReturns;
+      // Capture attachment membership before awaiting result-source lookup or
+      // image scaling so files added mid-preparation stay staged for later.
+      const capturedImages = atSend?.images ?? images.captureForSend();
+      const capturedFileMentionPaths = atSend?.fileMentionPaths ?? [...fileMentions.selectedPaths];
       const draft = atSend?.text ?? composerDraft.text;
       const resultQuotes = resultQuotePlaces(typedScope, draft);
       const promptText = draft.includes(LEGACY_RESULT_REFERENCE_MARK)
@@ -3032,9 +3042,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       }
       try {
         if (!mountedRef.current || currentOriginRef.current !== sendingOrigin) return false;
-        await images.whenScaled();
-        const staged = images.filesForSend();
-        const fileMentionPaths = [...fileMentions.selectedPaths];
+        await images.whenScaled(capturedImages);
+        const staged = images.filesForSend(capturedImages);
+        const fileMentionPaths = [...capturedFileMentionPaths];
         const threadMentionIds = await threadMentions.resolveForSend();
         const uploadResults = await Promise.allSettled(
           staged.map(async (file) => {
@@ -3091,7 +3101,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               retireStashRecovery?.();
               continuation.reset();
               if (!mountedRef.current || currentOriginRef.current !== sendingOrigin) return;
-              images.consume(staged);
+              images.consume(staged, capturedImages);
               if (
                 canClearFollowUpDraft({
                   mounted: mountedRef.current,
@@ -3156,7 +3166,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         retireStashRecovery?.();
         continuation.reset();
         if (mountedRef.current && currentOriginRef.current === sendingOrigin) {
-          images.consume(staged);
+          images.consume(staged, capturedImages);
           // Do not clear text typed while this send was resolving, even when it
           // happens to be identical to the text this send carried.
           if (
@@ -3231,6 +3241,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       // thread's artifact, or become a plain request, first.
       const threadKey = String(props.threadId);
       const revision = composerDraft.revisionFor(threadKey);
+      // Capture attachment membership and file mentions before async
+      // preparation (artifact step or return compaction) so files added while
+      // preparing stay staged for the next message.
+      const capturedImages = images.captureForSend();
+      const capturedFileMentionPaths = [...fileMentions.selectedPaths];
       // A bare command empties the composer at once, and its draft comes
       // back when the thread's artifacts cannot be read.
       const held = composerDraft.readFor(threadKey);
@@ -3250,7 +3265,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         setErrorMessage(step.message);
         return false;
       }
-      const atSend = { text: step.text, revision };
+      const atSend = {
+        text: step.text,
+        revision,
+        images: capturedImages,
+        fileMentionPaths: capturedFileMentionPaths,
+      };
       // "Compact first" on a thread whose cache has expired: the message waits
       // in the queue, which the host holds until the compaction ends.
       const plan = await resolveFollowUpSubmission(followUpRoute, {
@@ -3311,7 +3331,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     [
       artifactStep,
       atMenu,
-      fileMentions.selectedPaths.length,
+      fileMentions.selectedPaths,
+      images,
       extensionDraft,
       canSubmit,
       composerDraft,

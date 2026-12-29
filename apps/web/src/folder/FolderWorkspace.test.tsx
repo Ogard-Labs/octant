@@ -5311,6 +5311,115 @@ describe("FolderWorkspace", () => {
     expect(prompt).toHaveValue("Quick turn and one more thing");
   });
 
+  it("sends only the attachments staged at submission start when another file is added during Compact first preparation", async () => {
+    const user = userEvent.setup();
+    const host = queueTestHost();
+    let started: (outcome: "started") => void = () => undefined;
+    const compactFirst = vi.fn(
+      () =>
+        new Promise<"started">((resolve) => {
+          started = resolve;
+        }),
+    );
+    const controller = {
+      state: compactionStateFixture(contextFixture().subject, {
+        compaction: { status: "available" },
+        executor: {
+          kind: "runtime",
+          driverKind: "claude",
+          providerInstanceId: contextFixture().modelLimits.providerInstanceId,
+          modelId: "claude-test",
+        },
+        returnOffer: { cacheExpiresAt: "2026-07-18T19:00:00.000Z" },
+      }),
+      starting: false,
+      stateUnknown: false,
+      compact: vi.fn(async () => undefined),
+      compactFirst,
+    };
+    const putAttachment = vi.fn(async (input: { displayName: string; attachmentId: string }) => ({
+      attachmentId: input.attachmentId,
+      displayName: input.displayName,
+      mediaType: "image/png",
+      byteLength: 5,
+      digest: "a".repeat(64),
+    }));
+    const discardAttachment = vi.fn(async () => undefined);
+    render(
+      <FolderWorkspace
+        changeRevision={0}
+        hostId={"local" as never}
+        initialThread={folderThread()}
+        messageQueueClient={host}
+        threadClient={{ execute: vi.fn() } as unknown as FolderThreadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={
+          {
+            transcript: vi.fn(async () => ({ threadId, turns: [], liveCursor: 0 })),
+            subscribe: vi.fn(async function* () {}),
+            startFirstTurn: vi.fn(),
+            putAttachment,
+            discardAttachment,
+          } as never
+        }
+      />,
+      {
+        wrapper: ({ children }) => (
+          <ComposerContextMeterProvider
+            compaction={{
+              controller,
+              names: { provider: () => undefined, model: () => undefined },
+            }}
+            status="not-planned"
+            subjectKey="returning-folder-attachments"
+          >
+            <ComposerContextMeterGate enabled>{children}</ComposerContextMeterGate>
+          </ComposerContextMeterProvider>
+        ),
+      },
+    );
+
+    const prompt = screen.getByLabelText("Message");
+    await user.type(prompt, "First with file");
+    fireEvent.paste(prompt, {
+      clipboardData: {
+        files: [new File(["one"], "first.png", { type: "image/png" })],
+        items: [],
+      },
+    });
+    await screen.findByAltText("first.png");
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(compactFirst).toHaveBeenCalledOnce());
+
+    // Add a second file while submission preparation is blocked on compaction.
+    fireEvent.paste(prompt, {
+      clipboardData: {
+        files: [new File(["two"], "second.png", { type: "image/png" })],
+        items: [],
+      },
+    });
+    await screen.findByAltText("second.png");
+
+    await act(async () => started("started"));
+
+    await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+    expect(putAttachment).toHaveBeenCalledOnce();
+    expect(putAttachment.mock.calls[0]?.[0]?.displayName).toBe("first.png");
+    expect(host.execute.mock.calls[0]?.[0]).toMatchObject({
+      kind: "enqueue",
+      payload: {
+        mode: "work",
+        prompt: "First with file",
+        attachmentIds: [putAttachment.mock.calls[0]?.[0]?.attachmentId],
+      },
+    });
+    expect(screen.queryByAltText("first.png")).not.toBeInTheDocument();
+    expect(screen.getByAltText("second.png")).toBeVisible();
+    expect(discardAttachment).not.toHaveBeenCalled();
+  });
+
   it("keeps a refused draft until the person explicitly continues with updated tools", async () => {
     const user = userEvent.setup();
     const startFirstTurn = vi

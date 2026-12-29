@@ -2021,6 +2021,25 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     if (!canSend || queuePreparingRef.current) return false;
     if (!pathMentions.selectedPaths.length && atMenu.reviewMove()) return false;
     const draftRevision = props.controller.draftRevision ?? draftRevisionRef.current;
+    // Capture attachment membership and mentions before async preparation
+    // (artifact command handling, result-source expansion, or return
+    // compaction) so files added mid-preparation stay staged for the next send.
+    const captured = attachments.claimForQueue();
+    const fileMentionPaths = [...pathMentions.selectedPaths];
+    const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
+      receipt.selection === undefined ? [] : [receipt.selection],
+    );
+    let claimedOwned = true;
+    const releaseCaptured = () => {
+      if (!claimedOwned) return;
+      claimedOwned = false;
+      attachments.releaseQueueClaim(captured);
+    };
+    const acceptCaptured = () => {
+      if (!claimedOwned) return;
+      claimedOwned = false;
+      attachments.acceptQueueClaim(captured);
+    };
     // `/deck` and its kin open the thread's artifact, or become a plain
     // request, before anything else reads the draft.
     // A bare command empties the composer at once, and its draft comes back
@@ -2029,56 +2048,69 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     const revisionNow = () =>
       props.controller.readDraftRevision?.(holdOrigin) ?? draftRevisionRef.current;
     let cleared: number | undefined;
-    const step = await artifactStep(draft, {
-      clear: () => {
-        draftRevisionRef.current += 1;
-        setDraft("");
-        props.controller.setPendingDraft?.("");
-        cleared = revisionNow();
-      },
-      restore: () => {
-        if (revisionNow() !== cleared) return;
-        draftRevisionRef.current += 1;
-        setDraft(draft);
-        props.controller.setPendingDraft?.(draft);
-      },
-    });
-    if (step.kind === "opened") return true;
-    if (step.kind === "refused") {
-      setSendNotice(step.message);
-      return false;
-    }
-    const written = step.text;
-    const retireStashRecovery = stashSubmission.current?.();
-    const onQuoteSend = observeResultQuoteSend(typedScope, written);
-    const outgoing = written.includes(LEGACY_RESULT_REFERENCE_MARK)
-      ? await promptWithReadableResultSources(written)
-      : written;
-    const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
-      receipt.selection === undefined ? [] : [receipt.selection],
-    );
-    setSendNotice(undefined);
-    setImageSaveMessage(undefined);
+    let step: Awaited<ReturnType<typeof artifactStep>>;
+    let written: string;
+    let retireStashRecovery: (() => void) | undefined;
+    let onQuoteSend: ReturnType<typeof observeResultQuoteSend>;
+    let outgoing: string;
     const originThreadKey = String(props.threadId);
     const originKey = followUpOriginKey(props.hostId, originThreadKey);
-    // "Compact first" on a thread whose cache has expired: the message waits
-    // in the queue, which the host holds until the compaction ends.
-    const plan = await resolveFollowUpSubmission(followUpRoute, {
-      opposite,
-      preflightCompaction: async () =>
-        (await returnCompaction.beforeSend(messageQueue.available)) === "compacting",
-    });
-    if (plan.kind === "blocked") return false;
+    let plan: Awaited<ReturnType<typeof resolveFollowUpSubmission>>;
+    try {
+      step = await artifactStep(draft, {
+        clear: () => {
+          draftRevisionRef.current += 1;
+          setDraft("");
+          props.controller.setPendingDraft?.("");
+          cleared = revisionNow();
+        },
+        restore: () => {
+          if (revisionNow() !== cleared) return;
+          draftRevisionRef.current += 1;
+          setDraft(draft);
+          props.controller.setPendingDraft?.(draft);
+        },
+      });
+      if (step.kind === "opened") {
+        releaseCaptured();
+        return true;
+      }
+      if (step.kind === "refused") {
+        releaseCaptured();
+        setSendNotice(step.message);
+        return false;
+      }
+      written = step.text;
+      retireStashRecovery = stashSubmission.current?.();
+      onQuoteSend = observeResultQuoteSend(typedScope, written);
+      outgoing = written.includes(LEGACY_RESULT_REFERENCE_MARK)
+        ? await promptWithReadableResultSources(written)
+        : written;
+      setSendNotice(undefined);
+      setImageSaveMessage(undefined);
+      // "Compact first" on a thread whose cache has expired: the message waits
+      // in the queue, which the host holds until the compaction ends.
+      plan = await resolveFollowUpSubmission(followUpRoute, {
+        opposite,
+        preflightCompaction: async () =>
+          (await returnCompaction.beforeSend(messageQueue.available)) === "compacting",
+      });
+    } catch (error) {
+      releaseCaptured();
+      throw error;
+    }
+    if (plan.kind === "blocked") {
+      releaseCaptured();
+      return false;
+    }
     if (plan.kind === "enqueue") {
       let accepted = false;
       queuePreparingRef.current = true;
       setQueuePreparing(true);
-      const captured = attachments.claimForQueue();
-      const fileMentionPaths = [...pathMentions.selectedPaths];
       try {
         const threadMentionIds = await threadMentions.resolveForSend();
         if (!mountedRef.current || activeOriginRef.current !== originKey) {
-          attachments.releaseQueueClaim(captured);
+          releaseCaptured();
           return false;
         }
         const computerUseDestination = desktopDestination.selectionForSend;
@@ -2101,7 +2133,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           () => {
             accepted = true;
             retireStashRecovery?.();
-            attachments.acceptQueueClaim(captured);
+            acceptCaptured();
             continuation.reset();
             if (
               canClearFollowUpDraft({
@@ -2120,12 +2152,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               extensionDraft.clear();
             }
           },
-          () => attachments.releaseQueueClaim(captured),
+          () => releaseCaptured(),
           { text: written, revision: draftRevision },
           plan.timing,
         );
       } catch {
-        attachments.releaseQueueClaim(captured);
+        releaseCaptured();
         setSendNotice("This message could not be queued. Your draft is kept.");
       } finally {
         queuePreparingRef.current = false;
@@ -2135,13 +2167,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     }
     // The chips stay until the host accepts the turn: a refused or dropped send
     // must leave the message retryable with the same images, not just its text.
-    const captured = attachments.claimForQueue();
-    const fileMentionPaths = [...pathMentions.selectedPaths];
     let sent = false;
     try {
       const threadMentionIds = await threadMentions.resolveForSend();
       if (!mountedRef.current || activeOriginRef.current !== originKey) {
-        attachments.releaseQueueClaim(captured);
+        releaseCaptured();
         return false;
       }
       const sendArguments: Parameters<typeof props.controller.sendFollowUp> = [
@@ -2165,7 +2195,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       if (sent) {
         retireStashRecovery?.();
         continuation.reset();
-        attachments.acceptQueueClaim(captured);
+        acceptCaptured();
         // Only the draft that was sent is cleared: typing during the awaited send
         // bumps the revision, and that newer draft stays. The host keeps the
         // draft per thread and hands it back whenever the composer re-syncs, so
@@ -2188,10 +2218,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           extensionDraft.clear();
         }
       } else {
-        attachments.releaseQueueClaim(captured);
+        releaseCaptured();
       }
     } catch (error) {
-      attachments.releaseQueueClaim(captured);
+      releaseCaptured();
       throw error;
     }
     return sent;

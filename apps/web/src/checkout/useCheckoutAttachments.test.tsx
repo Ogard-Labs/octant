@@ -357,4 +357,115 @@ describe("Checkout composer attachment ownership", () => {
       "second.txt",
     ]);
   });
+
+  it("discards a late host-A upload on host A's client and keeps host B clean when thread IDs collide", async () => {
+    const uploadDeferred = Promise.withResolvers<CheckoutAttachmentReference>();
+    const referenceA: CheckoutAttachmentReference = {
+      attachmentId: "40000000-0000-4000-8000-0000000000a1" as never,
+      displayName: "host-a.png",
+      mediaType: "image/png",
+      byteLength: 3,
+      digest: "a".repeat(64) as never,
+    };
+    const clientA = {
+      putAttachment: vi.fn(() => uploadDeferred.promise),
+      discardAttachment: vi.fn(async () => undefined),
+    };
+    const clientB = {
+      putAttachment: vi.fn(async () => ({
+        attachmentId: "40000000-0000-4000-8000-0000000000b1" as never,
+        displayName: "host-b.png",
+        mediaType: "image/png",
+        byteLength: 3,
+        digest: "b".repeat(64) as never,
+      })),
+      discardAttachment: vi.fn(async () => undefined),
+    };
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:host-a");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    try {
+      const view = renderHook(
+        (props: { readonly hostId: string; readonly client: typeof clientA }) =>
+          useCheckoutAttachments({
+            client: props.client,
+            hostId: props.hostId,
+            threadId,
+          }),
+        { initialProps: { hostId: "host-a", client: clientA } },
+      );
+
+      let uploadPromise: Promise<string | undefined> = Promise.resolve(undefined);
+      await act(async () => {
+        uploadPromise = view.result.current.attach([
+          new File([new Uint8Array([1, 2, 3])], "host-a.png", { type: "image/png" }),
+        ]);
+        await Promise.resolve();
+      });
+      expect(clientA.putAttachment).toHaveBeenCalledOnce();
+      expect(view.result.current.busy).toBe(true);
+
+      // Switch to host B using the exact same threadId while host A's upload is still in flight.
+      view.rerender({ hostId: "host-b", client: clientB });
+      expect(view.result.current.staged).toEqual([]);
+      expect(view.result.current.busy).toBe(false);
+      expect(view.result.current.message).toBeUndefined();
+
+      await act(async () => {
+        uploadDeferred.resolve(referenceA);
+        await uploadPromise;
+      });
+
+      expect(view.result.current.staged).toEqual([]);
+      expect(view.result.current.busy).toBe(false);
+      expect(view.result.current.message).toBeUndefined();
+      expect(clientA.discardAttachment).toHaveBeenCalledOnce();
+      expect(clientA.discardAttachment).toHaveBeenCalledWith(threadId, referenceA.attachmentId);
+      expect(clientB.discardAttachment).not.toHaveBeenCalled();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:host-a");
+    } finally {
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+    }
+  });
+
+  it("ignores a failed host-A upload after switching to host B with the same thread ID", async () => {
+    const uploadDeferred = Promise.withResolvers<CheckoutAttachmentReference>();
+    const clientA = {
+      putAttachment: vi.fn(() => uploadDeferred.promise),
+      discardAttachment: vi.fn(async () => undefined),
+    };
+    const clientB = {
+      putAttachment: vi.fn(),
+      discardAttachment: vi.fn(async () => undefined),
+    };
+    const view = renderHook(
+      (props: { readonly hostId: string; readonly client: typeof clientA }) =>
+        useCheckoutAttachments({
+          client: props.client,
+          hostId: props.hostId,
+          threadId,
+        }),
+      { initialProps: { hostId: "host-a", client: clientA } },
+    );
+
+    let uploadPromise: Promise<string | undefined> = Promise.resolve(undefined);
+    await act(async () => {
+      uploadPromise = view.result.current.attach([
+        new File(["notes"], "host-a.txt", { type: "text/plain" }),
+      ]);
+      await Promise.resolve();
+    });
+    expect(clientA.putAttachment).toHaveBeenCalledOnce();
+
+    view.rerender({ hostId: "host-b", client: clientB });
+    await act(async () => {
+      uploadDeferred.reject(new Error("host-a failed"));
+      await uploadPromise;
+    });
+
+    expect(view.result.current.staged).toEqual([]);
+    expect(view.result.current.message).toBeUndefined();
+    expect(view.result.current.busy).toBe(false);
+    expect(clientB.discardAttachment).not.toHaveBeenCalled();
+  });
 });

@@ -439,6 +439,142 @@ describe("host-owned follow-up queues", () => {
     expect(reopened.result.current.uncertain).toBe(false);
   });
 
+  it("invokes refusal cleanup strictly once when two consumers concurrently retry the same refused receipt", async () => {
+    const host = queueTestHost();
+    host.execute.mockRejectedValueOnce(new Error("offline"));
+    const initial = renderHook(() =>
+      useThreadMessageQueue({ mode: "code", threadId, client: host }),
+    );
+    await waitFor(() => expect(initial.result.current.available).toBe(true));
+    await act(async () => {
+      expect(await initial.result.current.enqueue({ mode: "code", prompt: "Retry once" })).toBe(
+        "unknown",
+      );
+    });
+    const command = host.execute.mock.calls[0]?.[0];
+    if (command === undefined) throw new Error("Expected enqueue");
+    initial.unmount();
+
+    const response = Promise.withResolvers<ThreadMessageQueueResult>();
+    host.execute.mockImplementationOnce(() => response.promise);
+    const onRefused = vi.fn();
+    const consumerA = renderHook(() =>
+      useThreadMessageQueue({
+        mode: "code",
+        threadId,
+        client: host,
+        onRecoveredRefused: onRefused,
+      }),
+    );
+    const consumerB = renderHook(() =>
+      useThreadMessageQueue({
+        mode: "code",
+        threadId,
+        client: host,
+        onRecoveredRefused: onRefused,
+      }),
+    );
+    await waitFor(() =>
+      expect(consumerA.result.current.uncertain && consumerB.result.current.uncertain).toBe(true),
+    );
+
+    let retryA = Promise.resolve();
+    let retryB = Promise.resolve();
+    act(() => {
+      retryA = consumerA.result.current.retry();
+      retryB = consumerB.result.current.retry();
+    });
+    await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      response.resolve({
+        status: "refused",
+        requestId: command.requestId,
+        reason: "queue-full",
+      });
+      await Promise.all([retryA, retryB]);
+    });
+
+    expect(onRefused).toHaveBeenCalledOnce();
+    expect(host.execute).toHaveBeenCalledTimes(2);
+    expect(consumerA.result.current.uncertain).toBe(false);
+    expect(consumerB.result.current.uncertain).toBe(false);
+  });
+
+  it.each(["concurrent", "sequential"] as const)(
+    "never invokes refusal cleanup when another consumer accepts and removes the receipt (%s retry)",
+    async (timing) => {
+      const host = queueTestHost();
+      host.execute.mockImplementationOnce(async (command) => {
+        host.apply(command);
+        throw new Error("lost response");
+      });
+      const initial = renderHook(() =>
+        useThreadMessageQueue({ mode: "code", threadId, client: host }),
+      );
+      await waitFor(() => expect(initial.result.current.available).toBe(true));
+      await act(async () => {
+        expect(
+          await initial.result.current.enqueue({ mode: "code", prompt: "Accepted once" }),
+        ).toBe("unknown");
+      });
+      const command = host.execute.mock.calls[0]?.[0];
+      if (command === undefined) throw new Error("Expected enqueue");
+      initial.unmount();
+
+      const onRefused = vi.fn();
+      const consumerA = renderHook(() =>
+        useThreadMessageQueue({
+          mode: "code",
+          threadId,
+          client: host,
+          onRecoveredRefused: onRefused,
+        }),
+      );
+      const consumerB = renderHook(() =>
+        useThreadMessageQueue({
+          mode: "code",
+          threadId,
+          client: host,
+          onRecoveredRefused: onRefused,
+        }),
+      );
+      await waitFor(() =>
+        expect(consumerA.result.current.uncertain && consumerB.result.current.uncertain).toBe(true),
+      );
+
+      if (timing === "concurrent") {
+        const response = Promise.withResolvers<ThreadMessageQueueResult>();
+        host.execute.mockImplementationOnce(() => response.promise);
+        let retryA = Promise.resolve();
+        let retryB = Promise.resolve();
+        act(() => {
+          retryA = consumerA.result.current.retry();
+          retryB = consumerB.result.current.retry();
+        });
+        await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+        await act(async () => {
+          response.resolve(host.apply(command));
+          await Promise.all([retryA, retryB]);
+        });
+      } else {
+        await act(async () => {
+          await consumerA.result.current.retry();
+        });
+        expect(consumerA.result.current.uncertain).toBe(false);
+        // Consumer B still holds its stale pending receipt and retries after A deleted it.
+        await act(async () => {
+          await consumerB.result.current.retry();
+        });
+      }
+
+      expect(onRefused).not.toHaveBeenCalled();
+      expect(consumerA.result.current.uncertain).toBe(false);
+      expect(consumerB.result.current.uncertain).toBe(false);
+      expect(consumerB.result.current.snapshot?.items).toHaveLength(1);
+    },
+  );
+
   it.each(["thread", "host"] as const)(
     "does not clear the newly active draft when a late acceptance resolves after switching %s",
     async (switchKind) => {

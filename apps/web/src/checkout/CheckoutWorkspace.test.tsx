@@ -36,6 +36,11 @@ import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
 import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
 import { ThreadPlanProvider } from "../plan/ThreadPlanContext";
 import { CompactingThread } from "../context/compactionTestSupport";
+import {
+  ComposerContextMeterGate,
+  ComposerContextMeterProvider,
+} from "../context/composerContextMeterScope";
+import { compactionStateFixture, contextFixture } from "../context/contextFixtures";
 import { CheckoutWorkspace } from "./CheckoutWorkspace";
 import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fixture";
 import {
@@ -911,11 +916,25 @@ describe("Code host queue", () => {
   });
 
   it.each(["thread", "host"] as const)(
-    "preserves the newly active draft when a late checkout queue acceptance resolves after switching %s",
+    "preserves the newly active draft and distinct host attachment ownership when a late checkout queue ack resolves after switching %s",
     async (switchKind) => {
-      const host = queueTestHost();
+      const firstQueueHost = queueTestHost();
+      const secondQueueHost = switchKind === "host" ? queueTestHost() : firstQueueHost;
       const response = Promise.withResolvers<ThreadMessageQueueResult>();
-      host.execute.mockImplementationOnce(() => response.promise);
+      firstQueueHost.execute.mockImplementationOnce(() => response.promise);
+      const makeAttachments = (): CheckoutAttachmentClient => ({
+        putAttachment: vi.fn(async (input) => ({
+          attachmentId: input.attachmentId,
+          displayName: input.displayName,
+          mediaType: input.mediaType,
+          byteLength: input.bytes.byteLength,
+          digest: "a".repeat(64),
+        })),
+        discardAttachment: vi.fn(async () => undefined),
+        attachment: vi.fn(),
+      });
+      const firstAttachments = makeAttachments();
+      const secondAttachments = switchKind === "host" ? makeAttachments() : firstAttachments;
       const user = userEvent.setup();
       const firstController = controller({ turnStatus: "running", pendingDraft: "" });
       const targetThreadId = switchKind === "thread" ? anotherThreadId : threadId;
@@ -932,35 +951,211 @@ describe("Code host queue", () => {
       const { rerender } = render(
         <CheckoutWorkspace
           hostId={decodeHostId("local")}
-          messageQueueClient={host}
+          messageQueueClient={firstQueueHost}
+          attachmentClient={firstAttachments}
           controller={firstController}
           threadId={threadId}
         />,
       );
       const composer = screen.getByLabelText("Follow-up message");
       await user.type(composer, "First draft");
+      pasteImage(composer, "host-a.png");
+      await screen.findByAltText("host-a.png");
       await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
-      await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
-      const command = host.execute.mock.calls[0]?.[0];
+      await waitFor(() => expect(firstQueueHost.execute).toHaveBeenCalledOnce());
+      const command = firstQueueHost.execute.mock.calls[0]?.[0];
       if (command === undefined) throw new Error("Expected enqueue");
 
       rerender(
         <CheckoutWorkspace
           hostId={decodeHostId(switchKind === "host" ? "remote-mac" : "local")}
-          messageQueueClient={host}
+          messageQueueClient={secondQueueHost}
+          attachmentClient={secondAttachments}
           controller={secondController}
           threadId={targetThreadId}
         />,
       );
-      expect(screen.getByLabelText("Follow-up message")).toHaveValue("Keep second draft");
+      const nextComposer = screen.getByLabelText("Follow-up message");
+      expect(nextComposer).toHaveValue("Keep second draft");
+      expect(screen.queryByAltText("host-a.png")).not.toBeInTheDocument();
+      pasteImage(nextComposer, "host-b.png");
+      await screen.findByAltText("host-b.png");
 
       await act(async () => {
-        response.resolve(host.apply(command));
+        response.resolve(firstQueueHost.apply(command));
       });
       expect(screen.getByLabelText("Follow-up message")).toHaveValue("Keep second draft");
+      expect(screen.getByAltText("host-b.png")).toBeVisible();
       expect(secondController.setPendingDraft).not.toHaveBeenCalledWith("");
+      if (switchKind === "host") {
+        expect(secondQueueHost.execute).not.toHaveBeenCalled();
+        expect(secondAttachments.putAttachment).toHaveBeenCalledOnce();
+      }
+      expect(firstAttachments.discardAttachment).not.toHaveBeenCalled();
+      expect(secondAttachments.discardAttachment).not.toHaveBeenCalled();
     },
   );
+
+  it("discards only host A's attachment on host A's client when a delayed refusal resolves after switching to host B with the same thread ID", async () => {
+    const firstQueueHost = queueTestHost();
+    const secondQueueHost = queueTestHost();
+    const response = Promise.withResolvers<ThreadMessageQueueResult>();
+    firstQueueHost.execute.mockImplementationOnce(() => response.promise);
+    const makeAttachments = (): CheckoutAttachmentClient => ({
+      putAttachment: vi.fn(async (input) => ({
+        attachmentId: input.attachmentId,
+        displayName: input.displayName,
+        mediaType: input.mediaType,
+        byteLength: input.bytes.byteLength,
+        digest: "a".repeat(64),
+      })),
+      discardAttachment: vi.fn(async () => undefined),
+      attachment: vi.fn(),
+    });
+    const firstAttachments = makeAttachments();
+    const secondAttachments = makeAttachments();
+    const user = userEvent.setup();
+    const firstController = controller({ turnStatus: "running", pendingDraft: "" });
+    const secondController = controller({ turnStatus: "running", pendingDraft: "Host B draft" });
+    const { rerender } = render(
+      <CheckoutWorkspace
+        hostId={decodeHostId("local")}
+        messageQueueClient={firstQueueHost}
+        attachmentClient={firstAttachments}
+        controller={firstController}
+        threadId={threadId}
+      />,
+    );
+    const composer = screen.getByLabelText("Follow-up message");
+    await user.type(composer, "Host A message");
+    pasteImage(composer, "host-a.png");
+    await screen.findByAltText("host-a.png");
+    await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+    await waitFor(() => expect(firstQueueHost.execute).toHaveBeenCalledOnce());
+    const command = firstQueueHost.execute.mock.calls[0]?.[0];
+    if (command?.kind !== "enqueue") throw new Error("Expected enqueue");
+
+    rerender(
+      <CheckoutWorkspace
+        hostId={decodeHostId("remote-mac")}
+        messageQueueClient={secondQueueHost}
+        attachmentClient={secondAttachments}
+        controller={secondController}
+        threadId={threadId}
+      />,
+    );
+    const hostBComposer = screen.getByLabelText("Follow-up message");
+    pasteImage(hostBComposer, "host-b.png");
+    await screen.findByAltText("host-b.png");
+
+    await act(async () => {
+      response.resolve({
+        status: "refused",
+        requestId: command.requestId,
+        reason: "queue-full",
+      });
+    });
+
+    await waitFor(() => expect(firstAttachments.discardAttachment).toHaveBeenCalledOnce());
+    expect(firstAttachments.discardAttachment).toHaveBeenCalledWith(
+      threadId,
+      command.payload.attachmentIds?.[0],
+    );
+    expect(secondAttachments.discardAttachment).not.toHaveBeenCalled();
+    expect(secondQueueHost.execute).not.toHaveBeenCalled();
+    expect(screen.getByAltText("host-b.png")).toBeVisible();
+    expect(screen.getByLabelText("Follow-up message")).toHaveValue("Host B draft");
+  });
+
+  it("sends only the attachments staged at submission start when another file is added during Compact first preparation", async () => {
+    const user = userEvent.setup();
+    const host = queueTestHost();
+    let resolveCompact: (outcome: "started") => void = () => undefined;
+    const compactFirst = vi.fn(
+      () =>
+        new Promise<"started">((resolve) => {
+          resolveCompact = resolve;
+        }),
+    );
+    const compactionController = {
+      state: compactionStateFixture(contextFixture().subject, {
+        compaction: { status: "available" },
+        executor: {
+          kind: "runtime",
+          driverKind: "claude",
+          providerInstanceId: contextFixture().modelLimits.providerInstanceId,
+          modelId: "claude-test",
+        },
+        returnOffer: { cacheExpiresAt: "2026-07-18T19:00:00.000Z" },
+      }),
+      starting: false,
+      stateUnknown: false,
+      compact: vi.fn(async () => undefined),
+      compactFirst,
+    };
+    const attachments: CheckoutAttachmentClient = {
+      putAttachment: vi.fn(async (input) => ({
+        attachmentId: input.attachmentId,
+        displayName: input.displayName,
+        mediaType: input.mediaType,
+        byteLength: input.bytes.byteLength,
+        digest: "a".repeat(64),
+      })),
+      discardAttachment: vi.fn(async () => undefined),
+      attachment: vi.fn(),
+    };
+    render(
+      <CheckoutWorkspace
+        messageQueueClient={host}
+        attachmentClient={attachments}
+        controller={controller()}
+        threadId={threadId}
+      />,
+      {
+        wrapper: ({ children }) => (
+          <ComposerContextMeterProvider
+            compaction={{
+              controller: compactionController,
+              names: { provider: () => undefined, model: () => undefined },
+            }}
+            status="not-planned"
+            subjectKey="returning-checkout-thread"
+          >
+            <ComposerContextMeterGate enabled>{children}</ComposerContextMeterGate>
+          </ComposerContextMeterProvider>
+        ),
+      },
+    );
+
+    const composer = screen.getByLabelText("Follow-up message");
+    await user.type(composer, "First with image");
+    pasteImage(composer, "first.png");
+    await screen.findByAltText("first.png");
+    const firstAttachmentId = vi.mocked(attachments.putAttachment).mock.calls[0]?.[0]?.attachmentId;
+    expect(firstAttachmentId).toBeDefined();
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(compactFirst).toHaveBeenCalledOnce());
+
+    // Add a second file while Compact first preparation is still blocked.
+    pasteImage(composer, "second.png");
+    await screen.findByAltText("second.png");
+
+    await act(async () => resolveCompact("started"));
+
+    await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+    expect(host.execute.mock.calls[0]?.[0]).toMatchObject({
+      kind: "enqueue",
+      payload: {
+        mode: "code",
+        prompt: "First with image",
+        attachmentIds: [firstAttachmentId],
+      },
+    });
+    expect(screen.queryByAltText("first.png")).not.toBeInTheDocument();
+    expect(screen.getByAltText("second.png")).toBeVisible();
+    expect(attachments.discardAttachment).not.toHaveBeenCalled();
+  });
 
   it("recovers a refused checkout receipt after remount and discards only its original attachments once", async () => {
     const host = queueTestHost();
