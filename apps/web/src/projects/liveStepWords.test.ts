@@ -26,6 +26,8 @@ describe("a working row's activity in plain words", () => {
     expect(liveStepWords({ kind: "tool", tool: "apply_patch", argument: "*** Begin Patch" })).toBe(
       "Editing files",
     );
+    // Codex's own name for the same act.
+    expect(liveStepWords({ kind: "tool", tool: "File change" })).toBe("Editing files");
   });
 
   it("says what a search looks for and what a listing lists", () => {

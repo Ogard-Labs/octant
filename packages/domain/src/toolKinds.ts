@@ -16,7 +16,7 @@ function compact(toolName: string): string {
 export function toolKind(toolName: string): ToolKind {
   const raw = toolName.trim().toLowerCase();
   const name = compact(toolName);
-  if (raw.startsWith("mcp__") || raw.startsWith("mcp_") || raw === "provider-tool") return "mcp";
+  if (/^mcp[_ ]/.test(raw) || raw === "provider-tool") return "mcp";
   if (name.includes("web") || name.startsWith("fetch") || name.includes("browser")) return "web";
   if (name === "task" || name === "agent" || name.includes("subagent")) return "agent";
   if (
@@ -44,6 +44,7 @@ export function toolKind(toolName: string): ToolKind {
   }
   if (name.includes("edit") || name.includes("write") || name.includes("patch")) return "edit";
   if (name === "strreplace" || name === "createfile" || name === "deletefile") return "edit";
+  if (name === "filechange" || name === "delete" || name === "move") return "edit";
   return "other";
 }
 
