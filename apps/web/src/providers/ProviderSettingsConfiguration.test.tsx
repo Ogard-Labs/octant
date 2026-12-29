@@ -54,7 +54,7 @@ describe("ProviderCreateForm presentation limits", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Add image provider" }));
-    expect(screen.getByRole("heading", { name: "Custom endpoint or binary" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Custom endpoint or program" })).toBeVisible();
     expect(screen.getByLabelText("Default model")).toBeVisible();
 
     await user.click(screen.getByLabelText("Provider type"));
@@ -205,8 +205,8 @@ describe("AcpAgentConfigurationForm", () => {
     // fx's configuration carries exactly one authentication literal, so the
     // shared selector would submit a value the server refuses to decode.
     expect(screen.queryByLabelText("fx authentication for fx local")).toBeNull();
-    await user.clear(screen.getByLabelText("fx binary path for fx local"));
-    await user.type(screen.getByLabelText("fx binary path for fx local"), "/opt/homebrew/bin/fx");
+    await user.clear(screen.getByLabelText("fx program path for fx local"));
+    await user.type(screen.getByLabelText("fx program path for fx local"), "/opt/homebrew/bin/fx");
     await user.type(
       screen.getByLabelText(/Vercel AI Gateway API key.*for fx local/),
       "gateway-key",
@@ -383,7 +383,7 @@ describe("AcpAgentConfigurationForm", () => {
       "Agent Platform (Google Cloud project)",
     );
     await user.type(screen.getByLabelText("Provider name"), "Antigravity");
-    const binary = screen.getByLabelText(/binary$/);
+    const binary = screen.getByLabelText(/program$/);
     await user.clear(binary);
     await user.type(binary, "/opt/homebrew/bin/agy");
     await user.type(screen.getByLabelText("Google Cloud location"), "us-central1");
@@ -426,7 +426,7 @@ describe("AcpAgentConfigurationForm", () => {
     );
     expect(row).not.toBeNull();
     if (row === null) throw new Error("expected the Devin binary-path setting row");
-    expect(row).toContainElement(screen.getByLabelText("devin binary path for Devin local"));
+    expect(row).toContainElement(screen.getByLabelText("devin program path for Devin local"));
     // Devin's profile lists one posture, so there is nothing to choose.
     expect(screen.queryByLabelText("Devin authentication for Devin local")).toBeNull();
   });

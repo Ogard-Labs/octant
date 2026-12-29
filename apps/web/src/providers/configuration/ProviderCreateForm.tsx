@@ -227,7 +227,7 @@ export function ProviderCreateForm(
         <div className="provider-settings__manual-body" data-embedded={props.embedded === true}>
           <div className="provider-settings__create-heading">
             {props.embedded === true ? null : (
-              <h3>{props.heading ?? "Custom endpoint or binary"}</h3>
+              <h3>{props.heading ?? "Custom endpoint or program"}</h3>
             )}
             <p className="provider-settings__hint">
               {props.hint ??
@@ -534,10 +534,10 @@ export function ProviderCreateForm(
                   !isVideoProviderType(providerType) &&
                   providerType !== "ollama" ? (
                     <label>
-                      <span>{selectedDriverLabel} binary</span>
+                      <span>{selectedDriverLabel} program</span>
                       <OctantInput
                         key={providerType}
-                        aria-label={`${selectedDriverLabel} binary`}
+                        aria-label={`${selectedDriverLabel} program`}
                         className="settings-view__text-input window-no-drag"
                         name="binaryPath"
                         onChange={

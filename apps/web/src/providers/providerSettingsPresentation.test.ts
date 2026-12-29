@@ -256,7 +256,7 @@ describe("provider Settings presentation", () => {
         label: "System check",
         value: "Claude initialization version did not match the configured binary.",
       },
-      { label: "Binary", value: "/opt/homebrew/bin/claude" },
+      { label: "Program", value: "/opt/homebrew/bin/claude" },
       { label: "Version", value: "2.1.211" },
       { label: "Failure stage", value: "Initialization" },
       { label: "Process result", value: "Exited with code 78" },

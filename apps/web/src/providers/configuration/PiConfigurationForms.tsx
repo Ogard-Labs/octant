@@ -23,12 +23,12 @@ export function PiConfigurationForm(props: {
       }}
     >
       <SettingRow
-        label="Binary path"
+        label="Program path"
         scope="host"
         settingId={`provider-${props.instance.id}-binary-path`}
       >
         <OctantInput
-          aria-label={`Binary path for ${props.instance.displayName}`}
+          aria-label={`Program path for ${props.instance.displayName}`}
           className="settings-view__text-input"
           defaultValue={props.instance.configuration.binaryPath}
           name="binaryPath"
@@ -65,12 +65,12 @@ export function OhMyPiConfigurationForm(props: {
       }}
     >
       <SettingRow
-        label="Binary path"
+        label="Program path"
         scope="host"
         settingId={`provider-${props.instance.id}-binary-path`}
       >
         <OctantInput
-          aria-label={`Binary path for ${props.instance.displayName}`}
+          aria-label={`Program path for ${props.instance.displayName}`}
           className="settings-view__text-input"
           defaultValue={props.instance.configuration.binaryPath}
           name="binaryPath"

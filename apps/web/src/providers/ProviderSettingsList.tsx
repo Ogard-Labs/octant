@@ -1679,13 +1679,13 @@ function ProviderRow(props: ProviderRowProps) {
                 >
                   <SettingRow
                     htmlFor={`provider-${props.instance.id}-binary-path-control`}
-                    label="Binary path"
+                    label="Program path"
                     scope="host"
                     settingId={`provider-${props.instance.id}-binary-path`}
                   >
                     <span className="provider-card__rename-actions">
                       <OctantInput
-                        aria-label={`Binary path for ${props.instance.displayName}`}
+                        aria-label={`Program path for ${props.instance.displayName}`}
                         className="settings-view__text-input"
                         defaultValue={props.instance.configuration.binaryPath}
                         id={`provider-${props.instance.id}-binary-path-control`}
@@ -1694,7 +1694,7 @@ function ProviderRow(props: ProviderRowProps) {
                       />
                       <ConfigurationSaveButton
                         disabled={disabled}
-                        label={`Save binary path for ${props.instance.displayName}`}
+                        label={`Save program path for ${props.instance.displayName}`}
                       />
                     </span>
                   </SettingRow>
@@ -2888,8 +2888,8 @@ function guidance(
             : driverKind === "ollama"
               ? "Start the user-managed Ollama service and verify the loopback API base URL, then retry."
               : canUpdateCli
-                ? `Verify the binary path and that ${label} can start, or use Update CLI, then check the connection again.`
-                : `Verify the binary path and that ${label} can start, then check the connection again.`}
+                ? `Check the program path and that ${label} can start, or use Update CLI, then check the connection again.`
+                : `Check the program path and that ${label} can start, then check the connection again.`}
         </p>
       </>
     );
