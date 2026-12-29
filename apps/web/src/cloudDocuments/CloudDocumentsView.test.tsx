@@ -799,8 +799,14 @@ describe("cloud documents in the Document tool", () => {
     expect(cell).toHaveAccessibleName("C8 Typed words, was a");
     expect(screen.getByRole("grid")).toHaveAttribute("aria-readonly", "true");
     expect(screen.getByRole("status")).toHaveTextContent(/^1 unsaved change$/);
+    // The line over the table says why it takes no more, with the change still
+    // unsaved. An account that can only read says so over the page instead.
+    const onlyRead = /These cells can only be read here\./;
+    if (lost === "no destination is left") expect(screen.getByText(onlyRead)).toBeVisible();
+    else expect(screen.queryByText(onlyRead)).toBeNull();
     view.rerender(dock(documents));
     expect(cell).toHaveAccessibleName("C8 Typed words, was a");
+    expect(screen.queryByText(onlyRead)).toBeNull();
     expect(button("Save a copy…")).toBeEnabled();
   });
 

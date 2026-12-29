@@ -462,7 +462,7 @@ function Selection(
   if (editable && !wasEditable) setWasEditable(true);
   // An account that can only read says so in the line over the page.
   const rangeNote =
-    (writable && !editable && !dirty ? "These cells can only be read here. " : "") +
+    (writable && !editable ? "These cells can only be read here. " : "") +
     "Formats and formula results aren't shown.";
   const uncertainOriginal =
     isRange &&
