@@ -12734,6 +12734,25 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
     expect(resumed.runtime[0]).not.toHaveProperty("limited");
   });
 
+  it("lets the person settle or snooze a thread that only its provider's limit holds", async () => {
+    const commands = [
+      { kind: THREAD_COMMAND.checkout.complete, threadId: ids.thread, expectedVersion: 1 },
+      {
+        kind: THREAD_COMMAND.checkout.snooze,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        until: "2027-07-20T09:00:00.000Z" as never,
+      },
+    ] as const;
+    for (const command of commands) {
+      const fixture = serviceFixture({ threads: [thread()], events: [waitingLimitEnvelope()] });
+      fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
+      await expect(fixture.service.execute(ids.window, command)).resolves.toMatchObject({
+        kind: "thread-updated",
+      });
+    }
+  });
+
   it("marks a thread whose provider refused to go on as failed, as any failed turn", async () => {
     const [, stopped] = runningThenStoppedEnvelopes();
     const refused = {

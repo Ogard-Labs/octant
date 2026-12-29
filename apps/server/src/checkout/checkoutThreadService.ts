@@ -3355,10 +3355,32 @@ export class CheckoutThreadService {
     readonly latestTurnFailed?: true;
     readonly stoppedTurnId?: CheckoutRuntimeWorkId;
   } {
+    const read = this.#recordedWait(thread, works);
+    if (read === undefined) return {};
+    const stop = currentUsageLimitStop(thread, {
+      state: read.state,
+      limit: read.limit,
+      turnId: String(read.turnId),
+    });
+    if (stop !== undefined)
+      return { limited: limitedThreadFact(stop.limit), stoppedTurnId: read.turnId };
+    // Parked without a limit, its provider refused to go on: the turn is over
+    // and says why, so the thread is marked as any failed turn's is.
+    return read.state === "waiting" && read.limit === undefined
+      ? { latestTurnFailed: true, stoppedTurnId: read.turnId }
+      : {};
+  }
+
+  /**
+   * What the journal recorded of the latest turn, where its work reads
+   * `waiting`. A recorded `waiting` has ended: a limit stopped it, or its
+   * provider refused to go on. Read once for each stop.
+   */
+  #recordedWait(thread: ThreadWithCheckout, works: ReadonlyArray<ProjectedCheckoutRuntimeWork>) {
     const latest = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
     if (latest === undefined || latest.state !== "waiting") {
       this.#limitStops.delete(String(thread.id));
-      return {};
+      return undefined;
     }
     const key = `${String(latest.id)} ${String(latest.updatedAt)}`;
     let read = this.#limitStops.get(String(thread.id));
@@ -3367,18 +3389,7 @@ export class CheckoutThreadService {
       read = { key, state: stopped?.state, limit: stopped?.failure?.usageLimit };
       this.#limitStops.set(String(thread.id), read);
     }
-    const stop = currentUsageLimitStop(thread, {
-      state: read.state,
-      limit: read.limit,
-      turnId: String(latest.id),
-    });
-    if (stop !== undefined)
-      return { limited: limitedThreadFact(stop.limit), stoppedTurnId: latest.id };
-    // Parked without a limit, its provider refused to go on: the turn is over
-    // and says why, so the thread is marked as any failed turn's is.
-    return read.state === "waiting" && read.limit === undefined
-      ? { latestTurnFailed: true, stoppedTurnId: latest.id }
-      : {};
+    return { state: read.state, limit: read.limit, turnId: latest.id };
   }
 
   #linkedIssuesForThreads(
@@ -6834,9 +6845,10 @@ export class CheckoutThreadService {
 
   /**
    * What stops a person from putting the thread away or snoozing it. A turn
-   * its provider would not go on with still reads `waiting`, but the thread
-   * says Failed and holds no question, so telling the person to answer it
-   * first would leave them no way to let the thread go.
+   * its provider would not go on with, or a usage limit stopped, still reads
+   * `waiting`, but the thread says Failed or Limited and holds no question, so
+   * telling the person to answer it first would leave them no way to let the
+   * thread go.
    */
   #restSignals(thread: ThreadWithCheckout): {
     readonly executing: boolean;
@@ -6844,9 +6856,9 @@ export class CheckoutThreadService {
   } {
     const works = this.#persistence.readCheckoutRuntimeWorks(thread.id);
     const { executing, awaitingInput, stoppedShort } = boardRuntimeActivityFromWorks(works);
-    const refused =
-      stoppedShort !== undefined && this.#limitedFact(thread, works).latestTurnFailed === true;
-    return { executing, awaitingInput: awaitingInput && !refused };
+    const ended =
+      stoppedShort !== undefined && this.#recordedWait(thread, works)?.state === "waiting";
+    return { executing, awaitingInput: awaitingInput && !ended };
   }
 
   /**
