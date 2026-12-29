@@ -98,6 +98,8 @@ export function createExtensionRouteHandler(options: {
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
   readonly desktopBridgeSecret?: string;
+  /** Optional live check for paired device/window scope revocation after async body reads. */
+  readonly isPrincipalScopeCurrent?: (scopeId: import("@octant/contracts").WindowId) => boolean;
   readonly localPluginFolderRegistry?: LocalPluginFolderRegistry;
   readonly localPluginImportReceipts?: LocalPluginImportReceiptStore;
   /** Writes the package for an MCP server a person adds by hand. */
@@ -368,6 +370,32 @@ export function createExtensionRouteHandler(options: {
     // Who the journal names for what this request changes: the device, when a
     // device asked.
     const actor = eventActorForPrincipal(principalContext.principal);
+    /**
+     * Re-verifies live window/principal authority after awaiting a request body
+     * stream so a window or paired device revoked mid-request cannot mutate state.
+     */
+    const isPrincipalStillCurrent = (): boolean => {
+      if (
+        request.signal.aborted ||
+        principalContext.abortSignal?.aborted === true ||
+        principalContext.authorityEnded?.aborted === true
+      ) {
+        return false;
+      }
+      if (principalContext.principal.kind === "local-window") {
+        try {
+          const current = resolveLocalWindowPrincipal({
+            request,
+            store: options.windowAuthorityStore,
+            now: now(),
+          });
+          return String(current.windowId) === String(principalContext.scopeId);
+        } catch {
+          return false;
+        }
+      }
+      return options.isPrincipalScopeCurrent?.(principalContext.scopeId) ?? true;
+    };
     if (url.pathname === "/api/extensions/connector-access") {
       if (
         !principalActsAsHostPerson(principalContext.principal) ||
@@ -797,7 +825,7 @@ export function createExtensionRouteHandler(options: {
         return response(failure("invalid", "The pin request is invalid."), 400, origin);
       }
       if (pin.kind === "set" || pin.kind === "set-offer") {
-        if (!principalActsAsHostPerson(principalContext.principal)) {
+        if (!principalActsAsHostPerson(principalContext.principal) || !isPrincipalStillCurrent()) {
           return response(
             failure("unauthorized", "Pinning a plugin requires the Octant window on this host."),
             401,
@@ -867,6 +895,13 @@ export function createExtensionRouteHandler(options: {
           origin,
         );
       }
+      if (!isPrincipalStillCurrent()) {
+        return response(
+          failure("unauthorized", "Connector diagnostics request is unauthorized."),
+          401,
+          origin,
+        );
+      }
       try {
         const outcome = await options.threadMcpDiagnostics({
           request: diagRequest,
@@ -924,6 +959,16 @@ export function createExtensionRouteHandler(options: {
         return response(
           failure("invalid", "The connector suggestion request is invalid."),
           400,
+          origin,
+        );
+      }
+      if (!isPrincipalStillCurrent()) {
+        return response(
+          failure(
+            "unauthorized",
+            "Reviewing connector suggestions requires the Octant window on this host.",
+          ),
+          401,
           origin,
         );
       }

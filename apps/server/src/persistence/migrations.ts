@@ -3620,12 +3620,22 @@ CREATE INDEX validation_evidence_authority_idx
   {
     version: 155,
     name: "add_extension_project_offer_mode",
+    // The extension package projection now tracks monotonic `installGeneration`,
+    // `installedAt`/`installedSequence`, and `reinstalledAt`/`reinstalledSequence`
+    // from the authoritative journal. An upgraded database has its checkpoint
+    // at the journal head and `ExtensionProjection` ignores events at or below
+    // an existing row's `aggregate_version`, so clearing the projection rows
+    // and checkpoint ensures startup catch-up replays lifecycle history and
+    // produces the exact same reinstall metadata as a full rebuild (including
+    // when trust revocation overwrote `grantsEnded`).
     sql: `
       ALTER TABLE extension_project_pin_projection
         ADD COLUMN mode TEXT NOT NULL DEFAULT 'inherit'
         CHECK(mode IN ('inherit', 'pin', 'suppress'));
       UPDATE extension_project_pin_projection
         SET mode = CASE WHEN pinned = 1 THEN 'pin' ELSE 'inherit' END;
+      DELETE FROM extension_package_projection;
+      DELETE FROM projection_checkpoints WHERE projection_name = 'extensions';
     `,
   },
 ];

@@ -13,6 +13,7 @@ import type { LiveTurnMcpServerAttachment } from "../liveTurn/liveTurnRegistry";
 import type { ExtensionInstallInfo } from "../persistence/extensionProjection";
 import type { McpScopeComponentInspection } from "./agentPluginMcpSessionManager";
 import {
+  buildAttachedServerSnapshot,
   buildCatalogs,
   placedMcpServers,
   type ExtensionSelectionSubject,
@@ -481,72 +482,6 @@ export function createSelectedExtensionResolver(options: {
       return unavailable("Selected extension could not be verified.");
     }
   };
-}
-
-function buildAttachedServerSnapshot(input: {
-  readonly items: ReturnType<typeof planThreadMcpOffers>["items"];
-  readonly effectiveSnapshot: ExtensionEffectiveSnapshot;
-  readonly inspectScope?: (
-    scope: ExtensionEffectiveSnapshot["scope"],
-    targets: ReadonlyArray<{
-      readonly extensionId: string;
-      readonly packageId: string;
-      readonly componentId: string;
-      readonly version: string;
-      readonly digest: string;
-    }>,
-  ) => ReadonlyArray<McpScopeComponentInspection>;
-}): ReadonlyArray<LiveTurnMcpServerAttachment> | undefined {
-  if (input.inspectScope === undefined) return undefined;
-  const placedItems = input.items.filter(
-    (item) =>
-      item.eligible &&
-      (item.source === "explicit" || item.source === "project-pin" || item.source === "inherited"),
-  );
-  if (placedItems.length === 0) return undefined;
-  const targets = placedItems.flatMap((item) => {
-    const pkg = input.effectiveSnapshot.packages.find(
-      (candidate) => String(candidate.packageId) === item.packageId,
-    );
-    if (pkg === undefined) return [];
-    return [
-      {
-        extensionId: item.extensionId,
-        packageId: item.packageId,
-        componentId: item.componentId,
-        version: pkg.version,
-        digest: pkg.digest,
-      },
-    ];
-  });
-  if (targets.length === 0) return undefined;
-  const inspected = new Map(
-    input
-      .inspectScope(input.effectiveSnapshot.scope, targets)
-      .map((entry) => [`${entry.extensionId}/${entry.componentId}`, entry]),
-  );
-  const attached: LiveTurnMcpServerAttachment[] = [];
-  for (const item of placedItems) {
-    const status = inspected.get(`${item.extensionId}/${item.componentId}`);
-    if (
-      status === undefined ||
-      (status.runtimeState !== "live-connected" && status.runtimeState !== "cached-deferred")
-    ) {
-      continue;
-    }
-    attached.push({
-      extensionId: item.extensionId,
-      packageId: item.packageId,
-      componentId: item.componentId,
-      packageName: item.packageName,
-      serverName: item.serverName,
-      source:
-        item.source === "explicit" || item.source === "project-pin" ? item.source : "inherited",
-      runtimeAtStart: status.runtimeState,
-      toolNames: status.toolNames,
-    });
-  }
-  return attached.length === 0 ? undefined : attached;
 }
 
 interface PlannedPackage {

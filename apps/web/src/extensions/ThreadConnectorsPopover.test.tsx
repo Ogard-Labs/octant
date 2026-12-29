@@ -186,7 +186,7 @@ describe("ThreadConnectorsPopover", () => {
 
     expect(screen.queryByRole("group", { name: "Use in Studio" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Sign in to Linear" })).toBeNull();
-    expect(screen.getByText("Sign in from the Octant window on this host.")).toBeVisible();
+    expect(screen.getByText("Sign in from the Octant window on this computer.")).toBeVisible();
     expect(screen.getByText(/fixed tool list per session/i)).toBeVisible();
     expect(mcpServerSignIn).not.toHaveBeenCalled();
     expect(projectPins).not.toHaveBeenCalled();
@@ -195,4 +195,64 @@ describe("ThreadConnectorsPopover", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByText("Connectors for this thread")).toBeNull());
   });
+
+  it.each([
+    { label: "narrow viewport", width: 390 },
+    { label: "wide viewport", width: 1280 },
+  ])(
+    "immediately clears previous thread tools, sign-in state, and Project override controls when switching to a denied thread ($label)",
+    async ({ width }) => {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+      const user = userEvent.setup();
+      const threadB = "88000000-0000-4000-8000-000000000099";
+      const projectB = "88000000-0000-4000-8000-000000000098";
+      const viewA = makeDiagnostics();
+      const projectPins = vi.fn(async () => ({ projects: [], pins: [], overrides: [] }));
+      const mcpServerSignIn = vi.fn(async () => ({
+        kind: "signed-out" as const,
+        serverName: "Linear",
+        canBegin: true,
+      }));
+      const threadMcpDiagnostics = vi.fn(async (req: { readonly threadId: string }) => {
+        if (req.threadId === threadId) return viewA;
+        throw new Error("401 unauthorized");
+      });
+      const client: ThreadConnectorsClient = {
+        threadMcpDiagnostics: threadMcpDiagnostics as never,
+        mcpServerSignIn: mcpServerSignIn as never,
+        projectPins: projectPins as never,
+      };
+
+      const { rerender } = render(
+        <ThreadConnectorsPopover
+          client={client}
+          mode="code"
+          projectId={projectId}
+          threadId={threadId}
+        />,
+      );
+
+      // Open on Thread A (Project Studio): tool list and Project override controls are visible.
+      await user.click(screen.getByRole("button", { name: "Thread connectors" }));
+      await screen.findByText("list_issues");
+      expect(screen.getAllByRole("group", { name: "Use in Studio" }).length).toBeGreaterThan(0);
+
+      // Switch to Thread B whose diagnostics read is denied -> previous tool list and controls disappear completely.
+      rerender(
+        <ThreadConnectorsPopover
+          client={client}
+          mode="code"
+          projectId={projectB}
+          threadId={threadB}
+        />,
+      );
+
+      await screen.findByText(/Could not read this thread's connectors/i);
+      expect(screen.queryByText("list_issues")).toBeNull();
+      expect(screen.queryByText("Studio")).toBeNull();
+      expect(screen.queryByRole("group", { name: "Use in Studio" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Sign in to Linear" })).toBeNull();
+      expect(projectPins).not.toHaveBeenCalled();
+    },
+  );
 });

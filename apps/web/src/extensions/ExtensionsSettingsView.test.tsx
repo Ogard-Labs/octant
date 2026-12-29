@@ -426,7 +426,7 @@ describe("ExtensionsSettingsView — MCP & Connectors surface", () => {
       "true",
     );
     expect(within(legacyGroup).getByRole("button", { name: "Only with @" })).toBeDisabled();
-    expect(screen.getByText(/Only with @ requires a newer Octant host/i)).toBeVisible();
+    expect(screen.getByText(/Only with @ requires a newer version of Octant/i)).toBeVisible();
     fireEvent.click(within(legacyGroup).getByRole("button", { name: "Always offer" }));
     await waitFor(() =>
       expect(legacyProjectPins).toHaveBeenLastCalledWith({

@@ -868,4 +868,82 @@ describe("standalone skill material", () => {
     });
     expect(chatLoaded.context?.text).not.toContain("/home/ada");
   });
+
+  it("populates attachedServers snapshot for Chat turns when inspectScope is wired", async () => {
+    const base = snapshots({ kind: "effective" });
+    const mcpSnapshot = {
+      ...base.snapshot,
+      packages: base.snapshot.packages.map((pkg) => ({
+        ...pkg,
+        components: pkg.components.map((entry) => ({
+          ...entry,
+          component: {
+            ...entry.component,
+            kind: "mcp-server" as const,
+            declaredCapabilities: ["mcp" as const],
+            entryPoint: "mcp.json",
+          },
+        })),
+      })),
+    } as typeof base.snapshot;
+    const mcpEffective = {
+      ...base.effective,
+      packages: base.effective.packages.map((pkg) => ({
+        ...pkg,
+        components: pkg.components.map((entry) => ({
+          ...entry,
+          component: {
+            ...entry.component,
+            kind: "mcp-server" as const,
+            declaredCapabilities: ["mcp" as const],
+            entryPoint: "mcp.json",
+          },
+        })),
+      })),
+    } as typeof base.effective;
+    const pkg = mcpSnapshot.packages[0]!;
+    const comp = pkg.components[0]!;
+    const resolver = createFolderlessExtensionResolver({
+      snapshot: () => mcpSnapshot,
+      resolveEffectiveState: () => mcpEffective,
+      reconcileEffectiveState: async (effective) => effective,
+      providerFamily: () => "openai-compatible" as never,
+      materialLoader: {
+        load: async () => ({
+          tools: [{ name: "selected_tool", inputSchema: { type: "object" } }],
+        }),
+      },
+      toolExecution: {
+        availability: () => "available",
+        execute: async () => ({ result: { ok: true } }),
+      },
+      inspectScope: (_scope, targets) =>
+        targets.map((target) => ({
+          extensionId: target.extensionId,
+          packageId: target.packageId,
+          componentId: target.componentId,
+          runtimeState: "live-connected" as const,
+          toolsSource: "live" as const,
+          toolNames: ["selected_tool"],
+        })),
+    });
+
+    const result = await resolver({
+      phase: "send",
+      thread: thread(),
+      selections: [selection()],
+    });
+    expect(result.attachedServers).toEqual([
+      {
+        extensionId: String(pkg.extensionId),
+        packageId: String(pkg.packageId),
+        componentId: String(comp.component.id),
+        packageName: pkg.displayName ?? pkg.slug ?? String(pkg.packageId),
+        serverName: comp.component.displayName,
+        source: "explicit",
+        runtimeAtStart: "live-connected",
+        toolNames: ["selected_tool"],
+      },
+    ]);
+  });
 });

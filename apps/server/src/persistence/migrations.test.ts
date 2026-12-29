@@ -10,6 +10,16 @@ import {
   MigrationChecksumMismatch,
   MigrationFailed,
 } from "./migrationErrors";
+import {
+  EXTENSION_AGGREGATE_TYPE,
+  EXTENSION_LIFECYCLE_EVENT,
+  ExtensionProjection,
+  readExtensionInstallInfo,
+} from "./extensionProjection";
+import { Journal } from "./journal";
+import { catchUpProjection, rebuildProjection } from "./projection";
+import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
+import { isInheritedOfferInvalidatedByReinstall } from "../extensions/threadMcpOfferPlanner";
 
 const temporaryDirectories: Array<string> = [];
 
@@ -1819,6 +1829,185 @@ it("drops transcript search rows for turns an edit superseded", () => {
       { name: "thread_search_document_field_turn_idx" },
       { name: "thread_search_document_mode_field_turn_idx" },
     ]);
+  } finally {
+    connection.close();
+  }
+});
+
+it("rewinds the extension projection in Migration 155 so historical reinstall + trust revocation matches a full journal rebuild", () => {
+  const connection = openTemporaryDatabase();
+  try {
+    const before155 = MIGRATIONS.filter((migration) => migration.version < 155);
+    applyMigrations(connection, before155, clock);
+
+    const extId = "76000000-0000-4000-8000-000000000001";
+    const digest = `sha256:${"c".repeat(64)}`;
+    const manifest = {
+      manifestVersion: 1,
+      extensionId: extId,
+      packageId: extId,
+      slug: "connector-reinstall",
+      displayName: "Reinstall Connector",
+      version: "1.0.0",
+      digest,
+      source: { kind: "user-added", sourceRef: "user-added:reinstall" },
+      provenance: {
+        canonicalUrl: "https://example.test/reinstall",
+        publisher: "Test",
+        reviewed: true,
+      },
+      license: { kind: "spdx", identifier: "MIT" },
+      compatibility: {
+        platforms: ["macos"],
+        modes: ["chat", "work", "code"],
+        providerFamilies: [],
+      },
+      declaredCapabilities: ["mcp"],
+      primaryComponentId: "mcp",
+      components: [
+        {
+          id: "mcp",
+          kind: "mcp-server",
+          displayName: "Reinstall Connector",
+          declaredCapabilities: ["mcp"],
+          entryPoint: "mcp.json",
+        },
+      ],
+    };
+
+    // Record historical install -> uninstall -> reinstall -> revoke trust -> restore trust in the journal.
+    const events: ReadonlyArray<readonly [number, string, unknown]> = [
+      [
+        1,
+        "2026-10-01T10:00:00.000Z",
+        {
+          kind: "install-committed",
+          transactionId: "76000000-0000-4000-8000-000000000101",
+          packageId: extId,
+          version: "1.0.0",
+          digest,
+          manifest,
+        },
+      ],
+      [2, "2026-10-02T10:00:00.000Z", { kind: "package-uninstalled", packageId: extId }],
+      [
+        3,
+        "2026-10-03T10:00:00.000Z",
+        {
+          kind: "install-committed",
+          transactionId: "76000000-0000-4000-8000-000000000102",
+          packageId: extId,
+          version: "1.0.0",
+          digest,
+          manifest,
+        },
+      ],
+      [4, "2026-10-04T10:00:00.000Z", { kind: "source-trust-changed", trusted: false }],
+      [5, "2026-10-05T10:00:00.000Z", { kind: "source-trust-changed", trusted: true }],
+    ];
+    for (const [version, occurredAt, payload] of events) {
+      connection
+        .prepare(`
+          INSERT INTO event_journal (
+            event_id, stream, aggregate_id, aggregate_version, event_name,
+            event_version, correlation_id, causation_id, actor_kind, actor_id,
+            occurred_at, payload_json
+          ) VALUES (?, ?, ?, ?, ?, 1, ?, NULL, 'local-user', ?, ?, ?)
+        `)
+        .run(
+          `76000000-0000-4000-8000-${String(version).padStart(12, "0")}`,
+          EXTENSION_AGGREGATE_TYPE,
+          extId,
+          version,
+          EXTENSION_LIFECYCLE_EVENT,
+          `76000000-0000-4000-8000-${String(version).padStart(12, "0")}`,
+          validEventValues.actorId,
+          occurredAt,
+          JSON.stringify({ eventVersion: 1, extensionId: extId, payload }),
+        );
+    }
+
+    // Seed the pre-155 projected row (no installGeneration/reinstalledSequence, and
+    // grantsEnded overwritten by trust-revoked at sequence 4) with checkpoint at head (5).
+    const pre155Record = {
+      schemaVersion: 1,
+      extensionId: extId,
+      packageId: extId,
+      lifecycleState: "installed",
+      current: manifest,
+      versions: [{ manifest, verified: true, quarantined: false }],
+      trusted: true,
+      pluginDesired: false,
+      componentDesired: {},
+      quarantined: false,
+      draining: false,
+      broken: false,
+      unavailable: false,
+      interrupted: false,
+      waiting: false,
+      diagnostics: [],
+      tombstoned: false,
+      grantsEnded: { sequence: 4, reason: "trust-revoked" },
+      aggregateVersion: 5,
+      activationVersion: 5,
+      lastSequence: 5,
+    };
+    connection
+      .prepare(`
+        INSERT INTO extension_package_projection (
+          extension_id, package_id, schema_version, lifecycle_state, installed, trusted,
+          plugin_desired, quarantined, broken, waiting, record_json, aggregate_version, last_sequence
+        ) VALUES (?, ?, 1, 'installed', 1, 1, 0, 0, 0, 0, ?, 5, 5)
+      `)
+      .run(extId, extId, JSON.stringify(pre155Record));
+    connection
+      .prepare(`
+        INSERT INTO projection_checkpoints (projection_name, last_sequence, updated_at)
+        VALUES ('extensions', 5, ?)
+      `)
+      .run(clock());
+
+    // Apply Migration 155 and run startup catch-up replay.
+    applyMigrations(connection, MIGRATIONS, clock);
+    const registries = createPhase1RuntimeRegistries();
+    const journal = new Journal({
+      connection,
+      registry: registries.events,
+      projections: registries.projections,
+      clock,
+    });
+    catchUpProjection({
+      connection,
+      journal,
+      projection: new ExtensionProjection(),
+      clock,
+    });
+
+    const upgradedInfo = readExtensionInstallInfo(connection, extId);
+    expect(upgradedInfo).toEqual({
+      installGeneration: 2,
+      installedAt: "2026-10-03T10:00:00.000Z",
+      installedSequence: 3,
+      reinstalledAt: "2026-10-03T10:00:00.000Z",
+      reinstalledSequence: 3,
+    });
+    expect(
+      isInheritedOfferInvalidatedByReinstall({
+        info: upgradedInfo,
+        threadCreatedAt: "2026-10-01T12:00:00.000Z",
+        threadCreatedSequence: 1,
+      }),
+    ).toBe(true);
+
+    // Full rebuild must produce the exact same install metadata as the upgraded store.
+    rebuildProjection({
+      connection,
+      journal,
+      projection: new ExtensionProjection(),
+      clock,
+    });
+    const rebuiltInfo = readExtensionInstallInfo(connection, extId);
+    expect(upgradedInfo).toEqual(rebuiltInfo);
   } finally {
     connection.close();
   }

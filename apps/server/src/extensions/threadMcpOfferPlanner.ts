@@ -72,6 +72,12 @@ export interface PlannedThreadMcpItem {
   readonly reasonCode: ThreadConnectorReasonCode;
   readonly reason: string;
   readonly draftReferences: ReadonlyArray<string>;
+  /**
+   * True when the underlying installation/component is uninstalled, disabled,
+   * untrusted, or has Agent access Off — tracked independently of `reasonCode`
+   * so agent inspection never leaks hidden Project-suppressed installations.
+   */
+  readonly hiddenFromAgent?: boolean;
 }
 
 export interface ThreadMcpOfferPlan {
@@ -224,6 +230,37 @@ function firstBlockedState(
     if (state.kind === "blocked") return state;
   }
   return undefined;
+}
+
+function isHiddenFromAgent(
+  pkg: ExtensionSnapshot["packages"][number] | ExtensionEffectiveSnapshot["packages"][number],
+  entry:
+    | ExtensionSnapshot["packages"][number]["components"][number]
+    | ExtensionEffectiveSnapshot["packages"][number]["components"][number],
+  accessOff: boolean,
+): boolean {
+  if (
+    !pkg.activation.installed ||
+    !pkg.activation.trusted ||
+    !pkg.activation.pluginDesired ||
+    !entry.activation.componentDesired ||
+    accessOff
+  ) {
+    return true;
+  }
+  if (entry.effectiveState.kind === "blocked") {
+    const { reason } = entry.effectiveState;
+    if (
+      reason === "plugin-disabled" ||
+      reason === "component-disabled" ||
+      reason === "untrusted" ||
+      reason === "review-required" ||
+      reason === "not-installed"
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -545,7 +582,8 @@ export function planThreadMcpOffers(input: PlanThreadMcpOffersInput): ThreadMcpO
 
     // Package is whole-package effective and Agent access is not Off.
     // Apply per-component server-Project transport filter (streamable-http only on server Projects).
-    const catalogPlugin = pluginInCatalog!;
+    if (pluginInCatalog === undefined) return;
+    const catalogPlugin = pluginInCatalog;
     for (const component of catalogPlugin.components) {
       const compId = String(component.componentId);
       const pkgComp = pkg.components.find((entry) => String(entry.component.id) === compId);
@@ -624,12 +662,13 @@ export function planThreadMcpOffers(input: PlanThreadMcpOffersInput): ThreadMcpO
       const pkg =
         findEffectivePackage(input.effectiveSnapshot, extId) ??
         findPackageInSnapshot(input.snapshot, extId);
-      if (pkg === undefined) continue;
+      if (pkg === undefined || !pkg.activation.installed) continue;
       for (const entry of pkg.components) {
         if (entry.component.kind !== "mcp-server") continue;
         const compId = String(entry.component.id);
         const key = componentKey(extId, compId);
         if (itemsByComponent.has(key)) continue;
+        const hiddenFromAgent = isHiddenFromAgent(pkg, entry, isAccessOff(extId, compId));
         itemsByComponent.set(key, {
           extensionId: extId,
           packageId: String(pkg.packageId),
@@ -644,6 +683,7 @@ export function planThreadMcpOffers(input: PlanThreadMcpOffersInput): ThreadMcpO
           reasonCode: "project-suppressed",
           reason: hostReasonSentence("project-suppressed"),
           draftReferences: draftRefsByComponent.get(key) ?? [],
+          ...(hiddenFromAgent ? { hiddenFromAgent: true } : {}),
         });
       }
     }

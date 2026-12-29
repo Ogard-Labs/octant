@@ -7,11 +7,20 @@ import type {
   ExtensionSnapshot,
 } from "@octant/contracts/extension-rpc";
 import {
+  decodeProjectId,
   decodeToolExtensionId,
   decodeUtcTimestamp,
   decodeWindowId,
   type HubGrant,
 } from "@octant/contracts";
+import { ExtensionProviderFamily } from "@octant/contracts/extensions";
+import type { WindowReach } from "@octant/domain/shell-policy";
+import {
+  createLocalExtensionActivationPolicy,
+  ExtensionActivationService,
+} from "./extensions/extensionActivationService";
+import { createThreadMcpDiagnosticsReader } from "./extensions/threadMcpDiagnostics";
+import { authorizeThreadMcpDiagnostics } from "./wiring/providers";
 import { ConnectorAccessStore } from "./extensions/connectorAccessStore";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
@@ -22,7 +31,7 @@ import { ExtensionApiService } from "./extensions/extensionApiService";
 import type { ExtensionLifecycleService } from "./extensions/extensionLifecycleService";
 import type { ResolvedExtensionPackage } from "./extensions/packageInspector";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
-import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
+import { AGENT_ACCESS_ORIGIN, principalActsAsHostPerson } from "./clientPrincipal";
 import { LocalPluginImportReceiptStore } from "./extensions/localPluginImportReceiptStore";
 import { ExtensionToolApprovalService } from "./extensions/extensionToolApprovalService";
 import { UserAddedMcpServerError } from "./extensions/userAddedMcpServers";
@@ -2373,6 +2382,301 @@ describe("extension create-skill route", () => {
     expect(ok?.status).toBe(200);
     expect(createSkill).toHaveBeenCalledTimes(1);
     expect(await ok?.json()).toMatchObject({ kind: "skill-created", skillName: "code-review" });
+  });
+
+  it("refuses POST /api/extensions/project-pins with 401 and zero mutations when window authority is revoked while awaiting the body stream", async () => {
+    const store = registeredWindowStore();
+    const projectId = "72000000-0000-4000-8000-00000000000a";
+    const setOffer = vi.fn(() => "recorded" as const);
+    const handler = createExtensionRouteHandler({
+      service: { snapshot: setupSnapshot, execute: vi.fn() } as never,
+      windowAuthorityStore: store,
+      extensionProjectPins: {
+        list: () => ({ projects: [], pins: [], overrides: [] }) as never,
+        set: vi.fn(() => "recorded" as const),
+        setOffer,
+      },
+      now: () => now,
+    });
+
+    let pushBody!: (text: string) => void;
+    let closeBody!: () => void;
+    const bodyStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        pushBody = (text) => controller.enqueue(new TextEncoder().encode(text));
+        closeBody = () => controller.close();
+      },
+    });
+    const streamingReq = new Request("http://127.0.0.1/api/extensions/project-pins", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-octant-window-capability": capability,
+      },
+      body: bodyStream,
+      duplex: "half",
+    } as RequestInit);
+
+    const pendingResponse = handler(streamingReq);
+    // Revoke window authority while the body stream is still pending.
+    store.revoke(decodeWindowId(windowId));
+    pushBody(JSON.stringify({ kind: "set-offer", projectId, extensionId, mode: "pin" }));
+    closeBody();
+
+    const result = await pendingResponse;
+    expect(result?.status).toBe(401);
+    expect(setOffer).not.toHaveBeenCalled();
+  });
+
+  it("enforces real thread-read authorization across Chat, archived Code, read-only/approve-and-steer devices, and host-person windows on /api/extensions/thread-diagnostics", async () => {
+    const chatThreadId = "73000000-0000-4000-8000-000000000001";
+    const activeCodeThreadId = "73000000-0000-4000-8000-000000000002";
+    const archivedCodeThreadId = "73000000-0000-4000-8000-000000000003";
+    const activeProjectId = decodeProjectId("73000000-0000-4000-8000-00000000000a");
+    const archivedProjectId = decodeProjectId("73000000-0000-4000-8000-00000000000b");
+    const otherProjectId = decodeProjectId("73000000-0000-4000-8000-00000000000c");
+
+    const store = registeredWindowStore();
+    const reachByWindow = new Map<string, WindowReach>();
+    const makeReach = (input: {
+      readonly chatProjectId: ReturnType<typeof decodeProjectId> | null;
+      readonly codeProjectId: ReturnType<typeof decodeProjectId> | null;
+    }): WindowReach => ({
+      contextByMode: {
+        chat: {
+          host: "local" as never,
+          mode: "chat",
+          projectId: input.chatProjectId,
+          boundRoot: null,
+        },
+        work: { host: "local" as never, mode: "work", projectId: null, boundRoot: null },
+        code: {
+          host: "local" as never,
+          mode: "code",
+          projectId: input.codeProjectId,
+          boundRoot: null,
+        },
+      },
+      layouts: {
+        chat: { kind: "pane", id: "p1" as never, surface: { kind: "welcome" } } as never,
+        work: { kind: "pane", id: "p2" as never, surface: { kind: "welcome" } } as never,
+        code: { kind: "pane", id: "p3" as never, surface: { kind: "welcome" } } as never,
+      },
+    });
+    // Window holds activeProjectId in Code, and a DIFFERENT Project in Chat (no reach to null-Project Chat or archivedProjectId).
+    reachByWindow.set(
+      windowId,
+      makeReach({ chatProjectId: otherProjectId, codeProjectId: activeProjectId }),
+    );
+
+    const providerFamily = Schema.decodeUnknownSync(ExtensionProviderFamily)("openai-compatible");
+    const threads = {
+      [chatThreadId]: {
+        mode: "chat" as const,
+        threadId: chatThreadId,
+        lifecycle: "active",
+        projectId: null,
+        projectActive: true,
+        version: 1,
+        providerInstanceId: "73000000-0000-4000-8000-000000000099" as never,
+        modelId: "model-a" as never,
+        providerFamily,
+        carriesTools: true as const,
+        offeredExtensionIds: [],
+        projectOverrides: new Map(),
+      },
+      [activeCodeThreadId]: {
+        mode: "code" as const,
+        threadId: activeCodeThreadId,
+        lifecycle: "active",
+        projectId: activeProjectId,
+        projectName: "Active Code",
+        projectActive: true,
+        version: 1,
+        providerInstanceId: "73000000-0000-4000-8000-000000000099" as never,
+        modelId: "model-a" as never,
+        providerFamily,
+        carriesTools: true as const,
+        offeredExtensionIds: [],
+        projectOverrides: new Map(),
+      },
+      [archivedCodeThreadId]: {
+        mode: "code" as const,
+        threadId: archivedCodeThreadId,
+        lifecycle: "active",
+        projectId: archivedProjectId,
+        projectName: "Archived Code",
+        projectActive: false,
+        version: 1,
+        providerInstanceId: "73000000-0000-4000-8000-000000000099" as never,
+        modelId: "model-a" as never,
+        providerFamily,
+        carriesTools: true as const,
+        offeredExtensionIds: [],
+        projectOverrides: new Map(),
+      },
+    };
+    const activation = new ExtensionActivationService({
+      policy: createLocalExtensionActivationPolicy({
+        project: () => ({ allowed: true, revision: 1 }),
+        thread: () => ({ allowed: true, revision: 1 }),
+      }),
+      compatibility: () => true,
+      catalogStatus: () => "available",
+    });
+    const realReader = createThreadMcpDiagnosticsReader({
+      snapshot: () => setupSnapshot(),
+      resolveEffectiveState: (snap, query) => activation.resolve(snap, query),
+      readThread: (mode, id) => {
+        const found = threads[id as keyof typeof threads];
+        return found !== undefined && found.mode === mode ? found : undefined;
+      },
+      inspectScope: () => [],
+      signInStatus: async () => ({ kind: "not-applicable" }),
+      addedInSettings: () => false,
+      readConfiguration: async () => "",
+    });
+
+    const handler = createExtensionRouteHandler({
+      service: { snapshot: setupSnapshot, execute: vi.fn() } as never,
+      windowAuthorityStore: store,
+      now: () => now,
+      threadMcpDiagnostics: async ({ request: diagRequest, principalContext }) => {
+        const found = threads[diagRequest.threadId as keyof typeof threads];
+        if (found === undefined || found.mode !== diagRequest.mode) {
+          return { status: "not-found", message: "That thread could not be found." };
+        }
+        const allowed = authorizeThreadMcpDiagnostics({
+          requestMode: diagRequest.mode,
+          thread: found,
+          principalContext,
+          isWindowLive: (scopeId) =>
+            store.listWindowIds(now).some((id) => String(id) === String(scopeId)),
+          readWindowReach: (scopeId) => reachByWindow.get(String(scopeId)),
+          isPairedDeviceScope: (scopeId) => String(scopeId) === pairedDeviceId,
+        });
+        if (!allowed) {
+          return {
+            status: "unauthorized",
+            message: "Connector diagnostics for that thread are unauthorized.",
+          };
+        }
+        const view = await realReader(diagRequest, {
+          actsAsHostPerson: principalActsAsHostPerson(principalContext.principal),
+        });
+        return view === undefined
+          ? { status: "not-found", message: "That thread could not be found." }
+          : { status: "ok", view };
+      },
+    });
+    const dispatch = createAuthenticatedProductDispatch({ dispatch: (req) => handler(req) });
+
+    // 1. Chat with no workspace reach -> 401!
+    const chatDenied = await handler(
+      request("/api/extensions/thread-diagnostics", { mode: "chat", threadId: chatThreadId }),
+    );
+    expect(chatDenied?.status).toBe(401);
+
+    // 2. Archived Code Project with no reach -> 401!
+    const archivedDenied = await handler(
+      request("/api/extensions/thread-diagnostics", {
+        mode: "code",
+        threadId: archivedCodeThreadId,
+      }),
+    );
+    expect(archivedDenied?.status).toBe(401);
+
+    // 3. Active Code read-only paired device -> 200 with read-only flags!
+    const readOnlyResp = await dispatch({
+      request: new Request("https://remote.example/api/extensions/thread-diagnostics", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "code", threadId: activeCodeThreadId }),
+      }),
+      principal: {
+        kind: "remote-device",
+        hostId: "local",
+        deviceId: pairedDeviceId,
+        credentialGeneration: 1,
+        origin: "https://remote.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "55000000-0000-4000-8000-000000000002",
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+      } as never,
+    });
+    expect(readOnlyResp?.status).toBe(200);
+    expect(await readOnlyResp?.json()).toMatchObject({
+      mode: "code",
+      threadId: activeCodeThreadId,
+      canEditProjectOverride: false,
+      canSignIn: false,
+    });
+
+    // 4. Active Code approve-and-steer paired device -> 200 with read-only flags!
+    const approveSteerResp = await dispatch({
+      request: new Request("https://remote.example/api/extensions/thread-diagnostics", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "code", threadId: activeCodeThreadId }),
+      }),
+      principal: {
+        kind: "remote-device",
+        hostId: "local",
+        deviceId: pairedDeviceId,
+        credentialGeneration: 1,
+        origin: "https://remote.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "55000000-0000-4000-8000-000000000002",
+        admittedBy: "host-person",
+        accessLevel: "approve-and-steer",
+      } as never,
+    });
+    expect(approveSteerResp?.status).toBe(200);
+    expect(await approveSteerResp?.json()).toMatchObject({
+      mode: "code",
+      threadId: activeCodeThreadId,
+      canEditProjectOverride: false,
+      canSignIn: false,
+    });
+
+    // 5. Active Code host-person window with reach -> 200 with editable flags!
+    const hostWindowResp = await handler(
+      request("/api/extensions/thread-diagnostics", {
+        mode: "code",
+        threadId: activeCodeThreadId,
+      }),
+    );
+    expect(hostWindowResp?.status).toBe(200);
+    expect(await hostWindowResp?.json()).toMatchObject({
+      mode: "code",
+      threadId: activeCodeThreadId,
+      canEditProjectOverride: true,
+      canSignIn: true,
+    });
+
+    // 6. Hub-introduced device refused with 401!
+    const hubResp = await dispatch({
+      request: new Request("https://remote.example/api/extensions/thread-diagnostics", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "code", threadId: activeCodeThreadId }),
+      }),
+      principal: {
+        kind: "remote-device",
+        hostId: "local",
+        deviceId: pairedDeviceId,
+        credentialGeneration: 1,
+        origin: "https://remote.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "55000000-0000-4000-8000-000000000002",
+        admittedBy: "hub-roster",
+      } as never,
+    });
+    expect(hubResp?.status).toBe(401);
   });
 });
 

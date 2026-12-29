@@ -19,9 +19,18 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ExtensionProjectPinProjection } from "../persistence/extensionProjectPinProjection";
 import { rebuildProjection } from "../persistence/projection";
+import {
+  readExtensionInstallInfo,
+  readExtensionSnapshot,
+  EXTENSION_AGGREGATE_TYPE,
+  EXTENSION_LIFECYCLE_EVENT,
+} from "../persistence/extensionProjection";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
+import { collectUninstalledExtensionIds } from "../wiring/providers";
+import { ExtensionNewThreadOfferStore } from "./extensionNewThreadOfferStore";
 import { ExtensionProjectPinStore } from "./extensionProjectPinStore";
+import { isInheritedOfferInvalidatedByReinstall } from "./threadMcpOfferPlanner";
 
 const decodeActor = Schema.decodeUnknownSync(EventActor);
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
@@ -289,5 +298,141 @@ describe("plugins pinned to a Project", () => {
     ).n;
     expect(eventsAfter).toBe(eventsBefore);
     expect(pins.modeFor(projectA, tracker)).toBe("pin");
+  });
+
+  it("forgets Project pin, suppress, and new-thread offers when uninstall leaves a tombstoned snapshot entry and prevents auto-offering generation 2", () => {
+    const { pins, connection, journal } = store();
+    let seq = 100;
+    const nextUuid = () => `75000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
+    const newThreadOffers = new ExtensionNewThreadOfferStore({
+      journal,
+      connection,
+      uuid: nextUuid,
+      clock: () => "2026-10-20T12:00:00.000Z",
+      actor: decodeActor({ kind: "local-user", actorId }),
+    });
+    const digest = `sha256:${"a".repeat(64)}`;
+    const manifest = {
+      manifestVersion: 1,
+      extensionId: docs,
+      packageId: docs,
+      slug: "connector-docs",
+      displayName: "Docs",
+      version: "1.0.0",
+      digest,
+      source: { kind: "user-added", sourceRef: "user-added:docs" },
+      provenance: { canonicalUrl: "https://example.test/docs", publisher: "Test", reviewed: true },
+      license: { kind: "spdx", identifier: "MIT" },
+      compatibility: {
+        platforms: ["macos"],
+        modes: ["chat", "work", "code"],
+        providerFamilies: [],
+      },
+      declaredCapabilities: ["mcp"],
+      primaryComponentId: "mcp",
+      components: [
+        {
+          id: "mcp",
+          kind: "mcp-server",
+          displayName: "Docs",
+          declaredCapabilities: ["mcp"],
+          entryPoint: "mcp.json",
+        },
+      ],
+    };
+    const appendLifecycle = (expectedVersion: number, occurredAt: string, payload: unknown) => {
+      const eventId = decodeEventId(nextUuid());
+      return journal.append({
+        aggregate: {
+          aggregateType: EXTENSION_AGGREGATE_TYPE,
+          aggregateId: decodeAggregateId(docs),
+        },
+        expectedVersion: decodeAggregateVersion(expectedVersion),
+        events: [
+          {
+            eventId,
+            eventName: decodeEventName(EXTENSION_LIFECYCLE_EVENT),
+            eventVersion: 1,
+            correlationId: eventId,
+            actor: decodeActor({ kind: "local-user", actorId }),
+            occurredAt: decodeTimestamp(occurredAt),
+            payload: { eventVersion: 1, extensionId: docs, payload },
+          },
+        ],
+      });
+    };
+
+    // Install generation 1.
+    const install1 = appendLifecycle(0, "2026-10-20T12:00:01.000Z", {
+      kind: "install-committed",
+      transactionId: nextUuid(),
+      packageId: docs,
+      version: "1.0.0",
+      digest,
+      manifest,
+    });
+    const threadCreatedSequence = install1.events[0]!.globalSequence + 1;
+    const installedSnapshot = readExtensionSnapshot(connection, "2026-10-20T12:00:01.000Z");
+    const installedExtensionIds = new Set(
+      installedSnapshot.packages
+        .filter((candidate) => candidate.activation.installed)
+        .map((candidate) => String(candidate.extensionId)),
+    );
+    expect(installedExtensionIds.has(docs)).toBe(true);
+
+    // Pin in Project A, suppress in Project B, and mark for new threads.
+    expect(pins.setMode(projectA, docs, "pin")).toBe("recorded");
+    expect(pins.setMode(projectB, docs, "suppress")).toBe("recorded");
+    expect(newThreadOffers.set(docs, true)).toBe("recorded");
+    expect(pins.listAllOverrides()).toHaveLength(2);
+    expect(newThreadOffers.list()).toEqual([docs]);
+
+    // Uninstall: lifecycle projection retains a tombstone with activation.installed === false!
+    appendLifecycle(1, "2026-10-20T12:00:02.000Z", {
+      kind: "package-uninstalled",
+      packageId: docs,
+    });
+    const uninstalledSnapshot = readExtensionSnapshot(connection, "2026-10-20T12:00:02.000Z");
+    expect(
+      uninstalledSnapshot.packages.some(
+        (candidate) => String(candidate.extensionId) === docs && !candidate.activation.installed,
+      ),
+    ).toBe(true);
+
+    // Run production uninstall detection: clears BOTH overrides and new-thread offer.
+    for (const extensionId of collectUninstalledExtensionIds(
+      installedExtensionIds,
+      uninstalledSnapshot,
+      { kind: "uninstall-package", extensionId: docs },
+    )) {
+      pins.forgetExtension(extensionId);
+      newThreadOffers.forgetExtension(extensionId);
+    }
+    expect(pins.modeFor(projectA, docs)).toBe("inherit");
+    expect(pins.modeFor(projectB, docs)).toBe("inherit");
+    expect(pins.listAllOverrides()).toEqual([]);
+    expect(newThreadOffers.list()).toEqual([]);
+
+    // Reinstall (generation 2): overrides stay cleared and old thread's inherited offer is withheld.
+    const install2 = appendLifecycle(2, "2026-10-20T12:00:03.000Z", {
+      kind: "install-committed",
+      transactionId: nextUuid(),
+      packageId: docs,
+      version: "1.0.0",
+      digest,
+      manifest,
+    });
+    const info = readExtensionInstallInfo(connection, docs);
+    expect(info?.installGeneration).toBe(2);
+    expect(info?.reinstalledSequence).toBe(install2.events[0]!.globalSequence);
+    expect(pins.listAllOverrides()).toEqual([]);
+    expect(newThreadOffers.list()).toEqual([]);
+    expect(
+      isInheritedOfferInvalidatedByReinstall({
+        info,
+        threadCreatedAt: "2026-10-20T12:00:01.500Z",
+        threadCreatedSequence,
+      }),
+    ).toBe(true);
   });
 });

@@ -858,17 +858,19 @@ Code and Codex per account; the provider's own commands are the supported way
 to change those files and keep them valid across versions, a shown command
 with a one-time confirmation keeps the person's authority over what runs, and
 an argument list with validation closes the shell-injection and
-option-injection routes that a free-text command would open. Listing runs
-`claude mcp list`, which asks Claude Code to health-check each configured
-server, so a list can take several seconds and starts the person's own
-servers. **Project overrides (Default · Always offer · Only with @).** Each active Work
-or Code Project can override how an installed non-bundled connector or plugin
-is offered, from one shared 3-way control (**Default** · **Always offer** ·
-**Only with @**) rendered under **Use in a Project** on both its MCP server
-card in Settings and its installed Connector detail (directly below **Offer in
-every new thread**). Older hosts whose listing omits `overrides` keep **Default**
-and **Always offer** working through the legacy pin command and disable
-**Only with @** with an explanation.
+option-injection routes that a free-text command would open. Listing runs `claude mcp list`, which asks Claude Code to health-check each
+configured server, so a list can take several seconds and starts the person's
+own servers.
+
+### Project overrides (Default · Always offer · Only with @)
+
+Each active Work or Code Project can override how an installed non-bundled
+connector or plugin is offered, from one shared 3-way control (**Default** ·
+**Always offer** · **Only with @**) rendered under **Use in a Project** on both
+its MCP server card in Settings and its installed Connector detail (directly
+below **Offer in every new thread**). Older hosts whose listing omits
+`overrides` keep **Default** and **Always offer** working through the legacy pin
+command and disable **Only with @** with an explanation.
 
 - **Default (`inherit`)**: uses each thread's original offer (captured in
   `offeredExtensionIds` when the thread was created).
@@ -920,7 +922,7 @@ turn began, plus live runtime status if the connection drifted mid-turn) from
 **Next turn** (source, eligibility, host-authored block reasons, fixed-tool
 continuation note when relevant, cached tool names, or _"Eligible · tools known
 after first connection"_ when the cache is cold). The popover links directly to
-**Settings › Connectors**, offers inline 3-way Project overrides only when
+**Settings › MCP & Connectors**, offers inline 3-way Project overrides only when
 `canEditProjectOverride` is true, and mounts sign-in controls strictly on click
 (never eagerly when opening the popover) only when `canSignIn` is true. Both
 capabilities are true only when the caller acts as the host's person; restricted

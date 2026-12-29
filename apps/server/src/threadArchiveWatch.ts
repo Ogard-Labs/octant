@@ -72,3 +72,39 @@ export function threadsFinishedBy(append: CommittedAppend): ReadonlyArray<Aggreg
   }
   return [...finished.values()];
 }
+
+/**
+ * The threads a committed append marked Done (Work `thread.completion-confirmed@1`,
+ * or Work/Code `thread.updated@1` recording `markedDoneAt`, `completedAt`, or
+ * `completionConfirmed`).
+ */
+export function threadsMarkedDoneBy(append: CommittedAppend): ReadonlyArray<string> {
+  const threadIds = new Set<string>();
+  for (const event of append.events) {
+    if (event.eventName === "thread.completion-confirmed@1") {
+      const payload = event.payload as { readonly thread?: { readonly id?: unknown } };
+      threadIds.add(
+        typeof payload.thread?.id === "string" ? payload.thread.id : String(event.aggregateId),
+      );
+      continue;
+    }
+    if (event.eventName !== "thread.updated@1") continue;
+    const { thread } = event.payload as {
+      readonly thread?: {
+        readonly id?: unknown;
+        readonly markedDoneAt?: unknown;
+        readonly completedAt?: unknown;
+        readonly completionConfirmed?: unknown;
+      };
+    };
+    if (
+      typeof thread?.id === "string" &&
+      (thread.markedDoneAt !== undefined ||
+        thread.completedAt !== undefined ||
+        thread.completionConfirmed === true)
+    ) {
+      threadIds.add(thread.id);
+    }
+  }
+  return [...threadIds];
+}

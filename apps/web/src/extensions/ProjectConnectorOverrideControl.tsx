@@ -75,7 +75,7 @@ export function ProjectConnectorOverrideControl(props: ProjectConnectorOverrideC
         title={
           props.supportsSuppress
             ? "Hide inherited thread offers in this Project unless you type @"
-            : "Requires a newer Octant host"
+            : "Requires a newer version of Octant"
         }
         value="suppress"
       >
@@ -109,7 +109,8 @@ export function ProjectConnectorOverridesList(props: ProjectConnectorOverridesLi
       </p>
       {!supportsSuppress ? (
         <p className="oct-meta">
-          Only with @ requires a newer Octant host. You can still choose Default or Always offer.
+          Only with @ requires a newer version of Octant. You can still choose Default or Always
+          offer.
         </p>
       ) : null}
       <ul aria-label="Projects" className="extensions-settings__pins">

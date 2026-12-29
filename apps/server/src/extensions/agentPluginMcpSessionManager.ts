@@ -149,6 +149,8 @@ interface PreparedTargetLaunch {
 }
 
 export interface AgentPluginMcpSessionRecord extends AgentPluginMcpSessionKey {
+  readonly target: AgentPluginMcpSessionTarget;
+  readonly connectedAt: string;
   readonly serverName: string;
   readonly session: AgentPluginMcpSession;
   readonly tools: ReadonlyArray<PreparedMcpTool>;
@@ -204,6 +206,11 @@ export interface McpScopeComponentInspection {
   readonly runtimeState: "live-connected" | "connecting" | "cached-deferred" | "cold" | "failed";
   readonly toolsSource: "live" | "cached" | "unknown";
   readonly toolNames: ReadonlyArray<string>;
+  /**
+   * Provider-facing tool definitions currently live or cached for this scope,
+   * read passively without pruning or starting any server.
+   */
+  readonly toolDefinitions?: ReadonlyArray<ProviderToolDefinition>;
   readonly observedAt?: string;
   readonly cachedAt?: string;
   readonly expiresAt?: string;
@@ -662,17 +669,17 @@ export class AgentPluginMcpSessionManager {
       for (const [key, record] of this.#sessions) {
         if (!matchesIdentity(record)) continue;
         if (!this.#currentRecord(key, record)) continue;
-        const observedAt = this.#lastConnected.get(authenticationKey(record))?.at;
+        if (!this.#policyMatchesTarget(record.target)) continue;
+        const offeredTools = record.tools.filter((tool) => offeredTo(tool.listed, "model"));
         return {
           extensionId: target.extensionId,
           packageId: target.packageId,
           componentId: target.componentId,
           runtimeState: "live-connected",
           toolsSource: "live",
-          toolNames: record.tools
-            .filter((tool) => offeredTo(tool.listed, "model"))
-            .map((tool) => tool.listed.name),
-          ...(observedAt === undefined ? {} : { observedAt }),
+          toolNames: offeredTools.map((tool) => tool.listed.name),
+          toolDefinitions: offeredTools.map((tool) => tool.providerDefinition),
+          observedAt: record.connectedAt,
         };
       }
 
@@ -680,6 +687,7 @@ export class AgentPluginMcpSessionManager {
       for (const connection of this.#connections.values()) {
         if (!matchesIdentity(connection.target)) continue;
         if (connection.generation !== this.#authenticationGeneration(connection.target)) continue;
+        if (!this.#policyMatchesTarget(connection.target)) continue;
         return {
           extensionId: target.extensionId,
           packageId: target.packageId,
@@ -698,15 +706,15 @@ export class AgentPluginMcpSessionManager {
           continue;
         if (!this.#policyMatchesTarget(deferred.target)) continue;
         if (!this.#isDeferredFresh(deferred, nowMs)) continue;
+        const offeredTools = deferred.tools.filter((tool) => offeredTo(tool.listed, "model"));
         return {
           extensionId: target.extensionId,
           packageId: target.packageId,
           componentId: target.componentId,
           runtimeState: "cached-deferred",
           toolsSource: "cached",
-          toolNames: deferred.tools
-            .filter((tool) => offeredTo(tool.listed, "model"))
-            .map((tool) => tool.listed.name),
+          toolNames: offeredTools.map((tool) => tool.listed.name),
+          toolDefinitions: offeredTools.map((tool) => tool.providerDefinition),
           cachedAt: new Date(deferred.cachedAtMs).toISOString(),
           expiresAt: new Date(deferred.expiresAtMs).toISOString(),
         };
@@ -2850,6 +2858,8 @@ export class AgentPluginMcpSessionManager {
       if (prepared !== undefined) tools.push(prepared);
     }
     const record: AgentPluginMcpSessionRecord = {
+      target,
+      connectedAt: this.#now().toISOString(),
       extensionId: target.extensionId,
       packageId: target.packageId,
       componentId: target.componentId,
@@ -2914,8 +2924,10 @@ export class AgentPluginMcpSessionManager {
         "MCP server tool definition changed when the server started. Refresh this task's extension tools before trying again; no tool call was sent.",
       );
     }
+    const connectedAt = this.#now().toISOString();
+    const promotedRecord: AgentPluginMcpSessionRecord = { ...record, connectedAt };
     this.#deferredSessions.delete(key);
-    this.#sessions.set(key, record);
+    this.#sessions.set(key, promotedRecord);
     connectedSession = session;
     if (session.transport === "stdio" && stdioCacheKey !== undefined) {
       this.#storeStdioToolCatalog({
@@ -2926,13 +2938,13 @@ export class AgentPluginMcpSessionManager {
         version: target.version,
         digest: target.digest,
         serverName: launch.name,
-        reach: record.reach,
+        reach: promotedRecord.reach,
         tools: tools.map((preparedTool) => preparedTool.listed),
       });
     }
     this.#lastConnected.set(authenticationKey(target), {
       target,
-      at: this.#now().toISOString(),
+      at: connectedAt,
     });
     this.#touchIdle(key);
     this.#reindex();

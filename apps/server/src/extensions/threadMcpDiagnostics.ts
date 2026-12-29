@@ -15,6 +15,7 @@ import {
 } from "@octant/contracts/extension-rpc";
 
 type ExtensionPackageState = ExtensionSnapshot["packages"][number];
+import type { ProviderToolDefinition } from "@octant/contracts";
 import type { ExtensionProviderFamily, ExtensionSelection } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -36,6 +37,7 @@ import { hostReasonSentence, planThreadMcpOffers } from "./threadMcpOfferPlanner
 export interface ThreadMcpDiagnosticsThread {
   readonly mode: ThreadRoute;
   readonly threadId: string;
+  readonly lifecycle?: string;
   readonly projectId: ProjectId | null;
   readonly projectName?: string;
   readonly projectActive: boolean;
@@ -54,7 +56,7 @@ export interface ThreadMcpDiagnosticsThread {
 }
 
 export interface ThreadMcpDiagnosticsViewer {
-  /** True only when `principalActsAsHostPerson(principal)` is true. */
+  /** True only when the caller acts as the host's person (local window or Full person-paired device). */
   readonly actsAsHostPerson: boolean;
 }
 
@@ -94,6 +96,7 @@ export interface ThreadMcpDiagnosticsOptions {
   readonly assessFixedToolContinuation?: (input: {
     readonly thread: ThreadMcpDiagnosticsThread;
     readonly nextTurn: ReadonlyArray<ThreadNextTurnConnector>;
+    readonly toolDefinitionsByComponent: ReadonlyMap<string, ReadonlyArray<ProviderToolDefinition>>;
   }) => "continue" | "handoff-required" | "not-applicable" | "unknown";
 }
 
@@ -452,6 +455,7 @@ export function createThreadMcpDiagnosticsReader(
         toolsSource,
         needsSignIn,
         ...(checkedAt === undefined ? {} : { checkedAt: checkedAt as never }),
+        ...(item.hiddenFromAgent === true ? { hiddenFromAgent: true } : {}),
       };
     });
 
@@ -487,8 +491,16 @@ export function createThreadMcpDiagnosticsReader(
           ? ("unsupported" as const)
           : ("unknown" as const);
 
+    const toolDefinitionsByComponent = new Map<string, ReadonlyArray<ProviderToolDefinition>>();
+    for (const [key, inspected] of inspectedByComponent) {
+      if (inspected.toolDefinitions !== undefined) {
+        toolDefinitionsByComponent.set(key, inspected.toolDefinitions);
+      }
+    }
+
     const fixedToolContinuation =
-      options.assessFixedToolContinuation?.({ thread, nextTurn }) ?? "not-applicable";
+      options.assessFixedToolContinuation?.({ thread, nextTurn, toolDefinitionsByComponent }) ??
+      "not-applicable";
 
     const canEditProjectOverride =
       viewer.actsAsHostPerson &&

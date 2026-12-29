@@ -44,7 +44,9 @@ import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ExtensionPackageStore } from "./extensionPackageStore";
 import { composeSelectedExtensionCapabilities } from "./extensionAddressingService";
 import type { SkillDirectoryContext } from "./skillDiscoveryService";
+import type { LiveTurnMcpServerAttachment } from "../liveTurn/liveTurnRegistry";
 import type { ExtensionInstallInfo } from "../persistence/extensionProjection";
+import type { McpScopeComponentInspection } from "./agentPluginMcpSessionManager";
 import { planThreadMcpOffers } from "./threadMcpOfferPlanner";
 
 export interface ExtensionMaterialLoaderPort {
@@ -265,6 +267,17 @@ export function createFolderlessExtensionResolver(options: {
   readonly extensionInstallInfo?: (extensionId: string) => ExtensionInstallInfo | undefined;
   /** Thread creation journal sequence, for clock-independent reinstall checks. */
   readonly threadCreatedSequence?: (threadId: string) => number | undefined;
+  /** Optional read-only scope inspection for freezing active-turn attachment snapshots. */
+  readonly inspectScope?: (
+    scope: ExtensionEffectiveSnapshot["scope"],
+    targets: ReadonlyArray<{
+      readonly extensionId: string;
+      readonly packageId: string;
+      readonly componentId: string;
+      readonly version: string;
+      readonly digest: string;
+    }>,
+  ) => ReadonlyArray<McpScopeComponentInspection>;
 }): FolderlessExtensionSelectionContextResolver {
   return async ({ phase, thread, selections, windowId, skipOffered }) => {
     const snapshot = options.snapshot();
@@ -375,12 +388,88 @@ export function createFolderlessExtensionResolver(options: {
       });
     }
     const toolSet = extensionToolSet(options.toolExecution, thread, composed.tools, windowId);
+    const attachedServers = buildAttachedServerSnapshot({
+      items: afterReconcile.items,
+      effectiveSnapshot,
+      ...(options.inspectScope === undefined ? {} : { inspectScope: options.inspectScope }),
+    });
     return {
       selections,
       entries: composed.contextBindings,
       ...(toolSet === undefined ? {} : { toolSet }),
+      ...(attachedServers === undefined ? {} : { attachedServers }),
     };
   };
+}
+
+/**
+ * Freezes the MCP servers and tools attached when a turn starts, using
+ * passive scope-local inspection. Shared by Chat, Work, and Code resolvers.
+ */
+export function buildAttachedServerSnapshot(input: {
+  readonly items: ReturnType<typeof planThreadMcpOffers>["items"];
+  readonly effectiveSnapshot: ExtensionEffectiveSnapshot;
+  readonly inspectScope?: (
+    scope: ExtensionEffectiveSnapshot["scope"],
+    targets: ReadonlyArray<{
+      readonly extensionId: string;
+      readonly packageId: string;
+      readonly componentId: string;
+      readonly version: string;
+      readonly digest: string;
+    }>,
+  ) => ReadonlyArray<McpScopeComponentInspection>;
+}): ReadonlyArray<LiveTurnMcpServerAttachment> | undefined {
+  if (input.inspectScope === undefined) return undefined;
+  const placedItems = input.items.filter(
+    (item) =>
+      item.eligible &&
+      (item.source === "explicit" || item.source === "project-pin" || item.source === "inherited"),
+  );
+  if (placedItems.length === 0) return undefined;
+  const targets = placedItems.flatMap((item) => {
+    const pkg = input.effectiveSnapshot.packages.find(
+      (candidate) => String(candidate.packageId) === item.packageId,
+    );
+    if (pkg === undefined) return [];
+    return [
+      {
+        extensionId: item.extensionId,
+        packageId: item.packageId,
+        componentId: item.componentId,
+        version: pkg.version,
+        digest: pkg.digest,
+      },
+    ];
+  });
+  if (targets.length === 0) return undefined;
+  const inspected = new Map(
+    input
+      .inspectScope(input.effectiveSnapshot.scope, targets)
+      .map((entry) => [`${entry.extensionId}/${entry.componentId}`, entry]),
+  );
+  const attached: LiveTurnMcpServerAttachment[] = [];
+  for (const item of placedItems) {
+    const status = inspected.get(`${item.extensionId}/${item.componentId}`);
+    if (
+      status === undefined ||
+      (status.runtimeState !== "live-connected" && status.runtimeState !== "cached-deferred")
+    ) {
+      continue;
+    }
+    attached.push({
+      extensionId: item.extensionId,
+      packageId: item.packageId,
+      componentId: item.componentId,
+      packageName: item.packageName,
+      serverName: item.serverName,
+      source:
+        item.source === "explicit" || item.source === "project-pin" ? item.source : "inherited",
+      runtimeAtStart: status.runtimeState,
+      toolNames: status.toolNames,
+    });
+  }
+  return attached.length === 0 ? undefined : attached;
 }
 
 function extensionToolSet(

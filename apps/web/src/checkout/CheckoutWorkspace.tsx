@@ -4497,6 +4497,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 <ThreadConnectorsPopover
                   client={props.extensionClient}
                   mode={THREAD_ROUTE.checkout}
+                  projectId={String(thread.projectId)}
                   receipts={extensionDraft.receipts}
                   threadId={String(thread.id)}
                   {...(props.onOpenConnectorSettings !== undefined ||

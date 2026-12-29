@@ -953,6 +953,31 @@ describe("ProjectService", () => {
     );
   });
 
+  it("notifies onProjectArchived listeners when either a Work or Code Project is archived", async () => {
+    const code = {
+      ...codeProject(),
+      id: decodeProjectId("00000000-0000-4000-8000-000000000699"),
+    };
+    const fixture = fixtureService({ projects: [workProject(), code] });
+    const archivedIds: Array<string> = [];
+    fixture.service.onProjectArchived((project) => archivedIds.push(String(project.id)));
+
+    await fixture.service.executeProject(windowId, {
+      kind: "change-project-lifecycle",
+      projectId: code.id,
+      expectedVersion: code.version,
+      lifecycle: "archived",
+    });
+    await fixture.service.executeProject(windowId, {
+      kind: "change-project-lifecycle",
+      projectId: workId,
+      expectedVersion: 1,
+      lifecycle: "archived",
+    });
+
+    expect(archivedIds).toEqual([String(code.id), String(workId)]);
+  });
+
   it("rejects duplicate IDs and stale versions before appending", async () => {
     const fixture = fixtureService({ projects: [memoryProject()] });
     await expect(

@@ -841,6 +841,13 @@ export const ThreadNextTurnConnector = Schema.Struct({
   toolsSource: Schema.Literals(["live", "cached", "unknown"]),
   needsSignIn: Schema.Boolean,
   checkedAt: Schema.optional(UtcTimestamp),
+  /**
+   * Underlying activation/access flag independent of person-facing
+   * `project-suppressed` reason: true when the installation is disabled,
+   * untrusted, uninstalled, or has Agent access Off, so agent inspection
+   * omits uncaptured hidden installations.
+   */
+  hiddenFromAgent: Schema.optional(Schema.Boolean),
 });
 export type ThreadNextTurnConnector = typeof ThreadNextTurnConnector.Type;
 

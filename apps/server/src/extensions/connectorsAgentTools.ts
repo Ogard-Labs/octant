@@ -58,6 +58,7 @@ function redactDiagnosticsForAgent(
     ) {
       return true;
     }
+    if (item.hiddenFromAgent === true) return false;
     return (
       item.reasonCode !== "plugin-disabled" &&
       item.reasonCode !== "component-disabled" &&

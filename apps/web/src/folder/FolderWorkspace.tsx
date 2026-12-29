@@ -4933,6 +4933,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                       <ThreadConnectorsPopover
                         client={props.extensionClient}
                         mode={THREAD_ROUTE.folder}
+                        projectId={String(thread.projectId)}
                         receipts={extensionDraft.receipts}
                         threadId={String(thread.id)}
                         {...(props.onOpenConnectorSettings !== undefined ||

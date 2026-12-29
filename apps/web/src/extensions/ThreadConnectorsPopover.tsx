@@ -8,7 +8,7 @@ import type {
 } from "@octant/contracts/extension-rpc";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ComposerExtensionSelection } from "../composer/composerExtensionSelection";
 import { ChevronDown, Plug } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -27,6 +27,8 @@ export interface ThreadConnectorsPopoverProps {
   readonly client: ThreadConnectorsClient | undefined;
   readonly mode: ThreadRoute;
   readonly threadId: string | undefined;
+  /** Optional current Project id, used to invalidate cached state immediately on switch. */
+  readonly projectId?: string | null;
   /** Draft composer receipts (`@` mentions) to preview on the next turn. */
   readonly receipts?: ReadonlyArray<ComposerExtensionSelection>;
   /** Draft composer selections to preview on the next turn. */
@@ -85,7 +87,7 @@ function nextTurnStatusBadge(item: ThreadNextTurnConnector): {
  *   only after the person explicitly clicks the Sign in button for a server.
  */
 export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
-  const { client, mode, threadId, receipts, selections, references } = props;
+  const { client, mode, threadId, projectId, receipts, selections, references } = props;
   const titleId = useId();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<ThreadMcpDiagnosticsView>();
@@ -95,6 +97,16 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
   // Sign-in controls are NEVER mounted until the person explicitly clicks Sign in.
   const [mountedSignInKey, setMountedSignInKey] = useState<string>();
   const [reloadNonce, setReloadNonce] = useState(0);
+  const requestSeqRef = useRef(0);
+
+  // Immediately clear stale view and sign-in state when switching mode/thread/Project.
+  useEffect(() => {
+    requestSeqRef.current += 1;
+    setView(undefined);
+    setError(undefined);
+    setMountedSignInKey(undefined);
+    setSavingExtensionId(undefined);
+  }, [mode, threadId, projectId]);
 
   const carriedJson = useMemo(() => {
     const selectionMap = new Map<string, ExtensionSelection>();
@@ -121,6 +133,7 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
   const loadDiagnostics = useCallback(
     async (signal: AbortSignal) => {
       if (client?.threadMcpDiagnostics === undefined || threadId === undefined) return;
+      const requestSeq = ++requestSeqRef.current;
       setLoading(true);
       setError(undefined);
       try {
@@ -137,20 +150,34 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
           },
           signal,
         );
-        if (!signal.aborted) setView(next);
+        if (
+          !signal.aborted &&
+          requestSeq === requestSeqRef.current &&
+          next.mode === mode &&
+          next.threadId === threadId &&
+          (projectId === undefined ||
+            (next.projectId === null
+              ? projectId === null
+              : String(next.projectId) === String(projectId)))
+        ) {
+          setView(next);
+        }
       } catch {
-        if (!signal.aborted) {
+        if (!signal.aborted && requestSeq === requestSeqRef.current) {
+          setView(undefined);
+          setMountedSignInKey(undefined);
           setError("Could not read this thread's connectors. Try again.");
         }
       } finally {
-        if (!signal.aborted) setLoading(false);
+        if (!signal.aborted && requestSeq === requestSeqRef.current) setLoading(false);
       }
     },
-    [client, mode, threadId, carriedJson],
+    [client, mode, threadId, projectId, carriedJson],
   );
 
   useEffect(() => {
     if (!open) {
+      requestSeqRef.current += 1;
       setMountedSignInKey(undefined);
       return undefined;
     }
@@ -159,12 +186,23 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
     return () => controller.abort();
   }, [open, loadDiagnostics, reloadNonce]);
 
+  // Never render or submit actions against a cached view belonging to a previous thread or Project.
+  const activeView =
+    view !== undefined &&
+    view.mode === mode &&
+    view.threadId === threadId &&
+    (projectId === undefined ||
+      (view.projectId === null ? projectId === null : String(view.projectId) === String(projectId)))
+      ? view
+      : undefined;
+
   if (client?.threadMcpDiagnostics === undefined || threadId === undefined) return null;
 
   const setProjectOverride = async (extensionId: string, nextMode: ExtensionProjectOfferMode) => {
     if (
-      view?.projectId === null ||
-      view?.projectId === undefined ||
+      activeView === undefined ||
+      activeView.projectId === null ||
+      !activeView.canEditProjectOverride ||
       savingExtensionId !== undefined
     )
       return;
@@ -173,7 +211,7 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
     try {
       await client.projectPins({
         kind: "set-offer",
-        projectId: view.projectId,
+        projectId: activeView.projectId,
         extensionId: extensionId as never,
         mode: nextMode,
       });
@@ -210,13 +248,13 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
         <h3 className="thread-connectors__title" id={titleId}>
           Connectors for this thread
         </h3>
-        {view?.projectName === undefined ? null : (
-          <OctantBadge variant="secondary">{view.projectName}</OctantBadge>
+        {activeView?.projectName === undefined ? null : (
+          <OctantBadge variant="secondary">{activeView.projectName}</OctantBadge>
         )}
       </div>
 
       <div className="thread-connectors__body">
-        {loading && view === undefined ? (
+        {loading && activeView === undefined ? (
           <p className="oct-meta" role="status">
             Checking thread connectors…
           </p>
@@ -224,17 +262,19 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
 
         {error === undefined ? null : <OctantAlert tone="warning">{error}</OctantAlert>}
 
-        {view !== undefined && view.activeTurn !== undefined ? (
+        {activeView !== undefined && activeView.activeTurn !== undefined ? (
           <section aria-label="Active turn" className="thread-connectors__section">
             <div className="thread-connectors__section-head">
               <h4 className="thread-connectors__section-title">Active turn</h4>
-              <span className="oct-meta">Started {formatTime(view.activeTurn.turnStartedAt)}</span>
+              <span className="oct-meta">
+                Started {formatTime(activeView.activeTurn.turnStartedAt)}
+              </span>
             </div>
-            {view.activeTurn.servers.length === 0 ? (
+            {activeView.activeTurn.servers.length === 0 ? (
               <p className="oct-meta">No connectors were attached when this turn started.</p>
             ) : (
               <ul className="thread-connectors__list">
-                {view.activeTurn.servers.map((server) => (
+                {activeView.activeTurn.servers.map((server) => (
                   <li
                     className="thread-connectors__item"
                     key={`${server.extensionId}/${server.componentId}`}
@@ -275,36 +315,36 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
           </section>
         ) : null}
 
-        {view !== undefined ? (
+        {activeView !== undefined ? (
           <section aria-label="Next turn" className="thread-connectors__section">
             <div className="thread-connectors__section-head">
               <h4 className="thread-connectors__section-title">Next turn</h4>
             </div>
 
-            {view.providerCarriesTools === "unsupported" ? (
+            {activeView.providerCarriesTools === "unsupported" ? (
               <p className="oct-meta">The current model does not carry Octant connector tools.</p>
             ) : null}
 
-            {view.fixedToolContinuation === "handoff-required" ? (
+            {activeView.fixedToolContinuation === "handoff-required" ? (
               <p className="oct-meta">
                 This provider uses a fixed tool list per session; changing offered connectors will
                 start a fresh session on the next turn.
               </p>
-            ) : view.fixedToolContinuation === "unknown" ? (
+            ) : activeView.fixedToolContinuation === "unknown" ? (
               <p className="oct-meta">
                 This provider binds tools when a session starts; changing connectors may require a
                 fresh session on the next turn.
               </p>
             ) : null}
 
-            {view.nextTurn.length === 0 ? (
+            {activeView.nextTurn.length === 0 ? (
               <p className="oct-meta">
                 No connectors are scheduled for this thread. Type @ to mention one, or adjust
                 defaults in Settings.
               </p>
             ) : (
               <ul className="thread-connectors__list">
-                {view.nextTurn.map((item) => {
+                {activeView.nextTurn.map((item) => {
                   const itemKey = `${item.extensionId}/${item.componentId}`;
                   const badge = nextTurnStatusBadge(item);
                   const signInMounted = mountedSignInKey === itemKey;
@@ -343,7 +383,7 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
 
                       {item.needsSignIn ? (
                         <div className="thread-connectors__signin-row">
-                          {view.canSignIn ? (
+                          {activeView.canSignIn ? (
                             signInMounted ? (
                               <McpServerSignInControl
                                 client={client}
@@ -364,13 +404,15 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
                               </OctantButton>
                             )
                           ) : (
-                            <p className="oct-meta">Sign in from the Octant window on this host.</p>
+                            <p className="oct-meta">
+                              Sign in from the Octant window on this computer.
+                            </p>
                           )}
                         </div>
                       ) : null}
 
-                      {view.canEditProjectOverride &&
-                      view.projectId !== null &&
+                      {activeView.canEditProjectOverride &&
+                      activeView.projectId !== null &&
                       item.projectOverride !== undefined ? (
                         <div className="thread-connectors__override">
                           <span className="oct-meta">In this Project</span>
@@ -381,7 +423,7 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
                             onChange={(next) =>
                               void setProjectOverride(String(item.extensionId), next)
                             }
-                            projectName={view.projectName ?? "this Project"}
+                            projectName={activeView.projectName ?? "this Project"}
                             supportsSuppress
                           />
                         </div>
@@ -397,7 +439,7 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
 
       <div className="thread-connectors__footer">
         {props.onOpenConnectorSettings === undefined ? (
-          <span className="oct-meta">Manage defaults in Settings › Connectors.</span>
+          <span className="oct-meta">Manage defaults in Settings › MCP &amp; Connectors.</span>
         ) : (
           <OctantButton
             onClick={() => {

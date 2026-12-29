@@ -2631,6 +2631,9 @@ function OrdinaryFolderlessWorkspace(
                 <ThreadConnectorsPopover
                   client={props.extensionClient}
                   mode={THREAD_ROUTE.text}
+                  projectId={
+                    view.thread.projectId === undefined ? null : String(view.thread.projectId)
+                  }
                   receipts={pendingExtensionSelections}
                   threadId={String(view.thread.id)}
                   {...(props.onOpenConnectorSettings !== undefined ||

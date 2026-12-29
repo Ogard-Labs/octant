@@ -29,6 +29,7 @@ interface ExtensionSnapshotBinding {
   readonly label: string;
   readonly fromMode: ExtensionProjectOfferMode;
   readonly toMode: ExtensionProjectOfferMode;
+  readonly direction: "add" | "remove" | "neutral";
   readonly packageId: string;
   readonly version: string;
   readonly digest: string;
@@ -65,11 +66,21 @@ export interface ConnectorOfferProposalServiceOptions {
         readonly lifecycle: string;
       }
     | undefined;
-  /** Live check that the thread is still active and bound to the given Project. */
+  /** Live check that the thread is still active, not Done, and bound to the given Project. */
   readonly threadActiveInProject: (
     mode: FolderBoundRoute,
     threadId: string,
     projectId: string,
+  ) => boolean;
+  /**
+   * Live check that an extension is currently inherited on this thread
+   * (captured in `offeredExtensionIds` and not invalidated by reinstall), used
+   * to judge strict 1-for-1 substitution direction.
+   */
+  readonly isInheritedInThread?: (
+    mode: FolderBoundRoute,
+    threadId: string,
+    extensionId: string,
   ) => boolean;
   /** Live check that the originating window or person-paired device scope has not been revoked. */
   readonly isScopeCurrent: (scopeId: WindowId) => boolean;
@@ -79,6 +90,14 @@ export interface ConnectorOfferProposalServiceOptions {
     extensionId: string,
     componentId: string,
   ) => Promise<McpServerSignInView>;
+  /**
+   * Passive retained-consent identity reader (incorporates grant/credential
+   * identity when optional display account fields are absent).
+   */
+  readonly readStandingAccessIdentity?: (
+    extensionId: string,
+    componentId: string,
+  ) => Promise<string | undefined>;
   /** Passive Agent access Off reader so hidden Off connectors cannot be probed or suggested. */
   readonly connectorOff?: (target: {
     readonly extensionId: string;
@@ -112,6 +131,31 @@ function modeActionPhrase(mode: ExtensionProjectOfferMode, label: string): strin
   }
 }
 
+/**
+ * Classifies whether a Project override transition turns an automatically
+ * offered connector OFF (`"remove"`), turns a non-offered connector ON
+ * (`"add"`), or does neither (`"neutral"`), against live `(fromMode, inheritedInThread)`.
+ */
+function effectiveOfferDirection(
+  fromMode: ExtensionProjectOfferMode,
+  toMode: ExtensionProjectOfferMode,
+  inheritedInThread: boolean,
+): "add" | "remove" | "neutral" {
+  if (
+    (fromMode === "pin" && (toMode === "inherit" || toMode === "suppress")) ||
+    (inheritedInThread && fromMode === "inherit" && toMode === "suppress")
+  ) {
+    return "remove";
+  }
+  if (
+    ((fromMode === "inherit" || fromMode === "suppress") && toMode === "pin") ||
+    (inheritedInThread && fromMode === "suppress" && toMode === "inherit")
+  ) {
+    return "add";
+  }
+  return "neutral";
+}
+
 function buildSummary(
   projectName: string,
   bindings: ReadonlyArray<ExtensionSnapshotBinding>,
@@ -121,8 +165,8 @@ function buildSummary(
     bindings.length === 1 && firstBinding !== undefined
       ? `${modeActionPhrase(firstBinding.toMode, firstBinding.label)} in ${projectName}?`
       : (() => {
-          const added = bindings.find((b) => b.toMode === "pin");
-          const removed = bindings.find((b) => b.toMode !== "pin");
+          const added = bindings.find((b) => b.direction === "add");
+          const removed = bindings.find((b) => b.direction === "remove");
           if (added !== undefined && removed !== undefined) {
             return `Use ${added.label} instead of ${removed.label} in ${projectName}?`;
           }
@@ -134,30 +178,60 @@ function buildSummary(
 async function computeAccountBindingDigest(
   pkg: ExtensionPackageState,
   readSignInStatus: (extensionId: string, componentId: string) => Promise<McpServerSignInView>,
-): Promise<string> {
+  readStandingAccessIdentity?: (
+    extensionId: string,
+    componentId: string,
+  ) => Promise<string | undefined>,
+): Promise<{ readonly ok: true; readonly digest: string } | { readonly ok: false }> {
   const entries: Array<Readonly<Record<string, unknown>>> = [];
   for (const entry of pkg.components) {
     if (entry.component.kind !== "mcp-server") continue;
+    const extId = String(pkg.extensionId);
     const compId = String(entry.component.id);
-    const signIn = await readSignInStatus(String(pkg.extensionId), compId).catch(
-      (): McpServerSignInView => ({ kind: "not-applicable" }),
-    );
+    let signIn: McpServerSignInView;
+    try {
+      signIn = await readSignInStatus(extId, compId);
+    } catch {
+      return { ok: false };
+    }
+    if (signIn.kind === "status-unavailable") {
+      return { ok: false };
+    }
+    let standingIdentity: string | undefined;
+    if (readStandingAccessIdentity !== undefined) {
+      try {
+        standingIdentity = await readStandingAccessIdentity(extId, compId);
+      } catch {
+        return { ok: false };
+      }
+    }
     if (signIn.kind === "signed-in") {
+      if (readStandingAccessIdentity !== undefined && standingIdentity === undefined) {
+        return { ok: false };
+      }
       entries.push({
         componentId: compId,
         kind: signIn.kind,
         issuer: signIn.issuer,
+        standingAccessIdentity: standingIdentity ?? null,
         workspaceId: signIn.account?.workspaceId ?? null,
         userId: signIn.account?.userId ?? null,
         grantedScopes: signIn.account?.grantedScopes ?? [],
         googleAccess: signIn.googleAccess ?? null,
       });
     } else {
-      entries.push({ componentId: compId, kind: signIn.kind });
+      entries.push({
+        componentId: compId,
+        kind: signIn.kind,
+        standingAccessIdentity: standingIdentity ?? null,
+      });
     }
   }
   entries.sort((a, b) => String(a.componentId).localeCompare(String(b.componentId)));
-  return createHash("sha256").update(JSON.stringify(entries)).digest("hex");
+  return {
+    ok: true,
+    digest: createHash("sha256").update(JSON.stringify(entries)).digest("hex"),
+  };
 }
 
 const GENERIC_REFUSAL = "That connector change cannot be suggested for this Project.";
@@ -168,16 +242,18 @@ const GENERIC_REFUSAL = "That connector change cannot be suggested for this Proj
  *
  * Security invariants:
  * - Zero journal or connector config mutations on `propose`.
- * - Enforces 1 change or strict 1-for-1 substitution (1 remove + 1 pin).
- * - Cleared on expiry, window revocation, Project archive, or host restart.
+ * - Enforces 1 change or strict 1-for-1 substitution (1 effective removal + 1 effective addition).
+ * - Cleared on expiry, window revocation, Project archive, thread archive/Done, or host restart.
  * - Checks caller authorization and scope revocation BEFORE consuming a proposal.
- * - Revalidates live Project/thread binding, extension existence, installation
- *   generation, package identity, signed-in account binding, and exact aggregate
- *   revision before committing one atomic conditional batch append.
+ * - Serializes confirmation per proposal ID while letting `decline` win immediately.
+ * - Revalidates proposal presence, expiry, live scope, active Project/thread binding,
+ *   extension existence, installation generation, package identity, signed-in account
+ *   binding, and exact aggregate revision after all awaits and right before committing.
  */
 export class ConnectorOfferProposalService {
   readonly #options: ConnectorOfferProposalServiceOptions;
   readonly #proposals = new Map<string, StoredProposal>();
+  readonly #confirmQueues = new Map<string, Promise<void>>();
   readonly #ttlMs: number;
 
   constructor(options: ConnectorOfferProposalServiceOptions) {
@@ -227,7 +303,7 @@ export class ConnectorOfferProposalService {
       return {
         status: "refused",
         error: "invalid",
-        message: "Provide 1 change or a strict 1-for-1 swap (1 removal and 1 pin).",
+        message: "Provide 1 change or a strict 1-for-1 swap (1 removal and 1 addition).",
       };
     }
     if (input.changes.length === 2) {
@@ -237,18 +313,6 @@ export class ConnectorOfferProposalService {
           status: "refused",
           error: "invalid",
           message: "Each change must name a distinct connector.",
-        };
-      }
-      const pins = Number(first.mode === "pin") + Number(second.mode === "pin");
-      const removals =
-        Number(first.mode === "suppress" || first.mode === "inherit") +
-        Number(second.mode === "suppress" || second.mode === "inherit");
-      if (pins !== 1 || removals !== 1) {
-        return {
-          status: "refused",
-          error: "invalid",
-          message:
-            "A two-change suggestion must pair one removal (suppress or inherit) with one addition (pin).",
         };
       }
     }
@@ -323,22 +387,70 @@ export class ConnectorOfferProposalService {
           message: "That connector already uses the requested setting in this Project.",
         };
       }
+      const inheritedInThread =
+        this.#options.isInheritedInThread?.(input.mode, input.threadId, change.extensionId) ??
+        false;
+      const direction = effectiveOfferDirection(fromMode, change.mode, inheritedInThread);
       const installInfo = this.#options.extensionInstallInfo(change.extensionId);
-      const accountBindingDigest = await computeAccountBindingDigest(
+      const accountDigest = await computeAccountBindingDigest(
         pkg,
         this.#options.readSignInStatus,
+        this.#options.readStandingAccessIdentity,
       );
+      if (!accountDigest.ok) {
+        return {
+          status: "refused",
+          error: "unavailable",
+          message: "Could not verify the connector's signed-in account right now.",
+        };
+      }
       bindings.push({
         extensionId: change.extensionId,
         label: packageLabel(pkg),
         fromMode,
         toMode: change.mode,
+        direction,
         packageId: String(pkg.packageId),
         version: pkg.version,
         digest: pkg.digest,
         installGeneration: installInfo?.installGeneration ?? 1,
-        accountBindingDigest,
+        accountBindingDigest: accountDigest.digest,
       });
+    }
+
+    if (bindings.length === 2) {
+      const additions = bindings.filter((binding) => binding.direction === "add").length;
+      const removals = bindings.filter((binding) => binding.direction === "remove").length;
+      if (additions !== 1 || removals !== 1) {
+        return {
+          status: "refused",
+          error: "invalid",
+          message:
+            "A two-change suggestion must pair one effective removal with one effective addition.",
+        };
+      }
+    }
+
+    // Revalidate live scope, Project, and active thread after async account/access reads.
+    if (!this.#options.isScopeCurrent(input.scopeId)) {
+      return {
+        status: "refused",
+        error: "unauthorized",
+        message: "Window authority is no longer valid.",
+      };
+    }
+    const freshProject = this.#options.readProject(input.projectId);
+    if (
+      freshProject === undefined ||
+      freshProject.lifecycle !== "active" ||
+      freshProject.type === THREAD_ROUTE.text ||
+      !this.#options.threadActiveInProject(input.mode, input.threadId, input.projectId)
+    ) {
+      return {
+        status: "refused",
+        error: "invalid",
+        message: "This thread is no longer active in that Project.",
+      };
     }
 
     const nowMs = this.#now();
@@ -353,9 +465,9 @@ export class ConnectorOfferProposalService {
     const proposal: ConnectorOfferProposal = {
       proposalId,
       threadId: input.threadId,
-      projectId: project.id,
-      projectName: project.name,
-      summary: buildSummary(project.name, bindings),
+      projectId: freshProject.id,
+      projectName: freshProject.name,
+      summary: buildSummary(freshProject.name, bindings),
       reason,
       changes,
       requestedAt: decodeUtcTimestamp(new Date(nowMs).toISOString()),
@@ -398,7 +510,15 @@ export class ConnectorOfferProposalService {
       if (String(stored.authorityScopeId) !== String(scopeId)) continue;
       if (options.threadId !== undefined && stored.proposal.threadId !== options.threadId) continue;
       const project = this.#options.readProject(String(stored.proposal.projectId));
-      if (project === undefined || project.lifecycle !== "active") {
+      if (
+        project === undefined ||
+        project.lifecycle !== "active" ||
+        !this.#options.threadActiveInProject(
+          stored.mode,
+          stored.proposal.threadId,
+          String(stored.proposal.projectId),
+        )
+      ) {
         this.#proposals.delete(stored.proposal.proposalId);
         this.#options.onChanged?.();
         continue;
@@ -424,11 +544,78 @@ export class ConnectorOfferProposalService {
       };
     }
 
-    const stored = this.#proposals.get(input.proposalId);
+    // Decline runs synchronously without waiting on any in-flight confirmation,
+    // so an explicit decline wins immediately and prevents any paused confirm
+    // from appending to the journal.
+    if (input.decision === "decline") {
+      const stored = this.#proposals.get(input.proposalId);
+      if (stored === undefined) {
+        return {
+          kind: "not-found",
+          proposalId: input.proposalId,
+          message: "That connector suggestion is no longer waiting.",
+        };
+      }
+      if (
+        String(stored.authorityScopeId) !== String(caller.scopeId) ||
+        !this.#options.isScopeCurrent(stored.authorityScopeId)
+      ) {
+        return {
+          kind: "unauthorized",
+          message: "This window is not authorized to decide that connector suggestion.",
+        };
+      }
+      if (this.#now() >= stored.expiresAtMs) {
+        this.#proposals.delete(input.proposalId);
+        this.#options.onChanged?.();
+        return {
+          kind: "stale",
+          proposalId: input.proposalId,
+          message: "That connector suggestion expired. Ask again if you still want to change it.",
+        };
+      }
+      this.#proposals.delete(input.proposalId);
+      this.#options.onChanged?.();
+      return { kind: "declined", proposalId: input.proposalId };
+    }
+
+    // Serialize confirmations per proposal ID so two concurrent confirm calls
+    // never race past validation into duplicate batch appends.
+    const previous = this.#confirmQueues.get(input.proposalId) ?? Promise.resolve();
+    let release!: () => void;
+    const currentLock = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = previous.then(() => currentLock);
+    this.#confirmQueues.set(input.proposalId, chained);
+    try {
+      await previous;
+      return await this.#confirmStored(caller, input.proposalId);
+    } finally {
+      release();
+      if (this.#confirmQueues.get(input.proposalId) === chained) {
+        this.#confirmQueues.delete(input.proposalId);
+      }
+    }
+  }
+
+  async #confirmStored(
+    caller: ConnectorOfferProposalCaller,
+    proposalId: string,
+  ): Promise<ConnectorOfferProposalDecisionResult> {
+    if (!caller.actsAsHostPerson || !this.#options.isScopeCurrent(caller.scopeId)) {
+      return {
+        kind: "unauthorized",
+        message:
+          "Only this computer's window or a paired person device may decide connector suggestions.",
+      };
+    }
+
+    const stored = this.#proposals.get(proposalId);
     if (stored === undefined) {
       return {
         kind: "not-found",
-        proposalId: input.proposalId,
+        proposalId,
         message: "That connector suggestion is no longer waiting.",
       };
     }
@@ -444,91 +631,139 @@ export class ConnectorOfferProposalService {
       };
     }
 
-    // Check expiry before applying.
-    if (this.#now() >= stored.expiresAtMs) {
-      this.#proposals.delete(input.proposalId);
-      this.#options.onChanged?.();
-      return {
-        kind: "stale",
-        proposalId: input.proposalId,
-        message: "That connector suggestion expired. Ask again if you still want to change it.",
-      };
-    }
-
-    // Decline consumes cleanly with zero writes.
-    if (input.decision === "decline") {
-      this.#proposals.delete(input.proposalId);
-      this.#options.onChanged?.();
-      return { kind: "declined", proposalId: input.proposalId };
-    }
-
-    // 2. Revalidate live Project, active thread binding, extension existence,
-    //    install generation, package identity, signed-in account binding, and
-    //    exact aggregate revision BEFORE committing.
     const stale = (message: string): ConnectorOfferProposalDecisionResult => {
-      this.#proposals.delete(input.proposalId);
-      this.#options.onChanged?.();
-      return { kind: "stale", proposalId: input.proposalId, message };
+      if (this.#proposals.get(proposalId) === stored) {
+        this.#proposals.delete(proposalId);
+        this.#options.onChanged?.();
+      }
+      return { kind: "stale", proposalId, message };
     };
 
-    const project = this.#options.readProject(String(stored.proposal.projectId));
-    if (
-      project === undefined ||
-      project.lifecycle !== "active" ||
-      project.type === THREAD_ROUTE.text
-    ) {
-      return stale("The Project is no longer active. Nothing was changed.");
-    }
-    if (
-      !this.#options.threadActiveInProject(
-        stored.mode,
-        stored.proposal.threadId,
-        String(stored.proposal.projectId),
-      )
-    ) {
-      return stale("This thread is no longer active in that Project. Nothing was changed.");
-    }
-
-    const snapshot = this.#options.readSnapshot();
-    for (const binding of stored.bindings) {
-      const pkg = snapshot.packages.find(
-        (candidate) =>
-          String(candidate.extensionId) === binding.extensionId &&
-          candidate.activation.installed &&
-          candidate.source.kind !== "bundled",
-      );
-      if (
-        pkg === undefined ||
-        String(pkg.packageId) !== binding.packageId ||
-        pkg.version !== binding.version ||
-        pkg.digest !== binding.digest
-      ) {
-        return stale("The connector changed since this suggestion was made. Nothing was changed.");
+    const validateLiveSync = ():
+      | { readonly ok: true; readonly packages: ReadonlyMap<string, ExtensionPackageState> }
+      | { readonly ok: false; readonly result: ConnectorOfferProposalDecisionResult } => {
+      if (this.#proposals.get(proposalId) !== stored) {
+        return {
+          ok: false,
+          result: {
+            kind: "not-found",
+            proposalId,
+            message: "That connector suggestion is no longer waiting.",
+          },
+        };
       }
-      const installInfo = this.#options.extensionInstallInfo(binding.extensionId);
-      if ((installInfo?.installGeneration ?? 1) !== binding.installGeneration) {
-        return stale(
-          "The connector was reinstalled since this suggestion was made. Nothing was changed.",
+      if (
+        !caller.actsAsHostPerson ||
+        !this.#options.isScopeCurrent(caller.scopeId) ||
+        !this.#options.isScopeCurrent(stored.authorityScopeId)
+      ) {
+        return {
+          ok: false,
+          result: {
+            kind: "unauthorized",
+            message: "Window authority was revoked before applying this suggestion.",
+          },
+        };
+      }
+      if (this.#now() >= stored.expiresAtMs) {
+        return {
+          ok: false,
+          result: stale(
+            "That connector suggestion expired. Ask again if you still want to change it.",
+          ),
+        };
+      }
+      const project = this.#options.readProject(String(stored.proposal.projectId));
+      if (
+        project === undefined ||
+        project.lifecycle !== "active" ||
+        project.type === THREAD_ROUTE.text
+      ) {
+        return {
+          ok: false,
+          result: stale("The Project is no longer active. Nothing was changed."),
+        };
+      }
+      if (
+        !this.#options.threadActiveInProject(
+          stored.mode,
+          stored.proposal.threadId,
+          String(stored.proposal.projectId),
+        )
+      ) {
+        return {
+          ok: false,
+          result: stale("This thread is no longer active in that Project. Nothing was changed."),
+        };
+      }
+      const snapshot = this.#options.readSnapshot();
+      const packages = new Map<string, ExtensionPackageState>();
+      for (const binding of stored.bindings) {
+        const pkg = snapshot.packages.find(
+          (candidate) =>
+            String(candidate.extensionId) === binding.extensionId &&
+            candidate.activation.installed &&
+            candidate.source.kind !== "bundled",
         );
+        if (
+          pkg === undefined ||
+          !pkg.activation.trusted ||
+          !pkg.activation.pluginDesired ||
+          String(pkg.packageId) !== binding.packageId ||
+          pkg.version !== binding.version ||
+          pkg.digest !== binding.digest
+        ) {
+          return {
+            ok: false,
+            result: stale(
+              "The connector changed since this suggestion was made. Nothing was changed.",
+            ),
+          };
+        }
+        const installInfo = this.#options.extensionInstallInfo(binding.extensionId);
+        if ((installInfo?.installGeneration ?? 1) !== binding.installGeneration) {
+          return {
+            ok: false,
+            result: stale(
+              "The connector was reinstalled since this suggestion was made. Nothing was changed.",
+            ),
+          };
+        }
+        packages.set(binding.extensionId, pkg);
+      }
+      return { ok: true, packages };
+    };
+
+    // 2. Initial synchronous check before any async account status reads.
+    const initialCheck = validateLiveSync();
+    if (!initialCheck.ok) return initialCheck.result;
+
+    // 3. Revalidate signed-in account binding asynchronously (fail closed on read errors).
+    for (const binding of stored.bindings) {
+      const pkg = initialCheck.packages.get(binding.extensionId);
+      if (pkg === undefined) {
+        return stale("The connector changed since this suggestion was made. Nothing was changed.");
       }
       const currentAccountDigest = await computeAccountBindingDigest(
         pkg,
         this.#options.readSignInStatus,
+        this.#options.readStandingAccessIdentity,
       );
-      if (currentAccountDigest !== binding.accountBindingDigest) {
+      if (!currentAccountDigest.ok) {
+        return stale("Could not verify the connector's signed-in account. Nothing was changed.");
+      }
+      if (currentAccountDigest.digest !== binding.accountBindingDigest) {
         return stale(
           "The connector's signed-in account changed since this suggestion was made. Nothing was changed.",
         );
       }
     }
 
-    // Re-check revocation right before journal append (in case revocation occurred during async sign-in read).
-    if (!this.#options.isScopeCurrent(caller.scopeId)) {
-      return {
-        kind: "unauthorized",
-        message: "Window authority was revoked before applying this suggestion.",
-      };
-    }
+    // 4. Immediately before committing (with zero awaits between here and
+    //    `applyReviewedBatch`), revalidate EVERY invariant again so no concurrent
+    //    decline, expiry, revocation, archive/Done transition, or reinstall can slip through.
+    const finalCheck = validateLiveSync();
+    if (!finalCheck.ok) return finalCheck.result;
 
     const outcome = this.#options.projectPins.applyReviewedBatch({
       projectId: String(stored.proposal.projectId),
@@ -545,9 +780,9 @@ export class ConnectorOfferProposalService {
       );
     }
 
-    this.#proposals.delete(input.proposalId);
+    this.#proposals.delete(proposalId);
     this.#options.onChanged?.();
-    return { kind: "applied", proposalId: input.proposalId };
+    return { kind: "applied", proposalId };
   }
 
   /** Clears all pending proposals belonging to a revoked window/device scope. */
@@ -567,6 +802,18 @@ export class ConnectorOfferProposalService {
     let changed = false;
     for (const [id, stored] of this.#proposals) {
       if (String(stored.proposal.projectId) === projectId) {
+        this.#proposals.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) this.#options.onChanged?.();
+  }
+
+  /** Clears all pending proposals for a thread (e.g. when archived, deleted, or marked Done). */
+  forgetThread(threadId: string): void {
+    let changed = false;
+    for (const [id, stored] of this.#proposals) {
+      if (stored.proposal.threadId === threadId) {
         this.#proposals.delete(id);
         changed = true;
       }

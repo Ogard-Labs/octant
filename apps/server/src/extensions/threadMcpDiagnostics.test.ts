@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { PassThrough } from "node:stream";
+import { decodeWindowId } from "@octant/contracts";
 import type { ExtensionSnapshot, McpServerSignInView } from "@octant/contracts/extension-rpc";
 import { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -6,7 +8,9 @@ import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
+import { assessCodexFixedToolContinuation } from "../wiring/providers";
 import { AgentPluginMcpSessionManager } from "./agentPluginMcpSessionManager";
+import { createConnectorsHostPort } from "./connectorsAgentTools";
 import {
   ExtensionActivationService,
   createLocalExtensionActivationPolicy,
@@ -420,5 +424,366 @@ describe("passive thread MCP diagnostics and scope-isolated inspection", () => {
       reasonCode: "project-suppressed",
       projectOverride: "suppress",
     });
+  });
+
+  it("never leaks Project-suppressed disabled, untrusted, or Agent-access-Off installations to octant_connectors inspect", async () => {
+    const extSuppressedDisabled = "96000000-0000-4000-8000-000000000021";
+    const extSuppressedUntrusted = "96000000-0000-4000-8000-000000000022";
+    const extSuppressedAccessOff = "96000000-0000-4000-8000-000000000023";
+    const extSuppressedVisible = "96000000-0000-4000-8000-000000000024";
+
+    const snapshot = {
+      sequence: 1,
+      snapshotAt: "2026-12-29T10:00:00.000Z",
+      skills: [],
+      collisions: [],
+      packages: [
+        makePackage(extSuppressedDisabled, "secret-disabled", "srv-disabled", "Secret Disabled", {
+          ...enabledActivation,
+          pluginDesired: false,
+        }),
+        makePackage(
+          extSuppressedUntrusted,
+          "secret-untrusted",
+          "srv-untrusted",
+          "Secret Untrusted",
+          { ...enabledActivation, trusted: false },
+        ),
+        makePackage(extSuppressedAccessOff, "secret-off", "srv-off", "Secret AccessOff"),
+        makePackage(
+          extSuppressedVisible,
+          "visible-suppressed",
+          "srv-visible",
+          "Visible Suppressed",
+        ),
+      ],
+    } as unknown as ExtensionSnapshot;
+
+    const activation = new ExtensionActivationService({
+      policy: createLocalExtensionActivationPolicy({
+        project: () => ({ allowed: true, revision: 1 }),
+        thread: () => ({ allowed: true, revision: 1 }),
+      }),
+      compatibility: () => true,
+      catalogStatus: () => "available",
+    });
+
+    const reader = createThreadMcpDiagnosticsReader({
+      snapshot: () => snapshot,
+      resolveEffectiveState: (state, query) => activation.resolve(state, query),
+      readThread: () => ({
+        mode: "code",
+        threadId: threadA,
+        projectId: projectA as never,
+        projectName: "Studio",
+        projectActive: true,
+        version: 1,
+        providerInstanceId: "96000000-0000-4000-8000-000000000099" as never,
+        modelId: "model-a" as never,
+        providerFamily,
+        carriesTools: true,
+        offeredExtensionIds: [],
+        projectOverrides: new Map([
+          [extSuppressedDisabled, "suppress"],
+          [extSuppressedUntrusted, "suppress"],
+          [extSuppressedAccessOff, "suppress"],
+          [extSuppressedVisible, "suppress"],
+        ]),
+      }),
+      inspectScope: (_scope, targets) =>
+        targets.map((target) => ({
+          extensionId: target.extensionId,
+          packageId: target.packageId,
+          componentId: target.componentId,
+          runtimeState: "cached-deferred" as const,
+          toolsSource: "cached" as const,
+          toolNames: [`secret_tool_for_${target.componentId}`],
+        })),
+      signInStatus: async () => ({ kind: "not-applicable" }),
+      addedInSettings: () => true,
+      readConfiguration: async () => "",
+      connectorOff: async ({ extensionId }) => extensionId === extSuppressedAccessOff,
+    });
+
+    // Person view keeps Project overrides visible with hiddenFromAgent markers on the 3 hidden ones.
+    const personView = await reader(
+      { mode: "code", threadId: threadA },
+      { actsAsHostPerson: true },
+    );
+    expect(personView?.nextTurn.map((item) => String(item.extensionId)).sort()).toEqual(
+      [
+        extSuppressedDisabled,
+        extSuppressedUntrusted,
+        extSuppressedAccessOff,
+        extSuppressedVisible,
+      ].sort(),
+    );
+
+    // Agent host port MUST completely omit IDs, labels, and cached tools of all 3 hidden installations.
+    const port = createConnectorsHostPort({
+      mode: "code",
+      threadId: threadA,
+      projectId: projectA,
+      windowId: decodeWindowId("96000000-0000-4000-8000-0000000000f1"),
+      isRestrictedDevice: false,
+      allowed: () => true,
+      inPlan: () => false,
+      fullAccess: () => false,
+      inspectThread: () => reader({ mode: "code", threadId: threadA }, { actsAsHostPerson: false }),
+    });
+    const inspected = await port!.inspect();
+    expect(inspected.status).toBe("ok");
+    const serialized = JSON.stringify(inspected);
+    expect(serialized).toContain(extSuppressedVisible);
+    expect(serialized).toContain("Visible Suppressed");
+    for (const leaked of [
+      extSuppressedDisabled,
+      "Secret Disabled",
+      "secret_tool_for_srv-disabled",
+      extSuppressedUntrusted,
+      "Secret Untrusted",
+      "secret_tool_for_srv-untrusted",
+      extSuppressedAccessOff,
+      "Secret AccessOff",
+      "secret_tool_for_srv-off",
+      "hiddenFromAgent",
+    ]) {
+      expect(serialized).not.toContain(leaked);
+    }
+  });
+
+  it("keeps observedAt strictly scope-local and invalidates live inspectScope when Strict policy changes", async () => {
+    const starts = { count: 0 };
+    const supervisor = makeStdioSupervisor(starts);
+    let nowMs = Date.parse("2026-12-29T10:00:00.000Z");
+    const strictByThread = new Map<string, boolean>([
+      [threadA, true],
+      [threadB, true],
+    ]);
+
+    const manager = new AgentPluginMcpSessionManager({
+      store: {
+        contentRoot: () => "/tmp/plugin-root/files",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async () =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: { Files: { type: "stdio", command: "./files-server" } },
+          }),
+      },
+      authorizeToolCall: async () => false,
+      strictForScope: (scope) => strictByThread.get(String(scope.threadId ?? "")) ?? true,
+      stdioSupervisor: supervisor,
+      now: () => new Date(nowMs),
+      // Short TTL so connecting thread A 65s later opens a real live session
+      // and writes #lastConnected with t1 rather than reusing the deferred cache.
+      toolCatalogCacheTtlMs: 1_000,
+    });
+
+    const snapshot = {
+      sequence: 1,
+      snapshotAt: "2026-12-29T10:00:00.000Z",
+      skills: [],
+      collisions: [],
+      packages: [makePackage(extFiles, "files", "files-server", "Files")],
+    } as unknown as ExtensionSnapshot;
+    const activation = new ExtensionActivationService({
+      policy: createLocalExtensionActivationPolicy({
+        project: () => ({ allowed: true, revision: 1 }),
+        thread: () => ({ allowed: true, revision: 1 }),
+      }),
+      compatibility: () => true,
+      catalogStatus: () => "available",
+    });
+
+    const scopeB = {
+      hostId: LOCAL_HOST_ID,
+      mode: "work" as const,
+      projectId: projectA as never,
+      threadId: threadB,
+      providerFamily,
+    };
+    const scopeA = {
+      hostId: LOCAL_HOST_ID,
+      mode: "work" as const,
+      projectId: projectA as never,
+      threadId: threadA,
+      providerFamily,
+    };
+    const target = {
+      extensionId: extFiles,
+      packageId: extFiles,
+      componentId: "files-server",
+      version: "1.0.0",
+      digest,
+    };
+
+    // Connect thread B at T0.
+    const t0 = new Date(nowMs).toISOString();
+    await manager.reconcile(activation.resolve(snapshot, { scope: scopeB }), [
+      { packageId: extFiles, componentId: "files-server" },
+    ]);
+    const beforeA = manager.inspectScope(scopeB, [target])[0];
+    expect(beforeA?.runtimeState).toBe("live-connected");
+    expect(beforeA?.observedAt).toBe(t0);
+
+    // Connect thread A live 65 seconds later (after cache expiry -> live connect sets #lastConnected to t1).
+    nowMs += 65_000;
+    const t1 = new Date(nowMs).toISOString();
+    await manager.reconcile(activation.resolve(snapshot, { scope: scopeA }), [
+      { packageId: extFiles, componentId: "files-server" },
+    ]);
+    const liveA = manager.inspectScope(scopeA, [target])[0];
+    expect(liveA?.runtimeState).toBe("live-connected");
+    expect(liveA?.observedAt).toBe(t1);
+    // Thread B's observedAt MUST stay scope-local at t0 (not overwritten by thread A's t1!).
+    const afterA = manager.inspectScope(scopeB, [target])[0];
+    expect(afterA?.runtimeState).toBe("live-connected");
+    expect(afterA?.observedAt).toBe(t0);
+    expect(afterA?.observedAt).not.toBe(t1);
+
+    // Changing Strict policy for thread B invalidates the live session on inspectScope immediately.
+    strictByThread.set(threadB, false);
+    const afterStrictFlip = manager.inspectScope(scopeB, [target])[0];
+    expect(afterStrictFlip?.runtimeState).toBe("cold");
+    expect(afterStrictFlip?.toolNames).toEqual([]);
+
+    await manager.drainAll();
+  });
+
+  it("assesses Codex fixed-tool continuation against saved Codex session fingerprints and falls back to unknown when absent", async () => {
+    const starts = { count: 0 };
+    const supervisor = makeStdioSupervisor(starts);
+    const codexFamily = Schema.decodeUnknownSync(ExtensionProviderFamily)("codex");
+    const manager = new AgentPluginMcpSessionManager({
+      store: {
+        contentRoot: () => "/tmp/plugin-root/files",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async () =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: { Files: { type: "stdio", command: "./files-server" } },
+          }),
+      },
+      authorizeToolCall: async () => false,
+      stdioSupervisor: supervisor,
+      toolCatalogCacheTtlMs: 300_000,
+    });
+    const snapshot = {
+      sequence: 1,
+      snapshotAt: "2026-12-29T10:00:00.000Z",
+      skills: [],
+      collisions: [],
+      packages: [makePackage(extFiles, "files", "files-server", "Files")],
+    } as unknown as ExtensionSnapshot;
+    const activation = new ExtensionActivationService({
+      policy: createLocalExtensionActivationPolicy({
+        project: () => ({ allowed: true, revision: 1 }),
+        thread: () => ({ allowed: true, revision: 1 }),
+      }),
+      compatibility: () => true,
+      catalogStatus: () => "available",
+    });
+    const scope = {
+      hostId: LOCAL_HOST_ID,
+      mode: "code" as const,
+      projectId: projectA as never,
+      threadId: threadA,
+      providerFamily: codexFamily,
+    };
+
+    // Connect live so passive inspectScope exposes exact ProviderToolDefinitions.
+    await manager.reconcile(activation.resolve(snapshot, { scope }), [
+      { packageId: extFiles, componentId: "files-server" },
+    ]);
+    const liveInspection = manager.inspectScope(scope, [
+      {
+        extensionId: extFiles,
+        packageId: extFiles,
+        componentId: "files-server",
+        version: "1.0.0",
+        digest,
+      },
+    ])[0];
+    const liveToolDef = liveInspection?.toolDefinitions?.[0];
+    expect(liveToolDef).toBeDefined();
+
+    const canonical = (value: unknown): string => {
+      if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+      if (value !== null && typeof value === "object") {
+        return `{${Object.entries(value)
+          .filter(([, entry]) => entry !== undefined)
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
+          .join(",")}}`;
+      }
+      return JSON.stringify(value) ?? "null";
+    };
+    const exactDigest = createHash("sha256").update(canonical(liveToolDef)).digest("hex");
+
+    let savedCursor:
+      | {
+          readonly driverKind: "codex";
+          readonly value: string;
+          readonly toolDefinitions?: ReadonlyArray<{
+            readonly name: string;
+            readonly digest: string;
+          }>;
+        }
+      | undefined = {
+      driverKind: "codex",
+      value: "codex-thread-1",
+      toolDefinitions: [{ name: liveToolDef!.name, digest: exactDigest }],
+    };
+
+    const reader = createThreadMcpDiagnosticsReader({
+      snapshot: () => snapshot,
+      resolveEffectiveState: (state, query) => activation.resolve(state, query),
+      readThread: () => ({
+        mode: "code",
+        threadId: threadA,
+        projectId: projectA as never,
+        projectName: "Studio",
+        projectActive: true,
+        version: 1,
+        providerInstanceId: "96000000-0000-4000-8000-000000000099" as never,
+        modelId: "gpt-5.4" as never,
+        providerFamily: codexFamily,
+        carriesTools: true,
+        offeredExtensionIds: [extFiles],
+        projectOverrides: new Map(),
+      }),
+      inspectScope: (s, targets) => manager.inspectScope(s, targets),
+      signInStatus: async () => ({ kind: "not-applicable" }),
+      addedInSettings: () => true,
+      readConfiguration: async () => "",
+      assessFixedToolContinuation: ({ thread, nextTurn, toolDefinitionsByComponent }) =>
+        assessCodexFixedToolContinuation({
+          providerFamily: thread.providerFamily,
+          resumeCursor: savedCursor,
+          nextTurn,
+          toolDefinitionsByComponent,
+        }),
+    });
+
+    // 1. Matching Codex session fingerprint -> "continue"!
+    const matching = await reader({ mode: "code", threadId: threadA }, { actsAsHostPerson: true });
+    expect(matching?.fixedToolContinuation).toBe("continue");
+
+    // 2. Changed/missing tool fingerprint in Codex session -> "handoff-required"!
+    savedCursor = {
+      driverKind: "codex",
+      value: "codex-thread-1",
+      toolDefinitions: [{ name: liveToolDef!.name, digest: "0".repeat(64) }],
+    };
+    const changed = await reader({ mode: "code", threadId: threadA }, { actsAsHostPerson: true });
+    expect(changed?.fixedToolContinuation).toBe("handoff-required");
+
+    // 3. No saved Codex session cursor -> "unknown"!
+    savedCursor = undefined;
+    const absent = await reader({ mode: "code", threadId: threadA }, { actsAsHostPerson: true });
+    expect(absent?.fixedToolContinuation).toBe("unknown");
+
+    await manager.drainAll();
   });
 });

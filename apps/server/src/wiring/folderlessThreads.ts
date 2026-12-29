@@ -1011,6 +1011,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
           readExtensionInstallInfo(persistence.connection, extensionId),
         threadCreatedSequence: (threadId) =>
           readThreadCreatedSequence(persistence.connection, threadId),
+        inspectScope: (scope, targets) => agentPluginMcpSessionManager.inspectScope(scope, targets),
       }),
     });
     const projectMentionLabel = (projectId: string) =>

@@ -82,6 +82,8 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
   "wiring/context.ts": "checks whether the device may open a thread; the check journals nothing",
   "wiring/harness.ts":
     "checks thread access after nativeHarnessSessionRoutes resolves the actor for the device's changes",
+  "wiring/providers.ts":
+    "reads diagnostics and proposal lists without journaling, and passes extensionRoutes's resolved actor to connectorOfferProposals.decide",
 };
 
 /**

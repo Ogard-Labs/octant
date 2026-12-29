@@ -1425,4 +1425,64 @@ describe("selected MCP servers in Work and Code", () => {
     }
     expect(explicit.tools.definitions.map((d) => d.name)).toEqual(["notes_search"]);
   });
+
+  it("populates attachedServers snapshot for both Work and Code turns when inspectScope is wired", async () => {
+    for (const mode of ["work", "code"] as const) {
+      const base = mcpFixture(mode);
+      const resolve = createSelectedExtensionResolver({
+        snapshot: async () => base.snapshot,
+        resolveEffectiveState: () => base.effective,
+        providerFamily: () =>
+          Schema.decodeUnknownSync(ExtensionProviderFamily)("openai-compatible"),
+        reconcileEffectiveState: async (effective) => effective,
+        materialLoader: {
+          load: async ({ entry }) => ({
+            tools:
+              entry.source.kind === "plugin-package" && entry.source.componentId === "notes-server"
+                ? [
+                    {
+                      name: "notes_search",
+                      description: "Search notes",
+                      inputSchema: { type: "object", properties: {} },
+                    },
+                  ]
+                : [],
+          }),
+        },
+        toolExecution: { availability: () => "available", execute: base.execute },
+        carriesAppManagedTools: () => true,
+        mcpServerTransport: async () => "streamable-http",
+        inspectScope: (_scope, targets) =>
+          targets.map((target) => ({
+            extensionId: target.extensionId,
+            packageId: target.packageId,
+            componentId: target.componentId,
+            runtimeState: "live-connected" as const,
+            toolsSource: "live" as const,
+            toolNames: ["notes_search"],
+          })),
+      });
+
+      const resolved = await resolve({
+        mode,
+        thread,
+        selections: [],
+        pinnedExtensionIds: [extensionId],
+        windowId,
+      });
+      if (resolved.kind !== "resolved") throw new Error("Expected resolved result");
+      expect(resolved.attachedServers).toEqual([
+        {
+          extensionId,
+          packageId: String(base.snapshot.packages[0]!.packageId),
+          componentId: "notes-server",
+          packageName: "Notes",
+          serverName: "Notes server",
+          source: "project-pin",
+          runtimeAtStart: "live-connected",
+          toolNames: ["notes_search"],
+        },
+      ]);
+    }
+  });
 });

@@ -1057,8 +1057,9 @@ export interface ExtensionInstallInfo {
 
 /**
  * Reinstall generation metadata for an installed extension, rebuilt from the
- * authoritative extension lifecycle journal. Falls back to `grantsEnded` when a
- * previously uninstalled package was projected before generation tracking existed.
+ * authoritative extension lifecycle journal. Migration 155 rewinds the
+ * extension projection on upgrade so historical reinstallations replay cleanly
+ * with the same generation and reinstall sequence as a full rebuild.
  */
 export function readExtensionInstallInfo(
   connection: SqliteConnection,
@@ -1066,19 +1067,16 @@ export function readExtensionInstallInfo(
 ): ExtensionInstallInfo | undefined {
   const record = readExtensionRecord(connection, extensionId);
   if (record === undefined || record.tombstoned || record.current === undefined) return undefined;
-  const fallbackReinstalledSequence =
-    record.reinstalledSequence === undefined && record.grantsEnded?.reason === "plugin-uninstalled"
-      ? record.grantsEnded.sequence
-      : undefined;
-  const reinstalledSequence = record.reinstalledSequence ?? fallbackReinstalledSequence;
   return {
-    installGeneration: record.installGeneration ?? (reinstalledSequence === undefined ? 1 : 2),
+    installGeneration: record.installGeneration ?? 1,
     ...(record.installedAt === undefined ? {} : { installedAt: record.installedAt }),
     ...(record.installedSequence === undefined
       ? {}
       : { installedSequence: record.installedSequence }),
     ...(record.reinstalledAt === undefined ? {} : { reinstalledAt: record.reinstalledAt }),
-    ...(reinstalledSequence === undefined ? {} : { reinstalledSequence }),
+    ...(record.reinstalledSequence === undefined
+      ? {}
+      : { reinstalledSequence: record.reinstalledSequence }),
   };
 }
 

@@ -122,6 +122,7 @@ import { continuationResolver } from "./continuationDesign";
 import { previewHtmlForThread, publishedVisualText } from "./canvas/htmlVisualPreview";
 import { activeProjectOfMode } from "./canvasRoutes";
 import { createThreadReadAuthority } from "./threadReadAuthority";
+import { threadsMarkedDoneBy } from "./threadArchiveWatch";
 import { createThreadNextMessagesRoutes } from "./followUps/threadNextMessagesRoutes";
 import {
   CANVAS_DESIGN_FRAME_MAX_HEIGHT,
@@ -977,6 +978,7 @@ export function startOctantServer(
       version,
       windowAuthorityStore,
       folderThreadProjection,
+      folderTurnProjection,
     });
     const narrationForTurn: NarrationForTurn = (turn) =>
       threadNarration.forTurn({
@@ -3141,9 +3143,16 @@ export function startOctantServer(
     });
     onWindowRevoked((window) => commands.windowRevoked(String(window)));
     onWindowRevoked((window) => connectorOfferProposals.revokeWindow(window));
-    projectService.onWorkProjectArchived((project) =>
+    projectService.onProjectArchived((project) =>
       connectorOfferProposals.forgetProject(String(project.id)),
     );
+    onThreadArchived((threadId) => connectorOfferProposals.forgetThread(threadId));
+    const unsubscribeConnectorProposalDone = persistence.journal.subscribeCommitted((append) => {
+      for (const threadId of threadsMarkedDoneBy(append)) {
+        connectorOfferProposals.forgetThread(threadId);
+      }
+    });
+    yield* Effect.addFinalizer(() => Effect.sync(unsubscribeConnectorProposalDone));
     yield* Effect.addFinalizer(() => Effect.sync(() => commands.close()));
     const commandRoutes = commandCredentialRoutes(
       commands,
