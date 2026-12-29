@@ -663,7 +663,9 @@ it only clears the entry, so it reads **Remove**, is `secondary` and asks
 nothing. Maintenance's rows are **Pane
 layout** and **Window size and position**. Resetting the pane layout
 replaces the current workspace's panes with one start pane and preserves
-threads, other layouts, sidebar and dock preferences.
+threads, other layouts, sidebar and dock preferences. The panes are behind
+Settings, so the row answers "Layout reset." once the reset is saved, and says
+nothing if it failed.
 
 The data map names things for what they hold: **History**
 is the record of everything that happened on this computer, and **Current

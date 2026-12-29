@@ -353,7 +353,8 @@ export interface SettingsViewProps {
   readonly visit?: number;
   /** The page last shown in this window, kept by the window; none while the index shows. */
   readonly lastPage?: RefObject<SettingsSectionId | undefined>;
-  readonly onResetLayout: () => void;
+  /** Resolves false when the layout could not be reset. */
+  readonly onResetLayout: () => void | Promise<boolean>;
   readonly onResetNativeBounds: () => void;
   readonly onSearchChange: (value: string) => void;
   /** May resolve to whether the host accepted the patch; a void result is read as accepted. */
@@ -3902,6 +3903,12 @@ function MaintenanceSection({ focusedSetting, props, capabilities }: Maintenance
     findSetting(HOST_SECTION(), settingId("reset-window-bounds"))!,
     capabilities,
   );
+  // The panes are behind Settings, so the row is where a reset can be seen.
+  const [layoutReset, setLayoutReset] = useState(false);
+  async function resetLayout() {
+    setLayoutReset(false);
+    setLayoutReset((await props.onResetLayout()) !== false);
+  }
   return (
     <SettingsSection id="settings-maintenance" title="Maintenance">
       <div className="setgroup">
@@ -3911,13 +3918,14 @@ function MaintenanceSection({ focusedSetting, props, capabilities }: Maintenance
           more="Your threads and other layouts are kept. Sidebar and dock settings stay the same."
           focused={focusedSetting === settingId("reset-layout")}
           label="Pane layout"
+          result={layoutReset ? "Layout reset." : undefined}
           scope="app"
           settingId="reset-layout"
         >
           <OctantButton
             aria-label="Reset pane layout"
             className="settings-view__action"
-            onClick={props.onResetLayout}
+            onClick={() => void resetLayout()}
             type="button"
             variant="secondary"
           >

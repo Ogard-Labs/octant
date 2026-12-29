@@ -3203,6 +3203,19 @@ describe("SettingsView", () => {
     expect(onDeepLinkApplied).toHaveBeenCalledOnce();
   });
 
+  it("says in the row that the pane layout was reset, and nothing when it was not", async () => {
+    const user = userEvent.setup();
+    const onResetLayout = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    renderSettings({ onResetLayout });
+    navigateTo("This computer");
+    const reset = screen.getByRole("button", { name: "Reset pane layout" });
+
+    await user.click(reset);
+    expect(screen.queryByText("Layout reset.")).not.toBeInTheDocument();
+    await user.click(reset);
+    expect(await screen.findByText("Layout reset.")).toBeVisible();
+  });
+
   it("hides native-only controls in browser mode and shows them in native mode", () => {
     const { rerender } = renderSettings({ nativeBoundsAvailable: false });
     navigateTo("This computer");

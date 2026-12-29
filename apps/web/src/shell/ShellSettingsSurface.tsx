@@ -85,7 +85,7 @@ export interface ShellSettingsSurfaceProps {
   readonly visit?: number;
   readonly lastPage?: RefObject<SettingsSectionId | undefined>;
   readonly onDeepLinkApplied: () => void;
-  readonly onResetLayout: () => void;
+  readonly onResetLayout: () => void | Promise<boolean>;
   readonly onResetNativeBounds: () => void;
   readonly onSearchChange: (value: string) => void;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => Promise<boolean> | void;
