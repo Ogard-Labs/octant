@@ -328,12 +328,16 @@ async function verifySheetEditing(page: Page, artifacts: string, scheme: string,
   // From a cell with a long text to one with a short: both presses land on one cell.
   await cell("B3").click();
   const before = await places();
-  await body.getByRole("textbox", { name: "Cell B3 contents" }).click();
+  const bar = body.getByRole("textbox", { name: "Cell B3 contents" });
+  // At rest the bar fades where its text goes on.
+  expect(await bar.getAttribute("data-more")).toBe(width === 390 ? "end" : null);
+  await bar.click();
   await page.keyboard.type(long);
   expect(await places()).toEqual(before);
   await page.keyboard.press("Escape");
   await cell("C6").dblclick();
-  await body.getByRole("textbox", { name: "Edit cell C6" }).waitFor();
+  const field = body.getByRole("textbox", { name: "Edit cell C6" });
+  await field.waitFor();
   await page.keyboard.press("Escape");
   expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 }

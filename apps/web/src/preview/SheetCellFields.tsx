@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { scrollFadeInlineRef } from "../ui/scrollFade";
 
 /** Where the person goes once a cell is written. */
 export type SheetStep = "down" | "left" | "right" | "stay";
@@ -130,7 +131,7 @@ function BarField(props: Parameters<typeof SheetFormulaBar>[0]) {
         <OctantTextarea
           aria-label={`Cell ${props.activeAddress} contents`}
           autoComplete="off"
-          className="preview-workbook__field"
+          className="preview-workbook__field scroll-fade scroll-fade--inline"
           maxLength={TEXT_LIMIT}
           onBlur={(event) => {
             if (stillTyping(event.currentTarget)) return;
@@ -142,6 +143,7 @@ function BarField(props: Parameters<typeof SheetFormulaBar>[0]) {
           onKeyDown={held ? undefined : onKeyDown}
           placeholder="Empty cell"
           readOnly={held}
+          ref={scrollFadeInlineRef}
           rows={1}
           spellCheck={false}
           value={held ? value : (draft ?? value)}
