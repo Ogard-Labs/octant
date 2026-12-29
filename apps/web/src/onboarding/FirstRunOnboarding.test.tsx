@@ -1226,7 +1226,9 @@ describe("FirstRunOnboarding", () => {
     await user.click(within(modes).getByRole("menuitemradio", { name: /Accept edits/ }));
 
     expect(onSetDefaultMode).toHaveBeenLastCalledWith("accept-edits");
-    expect(screen.getByText("Accept edits: edits go through, you approve commands")).toBeVisible();
+    expect(
+      screen.getByText("Accept edits: edits go through, asks before some commands"),
+    ).toBeVisible();
   });
 
   it("lists access as a row of what a thread needs, after Project and Model", () => {

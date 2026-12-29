@@ -650,7 +650,8 @@ mechanisms are:
   - **How the picker shows them.** The composer's Access menu lists the levels
     under an **Access** caption, one row each with what happens next under its
     name: Auto by who reviews it, Ask first "You approve each command and
-    edit", Accept edits "Edits go through, you approve commands", Plan "Reads
+    edit", Accept edits "Edits go through, asks before some commands" (with
+    Strict off the provider's own rules can decide which, 2026-12-29), Plan "Reads
     only: no commands or edits", and Full access "Nothing is asked. No sandbox,
     still recorded"; first run uses the same words. A level that cannot run says
     why in place of its line, and an Auto without a reviewer offers **Choose a
