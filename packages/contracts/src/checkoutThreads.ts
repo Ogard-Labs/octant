@@ -1097,6 +1097,8 @@ export const CreateManagedCheckoutThreadCommand = Schema.Struct({
   permissionPersistence: PermissionPersistence,
   /** Start in Auto: see `ThreadWithCheckout.autoApprove`. */
   autoApprove: Schema.optional(Schema.Boolean),
+  /** Explicit per-thread Strict posture at creation when preserved from an approved proposal. */
+  strict: Schema.optional(Schema.Boolean),
   deliveryTarget: CodeDeliveryTarget,
   sourceBranch: WorktreeSourceBranch,
   startFromOrigin: Schema.Boolean,

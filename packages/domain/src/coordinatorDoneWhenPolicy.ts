@@ -75,65 +75,81 @@ export function matchPullRequestCheckEvidence(input: {
 }): PullRequestCheckMatch {
   const { expected, observed } = input;
   if (
-    observed.repositoryOwner !== undefined &&
-    observed.repositoryOwner.toLowerCase() !== expected.repositoryOwner.toLowerCase()
+    observed.repositoryOwner === undefined ||
+    observed.repositoryOwner.trim() === "" ||
+    observed.repositoryName === undefined ||
+    observed.repositoryName.trim() === ""
   ) {
     return {
-      status: "repository-mismatch",
+      status: "unavailable",
       met: false,
-      reason: `Check evidence belongs to repository ${observed.repositoryOwner}/${observed.repositoryName ?? "?"}, not ${expected.repositoryOwner}/${expected.repositoryName}.`,
+      reason: "Check evidence did not verify the repository and cannot clear this blocker.",
     };
   }
   if (
-    observed.repositoryName !== undefined &&
+    observed.repositoryOwner.toLowerCase() !== expected.repositoryOwner.toLowerCase() ||
     observed.repositoryName.toLowerCase() !== expected.repositoryName.toLowerCase()
   ) {
     return {
       status: "repository-mismatch",
       met: false,
-      reason: `Check evidence belongs to repository ${observed.repositoryOwner ?? "?"}/${observed.repositoryName}, not ${expected.repositoryOwner}/${expected.repositoryName}.`,
+      reason: `Check evidence belongs to repository ${observed.repositoryOwner}/${observed.repositoryName}, not ${expected.repositoryOwner}/${expected.repositoryName}.`,
     };
   }
-  if (observed.number !== undefined && observed.number !== expected.number) {
+  if (observed.number === undefined) {
+    return {
+      status: "unavailable",
+      met: false,
+      reason:
+        "Check evidence did not verify the pull request number and cannot clear this blocker.",
+    };
+  }
+  if (observed.number !== expected.number) {
     return {
       status: "pull-request-mismatch",
       met: false,
       reason: `Check evidence is for pull request #${String(observed.number)}, not #${String(expected.number)}.`,
     };
   }
-  const currentHead = expected.headSha ?? observed.headSha;
-  if (currentHead !== undefined && !GIT_REVISION_SHA.test(currentHead)) {
-    return {
-      status: "unavailable",
-      met: false,
-      reason: "Current pull request revision is unavailable.",
-    };
-  }
-  const checkedRevision = observed.checksHeadSha ?? observed.headSha;
-  if (currentHead !== undefined && checkedRevision !== undefined) {
-    if (!GIT_REVISION_SHA.test(checkedRevision)) {
-      return {
-        status: "stale-revision",
-        met: false,
-        reason: "Check result revision is invalid and cannot clear this blocker.",
-      };
-    }
-    if (checkedRevision.toLowerCase() !== currentHead.toLowerCase()) {
-      return {
-        status: "stale-revision",
-        met: false,
-        reason: `Check result is for revision ${checkedRevision.slice(0, 7)}, not current revision ${currentHead.slice(0, 7)}.`,
-      };
-    }
-  } else if (
+  if (
     expected.headSha !== undefined &&
-    observed.checksHeadSha === undefined &&
-    observed.headSha === undefined
+    observed.headSha !== undefined &&
+    expected.headSha.toLowerCase() !== observed.headSha.toLowerCase()
   ) {
     return {
       status: "stale-revision",
       met: false,
-      reason: "Check result did not identify the current revision and cannot clear this blocker.",
+      reason: `Observed pull request head ${observed.headSha.slice(0, 7)} does not match expected head ${expected.headSha.slice(0, 7)}.`,
+    };
+  }
+  const currentHead = expected.headSha ?? observed.headSha;
+  if (currentHead === undefined || !GIT_REVISION_SHA.test(currentHead)) {
+    return {
+      status: "unavailable",
+      met: false,
+      reason: "Current remote pull request revision is unavailable and cannot clear this blocker.",
+    };
+  }
+  if (observed.checksHeadSha === undefined) {
+    return {
+      status: "unavailable",
+      met: false,
+      reason:
+        "Check result did not independently identify the checked revision and cannot clear this blocker.",
+    };
+  }
+  if (!GIT_REVISION_SHA.test(observed.checksHeadSha)) {
+    return {
+      status: "stale-revision",
+      met: false,
+      reason: "Check result revision is invalid and cannot clear this blocker.",
+    };
+  }
+  if (observed.checksHeadSha.toLowerCase() !== currentHead.toLowerCase()) {
+    return {
+      status: "stale-revision",
+      met: false,
+      reason: `Check result is for revision ${observed.checksHeadSha.slice(0, 7)}, not current revision ${currentHead.slice(0, 7)}.`,
     };
   }
   if (observed.requiredChecks === undefined || observed.requiredChecks === "unavailable") {

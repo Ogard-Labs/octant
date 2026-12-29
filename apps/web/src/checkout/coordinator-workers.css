@@ -70,7 +70,7 @@
   display: flex;
   flex: 0 0 320px;
   flex-direction: column;
-  gap: var(--oct-space-6);
+  gap: var(--oct-space-8);
   width: 320px;
   min-width: 0;
   min-height: 0;
@@ -78,6 +78,10 @@
   overflow-y: auto;
   border-inline-start: 1px solid var(--oct-hairline);
   background: var(--oct-bg);
+}
+
+.coordinator-workers-panel[data-view="graph"] {
+  gap: var(--oct-space-6);
 }
 
 /* Full-pane Workers -> Graph fills the pane while keeping the conversation
@@ -202,6 +206,16 @@
   white-space: nowrap;
 }
 
+.coordinator-workers-panel__waiting {
+  overflow: hidden;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-leading-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .coordinator-workers-panel__facts {
   display: flex;
   min-width: 0;
@@ -248,10 +262,19 @@
 }
 
 .coordinator-worker-card__model,
-.coordinator-worker-card__state {
+.coordinator-worker-card__state,
+.coordinator-worker-card__waiting {
   flex: none;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+}
+
+.coordinator-worker-card__waiting {
+  min-width: 0;
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .coordinator-worker-card__state {
@@ -328,7 +351,6 @@
   width: 100%;
   padding: var(--oct-space-1) 0;
   color: var(--oct-fg);
-  cursor: pointer;
 }
 
 .delegation-preview__summary {

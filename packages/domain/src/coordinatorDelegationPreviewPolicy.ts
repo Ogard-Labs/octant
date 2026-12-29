@@ -318,6 +318,11 @@ export function validateCoordinatorProposalConfig(input: {
   readonly task?: CoordinatorWorkerTask | undefined;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly strict?: boolean | undefined;
+  /**
+   * Live host/coordinator Strict policy when known. Governs the marked-coordinator
+   * Full access cap even if the proposal itself recorded an older `strict` flag.
+   */
+  readonly coordinatorStrict?: boolean | undefined;
   readonly coordinatorLevel: ProviderExecutionPolicy;
   readonly coordinatorMarked: boolean;
   readonly fixedWorkerLevel?: Exclude<ProviderExecutionPolicy, "plan"> | undefined;
@@ -347,8 +352,9 @@ export function validateCoordinatorProposalConfig(input: {
           : `${accessLevelName("plan")} is read-only and cannot edit files for this assignment. Choose ${accessLevelName("approval-gated")} or higher to approve.`,
     };
   }
+  const effectiveCoordinatorStrict = input.coordinatorStrict ?? input.strict === true;
   if (
-    input.strict === true &&
+    effectiveCoordinatorStrict &&
     input.coordinatorMarked &&
     input.executionPolicy === "full-access" &&
     input.fixedWorkerLevel === undefined
@@ -359,7 +365,10 @@ export function validateCoordinatorProposalConfig(input: {
       message: `Under Strict, a coordinator that has read outside content cannot start a worker at ${accessLevelName("full-access")}. Choose ${accessLevelName("auto-accept-edits")} or ${accessLevelName("approval-gated")}.`,
     };
   }
-  if (ACCESS_POSTURE_RANK[input.executionPolicy] > ACCESS_POSTURE_RANK[input.coordinatorLevel]) {
+  if (
+    input.fixedWorkerLevel === undefined &&
+    ACCESS_POSTURE_RANK[input.executionPolicy] > ACCESS_POSTURE_RANK[input.coordinatorLevel]
+  ) {
     return {
       valid: false,
       reason: "creation-above-proposed-level",

@@ -2,11 +2,21 @@ import { useCallback, useSyncExternalStore } from "react";
 
 export type CoordinatorWorkersPanelView = "list" | "graph";
 
+export type CoordinatorConversationTargetInput =
+  | { readonly kind: "plan" }
+  | { readonly kind: "proposal"; readonly proposalId?: string }
+  | { readonly kind: "fallback"; readonly fallbackId: string };
+
+export type CoordinatorConversationTarget = CoordinatorConversationTargetInput & {
+  readonly nonce: number;
+};
+
 export interface CoordinatorWorkersPanelState {
   readonly open: boolean;
   readonly view: CoordinatorWorkersPanelView;
   readonly fullPane: boolean;
   readonly selectedNodeId?: string;
+  readonly navigationTarget?: CoordinatorConversationTarget;
 }
 
 const DEFAULT_STATE: CoordinatorWorkersPanelState = {
@@ -25,6 +35,7 @@ const DEFAULT_STATE: CoordinatorWorkersPanelState = {
 const states = new Map<string, CoordinatorWorkersPanelState>();
 const listeners = new Set<() => void>();
 let snapshot: ReadonlyMap<string, CoordinatorWorkersPanelState> = new Map();
+let navigationNonce = 0;
 
 function emit(): void {
   snapshot = new Map(states);
@@ -53,7 +64,8 @@ function updateState(
     next.open === current.open &&
     next.view === current.view &&
     next.fullPane === current.fullPane &&
-    next.selectedNodeId === current.selectedNodeId
+    next.selectedNodeId === current.selectedNodeId &&
+    next.navigationTarget === current.navigationTarget
   ) {
     return;
   }
@@ -92,6 +104,8 @@ export interface CoordinatorWorkersPanelControls {
   readonly setView: (next: CoordinatorWorkersPanelView) => void;
   readonly setFullPane: (next: boolean) => void;
   readonly selectNode: (nodeId: string | undefined) => void;
+  readonly navigateToTarget: (target: CoordinatorConversationTargetInput) => void;
+  readonly clearNavigationTarget: () => void;
 }
 
 /** Full session view-state controls for Workers (List / Graph / full-pane / selection). */
@@ -147,11 +161,60 @@ export function useCoordinatorWorkersPanelState(
     },
     [coordinatorThreadId],
   );
-  return { state, setOpen, setView, setFullPane, selectNode };
+  const navigateToTarget = useCallback(
+    (target: CoordinatorConversationTargetInput) => {
+      const nonce = ++navigationNonce;
+      updateState(coordinatorThreadId, (entry) => ({
+        ...entry,
+        open: false,
+        fullPane: false,
+        navigationTarget: { ...target, nonce },
+      }));
+    },
+    [coordinatorThreadId],
+  );
+  const clearNavigationTarget = useCallback(() => {
+    updateState(coordinatorThreadId, (entry) => {
+      if (entry.navigationTarget === undefined) return entry;
+      const { navigationTarget: _removed, ...rest } = entry;
+      return rest;
+    });
+  }, [coordinatorThreadId]);
+  return {
+    state,
+    setOpen,
+    setView,
+    setFullPane,
+    selectNode,
+    navigateToTarget,
+    clearNavigationTarget,
+  };
+}
+
+/** Subscribes conversation-side surfaces (Delegation preview / fallback review) to graph navigation intents. */
+export function useCoordinatorConversationNavigation(coordinatorThreadId: string): {
+  readonly target?: CoordinatorConversationTarget;
+  readonly clear: () => void;
+} {
+  const current = useSyncExternalStore(
+    subscribe,
+    () => snapshot,
+    () => snapshot,
+  );
+  const target = stateFor(current, coordinatorThreadId).navigationTarget;
+  const clear = useCallback(() => {
+    updateState(coordinatorThreadId, (entry) => {
+      if (entry.navigationTarget === undefined) return entry;
+      const { navigationTarget: _removed, ...rest } = entry;
+      return rest;
+    });
+  }, [coordinatorThreadId]);
+  return { ...(target === undefined ? {} : { target }), clear };
 }
 
 /** Reset helper for tests so per-session panel state does not leak across cases. */
 export function resetCoordinatorWorkersPanelStore(): void {
+  navigationNonce = 0;
   if (states.size === 0) return;
   states.clear();
   emit();

@@ -1,10 +1,15 @@
 import {
+  decodeCheckoutSettings,
   decodeCodePlannerProposalOutcome,
+  decodeCodePlannerWorkProposal,
   decodeProjectId,
+  decodeProviderInstanceId,
   decodeThreadId,
   decodeThreadWithCheckout,
+  decodeUtcTimestamp,
   decodeWindowId,
   type CheckoutPlannerThreadCreation,
+  type CheckoutSettings,
   type CheckoutThreadCommand,
   type Project,
   type ProjectId,
@@ -12,7 +17,7 @@ import {
   type ThreadWithCheckout,
   type WindowId,
 } from "@octant/contracts";
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,7 +39,7 @@ import { createCoordinatorCountStore } from "./coordinatorCountStore";
 import { CoordinatorService } from "./coordinatorService";
 import { createCoordinatorStagedStartJournal } from "./coordinatorStagedJournal";
 
-const NOW = "2026-12-29T12:00:00.000Z";
+const NOW = decodeUtcTimestamp("2026-12-29T12:00:00.000Z");
 const NOW_MS = Date.parse(NOW);
 const PROJECT_ID = decodeProjectId("10000000-0000-4000-8000-000000000001");
 const RESTRICTED_PROJECT_ID = decodeProjectId("10000000-0000-4000-8000-000000000009");
@@ -44,8 +49,8 @@ const SITE_ID = decodeThreadId("20000000-0000-4000-8000-000000000011");
 const NOTES_ID = decodeThreadId("20000000-0000-4000-8000-000000000012");
 const UNRELATED_ID = decodeThreadId("20000000-0000-4000-8000-000000000013");
 const ARCHIVED_ID = decodeThreadId("20000000-0000-4000-8000-000000000014");
-const PROVIDER_A = "50000000-0000-4000-8000-000000000001";
-const PROVIDER_B = "50000000-0000-4000-8000-000000000002";
+const PROVIDER_A = decodeProviderInstanceId("50000000-0000-4000-8000-000000000001");
+const PROVIDER_B = decodeProviderInstanceId("50000000-0000-4000-8000-000000000002");
 const CHECKOUT_ID = "30000000-0000-4000-8000-000000000001";
 const BINDING_ID = "70000000-0000-4000-8000-000000000001";
 const WINDOW_ID = decodeWindowId("60000000-0000-4000-8000-000000000001");
@@ -72,6 +77,18 @@ function createDb(): { readonly connection: SqliteConnection; readonly journal: 
     clock: () => NOW,
   });
   return { connection, journal };
+}
+
+function makeCheckoutSettings(
+  coordinatorStarting: "propose-for-approval" | "start-without-asking" = "propose-for-approval",
+): CheckoutSettings {
+  return decodeCheckoutSettings({
+    defaultExecutionPolicy: "approval-gated",
+    defaultPermissionPersistence: "current-session",
+    coordinatorStarting,
+    version: 1,
+    updatedAt: NOW,
+  });
 }
 
 function makeThread(id: ThreadId, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
@@ -470,7 +487,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
                 type: "code",
                 lifecycle: "active",
               } as Project),
-        readSettings: () => ({ coordinatorStarting: "propose-for-approval" }),
+        readSettings: () => makeCheckoutSettings("propose-for-approval"),
         isDesignatedPlanner: () => false,
         isMarked: () => false,
         isStrict: () => false,
@@ -898,5 +915,1153 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     });
     expect(duplicate.status).toBe("already-running");
     expect(startedTurns).toHaveLength(2);
+  });
+
+  it("preserves Plan read-only access, Strict posture, role routing, review target, and modelOptionValues through queued proposal dispatch", async () => {
+    const { connection, journal } = createDb();
+    const stagedStarts = createCoordinatorStagedStartJournal({
+      journal,
+      connection,
+      clock: () => NOW,
+    });
+    const coordinator = makeThread(COORD_ID, {
+      title: "Release 2.0",
+      coordinator: true,
+      executionPolicy: "auto-accept-edits",
+      strict: true,
+    });
+    const buildWorker = makeThread(BUILD_ID, {
+      title: "Build release candidate",
+      coordinatorThreadId: COORD_ID,
+      providerInstanceId: PROVIDER_A,
+      modelId: "gpt-5" as never,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(BUILD_ID), buildWorker],
+    ]);
+    const createdCommands: Array<
+      Extract<
+        CheckoutThreadCommand,
+        { readonly kind: typeof THREAD_COMMAND.checkout.createManaged }
+      >
+    > = [];
+    const createdContexts: Array<Record<string, unknown>> = [];
+    const proposals = new Map<
+      string,
+      { proposal: ReturnType<typeof decodeCodePlannerWorkProposal>; proposalVersion: number }
+    >();
+    const proposalId = "50000000-0000-4000-8000-000000000071";
+    const reviewProposal = decodeCodePlannerWorkProposal({
+      id: proposalId,
+      projectId: PROJECT_ID,
+      plannerThreadId: COORD_ID,
+      title: "Strict independent review",
+      intent: "Review the release build without editing files.",
+      fromCoordinator: true,
+      status: "queued",
+      proposedAt: NOW,
+      resolvedAt: NOW,
+      stagedStartId: "90000000-0000-4000-8000-000000000071",
+      waitingFor: [String(BUILD_ID)],
+      workerOptions: {
+        providerInstanceId: PROVIDER_B,
+        modelId: "claude-sonnet-4-6",
+        modelName: "Claude Sonnet 4.6",
+        modelOptionValues: { reasoningEffort: "high" },
+        executionPolicy: "plan",
+        strict: true,
+        task: "review",
+        size: "normal",
+        reviews: `${String(BUILD_ID)}@${String(PROJECT_ID)}`,
+        reviewedProviderKind: "openai",
+        choice: {
+          role: "slow",
+          rank: "main",
+          reviewedProviderKind: "openai",
+        },
+        after: [String(BUILD_ID)],
+      },
+    });
+    proposals.set(proposalId, { proposal: reviewProposal, proposalVersion: 2 });
+
+    const service = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      readRoles: () => ({
+        host: {
+          slots: [
+            {
+              id: "default",
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: PROVIDER_A,
+                  modelId: "gpt-5",
+                },
+              ],
+            },
+            {
+              id: "slow",
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: PROVIDER_B,
+                  modelId: "claude-sonnet-4-6",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => true,
+      threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+      providerKnown: () => true,
+      candidateFacts: (
+        _project: Project,
+        candidate: { readonly providerInstanceId: string; readonly modelId: string },
+      ) => ({
+        label: String(candidate.modelId) === "gpt-5" ? "GPT-5" : "Claude Sonnet 4.6",
+        providerName: String(candidate.providerInstanceId) === PROVIDER_A ? "OpenAI" : "Anthropic",
+        providerKind: String(candidate.providerInstanceId) === PROVIDER_A ? "openai" : "anthropic",
+        allowed: true,
+        toolsVerified: true,
+        readsImages: true,
+      }),
+      executeCode: async (
+        _windowId: WindowId,
+        command: CheckoutThreadCommand,
+        ctx: Record<string, unknown>,
+      ) => {
+        if (command.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            projectId: PROJECT_ID,
+            bindingRevisionId: BINDING_ID,
+            branches: ["main"],
+          } as never;
+        }
+        if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+          createdCommands.push(command);
+          createdContexts.push(ctx);
+          const created = makeThread(decodeThreadId(String(command.threadId)), {
+            title: command.title,
+            coordinatorThreadId: COORD_ID,
+            providerInstanceId: command.providerInstanceId,
+            modelId: command.modelId,
+            executionPolicy: command.executionPolicy,
+            ...(command.strict === undefined ? {} : { strict: command.strict }),
+          });
+          threads.set(String(created.id), created);
+          return { kind: "managed-thread-created", thread: created } as never;
+        }
+        return { kind: "branches-listed", branches: ["main"] } as never;
+      },
+      startHostTurn: async () => ({ status: "started", operationId: "op-review-1" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      readAssignmentProposal: (id: string) => proposals.get(id)?.proposal,
+      readProposals: () => [...proposals.values()],
+      stagedStarts,
+      counts: createCoordinatorCountStore(connection),
+    } as never);
+
+    const queued = service.queueApprovedProposalStart({
+      proposal: reviewProposal,
+      windowId: WINDOW_ID,
+      after: [String(BUILD_ID)],
+      stagedStartId: "90000000-0000-4000-8000-000000000071",
+    });
+    expect(queued.status).toBe("queued");
+
+    // Still waiting while prerequisite is unsettled.
+    await service.sweep();
+    expect(createdCommands).toHaveLength(0);
+
+    // Settle prerequisite -> queued Strict Plan review dispatches cleanly without failing raw-id-without-why.
+    threads.set(String(BUILD_ID), { ...buildWorker, completedAt: NOW });
+    await service.sweep();
+
+    expect(createdCommands).toHaveLength(1);
+    expect(createdCommands[0]?.executionPolicy).toBe("plan");
+    expect(createdCommands[0]?.strict).toBe(true);
+    expect(createdCommands[0]?.providerInstanceId).toBe(PROVIDER_B);
+    expect(createdCommands[0]?.modelId).toBe("claude-sonnet-4-6");
+    expect(createdCommands[0]?.modelOptionValues).toEqual({ reasoningEffort: "high" });
+    expect(createdContexts[0]?.coordinatorChoice).toEqual({
+      role: "slow",
+      rank: "main",
+      reviewedProviderKind: "openai",
+    });
+    expect(createdContexts[0]?.coordinatorAfter).toEqual([BUILD_ID]);
+  });
+
+  it("validates proposals against LIVE host Strict policy and permits legitimate fixed Full access on an Ask-first coordinator", () => {
+    const { connection } = createDb();
+    let liveStrict = false;
+    const markedCoordinator = makeThread(COORD_ID, {
+      title: "Marked full-access coordinator",
+      coordinator: true,
+      executionPolicy: "full-access",
+    });
+    const fixedFullCoordId = decodeThreadId("10000000-0000-4000-8000-000000000098");
+    const fixedFullCoordinator = makeThread(fixedFullCoordId, {
+      title: "Ask-first coordinator with fixed Full access",
+      coordinator: true,
+      executionPolicy: "approval-gated",
+      coordinatorWorkerLevel: "full-access",
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), markedCoordinator],
+      [String(fixedFullCoordId), fixedFullCoordinator],
+    ]);
+    const service = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => true,
+      isStrict: () => liveStrict,
+      threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async () => {
+        throw new Error("unused");
+      },
+      startHostTurn: async () => ({ status: "refused", message: "unused" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      counts: createCoordinatorCountStore(connection),
+    });
+
+    const staleStrictOffProposal = decodeCodePlannerWorkProposal({
+      id: "50000000-0000-4000-8000-000000000072",
+      projectId: PROJECT_ID,
+      plannerThreadId: COORD_ID,
+      title: "Run deploy script",
+      intent: "Deploy release.",
+      fromCoordinator: true,
+      status: "pending",
+      proposedAt: NOW,
+      workerOptions: {
+        executionPolicy: "full-access",
+        strict: false,
+        task: "feature",
+        size: "normal",
+      },
+    });
+    // While live Strict is OFF, marked coordinator may propose Full access.
+    expect(
+      service.validateProposalForHost({
+        proposal: staleStrictOffProposal,
+        mode: "dispatch",
+        executionPolicy: "full-access",
+        strict: false,
+      }).status,
+    ).toBe("ok");
+
+    // Once LIVE host Strict is turned ON, the older strict:false proposal MUST be refused!
+    liveStrict = true;
+    const refused = service.validateProposalForHost({
+      proposal: staleStrictOffProposal,
+      mode: "dispatch",
+      executionPolicy: "full-access",
+      strict: false,
+    });
+    expect(refused.status).toBe("refused");
+    if (refused.status === "refused") {
+      expect(refused.reason).toBe("incompatible-access");
+    }
+
+    // Legitimate fixed Full access on an Ask-first (`approval-gated`) coordinator passes even under Strict + marked.
+    const fixedFullProposal = decodeCodePlannerWorkProposal({
+      id: "50000000-0000-4000-8000-000000000073",
+      projectId: PROJECT_ID,
+      plannerThreadId: fixedFullCoordId,
+      title: "Fixed full-access worker",
+      intent: "Run task with fixed full access.",
+      fromCoordinator: true,
+      status: "pending",
+      proposedAt: NOW,
+      workerOptions: {
+        executionPolicy: "full-access",
+        fixedWorkerLevel: true,
+        task: "feature",
+        size: "normal",
+      },
+    });
+    expect(
+      service.validateProposalForHost({
+        proposal: fixedFullProposal,
+        mode: "dispatch",
+        executionPolicy: "full-access",
+        strict: true,
+      }).status,
+    ).toBe("ok");
+  });
+
+  it("enforces fallback 15-min expiry, live role/coordinator revalidation, atomic concurrent reservation, and post-move turn retry recovery", async () => {
+    const makeFallbackHarness = () => {
+      const { connection, journal } = createDb();
+      const stagedStarts = createCoordinatorStagedStartJournal({
+        journal,
+        connection,
+        clock: () => new Date(clock).toISOString(),
+      });
+      let clock = NOW_MS;
+      let coordinator = makeThread(COORD_ID, {
+        title: "Release 2.0",
+        coordinator: true,
+        executionPolicy: "auto-accept-edits",
+      });
+      const threads = new Map<string, ThreadWithCheckout>([[String(COORD_ID), coordinator]]);
+      let includeDeepRole = true;
+      let firstTurnFailed = false;
+      let latestWorkerTurn: Record<string, unknown> | undefined;
+      let workerState: "working" | "waiting-for-person" | "idle" = "working";
+      let turnCalls = 0;
+      let moveCalls = 0;
+      let startTurnBehavior: () => Promise<
+        | { readonly status: "started"; readonly operationId: string }
+        | { readonly status: "refused"; readonly message: string }
+      > = async () => {
+        turnCalls += 1;
+        return { status: "started", operationId: `op-${String(turnCalls)}` };
+      };
+      let moveHook: (() => Promise<void>) | undefined;
+
+      const service = new CoordinatorService({
+        now: () => clock,
+        uuid: () => randomUUID(),
+        readThread: (id: string) => threads.get(id),
+        readThreads: () => [...threads.values()],
+        readProject: () =>
+          ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+        readSettings: () => ({ coordinatorStarting: "start-without-asking" }),
+        readRoles: () => ({
+          host: {
+            slots: [
+              {
+                id: "default",
+                candidates: [
+                  {
+                    hostId: "00000000-0000-4000-8000-0000000000aa",
+                    providerInstanceId: PROVIDER_A,
+                    modelId: "gpt-5",
+                  },
+                ],
+              },
+              ...(includeDeepRole
+                ? [
+                    {
+                      id: "deep",
+                      askBeforeUsing: true,
+                      candidates: [
+                        {
+                          hostId: "00000000-0000-4000-8000-0000000000aa",
+                          providerInstanceId: PROVIDER_B,
+                          modelId: "claude-opus-4-6",
+                        },
+                      ],
+                    },
+                  ]
+                : []),
+            ],
+          },
+        }),
+        isDesignatedPlanner: () => false,
+        isMarked: () => false,
+        isStrict: () => false,
+        threadActivity: (id: string) =>
+          id === String(COORD_ID)
+            ? { state: "idle", latestTurn: undefined }
+            : { state: workerState, latestTurn: latestWorkerTurn as never },
+        firstTurnFailedBeforeWork: () => firstTurnFailed,
+        providerKnown: () => true,
+        candidateFacts: (
+          _project: Project,
+          candidate: { readonly providerInstanceId: string; readonly modelId: string },
+        ) => ({
+          label: String(candidate.modelId) === "gpt-5" ? "GPT-5" : "Claude Opus 4.6",
+          providerName:
+            String(candidate.providerInstanceId) === PROVIDER_A ? "OpenAI" : "Anthropic",
+          providerKind:
+            String(candidate.providerInstanceId) === PROVIDER_A ? "openai" : "anthropic",
+          allowed: true,
+          toolsVerified: true,
+          readsImages: true,
+        }),
+        executeCode: async (_windowId: WindowId, command: CheckoutThreadCommand) => {
+          if (command.kind === "prepare-code-project-checkout") {
+            return {
+              kind: "checkout-prepared",
+              projectId: PROJECT_ID,
+              bindingRevisionId: BINDING_ID,
+              branches: ["main"],
+            } as never;
+          }
+          if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+            const created = makeThread(decodeThreadId(String(command.threadId)), {
+              title: command.title,
+              coordinatorThreadId: COORD_ID,
+              providerInstanceId: command.providerInstanceId,
+              modelId: command.modelId,
+            });
+            threads.set(String(created.id), created);
+            return { kind: "managed-thread-created", thread: created } as never;
+          }
+          return { kind: "branches-listed", branches: ["main"] } as never;
+        },
+        startHostTurn: async () => await startTurnBehavior(),
+        moveWorkerToModel: async (
+          worker: ThreadWithCheckout,
+          candidate: { readonly providerInstanceId: string; readonly modelId: string },
+        ) => {
+          moveCalls += 1;
+          if (moveHook !== undefined) await moveHook();
+          threads.set(String(worker.id), {
+            ...worker,
+            providerInstanceId:
+              candidate.providerInstanceId as ThreadWithCheckout["providerInstanceId"],
+            modelId: candidate.modelId as ThreadWithCheckout["modelId"],
+          });
+          return "moved";
+        },
+        propose: () => ({ status: "refused", message: "unused" }),
+        stagedStarts,
+        counts: createCoordinatorCountStore(connection),
+      } as never);
+
+      const triggerPendingFallback = async () => {
+        await service.start({
+          callerThreadId: String(COORD_ID),
+          windowId: WINDOW_ID,
+          profileAllowsStart: true,
+          fields: {
+            operation: "start",
+            title: "Update site",
+            prompt: "Update Release 2.0 site copy.",
+            task: "feature",
+            size: "normal",
+          },
+        });
+        workerState = "idle";
+        firstTurnFailed = true;
+        latestWorkerTurn = { id: "op-1", failed: true };
+        await service.sweep();
+        const review = service.fallbackReviewsOf(String(COORD_ID))[0];
+        if (review === undefined) throw new Error("expected fallback review");
+        return review;
+      };
+
+      return {
+        service,
+        triggerPendingFallback,
+        advanceMs: (ms: number) => {
+          clock += ms;
+        },
+        removeDeepRole: () => {
+          includeDeepRole = false;
+        },
+        completeCoordinator: () => {
+          coordinator = { ...coordinator, completedAt: NOW };
+          threads.set(String(COORD_ID), coordinator);
+        },
+        setStartTurnBehavior: (fn: typeof startTurnBehavior) => {
+          startTurnBehavior = fn;
+        },
+        setMoveHook: (fn: (() => Promise<void>) | undefined) => {
+          moveHook = fn;
+        },
+        counts: () => ({ moveCalls, turnCalls }),
+      };
+    };
+
+    // (a) 16-minute expiry rejects approval and transitions review to superseded.
+    {
+      const h = makeFallbackHarness();
+      const review = await h.triggerPendingFallback();
+      h.advanceMs(16 * 60_000);
+      const outcome = await h.service.resolveFallbackReview(String(COORD_ID), {
+        kind: "approve-first-turn-fallback",
+        coordinatorThreadId: COORD_ID,
+        fallbackId: review.fallbackId,
+        expectedVersion: review.version,
+      });
+      expect(outcome.status).toBe("refused");
+      if (outcome.status === "refused") {
+        expect(outcome.reason).toBe("fallback-not-eligible");
+        expect(outcome.message).toMatch(/15 minutes/i);
+      }
+      expect(h.service.fallbackReviewsOf(String(COORD_ID))[0]?.status).toBe("superseded");
+    }
+
+    // (b) Removed replacement role refuses approval live.
+    {
+      const h = makeFallbackHarness();
+      const review = await h.triggerPendingFallback();
+      h.removeDeepRole();
+      const outcome = await h.service.resolveFallbackReview(String(COORD_ID), {
+        kind: "approve-first-turn-fallback",
+        coordinatorThreadId: COORD_ID,
+        fallbackId: review.fallbackId,
+        expectedVersion: review.version,
+      });
+      expect(outcome.status).toBe("refused");
+      if (outcome.status === "refused") expect(outcome.reason).toBe("model-unavailable");
+    }
+
+    // (c) Completed coordinator refuses approval live.
+    {
+      const h = makeFallbackHarness();
+      const review = await h.triggerPendingFallback();
+      h.completeCoordinator();
+      const outcome = await h.service.resolveFallbackReview(String(COORD_ID), {
+        kind: "approve-first-turn-fallback",
+        coordinatorThreadId: COORD_ID,
+        fallbackId: review.fallbackId,
+        expectedVersion: review.version,
+      });
+      expect(outcome.status).toBe("refused");
+      if (outcome.status === "refused") expect(outcome.reason).toBe("worker-changed");
+    }
+
+    // (d) Concurrent approve + decline: atomic reservation ensures AT MOST ONE succeeds!
+    {
+      const h = makeFallbackHarness();
+      const review = await h.triggerPendingFallback();
+      let releaseMove: (() => void) | undefined;
+      const movePaused = new Promise<void>((resolve) => {
+        releaseMove = resolve;
+      });
+      let moveStartedResolve: (() => void) | undefined;
+      const moveStarted = new Promise<void>((resolve) => {
+        moveStartedResolve = resolve;
+      });
+      h.setMoveHook(async () => {
+        moveStartedResolve?.();
+        await movePaused;
+      });
+      const approvePromise = h.service.resolveFallbackReview(String(COORD_ID), {
+        kind: "approve-first-turn-fallback",
+        coordinatorThreadId: COORD_ID,
+        fallbackId: review.fallbackId,
+        expectedVersion: review.version,
+      });
+      await moveStarted;
+      const declineOutcome = await h.service.resolveFallbackReview(String(COORD_ID), {
+        kind: "decline-first-turn-fallback",
+        coordinatorThreadId: COORD_ID,
+        fallbackId: review.fallbackId,
+        expectedVersion: review.version,
+      });
+      expect(declineOutcome.status).toBe("refused");
+      if (declineOutcome.status === "refused") {
+        expect(declineOutcome.reason).toBe("fallback-changed");
+      }
+      releaseMove?.();
+      const approveOutcome = await approvePromise;
+      expect(approveOutcome.status).toBe("started");
+    }
+
+    // (e) moveWorkerToModel succeeds + startHostTurn temporarily refused -> clean retry succeeds!
+    {
+      const h = makeFallbackHarness();
+      const review = await h.triggerPendingFallback();
+      let failOnce = true;
+      h.setStartTurnBehavior(async () => {
+        if (failOnce) {
+          failOnce = false;
+          return { status: "refused", message: "Spend ceiling temporarily reached." };
+        }
+        return { status: "started", operationId: "op-retry-ok" };
+      });
+      const firstAttempt = await h.service.resolveFallbackReview(String(COORD_ID), {
+        kind: "approve-first-turn-fallback",
+        coordinatorThreadId: COORD_ID,
+        fallbackId: review.fallbackId,
+        expectedVersion: review.version,
+      });
+      expect(firstAttempt.status).toBe("refused");
+      if (firstAttempt.status === "refused") expect(firstAttempt.reason).toBe("turn-not-started");
+      expect(h.counts().moveCalls).toBe(1);
+
+      // Retry succeeds cleanly without tripping personChangedModel or moving a second time.
+      const retryAttempt = await h.service.resolveFallbackReview(String(COORD_ID), {
+        kind: "approve-first-turn-fallback",
+        coordinatorThreadId: COORD_ID,
+        fallbackId: review.fallbackId,
+        expectedVersion: review.version,
+      });
+      expect(retryAttempt.status).toBe("started");
+      expect(h.counts().moveCalls).toBe(1);
+    }
+  });
+
+  it("commits proposal queuing atomically with creating guard so version conflicts or queueing refusals leave zero orphaned staged dispatch", async () => {
+    const { connection, journal } = createDb();
+    const coordinator = makeThread(COORD_ID, { title: "Release 2.0", coordinator: true });
+    const buildWorker = makeThread(BUILD_ID, {
+      title: "Build release candidate",
+      coordinatorThreadId: COORD_ID,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(BUILD_ID), buildWorker],
+    ]);
+    const stagedStarts = createCoordinatorStagedStartJournal({
+      journal,
+      connection,
+      clock: () => NOW,
+    });
+    let failStagedQueue = false;
+    let releaseCreate: (() => void) | undefined;
+    let onCreateEntered: (() => void) | undefined;
+    const createEntered = new Promise<void>((resolve) => {
+      onCreateEntered = resolve;
+    });
+    const coordinatorService = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async () => {
+        throw new Error("unused");
+      },
+      startHostTurn: async () => ({ status: "refused", message: "unused" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      stagedStarts,
+      counts: createCoordinatorCountStore(connection),
+    });
+
+    const planner = new CodePlannerService({
+      persistence: {
+        connection,
+        journal,
+        readProject: () =>
+          ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+        readThreadWithCheckout: (id: ThreadId) => threads.get(String(id)),
+        readThreadsWithCheckout: () => [...threads.values()],
+      } as unknown as PersistenceService,
+      uuid: () => randomUUID(),
+      clock: () => NOW,
+      canAccessProject: () => true,
+      isMarkedWithOutsideContent: () => false,
+      createThread: async (_windowId, command) => {
+        onCreateEntered?.();
+        await new Promise<void>((resolve) => {
+          releaseCreate = resolve;
+        });
+        const createdId =
+          command.kind === THREAD_COMMAND.checkout.createManaged
+            ? command.threadId
+            : command.thread.id;
+        const created = makeThread(decodeThreadId(String(createdId)), {
+          title: "Dependent review",
+          coordinatorThreadId: COORD_ID,
+        });
+        threads.set(String(created.id), created);
+        return { kind: "managed-thread-created", thread: created } as never;
+      },
+      queueStagedProposal: (input) => {
+        if (failStagedQueue) {
+          return {
+            status: "refused",
+            reason: "creation-not-started",
+            message: "Simulated queue failure.",
+          };
+        }
+        return coordinatorService.queueApprovedProposalStart(input);
+      },
+    });
+
+    const proposed = planner.proposeForCoordinator(
+      COORD_ID,
+      { title: "Dependent review", intent: "Review after build." },
+      {
+        executionPolicy: "approval-gated",
+        task: "review",
+        size: "normal",
+        after: [String(BUILD_ID)],
+      },
+    );
+    expect(proposed.status).toBe("proposed");
+    if (proposed.status !== "proposed") return;
+
+    // (a) Stale version conflict leaves zero staged start in the journal.
+    const stale = await planner.resolveProposal(WINDOW_ID, {
+      kind: "queue-planner-work-proposal",
+      proposalId: proposed.proposal.id,
+      expectedVersion: 99,
+    });
+    expect(stale.status).toBe("refused");
+    if (stale.status === "refused") expect(stale.reason).toBe("proposal-changed");
+    expect(stagedStarts.openFor(String(COORD_ID))).toHaveLength(0);
+
+    // (b) If queueStagedProposal refuses inside the transaction, proposal stays pending (rolled back) with zero staged start!
+    failStagedQueue = true;
+    const entry = planner
+      .readView(WINDOW_ID, PROJECT_ID)
+      .proposals.find((item) => String(item.proposal.id) === String(proposed.proposal.id))!;
+    const rolledBack = await planner.resolveProposal(WINDOW_ID, {
+      kind: "queue-planner-work-proposal",
+      proposalId: proposed.proposal.id,
+      expectedVersion: entry.proposalVersion,
+    });
+    expect(rolledBack.status).toBe("refused");
+    expect(stagedStarts.openFor(String(COORD_ID))).toHaveLength(0);
+    const afterRollback = planner
+      .readView(WINDOW_ID, PROJECT_ID)
+      .proposals.find((item) => String(item.proposal.id) === String(proposed.proposal.id))!;
+    expect(afterRollback.proposal.status).toBe("pending");
+    expect(afterRollback.proposalVersion).toBe(entry.proposalVersion);
+
+    // (c) Concurrent/in-progress `creating` attempt refuses queuing with zero orphaned staged start.
+    failStagedQueue = false;
+    threads.set(
+      String(BUILD_ID),
+      makeThread(BUILD_ID, {
+        title: "Build release candidate",
+        coordinatorThreadId: COORD_ID,
+        markedDoneAt: NOW,
+      }),
+    );
+    const confirmInFlight = planner.resolveProposal(WINDOW_ID, {
+      kind: "confirm-planner-work-proposal",
+      proposalId: afterRollback.proposal.id,
+      expectedVersion: afterRollback.proposalVersion,
+      creation: makeCreationCommand(String(SITE_ID), "Dependent review"),
+    });
+    await createEntered;
+    const whileCreating = await planner.resolveProposal(WINDOW_ID, {
+      kind: "queue-planner-work-proposal",
+      proposalId: afterRollback.proposal.id,
+      expectedVersion: (Number(afterRollback.proposalVersion) + 1) as never,
+    });
+    expect(whileCreating.status).toBe("refused");
+    if (whileCreating.status === "refused") expect(whileCreating.reason).toBe("proposal-changed");
+    expect(stagedStarts.openFor(String(COORD_ID))).toHaveLength(0);
+    releaseCreate?.();
+    const confirmDone = await confirmInFlight;
+    expect(confirmDone.status).toBe("confirmed");
+    expect(stagedStarts.openFor(String(COORD_ID))).toHaveLength(0);
+  });
+
+  it("keeps multi-stage sibling dependency chain A -> B -> C waiting cleanly across sweeps without blocking C", async () => {
+    const { connection, journal } = createDb();
+    const stagedStarts = createCoordinatorStagedStartJournal({
+      journal,
+      connection,
+      clock: () => NOW,
+    });
+    const coordinator = makeThread(COORD_ID, {
+      title: "Release 2.0",
+      coordinator: true,
+      executionPolicy: "auto-accept-edits",
+    });
+    const workerA = makeThread(BUILD_ID, {
+      title: "Step A",
+      coordinatorThreadId: COORD_ID,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(BUILD_ID), workerA],
+    ]);
+    const propBId = "50000000-0000-4000-8000-0000000000b1";
+    const propCId = "50000000-0000-4000-8000-0000000000c1";
+    const stagedBId = "90000000-0000-4000-8000-0000000000b1";
+    const stagedCId = "90000000-0000-4000-8000-0000000000c1";
+    const proposalB = decodeCodePlannerWorkProposal({
+      id: propBId,
+      projectId: PROJECT_ID,
+      plannerThreadId: COORD_ID,
+      title: "Step B",
+      intent: "Run step B after A.",
+      fromCoordinator: true,
+      status: "queued",
+      proposedAt: NOW,
+      resolvedAt: NOW,
+      stagedStartId: stagedBId,
+      waitingFor: [String(BUILD_ID)],
+      workerOptions: { executionPolicy: "approval-gated", after: [String(BUILD_ID)] },
+    });
+    const proposalC = decodeCodePlannerWorkProposal({
+      id: propCId,
+      projectId: PROJECT_ID,
+      plannerThreadId: COORD_ID,
+      title: "Step C",
+      intent: "Run step C after B.",
+      fromCoordinator: true,
+      status: "queued",
+      proposedAt: NOW,
+      resolvedAt: NOW,
+      stagedStartId: stagedCId,
+      waitingFor: [propBId],
+      workerOptions: { executionPolicy: "approval-gated", after: [propBId] },
+    });
+    const proposals = new Map([
+      [propBId, { proposal: proposalB, proposalVersion: 2 }],
+      [propCId, { proposal: proposalC, proposalVersion: 2 }],
+    ]);
+    const createdWorkers: Array<{
+      readonly title: string;
+      readonly after?: ReadonlyArray<ThreadId>;
+    }> = [];
+
+    const service = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async (
+        _windowId: WindowId,
+        command: CheckoutThreadCommand,
+        ctx: { readonly coordinatorAfter?: ReadonlyArray<ThreadId> },
+      ) => {
+        if (command.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            projectId: PROJECT_ID,
+            bindingRevisionId: BINDING_ID,
+            branches: ["main"],
+          } as never;
+        }
+        if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+          const created = makeThread(decodeThreadId(String(command.threadId)), {
+            title: command.title,
+            coordinatorThreadId: COORD_ID,
+            ...(ctx.coordinatorAfter === undefined
+              ? {}
+              : { coordinatorAfter: ctx.coordinatorAfter }),
+          });
+          threads.set(String(created.id), created);
+          createdWorkers.push({
+            title: command.title,
+            ...(ctx.coordinatorAfter === undefined ? {} : { after: ctx.coordinatorAfter }),
+          });
+          return { kind: "managed-thread-created", thread: created } as never;
+        }
+        return { kind: "branches-listed", branches: ["main"] } as never;
+      },
+      startHostTurn: async () => ({ status: "started", operationId: randomUUID() }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      readAssignmentProposal: (id: string) => proposals.get(id)?.proposal,
+      readProposals: () => [...proposals.values()],
+      stagedStarts,
+      counts: createCoordinatorCountStore(connection),
+    } as never);
+
+    service.queueApprovedProposalStart({
+      proposal: proposalB,
+      windowId: WINDOW_ID,
+      after: [String(BUILD_ID)],
+      stagedStartId: stagedBId,
+    });
+    service.queueApprovedProposalStart({
+      proposal: proposalC,
+      windowId: WINDOW_ID,
+      after: [propBId],
+      stagedStartId: stagedCId,
+    });
+
+    // Sweep while A is still open: BOTH B and C stay queued (C is NOT blocked as unknown!).
+    await service.sweep();
+    expect(stagedStarts.openFor(String(COORD_ID)).map((s) => s.stagedStartId)).toEqual([
+      stagedBId,
+      stagedCId,
+    ]);
+    expect(createdWorkers).toHaveLength(0);
+
+    // Settle A -> B dispatches; C STILL waits cleanly for B to settle!
+    threads.set(String(BUILD_ID), { ...workerA, completedAt: NOW });
+    await service.sweep();
+    expect(createdWorkers.map((w) => w.title)).toEqual(["Step B"]);
+    expect(stagedStarts.openFor(String(COORD_ID)).map((s) => s.stagedStartId)).toEqual([stagedCId]);
+
+    // Settle B -> C dispatches with recorded coordinatorAfter pointing to B's worker thread!
+    const workerB = [...threads.values()].find((t) => t.title === "Step B")!;
+    threads.set(String(workerB.id), { ...workerB, completedAt: NOW });
+    await service.sweep();
+    expect(createdWorkers.map((w) => w.title)).toEqual(["Step B", "Step C"]);
+    expect(createdWorkers[1]?.after).toEqual([workerB.id]);
+    expect(stagedStarts.openFor(String(COORD_ID))).toHaveLength(0);
+  });
+
+  it("persists durable automatic-start routing history separately from manual proposals and ignores later worker edits or starting-mode changes", async () => {
+    const { connection, journal } = createDb();
+    const stagedStarts = createCoordinatorStagedStartJournal({
+      journal,
+      connection,
+      clock: () => NOW,
+    });
+    let startingMode: "start-without-asking" | "propose-for-approval" = "start-without-asking";
+    const coordinator = makeThread(COORD_ID, {
+      title: "Release 2.0",
+      coordinator: true,
+      executionPolicy: "auto-accept-edits",
+    });
+    const manualWorker = makeThread(SITE_ID, {
+      title: "Manually approved worker",
+      coordinatorThreadId: COORD_ID,
+      providerInstanceId: PROVIDER_B,
+      modelId: "claude-opus-4-6" as never,
+      executionPolicy: "approval-gated",
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(SITE_ID), manualWorker],
+    ]);
+
+    const buildService = () =>
+      new CoordinatorService({
+        now: () => NOW_MS,
+        uuid: () => randomUUID(),
+        readThread: (id: string) => threads.get(id),
+        readThreads: () => [...threads.values()],
+        readProject: () =>
+          ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+        readSettings: () => ({ coordinatorStarting: startingMode }),
+        isDesignatedPlanner: () => false,
+        isMarked: () => false,
+        isStrict: () => false,
+        threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+        providerKnown: () => true,
+        candidateFacts: (
+          _project: Project,
+          candidate: { readonly providerInstanceId: string; readonly modelId: string },
+        ) => ({
+          label: String(candidate.modelId),
+          providerName:
+            String(candidate.providerInstanceId) === PROVIDER_A ? "OpenAI" : "Anthropic",
+          providerKind:
+            String(candidate.providerInstanceId) === PROVIDER_A ? "openai" : "anthropic",
+          allowed: true,
+          toolsVerified: true,
+          readsImages: true,
+        }),
+        executeCode: async (_windowId: WindowId, command: CheckoutThreadCommand) => {
+          if (command.kind === "prepare-code-project-checkout") {
+            return {
+              kind: "checkout-prepared",
+              projectId: PROJECT_ID,
+              bindingRevisionId: BINDING_ID,
+              branches: ["main"],
+            } as never;
+          }
+          if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+            const created = makeThread(decodeThreadId(String(command.threadId)), {
+              title: command.title,
+              coordinatorThreadId: COORD_ID,
+              providerInstanceId: command.providerInstanceId,
+              modelId: command.modelId,
+              executionPolicy: command.executionPolicy,
+            });
+            threads.set(String(created.id), created);
+            return { kind: "managed-thread-created", thread: created } as never;
+          }
+          return { kind: "branches-listed", branches: ["main"] } as never;
+        },
+        startHostTurn: async () => ({ status: "started", operationId: "op-auto-1" }),
+        propose: () => ({ status: "refused", message: "unused" }),
+        stagedStarts,
+        counts: createCoordinatorCountStore(connection),
+      } as never);
+
+    const service1 = buildService();
+    const autoStarted = await service1.start({
+      callerThreadId: String(COORD_ID),
+      windowId: WINDOW_ID,
+      profileAllowsStart: true,
+      fields: {
+        operation: "start",
+        title: "Automatic build",
+        prompt: "Build release candidate automatically.",
+        providerInstanceId: PROVIDER_A,
+        modelId: "gpt-5",
+        level: "auto-accept-edits",
+      },
+    });
+    expect(autoStarted.isError).toBe(false);
+    const autoWorker = [...threads.values()].find((t) => t.title === "Automatic build")!;
+
+    // Mutate the automatic worker's live model & access level, switch startingMode to
+    // propose-for-approval, and simulate a host restart!
+    threads.set(String(autoWorker.id), {
+      ...autoWorker,
+      providerInstanceId: PROVIDER_B,
+      modelId: "claude-opus-4-6" as never,
+      executionPolicy: "approval-gated",
+    });
+    startingMode = "propose-for-approval";
+
+    const service2 = buildService();
+    const snap = service2.workspaceGraphSnapshot(String(COORD_ID));
+    expect(snap).toBeDefined();
+    // Only the durable automatic start is present — NEVER the manually approved worker!
+    expect(snap?.automaticRecords).toHaveLength(1);
+    expect(snap?.automaticRecords[0]).toMatchObject({
+      dispatchMode: "automatic",
+      workerThreadId: autoWorker.id,
+      title: "Automatic build",
+      providerInstanceId: PROVIDER_A,
+      modelId: "gpt-5",
+      accessLevel: "auto-accept-edits",
+      recordedAt: NOW,
+    });
+  });
+
+  it("refuses to mark Done when PR checks green in workspaceGraphSnapshot when independent checksHeadSha is missing", () => {
+    const { connection } = createDb();
+    const headSha = "a".repeat(40);
+    const coordinator = makeThread(COORD_ID, {
+      title: "Release 2.0",
+      coordinator: true,
+      coordinatorDoneWhen: {
+        items: [
+          {
+            kind: "pull-request-checks-green",
+            repositoryOwner: "octo",
+            repositoryName: "site",
+            number: 42,
+          },
+        ],
+      },
+    });
+    const worker = makeThread(SITE_ID, {
+      title: "Update site",
+      coordinatorThreadId: COORD_ID,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(SITE_ID), worker],
+    ]);
+    let checksHeadSha: string | undefined = undefined;
+    const service = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async () => {
+        throw new Error("unused");
+      },
+      startHostTurn: async () => ({ status: "refused", message: "unused" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      workerPullRequestHead: () => ({
+        repositoryOwner: "octo",
+        repositoryName: "site",
+        number: 42,
+        state: "open",
+        checks: "passing",
+        headSha,
+        ...(checksHeadSha === undefined ? {} : { checksHeadSha }),
+      }),
+      counts: createCoordinatorCountStore(connection),
+    });
+
+    // Missing checksHeadSha MUST stay unmet (met: false).
+    const unverified = service.workspaceGraphSnapshot(String(COORD_ID));
+    expect(unverified?.doneWhen[0]?.met).toBe(false);
+    expect(unverified?.doneWhen[0]?.statusReason).toMatch(
+      /independently identify|checked revision/i,
+    );
+
+    // Matching remote headSha + independent checksHeadSha satisfies the condition!
+    checksHeadSha = headSha;
+    const verified = service.workspaceGraphSnapshot(String(COORD_ID));
+    expect(verified?.doneWhen[0]?.met).toBe(true);
+  });
+
+  it("surfaces workerSpend and passive workerPendingRequests with exact requestKey in workspaceGraphSnapshot", () => {
+    const { connection } = createDb();
+    const coordinator = makeThread(COORD_ID, {
+      title: "Release 2.0",
+      coordinator: true,
+    });
+    const worker = makeThread(SITE_ID, {
+      title: "Update site",
+      coordinatorThreadId: COORD_ID,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(SITE_ID), worker],
+    ]);
+    const service = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: () => ({ state: "waiting-for-person", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async () => {
+        throw new Error("unused");
+      },
+      startHostTurn: async () => ({ status: "refused", message: "unused" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      workerSpend: (ids) =>
+        new Map(ids.map((id) => [id, { kind: "provider-recorded" as const, amountUsd: 0.42 }])),
+      workerPendingRequests: (workerThreadId) =>
+        workerThreadId === String(SITE_ID)
+          ? [
+              {
+                requestKey: `checkout:${workerThreadId}:req-exact-42`,
+                kind: "permission" as const,
+                summary: "Run deploy verification command",
+              },
+            ]
+          : [],
+      counts: createCoordinatorCountStore(connection),
+    });
+
+    const snapshot = service.workspaceGraphSnapshot(String(COORD_ID));
+    expect(snapshot?.earlierSpend).toMatchObject({
+      reportedUsd: 0.42,
+      reportedWorkerCount: 1,
+      apiEquivalentWorkerCount: 0,
+      unpricedWorkerCount: 0,
+    });
+    const node = snapshot?.nodes.find((item) => item.threadId === SITE_ID);
+    expect(node?.pendingRequest).toEqual({
+      requestKey: `checkout:${String(SITE_ID)}:req-exact-42`,
+      kind: "permission",
+      summary: "Run deploy verification command",
+    });
   });
 });

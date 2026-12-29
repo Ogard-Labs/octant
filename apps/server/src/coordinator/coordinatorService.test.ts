@@ -1400,6 +1400,14 @@ describe("coordinator host-checked done-when conditions", () => {
     ],
   };
 
+  const verifiedPr42 = {
+    repositoryOwner: "Ogard-Labs",
+    repositoryName: "octant",
+    number: 42,
+    headSha: "a".repeat(40),
+    checksHeadSha: "a".repeat(40),
+  } as const;
+
   it("wakes the coordinator with the unmet part of its condition", async () => {
     const h = harness();
     h.threads.set(
@@ -1420,6 +1428,7 @@ describe("coordinator host-checked done-when conditions", () => {
       status: "observed",
       state: "open",
       requiredChecks: "green",
+      ...verifiedPr42,
     });
 
     await h.service.sweep();
@@ -1535,6 +1544,7 @@ describe("coordinator host-checked done-when conditions", () => {
       status: "observed",
       state: "merged",
       requiredChecks: "green",
+      ...verifiedPr42,
     });
     h.threads.set(
       WORKER,
@@ -1636,7 +1646,12 @@ describe("coordinator host-checked done-when conditions", () => {
         coordinatorDoneWhen: checksOnly,
       }),
     );
-    h.pullRequests.set(prKey, { status: "observed", state: "open", requiredChecks: "green" });
+    h.pullRequests.set(prKey, {
+      status: "observed",
+      state: "open",
+      requiredChecks: "green",
+      ...verifiedPr42,
+    });
 
     // Condition holds on first sweep and persists satisfaction.
     await h.service.sweep();
@@ -1644,7 +1659,12 @@ describe("coordinator host-checked done-when conditions", () => {
     expect(h.hostTurns).toHaveLength(0);
 
     // After restart, CI turns red on a new push: the already-satisfied condition stays stopped.
-    h.pullRequests.set(prKey, { status: "observed", state: "open", requiredChecks: "failing" });
+    h.pullRequests.set(prKey, {
+      status: "observed",
+      state: "open",
+      requiredChecks: "failing",
+      ...verifiedPr42,
+    });
     const restarted = h.restart();
     await restarted.sweep();
     expect(h.prChecks).toHaveLength(1);
@@ -1703,7 +1723,12 @@ describe("coordinator host-checked done-when conditions", () => {
       checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
     );
     // PR merged and checks green while offline: recovered wake must drop without waking.
-    h.pullRequests.set(prKey, { status: "observed", state: "merged", requiredChecks: "green" });
+    h.pullRequests.set(prKey, {
+      status: "observed",
+      state: "merged",
+      requiredChecks: "green",
+      ...verifiedPr42,
+    });
     const dropped = await h.service.continueWakeAfterRestart({
       threadId: COORDINATOR,
       wakeId: "81000000-0000-4000-8000-000000000401",
@@ -1729,7 +1754,12 @@ describe("coordinator host-checked done-when conditions", () => {
       WORKER,
       checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
     );
-    h2.pullRequests.set(prKey, { status: "observed", state: "open", requiredChecks: "green" });
+    h2.pullRequests.set(prKey, {
+      status: "observed",
+      state: "open",
+      requiredChecks: "green",
+      ...verifiedPr42,
+    });
     const dispatched = await h2.service.continueWakeAfterRestart({
       threadId: COORDINATOR,
       wakeId: "81000000-0000-4000-8000-000000000402",

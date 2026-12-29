@@ -8,6 +8,7 @@ import {
   decodeCoordinatorStartInput,
   decodeCoordinatorWorkerEscalationInput,
   decodeUtcTimestamp,
+  MAX_CHECKOUT_THREAD_TITLE_LENGTH,
   SIBLING_THREAD_EVENT_NAMES,
   type AggregateVersion,
   type CheckoutThreadCommand,
@@ -29,6 +30,7 @@ import {
   type CoordinatorWorkerChoice,
   type CoordinatorWorkerEscalationInput,
   type CoordinatorWorkerRole,
+  type CoordinatorWorkerRoleName,
   type CoordinatorWorkerSize,
   type CoordinatorWorkerState,
   type CoordinatorWorkerTask,
@@ -137,6 +139,7 @@ import type {
   OpenCoordinatorEscalation,
 } from "./coordinatorEscalationJournal";
 import type {
+  CoordinatorAutomaticStartRecorded,
   CoordinatorStagedStartRecord,
   CoordinatorStagedStarts,
   QueuedCoordinatorStart,
@@ -325,6 +328,11 @@ export interface CoordinatorServicePorts {
       readonly executionPolicy: string;
       readonly choice?: CoordinatorWorkerChoice;
       readonly modelName?: string;
+      readonly needsImages?: true;
+      readonly reviewedProviderKind?: string;
+      readonly reviews?: string;
+      readonly role?: CoordinatorWorkerRoleName;
+      readonly risk?: "high";
       /** The review flow the start named, by the name Settings holds for it. */
       readonly flow?: string;
       /** Earlier sibling workers or pending proposals of the same coordinator this start depends on. */
@@ -625,14 +633,27 @@ export class CoordinatorService {
   readonly #checkingDoneWhen = new Set<string>();
   readonly #inMemoryStaged = new Map<string, QueuedCoordinatorStart>();
   readonly #inMemoryStagedHistory = new Map<string, CoordinatorStagedStartRecord>();
+  readonly #inMemoryAutomaticRecords = new Map<
+    string,
+    Map<string, CoordinatorAutomaticRoutingRecord>
+  >();
+  /** Latest verified pull-request observations from host done-when sweeps, keyed by PR key. */
+  readonly #lastObservedPullRequests = new Map<
+    string,
+    Extract<CoordinatorDoneWhenPullRequestFact, { readonly status: "observed" }>
+  >();
   /** Pending, running, and resolved first-turn fallback reviews keyed by fallbackId. */
   readonly #fallbackReviews = new Map<string, CoordinatorFallbackReview>();
+  /** Synchronously reserves a fallback decision before any async move/turn await. */
+  readonly #fallbackInFlight = new Set<string>();
   readonly #fallbackWatchMeta = new Map<
     string,
     {
       readonly watch: WatchedFirstTurn;
       readonly candidate: NativeHarnessSlotCandidate;
       readonly choice: CoordinatorWorkerChoice;
+      readonly createdAtMs: number;
+      readonly movedToProposed?: true;
     }
   >();
   /** Host-written lines each coordinator's next turn reads once. */
@@ -1233,10 +1254,13 @@ export class CoordinatorService {
     }
   }
 
-  async #dispatchStaged(input: CoordinatorStartCall, stagedStartId: string): Promise<ToolAnswer> {
+  async #dispatchStaged(
+    input: CoordinatorStartCall,
+    stagedItem: QueuedCoordinatorStart,
+  ): Promise<ToolAnswer> {
     const owner = input.callerThreadId;
     const previous = this.#startsInFlight.get(owner);
-    const start = () => this.#start(input, stagedStartId);
+    const start = () => this.#start(input, stagedItem);
     const starting = previous === undefined ? start() : previous.then(start, start);
     this.#startsInFlight.set(owner, starting);
     try {
@@ -1248,8 +1272,9 @@ export class CoordinatorService {
 
   async #start(
     input: CoordinatorStartCall,
-    dispatchingStagedStartId?: string,
+    dispatchingStagedItem?: QueuedCoordinatorStart,
   ): Promise<ToolAnswer> {
+    const dispatchingStagedStartId = dispatchingStagedItem?.stagedStartId;
     let call: CoordinatorStartInput;
     try {
       call = decodeCoordinatorStartInput(input.fields);
@@ -1351,6 +1376,17 @@ export class CoordinatorService {
     ).length;
     const startsInLastHour =
       (caller === undefined ? 0 : this.#startsInLastHour(caller, now)) + openStagedCount;
+    const approvedQueuedProposal =
+      dispatchingStagedItem !== undefined &&
+      (dispatchingStagedItem.approvedFromProposal === true ||
+        (input.assignmentId !== undefined &&
+          this.#ports.readAssignmentProposal?.(input.assignmentId)?.status === "queued"));
+    const approvedExecutionPolicy = approvedQueuedProposal
+      ? dispatchingStagedItem?.approvedExecutionPolicy
+      : undefined;
+    const approvedStrict = approvedQueuedProposal
+      ? dispatchingStagedItem?.approvedStrict
+      : undefined;
     const decision = decideCoordinatorStart({
       caller:
         caller === undefined
@@ -1379,12 +1415,13 @@ export class CoordinatorService {
       openWorkerLimit: settings?.coordinatorOpenWorkerLimit,
       startsInLastHour,
       bounds: caller?.coordinatorBounds,
-      requestedLevel: call.level,
+      requestedLevel: approvedExecutionPolicy === "plan" ? undefined : call.level,
       fixedWorkerLevel: caller?.coordinatorWorkerLevel,
     });
     if (decision.status === "refused") return refusedAnswer(decision.reason, decision.message);
     // Narrowed by the decision: a refused caller never reaches here.
     if (caller === undefined) return refusedAnswer("unauthorized", "The caller is unavailable.");
+    const effectiveLevel: ProviderExecutionPolicy = approvedExecutionPolicy ?? decision.level;
     const project = this.#ports.readProject(caller.projectId);
     if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") {
       return refusedAnswer("unavailable", "The coordinator's Project is not active.");
@@ -1472,7 +1509,144 @@ export class CoordinatorService {
     let resolved: ResolvedWorkerModel;
     let request: WorkerChoiceRequest | undefined;
     let asksFirst = false;
-    if (roles !== undefined && workerRolesConfigured(roles)) {
+    if (
+      approvedQueuedProposal &&
+      dispatchingStagedItem?.approvedProviderInstanceId !== undefined &&
+      dispatchingStagedItem.approvedModelId !== undefined
+    ) {
+      const approvedProviderId = String(dispatchingStagedItem.approvedProviderInstanceId);
+      const approvedModelId = String(dispatchingStagedItem.approvedModelId);
+      if (this.#ports.providerModels !== undefined) {
+        const matched = resolveProviderInstanceIdentifier(
+          approvedProviderId,
+          this.#ports.providerModels(),
+        );
+        if (matched === undefined || matched === "ambiguous" || matched.enabled === false) {
+          return refusedAnswer(
+            "provider-unavailable",
+            "The approved provider is no longer available on this host.",
+          );
+        }
+      } else if (!this.#ports.providerKnown(approvedProviderId)) {
+        return refusedAnswer(
+          "provider-unavailable",
+          "The approved provider is no longer available on this host.",
+        );
+      }
+      const reviewedWorker =
+        call.reviews === undefined ? undefined : this.#ownWorker(caller, call.reviews);
+      const reviewedKind =
+        dispatchingStagedItem.approvedReviewedProviderKind ??
+        dispatchingStagedItem.approvedChoice?.reviewedProviderKind ??
+        (reviewedWorker === undefined
+          ? undefined
+          : this.#ports.candidateFacts?.(project, reviewedWorker).providerKind);
+      const fact = this.#ports.candidateFacts?.(project, {
+        providerInstanceId: dispatchingStagedItem.approvedProviderInstanceId,
+        modelId: dispatchingStagedItem.approvedModelId,
+      });
+      const otherProviderAvailableForReview =
+        reviewedKind !== undefined && roles !== undefined
+          ? WORKER_ROLE_ORDER.some((role) =>
+              (effectiveWorkerRoleSlot(roles, role)?.candidates ?? []).some((candidate) => {
+                const cf = this.#ports.candidateFacts?.(project, candidate);
+                return (
+                  cf !== undefined &&
+                  cf.providerKind !== reviewedKind &&
+                  cf.notReady === undefined &&
+                  cf.usageLimit === undefined &&
+                  cf.allowed &&
+                  cf.toolsVerified
+                );
+              }),
+            )
+          : undefined;
+      const unavailableReason =
+        fact === undefined
+          ? undefined
+          : fact.notReady !== undefined
+            ? `${fact.label} (${fact.providerName}) is ${statusOf(fact)}.`
+            : fact.usageLimit !== undefined
+              ? `${fact.label} (${fact.providerName}) is ${statusOf(fact)}.`
+              : undefined;
+      const liveValidation = validateCoordinatorProposalConfig({
+        ...(call.task === undefined ? {} : { task: call.task }),
+        executionPolicy: effectiveLevel,
+        ...(approvedStrict === undefined ? {} : { strict: approvedStrict }),
+        coordinatorStrict: this.#ports.isStrict?.(String(caller.id)) !== false,
+        coordinatorLevel: caller.executionPolicy,
+        coordinatorMarked: this.#ports.isMarked(String(caller.id)),
+        ...(caller.coordinatorWorkerLevel === undefined
+          ? {}
+          : { fixedWorkerLevel: caller.coordinatorWorkerLevel }),
+        ...(project.accessLimit === undefined ? {} : { projectAccessLimit: project.accessLimit }),
+        ...(dispatchingStagedItem.approvedNeedsImages === true || call.needsImages === true
+          ? { needsImages: true }
+          : {}),
+        ...(this.#ports.seesImagesAvailable === undefined
+          ? {}
+          : { seesImagesAvailable: this.#ports.seesImagesAvailable(project) }),
+        ...(reviewedKind === undefined ? {} : { reviewedProviderKind: reviewedKind }),
+        ...(otherProviderAvailableForReview === undefined
+          ? {}
+          : { otherProviderAvailableForReview }),
+        ...(fact === undefined
+          ? {}
+          : {
+              candidate: {
+                available: fact.notReady === undefined && fact.usageLimit === undefined,
+                ...(unavailableReason === undefined ? {} : { unavailableReason }),
+                allowed: fact.allowed,
+                toolsVerified: fact.toolsVerified,
+                readsImages: fact.readsImages,
+                providerKind: fact.providerKind,
+              },
+            }),
+      });
+      if (!liveValidation.valid) {
+        return refusedAnswer(
+          liveValidation.reason === "model-unavailable" ? "model-not-eligible" : "policy",
+          liveValidation.message,
+        );
+      }
+      resolved = {
+        providerInstanceId: approvedProviderId,
+        modelId: approvedModelId,
+        ...(dispatchingStagedItem.approvedModelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: dispatchingStagedItem.approvedModelOptionValues }),
+        ...(dispatchingStagedItem.approvedChoice === undefined
+          ? {}
+          : { choice: dispatchingStagedItem.approvedChoice }),
+        ...(dispatchingStagedItem.approvedModelName !== undefined
+          ? { modelName: dispatchingStagedItem.approvedModelName }
+          : fact?.label === undefined
+            ? {}
+            : { modelName: fact.label.slice(0, 256) }),
+        ...(dispatchingStagedItem.approvedNeedsImages === true
+          ? { needsImages: true as const }
+          : {}),
+        ...(reviewedKind === undefined ? {} : { reviewedProviderKind: reviewedKind }),
+      };
+      if (roles !== undefined && workerRolesConfigured(roles)) {
+        request = {
+          task: call.task ?? "feature",
+          size: call.size ?? "normal",
+          ...(call.why === undefined
+            ? dispatchingStagedItem.approvedChoice?.why === undefined
+              ? {}
+              : { why: dispatchingStagedItem.approvedChoice.why }
+            : { why: call.why }),
+          ...(reviewedKind === undefined ? {} : { reviewedProviderKind: reviewedKind }),
+          ...(call.risk === undefined ? {} : { risk: call.risk }),
+          ...(call.role === undefined ? {} : { role: call.role }),
+          ...(dispatchingStagedItem.approvedNeedsImages === true || call.needsImages === true
+            ? { needsImages: true }
+            : {}),
+          ...(flow === undefined ? {} : { flowBuildRole: reviewFlowBuildRole(flow) }),
+        };
+      }
+    } else if (roles !== undefined && workerRolesConfigured(roles)) {
       const chosen = this.#chooseFromRoles(
         caller,
         project,
@@ -1532,7 +1706,27 @@ export class CoordinatorService {
       resolved = {
         providerInstanceId: resolvedProviderId,
         modelId: call.modelId ?? String(caller.modelId),
+        ...(dispatchingStagedItem?.approvedModelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: dispatchingStagedItem.approvedModelOptionValues }),
       };
+    }
+    if (approvedQueuedProposal && dispatchingStagedItem?.approvedProviderInstanceId === undefined) {
+      const liveValidation = validateCoordinatorProposalConfig({
+        ...(call.task === undefined ? {} : { task: call.task }),
+        executionPolicy: effectiveLevel,
+        ...(approvedStrict === undefined ? {} : { strict: approvedStrict }),
+        coordinatorStrict: this.#ports.isStrict?.(String(caller.id)) !== false,
+        coordinatorLevel: caller.executionPolicy,
+        coordinatorMarked: this.#ports.isMarked(String(caller.id)),
+        ...(caller.coordinatorWorkerLevel === undefined
+          ? {}
+          : { fixedWorkerLevel: caller.coordinatorWorkerLevel }),
+        ...(project.accessLimit === undefined ? {} : { projectAccessLimit: project.accessLimit }),
+      });
+      if (!liveValidation.valid) {
+        return refusedAnswer("policy", liveValidation.message);
+      }
     }
     if (call.reasoning !== undefined || call.options !== undefined) {
       if (this.#ports.readModelOptions === undefined) {
@@ -1554,13 +1748,9 @@ export class CoordinatorService {
         resolved = { ...resolved, modelOptionValues: resolvedOpt.modelOptionValues };
       }
     }
-    const approvedQueuedProposal =
-      dispatchingStagedStartId !== undefined &&
-      input.assignmentId !== undefined &&
-      this.#ports.readAssignmentProposal?.(input.assignmentId)?.status === "queued";
     const willPropose = !approvedQueuedProposal && (decision.status === "propose" || asksFirst);
     const afterDecision = this.#evaluateAfter(caller, call, {
-      allowPendingProposals: willPropose,
+      allowPendingProposals: willPropose || dispatchingStagedItem !== undefined,
     });
     if (afterDecision.status === "refused") {
       return refusedAnswer(afterDecision.reason, afterDecision.message);
@@ -1589,6 +1779,9 @@ export class CoordinatorService {
           ...(request?.reviewedProviderKind === undefined
             ? {}
             : { reviewedProviderKind: request.reviewedProviderKind }),
+          ...(call.reviews === undefined ? {} : { reviews: call.reviews }),
+          ...(call.role === undefined ? {} : { role: call.role }),
+          ...(call.risk === undefined ? {} : { risk: call.risk }),
           ...(flow === undefined ? {} : { flow: flow.name }),
           ...(afterDecision.dependencyIds.length === 0
             ? {}
@@ -1658,10 +1851,13 @@ export class CoordinatorService {
     return await this.#createWorker(
       input.windowId,
       caller,
+      project,
       call,
-      decision.level,
+      effectiveLevel,
+      approvedStrict,
       resolved,
       request,
+      approvedQueuedProposal ? "proposal" : "automatic",
       input.assignmentId,
       flow?.name,
       afterDecision.baseBranch,
@@ -2674,6 +2870,9 @@ export class CoordinatorService {
               )
               .catch(() => ({ status: "unavailable" as const }));
       pullRequests.set(key, fact);
+      if (fact.status === "observed") {
+        this.#lastObservedPullRequests.set(key, fact);
+      }
     }
     const threadFacts = new Map<string, CoordinatorDoneWhenThreadFact>();
     for (const item of condition.items) {
@@ -2810,10 +3009,13 @@ export class CoordinatorService {
   async #createWorker(
     windowId: WindowId,
     caller: ThreadWithCheckout,
+    project: Project,
     call: CoordinatorStartInput,
-    level: Exclude<ProviderExecutionPolicy, "plan">,
+    level: ProviderExecutionPolicy,
+    strict: boolean | undefined,
     resolved: ResolvedWorkerModel,
     request: WorkerChoiceRequest | undefined,
+    dispatchMode: "automatic" | "proposal",
     assignmentId?: string,
     /** The review flow the start named, by the name Settings holds for it. */
     flow?: string,
@@ -2824,6 +3026,7 @@ export class CoordinatorService {
   ): Promise<ToolAnswer> {
     const hop = this.#hopFrom(String(caller.id));
     let workerId: ThreadId;
+    let recordedSourceBranch = caller.deliveryTarget.proposedBaseBranch;
     try {
       const prepared = await this.#ports.executeCode(
         windowId,
@@ -2866,6 +3069,7 @@ export class CoordinatorService {
         /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(deliveryTarget.proposedBaseBranch);
       const marked = this.#ports.isMarked(String(caller.id));
       const sourceBranch = sourceBranchOverride ?? deliveryTarget.proposedBaseBranch;
+      recordedSourceBranch = sourceBranch;
       const command = decodeCheckoutThreadCommand({
         kind: THREAD_COMMAND.checkout.createManaged,
         threadId,
@@ -2878,8 +3082,9 @@ export class CoordinatorService {
           ? {}
           : { modelOptionValues: resolved.modelOptionValues }),
         executionPolicy: level,
+        ...(strict === undefined ? {} : { strict }),
         permissionPersistence: "current-session",
-        ...(caller.autoApprove === true && level === caller.executionPolicy
+        ...(caller.autoApprove === true && level !== "plan" && level === caller.executionPolicy
           ? { autoApprove: true }
           : {}),
         deliveryTarget: {
@@ -2935,6 +3140,39 @@ export class CoordinatorService {
         return refusedAnswer("unavailable", "The host did not create the worker thread.");
       }
       workerId = command.threadId;
+      if (dispatchMode === "automatic") {
+        const fact = this.#ports.candidateFacts?.(project, {
+          providerInstanceId: resolved.providerInstanceId as ProviderInstanceId,
+          modelId: resolved.modelId as ProviderModelId,
+        });
+        const selectionReason = resolved.choice?.why ?? resolved.choice?.reason ?? call.why;
+        const effectiveStrict = strict ?? this.#ports.isStrict?.(String(caller.id));
+        const recorded: CoordinatorAutomaticStartRecorded = {
+          dispatchMode: "automatic",
+          assignmentId: assignmentId ?? String(workerId),
+          workerThreadId: workerId,
+          title: call.title.slice(0, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
+          destinationProjectId: caller.projectId,
+          destinationProjectName: (project.name || "Project").slice(0, 160),
+          checkoutKind: "managed-worktree",
+          ...(recordedSourceBranch === undefined || recordedSourceBranch.trim() === ""
+            ? {}
+            : { branchBase: recordedSourceBranch.slice(0, 256) }),
+          providerInstanceId: resolved.providerInstanceId as ProviderInstanceId,
+          providerName: (fact?.providerName ?? resolved.providerInstanceId).slice(0, 160),
+          modelId: resolved.modelId as ProviderModelId,
+          modelName: (fact?.label ?? resolved.modelName ?? resolved.modelId).slice(0, 256),
+          ...(resolved.choice?.role === undefined ? {} : { role: resolved.choice.role }),
+          ...(selectionReason === undefined || selectionReason.trim() === ""
+            ? {}
+            : { selectionReason: selectionReason.slice(0, 400) }),
+          accessLevel: level,
+          ...(effectiveStrict === undefined ? {} : { strict: effectiveStrict }),
+          prerequisites: (dependencyIds ?? []).slice(0, 8),
+          recordedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+        };
+        this.#recordAutomaticStart(String(caller.id), recorded);
+      }
     } catch (error) {
       return refusedAnswer(
         "unavailable",
@@ -2998,7 +3236,28 @@ export class CoordinatorService {
    * approval, or none at all, leaves the worker as it is for the coordinator
    * and the person.
    */
+  #expireStaleFallbackReviews(): void {
+    const nowMs = this.#ports.now();
+    for (const [fallbackId, review] of Array.from(this.#fallbackReviews)) {
+      if (review.status !== "pending") continue;
+      if (this.#fallbackInFlight.has(fallbackId)) continue;
+      const meta = this.#fallbackWatchMeta.get(fallbackId);
+      const createdAtMs = meta?.createdAtMs ?? Date.parse(review.createdAt);
+      if (Number.isFinite(createdAtMs) && nowMs - createdAtMs > FIRST_TURN_WATCH_MS) {
+        this.#fallbackReviews.set(fallbackId, {
+          ...review,
+          status: "superseded",
+          version: (Number(review.version) + 1) as AggregateVersion,
+          updatedAt: decodeUtcTimestamp(new Date(nowMs).toISOString()),
+          resultNote: "Replacement model offer expired after 15 minutes.",
+        });
+        this.#fallbackWatchMeta.delete(fallbackId);
+      }
+    }
+  }
+
   async #watchFirstTurns(): Promise<void> {
+    this.#expireStaleFallbackReviews();
     // Refresh running first-turn fallback reviews so completion updates status.
     for (const [fallbackId, review] of Array.from(this.#fallbackReviews)) {
       if (review.status !== "running") continue;
@@ -3113,7 +3372,7 @@ export class CoordinatorService {
         coordinatorThreadId: coordinator.id,
         projectId: project.id,
         workerThreadId: worker.id,
-        workerTitle: worker.title.slice(0, 160),
+        workerTitle: worker.title.slice(0, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
         failedOperationId: watch.operationId,
         failedProviderInstanceId: worker.providerInstanceId,
         failedModelId: worker.modelId,
@@ -3143,6 +3402,7 @@ export class CoordinatorService {
         watch,
         candidate: choice.candidate,
         choice: resolved.choice,
+        createdAtMs: this.#ports.now(),
       });
       return;
     }
@@ -3171,6 +3431,7 @@ export class CoordinatorService {
 
   /** Lists first-turn fallback reviews owned by one coordinator. */
   fallbackReviewsOf(coordinatorThreadId: string): ReadonlyArray<CoordinatorFallbackReview> {
+    this.#expireStaleFallbackReviews();
     return [...this.#fallbackReviews.values()].filter(
       (review) => String(review.coordinatorThreadId) === coordinatorThreadId,
     );
@@ -3178,14 +3439,18 @@ export class CoordinatorService {
 
   /**
    * Resolves a versioned first-turn fallback review (approve or decline).
-   * Revalidates first-turn eligibility, model availability, and version on the
-   * host before moving the worker and starting once; suppresses duplicate
-   * approval or retry when a fallback is already running.
+   * Enforces the 15-minute expiry TTL, revalidates live role selection,
+   * coordinator/worker eligibility, model availability, and version on the
+   * host, atomically reserves the decision before any async move/turn call so
+   * concurrent approve/decline never both succeed, and preserves recoverable
+   * post-move state if `moveWorkerToModel` succeeds while `startHostTurn` is
+   * temporarily refused.
    */
   async resolveFallbackReview(
     coordinatorThreadId: string,
     command: CoordinatorFallbackCommand,
   ): Promise<CoordinatorFallbackOutcome> {
+    this.#expireStaleFallbackReviews();
     const review = this.#fallbackReviews.get(command.fallbackId);
     if (review === undefined || String(review.coordinatorThreadId) !== coordinatorThreadId) {
       return {
@@ -3194,11 +3459,28 @@ export class CoordinatorService {
         message: "The fallback review was not found.",
       };
     }
+    if (this.#fallbackInFlight.has(review.fallbackId)) {
+      return {
+        status: "refused",
+        reason: "fallback-changed",
+        message: "Another decision for this fallback review is already in progress.",
+      };
+    }
     if (review.status === "running") {
       return {
         status: "already-running",
         review,
         message: `Fallback on ${review.proposedModelName} is already running. Duplicate approval and retry are suppressed.`,
+      };
+    }
+    if (
+      review.status === "superseded" &&
+      review.resultNote?.includes("expired after 15 minutes") === true
+    ) {
+      return {
+        status: "refused",
+        reason: "fallback-not-eligible",
+        message: "This fallback review expired after 15 minutes.",
       };
     }
     if (Number(review.version) !== Number(command.expectedVersion)) {
@@ -3215,7 +3497,8 @@ export class CoordinatorService {
         message: "This fallback review is no longer pending.",
       };
     }
-    const nowIso = decodeUtcTimestamp(new Date(this.#ports.now()).toISOString());
+    const nowMs = this.#ports.now();
+    const nowIso = decodeUtcTimestamp(new Date(nowMs).toISOString());
     if (command.kind === "decline-first-turn-fallback") {
       const declined: CoordinatorFallbackReview = {
         ...review,
@@ -3225,6 +3508,7 @@ export class CoordinatorService {
         resultNote: "Replacement model declined.",
       };
       this.#fallbackReviews.set(review.fallbackId, declined);
+      this.#fallbackWatchMeta.delete(review.fallbackId);
       return { status: "declined", review: declined };
     }
     const worker = this.#ports.readThread(String(review.workerThreadId));
@@ -3234,29 +3518,97 @@ export class CoordinatorService {
     if (
       worker === undefined ||
       coordinator === undefined ||
+      coordinator.lifecycle !== "active" ||
+      this.#isCoordinatorDone(coordinator) ||
       !this.#readsAsCoordinator(coordinator) ||
-      project === undefined ||
+      project?.type !== THREAD_ROUTE.checkout ||
+      project.lifecycle !== "active" ||
       meta === undefined
     ) {
       return {
         status: "refused",
         reason: "worker-changed",
-        message: "The worker or coordinator is no longer available for fallback.",
+        message:
+          coordinator !== undefined && this.#isCoordinatorDone(coordinator)
+            ? "The coordinator is already completed and cannot start a replacement turn."
+            : "The worker or coordinator is no longer available for fallback.",
       };
     }
+    if (nowMs - meta.createdAtMs > FIRST_TURN_WATCH_MS) {
+      this.#fallbackReviews.set(review.fallbackId, {
+        ...review,
+        status: "superseded",
+        version: (Number(review.version) + 1) as AggregateVersion,
+        updatedAt: nowIso,
+        resultNote: "Replacement model offer expired after 15 minutes.",
+      });
+      this.#fallbackWatchMeta.delete(review.fallbackId);
+      return {
+        status: "refused",
+        reason: "fallback-not-eligible",
+        message: "This fallback review expired after 15 minutes.",
+      };
+    }
+    // Re-run live role selection eligibility: refuse if roles were cleared or
+    // the proposed replacement model was removed from its live role slot.
+    const liveRoles = this.#rolesFor(worker);
+    const expectedSlotRole: CoordinatorWorkerRole =
+      typeof review.choice.rank === "object" && "borrowed" in review.choice.rank
+        ? review.choice.rank.borrowed
+        : review.role;
+    const liveSlot =
+      liveRoles !== undefined && workerRolesConfigured(liveRoles)
+        ? effectiveWorkerRoleSlot(liveRoles, expectedSlotRole)
+        : undefined;
+    const stillListedInLiveRole =
+      liveSlot !== undefined &&
+      liveSlot.candidates.some(
+        (candidate) =>
+          String(candidate.providerInstanceId) === String(review.proposedProviderInstanceId) &&
+          String(candidate.modelId) === String(review.proposedModelId),
+      );
     const { latestTurn } = this.#ports.threadActivity(String(worker.id));
-    const personChangedModel =
-      String(worker.providerInstanceId) !== String(review.failedProviderInstanceId) ||
-      String(worker.modelId) !== String(review.failedModelId);
+    const alreadyMovedToProposed = meta.movedToProposed === true;
+    const personChangedModel = alreadyMovedToProposed
+      ? String(worker.providerInstanceId) !== String(review.proposedProviderInstanceId) ||
+        String(worker.modelId) !== String(review.proposedModelId)
+      : String(worker.providerInstanceId) !== String(review.failedProviderInstanceId) ||
+        String(worker.modelId) !== String(review.failedModelId);
     const failedBeforeAnyWork =
       this.#ports.firstTurnFailedBeforeWork?.(String(worker.id), review.failedOperationId) === true;
     const candidateFact = this.#ports.candidateFacts?.(project, meta.candidate);
-    const candidateEligible =
+    const choiceFacts = liveRoles === undefined ? undefined : this.#choiceFacts(project, liveRoles);
+    const imagesSatisfied =
+      meta.watch.request.needsImages !== true ||
       candidateFact === undefined ||
-      (candidateFact.notReady === undefined &&
-        candidateFact.usageLimit === undefined &&
-        candidateFact.allowed &&
-        candidateFact.toolsVerified);
+      candidateFact.readsImages ||
+      choiceFacts?.seesImagesAvailable === true;
+    const reviewedKind = meta.watch.request.reviewedProviderKind;
+    const independentReviewSatisfied =
+      reviewedKind === undefined ||
+      candidateFact === undefined ||
+      candidateFact.providerKind !== reviewedKind ||
+      liveSlot === undefined ||
+      !liveSlot.candidates.some((candidate) => {
+        const cf = this.#ports.candidateFacts?.(project, candidate);
+        return (
+          cf !== undefined &&
+          cf.providerKind !== reviewedKind &&
+          cf.notReady === undefined &&
+          cf.usageLimit === undefined &&
+          cf.allowed &&
+          cf.toolsVerified
+        );
+      });
+    const candidateEligible =
+      stillListedInLiveRole &&
+      imagesSatisfied &&
+      independentReviewSatisfied &&
+      (candidateFact === undefined ||
+        (candidateFact.notReady === undefined &&
+          candidateFact.usageLimit === undefined &&
+          candidateFact.allowed &&
+          candidateFact.toolsVerified));
     const eligibility = evaluateFirstTurnFallbackEligibility({
       isFirstTurn: latestTurn?.id === review.failedOperationId,
       failedBeforeAnyWork,
@@ -3276,58 +3628,86 @@ export class CoordinatorService {
         message: eligibility.message,
       };
     }
-    if (this.#ports.moveWorkerToModel === undefined) {
+    const moveWorkerToModel = this.#ports.moveWorkerToModel;
+    if (!alreadyMovedToProposed && moveWorkerToModel === undefined) {
       return {
         status: "refused",
         reason: "turn-not-started",
         message: "Moving the worker to another model is unavailable on this host.",
       };
     }
-    const moved = await this.#ports.moveWorkerToModel(worker, meta.candidate, meta.choice);
-    if (moved !== "moved") {
-      return {
-        status: "refused",
-        reason: "worker-changed",
-        message: "The worker changed before it could move to the replacement model.",
+    // Atomically reserve this fallback decision BEFORE awaiting any async move
+    // or turn start so a concurrent decline or duplicate approve cannot race.
+    this.#fallbackInFlight.add(review.fallbackId);
+    try {
+      if (!alreadyMovedToProposed && moveWorkerToModel !== undefined) {
+        const moved = await moveWorkerToModel(worker, meta.candidate, meta.choice);
+        if (moved !== "moved") {
+          return {
+            status: "refused",
+            reason: "worker-changed",
+            message: "The worker changed before it could move to the replacement model.",
+          };
+        }
+        // Persist recoverable post-move state so a temporary turn refusal
+        // (e.g. spend ceiling or capacity) can retry without tripping
+        // `personChangedModel` or re-moving the worker.
+        this.#fallbackWatchMeta.set(review.fallbackId, { ...meta, movedToProposed: true });
+      }
+      const turn = await this.#ports
+        .startHostTurn(worker.id, meta.watch.prompt, coordinatorSender(coordinator))
+        .catch(
+          (error: unknown) =>
+            ({
+              status: "refused",
+              message:
+                error instanceof Error && error.message.length > 0
+                  ? error.message.slice(0, 400)
+                  : "The turn did not start.",
+            }) as const,
+        );
+      if (turn.status !== "started") {
+        this.#fallbackReviews.set(review.fallbackId, {
+          ...review,
+          updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+          resultNote: `Moved to ${review.proposedModelName}, but the turn did not start: ${turn.message}`,
+        });
+        return {
+          status: "refused",
+          reason: "turn-not-started",
+          message: turn.message,
+        };
+      }
+      this.#ports.counts.recordHostTurn(String(worker.id), {
+        operationId: turn.operationId,
+        hop: this.#ports.counts.hostTurn(String(worker.id))?.hop ?? 0,
+      });
+      const completedNowIso = decodeUtcTimestamp(new Date(this.#ports.now()).toISOString());
+      const running: CoordinatorFallbackReview = {
+        ...review,
+        status: "running",
+        version: (Number(review.version) + 1) as AggregateVersion,
+        updatedAt: completedNowIso,
+        startedOperationId: turn.operationId,
+        resultNote: `Started on ${review.proposedModelName}.`,
       };
+      this.#fallbackReviews.set(review.fallbackId, running);
+      this.#fallbackWatchMeta.delete(review.fallbackId);
+      this.#firstTurns.set(String(worker.id), {
+        ...meta.watch,
+        operationId: turn.operationId,
+        providerInstanceId: String(meta.candidate.providerInstanceId),
+        modelId: String(meta.candidate.modelId),
+        tried: [
+          ...meta.watch.tried,
+          `${String(meta.candidate.providerInstanceId)}:${String(meta.candidate.modelId)}`,
+        ],
+        startedAt: this.#ports.now(),
+      });
+      return { status: "started", review: running };
+    } finally {
+      this.#fallbackInFlight.delete(review.fallbackId);
     }
-    const turn = await this.#ports.startHostTurn(
-      worker.id,
-      meta.watch.prompt,
-      coordinatorSender(coordinator),
-    );
-    if (turn.status !== "started") {
-      return {
-        status: "refused",
-        reason: "turn-not-started",
-        message: turn.message,
-      };
-    }
-    this.#ports.counts.recordHostTurn(String(worker.id), {
-      operationId: turn.operationId,
-      hop: this.#ports.counts.hostTurn(String(worker.id))?.hop ?? 0,
-    });
-    const running: CoordinatorFallbackReview = {
-      ...review,
-      status: "running",
-      version: (Number(review.version) + 1) as AggregateVersion,
-      updatedAt: nowIso,
-      startedOperationId: turn.operationId,
-      resultNote: `Started on ${review.proposedModelName}.`,
-    };
-    this.#fallbackReviews.set(review.fallbackId, running);
-    this.#firstTurns.set(String(worker.id), {
-      ...meta.watch,
-      operationId: turn.operationId,
-      providerInstanceId: String(meta.candidate.providerInstanceId),
-      modelId: String(meta.candidate.modelId),
-      tried: [
-        ...meta.watch.tried,
-        `${String(meta.candidate.providerInstanceId)}:${String(meta.candidate.modelId)}`,
-      ],
-      startedAt: this.#ports.now(),
-    });
-    return { status: "started", review: running };
   }
 
   /**
@@ -3409,6 +3789,7 @@ export class CoordinatorService {
         : { task: input.proposal.workerOptions.task }),
       executionPolicy: input.executionPolicy,
       ...(input.strict === undefined ? {} : { strict: input.strict }),
+      coordinatorStrict: this.#ports.isStrict?.(String(coordinator.id)) !== false,
       coordinatorLevel: coordinator.executionPolicy,
       coordinatorMarked: this.#ports.isMarked(String(coordinator.id)),
       ...(coordinator.coordinatorWorkerLevel === undefined
@@ -3481,6 +3862,7 @@ export class CoordinatorService {
     readonly proposal: CodePlannerWorkProposal;
     readonly windowId: WindowId;
     readonly after: ReadonlyArray<string>;
+    readonly stagedStartId?: string;
   }):
     | {
         readonly status: "queued";
@@ -3493,7 +3875,11 @@ export class CoordinatorService {
         readonly message: string;
       } {
     const coordinator = this.#ports.readThread(String(input.proposal.plannerThreadId));
-    if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) {
+    if (
+      coordinator === undefined ||
+      !this.#readsAsCoordinator(coordinator) ||
+      this.#isCoordinatorDone(coordinator)
+    ) {
       return {
         status: "refused",
         reason: "creation-not-started",
@@ -3501,28 +3887,25 @@ export class CoordinatorService {
       };
     }
     const options = input.proposal.workerOptions;
-    const level: Exclude<ProviderExecutionPolicy, "plan"> =
-      options?.executionPolicy === undefined || options.executionPolicy === "plan"
-        ? "approval-gated"
-        : options.executionPolicy;
+    const approvedExecutionPolicy: ProviderExecutionPolicy =
+      options?.executionPolicy ?? "approval-gated";
     const call: CoordinatorStartInput = {
       operation: "start",
       title: input.proposal.title,
       prompt: input.proposal.intent,
-      level,
-      ...(options?.providerInstanceId === undefined
-        ? {}
-        : { providerInstanceId: String(options.providerInstanceId) }),
-      ...(options?.modelId === undefined ? {} : { modelId: String(options.modelId) }),
+      ...(approvedExecutionPolicy === "plan" ? {} : { level: approvedExecutionPolicy }),
       ...(options?.task === undefined ? {} : { task: options.task }),
       ...(options?.size === undefined ? {} : { size: options.size }),
+      ...(options?.reviews === undefined ? {} : { reviews: options.reviews }),
+      ...(options?.role === undefined ? {} : { role: options.role }),
+      ...(options?.risk === undefined ? {} : { risk: options.risk }),
       ...(options?.needsImages === true ? { needsImages: true } : {}),
       ...(options?.choice?.why === undefined ? {} : { why: options.choice.why }),
       ...(options?.flow === undefined ? {} : { flow: options.flow }),
       after: [...input.after],
       ...(options?.baseFromDependency === true ? { baseFromDependency: true } : {}),
     };
-    const stagedStartId = this.#ports.uuid();
+    const stagedStartId = input.stagedStartId ?? this.#ports.uuid();
     const item: QueuedCoordinatorStart = {
       stagedStartId,
       coordinatorThreadId: String(coordinator.id),
@@ -3534,6 +3917,22 @@ export class CoordinatorService {
       assignmentId: String(input.proposal.id),
       call,
       queuedAt: new Date(this.#ports.now()).toISOString(),
+      approvedFromProposal: true,
+      approvedExecutionPolicy,
+      ...(options?.strict === undefined ? {} : { approvedStrict: options.strict }),
+      ...(options?.providerInstanceId === undefined
+        ? {}
+        : { approvedProviderInstanceId: options.providerInstanceId }),
+      ...(options?.modelId === undefined ? {} : { approvedModelId: options.modelId }),
+      ...(options?.modelOptionValues === undefined
+        ? {}
+        : { approvedModelOptionValues: options.modelOptionValues }),
+      ...(options?.choice === undefined ? {} : { approvedChoice: options.choice }),
+      ...(options?.modelName === undefined ? {} : { approvedModelName: options.modelName }),
+      ...(options?.needsImages === true ? { approvedNeedsImages: true as const } : {}),
+      ...(options?.reviewedProviderKind === undefined
+        ? {}
+        : { approvedReviewedProviderKind: options.reviewedProviderKind }),
     };
     this.#queueStagedStart(item);
     return {
@@ -3708,15 +4107,20 @@ export class CoordinatorService {
 
     const stagedInputs: RecordedStagedStartGraphInput[] = stagedHistory.map((item) => {
       const providerId =
-        item.call.providerInstanceId === undefined
+        item.approvedProviderInstanceId ??
+        (item.call.providerInstanceId === undefined
           ? undefined
-          : (item.call.providerInstanceId as ProviderInstanceId);
+          : (item.call.providerInstanceId as ProviderInstanceId));
       const modelId =
-        item.call.modelId === undefined ? undefined : (item.call.modelId as ProviderModelId);
+        item.approvedModelId ??
+        (item.call.modelId === undefined ? undefined : (item.call.modelId as ProviderModelId));
       const fact =
         providerId !== undefined && modelId !== undefined
           ? this.#ports.candidateFacts?.(project, { providerInstanceId: providerId, modelId })
           : undefined;
+      const selectionReason =
+        item.approvedChoice?.why ?? item.approvedChoice?.reason ?? item.call.why;
+      const accessLevel = item.approvedExecutionPolicy ?? item.call.level;
       return {
         stagedStartId: item.stagedStartId,
         assignmentId: item.assignmentId ?? item.stagedStartId,
@@ -3740,8 +4144,15 @@ export class CoordinatorService {
         ...(providerId === undefined ? {} : { providerInstanceId: providerId }),
         ...(fact?.providerName === undefined ? {} : { providerName: fact.providerName }),
         ...(modelId === undefined ? {} : { modelId }),
-        ...(fact?.label === undefined ? {} : { modelName: fact.label }),
-        ...(item.call.level === undefined ? {} : { accessLevel: item.call.level }),
+        ...(item.approvedModelName !== undefined
+          ? { modelName: item.approvedModelName }
+          : fact?.label === undefined
+            ? {}
+            : { modelName: fact.label }),
+        ...(item.approvedChoice?.role === undefined ? {} : { role: item.approvedChoice.role }),
+        ...(selectionReason === undefined ? {} : { selectionReason }),
+        ...(accessLevel === undefined ? {} : { accessLevel }),
+        ...(item.approvedStrict === undefined ? {} : { strict: item.approvedStrict }),
         after: item.after,
         ...(item.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
         queuedAt: decodeUtcTimestamp(item.queuedAt),
@@ -3801,35 +4212,9 @@ export class CoordinatorService {
       proposals: proposalInputs,
     });
 
-    const automaticRecords: CoordinatorAutomaticRoutingRecord[] = visibleWorkers
-      .filter((worker) => worker.lifecycle !== "archived")
-      .map((worker) => {
-        const fact = this.#ports.candidateFacts?.(project, worker);
-        const selectionReason = worker.coordinatorChoice?.why ?? worker.coordinatorChoice?.reason;
-        const strict = this.#ports.isStrict?.(String(worker.id));
-        return {
-          assignmentId: String(worker.id),
-          workerThreadId: worker.id,
-          title: worker.title,
-          destinationProjectId: worker.projectId,
-          destinationProjectName: project.name,
-          ...(worker.deliveryTarget.proposedBaseBranch === undefined
-            ? {}
-            : { branchBase: worker.deliveryTarget.proposedBaseBranch }),
-          providerInstanceId: worker.providerInstanceId,
-          providerName: fact?.providerName ?? String(worker.providerInstanceId),
-          modelId: worker.modelId,
-          modelName: fact?.label ?? String(worker.modelId),
-          ...(worker.coordinatorChoice?.role === undefined
-            ? {}
-            : { role: worker.coordinatorChoice.role }),
-          ...(selectionReason === undefined ? {} : { selectionReason }),
-          accessLevel: worker.executionPolicy,
-          ...(strict === undefined ? {} : { strict }),
-          prerequisites: (worker.coordinatorAfter ?? []).map(String),
-          recordedAt: worker.createdAt,
-        };
-      });
+    const automaticRecords: CoordinatorAutomaticRoutingRecord[] = [
+      ...this.#automaticRecordsFor(coordinatorThreadId),
+    ];
 
     const spendByWorker = this.#ports.workerSpend?.(
       allOwnWorkers.map((worker) => String(worker.id)),
@@ -3899,6 +4284,12 @@ export class CoordinatorService {
         continue;
       }
       const prLabel = `${item.repositoryOwner}/${item.repositoryName}#${String(item.number)}`;
+      const prKey = coordinatorDoneWhenPullRequestKey(
+        item.repositoryOwner,
+        item.repositoryName,
+        item.number,
+      );
+      const liveObserved = this.#lastObservedPullRequests.get(prKey);
       const matchingWorker = workers.find((worker) => {
         const pr = this.#ports.workerPullRequestHead?.(String(worker.id));
         return (
@@ -3908,35 +4299,50 @@ export class CoordinatorService {
           pr.number === item.number
         );
       });
-      const pr =
+      const workerPr =
         matchingWorker === undefined
           ? undefined
           : this.#ports.workerPullRequestHead?.(String(matchingWorker.id));
+      const observedState = liveObserved?.state ?? workerPr?.state;
+      const observedHeadSha = liveObserved?.headSha ?? workerPr?.headSha;
+      const observedChecksHeadSha = liveObserved?.checksHeadSha ?? workerPr?.checksHeadSha;
+      const observedRepoOwner = liveObserved?.repositoryOwner ?? workerPr?.repositoryOwner;
+      const observedRepoName = liveObserved?.repositoryName ?? workerPr?.repositoryName;
+      const observedNumber = liveObserved?.number ?? workerPr?.number;
+      const observedRequiredChecks =
+        liveObserved?.requiredChecks ??
+        (workerPr?.checks === "passing"
+          ? "green"
+          : workerPr?.checks === "failing"
+            ? "failing"
+            : workerPr?.checks === "pending"
+              ? "pending"
+              : undefined);
       if (item.kind === "pull-request-merged") {
-        const met = pr?.state === "merged";
+        const met = observedState === "merged";
         results.push({
           itemKey,
           kind: item.kind,
           label: `Pull request ${prLabel} merged`,
           met,
           statusReason:
-            pr === undefined
+            observedState === undefined
               ? "Pull request status has not been observed yet."
               : met
                 ? "Pull request is merged."
-                : pr.state === "closed"
+                : observedState === "closed"
                   ? "Pull request is closed without merging."
                   : "Pull request is still open.",
           ...(matchingWorker === undefined ? {} : { workerThreadId: matchingWorker.id }),
           repositoryOwner: item.repositoryOwner,
           repositoryName: item.repositoryName,
           pullRequestNumber: item.number,
-          ...(pr?.headSha === undefined ? {} : { expectedHeadSha: pr.headSha }),
+          ...(observedHeadSha === undefined ? {} : { expectedHeadSha: observedHeadSha }),
         });
         continue;
       }
       const checkMatch =
-        pr === undefined
+        liveObserved === undefined && workerPr === undefined
           ? {
               status: "unavailable" as const,
               met: false as const,
@@ -3947,22 +4353,19 @@ export class CoordinatorService {
                 repositoryOwner: item.repositoryOwner,
                 repositoryName: item.repositoryName,
                 number: item.number,
-                ...(pr.headSha === undefined ? {} : { headSha: pr.headSha }),
+                ...(observedHeadSha === undefined ? {} : { headSha: observedHeadSha }),
               },
               observed: {
-                repositoryOwner: pr.repositoryOwner,
-                repositoryName: pr.repositoryName,
-                number: pr.number,
-                ...(pr.headSha === undefined ? {} : { headSha: pr.headSha }),
-                ...(pr.checksHeadSha === undefined ? {} : { checksHeadSha: pr.checksHeadSha }),
-                requiredChecks:
-                  pr.checks === "passing"
-                    ? "green"
-                    : pr.checks === "failing"
-                      ? "failing"
-                      : pr.checks === "pending"
-                        ? "pending"
-                        : "unavailable",
+                ...(observedRepoOwner === undefined ? {} : { repositoryOwner: observedRepoOwner }),
+                ...(observedRepoName === undefined ? {} : { repositoryName: observedRepoName }),
+                ...(observedNumber === undefined ? {} : { number: observedNumber }),
+                ...(observedHeadSha === undefined ? {} : { headSha: observedHeadSha }),
+                ...(observedChecksHeadSha === undefined
+                  ? {}
+                  : { checksHeadSha: observedChecksHeadSha }),
+                ...(observedRequiredChecks === undefined
+                  ? {}
+                  : { requiredChecks: observedRequiredChecks }),
               },
             });
       results.push({
@@ -3982,8 +4385,8 @@ export class CoordinatorService {
         repositoryOwner: item.repositoryOwner,
         repositoryName: item.repositoryName,
         pullRequestNumber: item.number,
-        ...(pr?.headSha === undefined ? {} : { expectedHeadSha: pr.headSha }),
-        ...(pr?.checksHeadSha === undefined ? {} : { observedHeadSha: pr.checksHeadSha }),
+        ...(observedHeadSha === undefined ? {} : { expectedHeadSha: observedHeadSha }),
+        ...(observedChecksHeadSha === undefined ? {} : { observedHeadSha: observedChecksHeadSha }),
         ...(checkMatch.status === "stale-revision" ? { staleRevision: true as const } : {}),
       });
     }
@@ -4654,6 +5057,31 @@ export class CoordinatorService {
     );
   }
 
+  #recordAutomaticStart(
+    coordinatorThreadId: string,
+    record: CoordinatorAutomaticStartRecorded,
+  ): void {
+    if (this.#ports.stagedStarts?.recordAutomaticStart !== undefined) {
+      this.#ports.stagedStarts.recordAutomaticStart(coordinatorThreadId, record);
+    } else {
+      const map =
+        this.#inMemoryAutomaticRecords.get(coordinatorThreadId) ??
+        new Map<string, CoordinatorAutomaticRoutingRecord>();
+      map.set(String(record.workerThreadId), record);
+      this.#inMemoryAutomaticRecords.set(coordinatorThreadId, map);
+    }
+  }
+
+  #automaticRecordsFor(
+    coordinatorThreadId: string,
+  ): ReadonlyArray<CoordinatorAutomaticRoutingRecord> {
+    if (this.#ports.stagedStarts?.automaticStartsFor !== undefined) {
+      return this.#ports.stagedStarts.automaticStartsFor(coordinatorThreadId);
+    }
+    const map = this.#inMemoryAutomaticRecords.get(coordinatorThreadId);
+    return map === undefined ? [] : [...map.values()];
+  }
+
   #queueStagedStart(item: QueuedCoordinatorStart): void {
     if (this.#ports.stagedStarts !== undefined) {
       const { coordinatorThreadId, ...payload } = item;
@@ -4715,6 +5143,49 @@ export class CoordinatorService {
         branchIntent: thread.deliveryTarget.branchIntent,
       });
     }
+    // Sibling staged starts (queued or dispatched) keep multi-stage chains
+    // (`A -> B -> C`) waiting cleanly while `B` is still queued or running, and
+    // resolve `B` to its real worker thread once `B` dispatches and settles.
+    for (const staged of this.#historyStagedFor(String(caller.id))) {
+      const keys = [
+        staged.stagedStartId,
+        ...(staged.assignmentId === undefined ? [] : [staged.assignmentId]),
+      ];
+      if (staged.status === "queued") {
+        for (const key of keys) {
+          if (!ownWorkers.has(key)) {
+            ownWorkers.set(key, {
+              id: key,
+              lifecycle: "active",
+              settled: false,
+            });
+          }
+        }
+      } else if (staged.status === "dispatched" && staged.workerThreadId !== undefined) {
+        const worker = this.#ports.readThread(staged.workerThreadId);
+        if (worker !== undefined && isLocalWorker(worker, caller)) {
+          const fact = {
+            id: String(worker.id),
+            lifecycle: worker.lifecycle,
+            settled: worker.completedAt !== undefined || worker.markedDoneAt !== undefined,
+            branchIntent: worker.deliveryTarget.branchIntent,
+          };
+          for (const key of keys) {
+            ownWorkers.set(key, fact);
+          }
+        }
+      } else if (staged.status === "blocked" || staged.status === "cancelled") {
+        for (const key of keys) {
+          if (!ownWorkers.has(key)) {
+            ownWorkers.set(key, {
+              id: key,
+              lifecycle: "archived",
+              settled: false,
+            });
+          }
+        }
+      }
+    }
     if (options?.allowPendingProposals === true) {
       for (const { proposal } of this.#ports.readProposals?.(caller.projectId) ?? []) {
         if (
@@ -4723,16 +5194,19 @@ export class CoordinatorService {
         ) {
           continue;
         }
+        const proposalKey = String(proposal.id);
         if (proposal.status === "pending" || proposal.status === "queued") {
-          ownWorkers.set(String(proposal.id), {
-            id: String(proposal.id),
-            lifecycle: "active",
-            settled: false,
-          });
+          if (!ownWorkers.has(proposalKey)) {
+            ownWorkers.set(proposalKey, {
+              id: proposalKey,
+              lifecycle: "active",
+              settled: false,
+            });
+          }
         } else if (proposal.status === "confirmed") {
           const worker = this.#ports.readThread(String(proposal.createdThreadId));
           if (worker !== undefined) {
-            ownWorkers.set(String(proposal.id), {
+            ownWorkers.set(proposalKey, {
               id: String(worker.id),
               lifecycle: worker.lifecycle,
               settled: worker.completedAt !== undefined || worker.markedDoneAt !== undefined,
@@ -4764,6 +5238,19 @@ export class CoordinatorService {
   async #processStagedStarts(): Promise<void> {
     for (const item of this.#openStagedAll()) {
       if (this.#dispatchingStaged.has(item.stagedStartId)) continue;
+      if (item.approvedFromProposal === true && item.assignmentId !== undefined) {
+        const backingProposal = this.#ports.readAssignmentProposal?.(item.assignmentId);
+        if (
+          backingProposal !== undefined &&
+          (backingProposal.status !== "queued" ||
+            backingProposal.stagedStartId !== item.stagedStartId)
+        ) {
+          this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "cancelled", {
+            reason: "Backing proposal is no longer queued.",
+          });
+          continue;
+        }
+      }
       const coordinator = this.#ports.readThread(item.coordinatorThreadId);
       const coordinatorDone = coordinator !== undefined && this.#isCoordinatorDone(coordinator);
       if (
@@ -4780,7 +5267,9 @@ export class CoordinatorService {
         });
         continue;
       }
-      const decision = this.#evaluateAfter(coordinator, item.call);
+      const decision = this.#evaluateAfter(coordinator, item.call, {
+        allowPendingProposals: true,
+      });
       if (decision.status === "wait") continue;
       if (decision.status === "refused") {
         this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "blocked", {
@@ -4814,7 +5303,7 @@ export class CoordinatorService {
             profileAllowsStart: item.profileAllowsStart,
             assignmentId: item.assignmentId ?? item.stagedStartId,
           },
-          item.stagedStartId,
+          item,
         );
         const alerts = this.#rosterAlerts.get(item.coordinatorThreadId) ?? [];
         if (answer.isError) {

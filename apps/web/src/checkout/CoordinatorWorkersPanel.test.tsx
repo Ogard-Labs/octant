@@ -740,4 +740,30 @@ describe("branch combination preview from Workers panel", () => {
     );
     expect(executeOperation.mock.calls[1]?.[0]).not.toHaveProperty("typedByPerson");
   });
+
+  it("shows flat inline waiting reasons on worker list rows and omits the List/Graph toggle when graphContext is absent", () => {
+    render(
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c-waiting"
+        coordinatorTitle="Release 2.0"
+        now={NOW}
+        source={{
+          rows: [
+            row("w-wait", "needs-you", {
+              waitingReason: "Waiting on prerequisites: Build release candidate",
+            }),
+            row("w-plain", "working"),
+          ],
+          onOpenWorker: vi.fn(),
+        }}
+      />,
+    );
+    const panel = screen.getByRole("complementary", { name: "Workers of Release 2.0" });
+    // Without graphContext, header stays compact with no List/Graph segmented control (matching visual baseline).
+    expect(within(panel).queryByRole("group", { name: "Workers view" })).toBeNull();
+    const waitRow = within(panel).getByRole("button", { name: /Worker w-wait/ });
+    expect(waitRow).toHaveTextContent("Waiting on prerequisites: Build release candidate");
+    const plainRow = within(panel).getByRole("button", { name: /Worker w-plain/ });
+    expect(plainRow).not.toHaveTextContent("Waiting on prerequisites");
+  });
 });

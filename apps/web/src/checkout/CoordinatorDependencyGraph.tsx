@@ -41,6 +41,7 @@ import {
 } from "../ui/icons";
 import type { CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
 import type { CoordinatorWorkerRequestSource } from "./CoordinatorWorkerRequests";
+import type { CoordinatorConversationTargetInput } from "./coordinatorWorkersPanelStore";
 
 const CODE_MODES = [THREAD_ROUTE.checkout] as const;
 const EMPTY_EDGES: ReadonlyArray<CoordinatorDependencyEdge> = [];
@@ -153,7 +154,7 @@ export interface CoordinatorDependencyGraphProps {
   readonly onOpenWorker: (threadId: string) => void;
   readonly onInspectPartialEdits?: (threadId: ThreadId) => void;
   readonly onFollowUpWorker?: (threadId: ThreadId, prompt: string) => Promise<void>;
-  readonly onOpenPlanOrProposal?: () => void;
+  readonly onOpenPlanOrProposal?: (target: CoordinatorConversationTargetInput) => void;
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
   readonly pendingRequestSource?: CoordinatorWorkerRequestSource;
   readonly client?: Pick<CheckoutThreadClient, "readCoordinatorGraph">;
@@ -314,12 +315,33 @@ export function CoordinatorDependencyGraph(props: CoordinatorDependencyGraphProp
       return undefined;
     }
     const workerThreadId = String(selectedNode.threadId);
-    return pendingRowsState.rows.find(
+    const candidates = pendingRowsState.rows.filter(
       (entry) =>
         entry.request.mode === THREAD_ROUTE.checkout &&
         String(entry.request.threadId) === workerThreadId &&
         entry.request.kind !== "decision",
     );
+    const expectedKey = selectedNode.pendingRequest?.requestKey;
+    if (expectedKey !== undefined) {
+      const exact = candidates.find((entry) => {
+        const key = pendingRequestKey(entry.request);
+        if (key === expectedKey || key.slice(0, 256) === expectedKey) return true;
+        if (entry.request.kind === "approval" && "approvalId" in entry.request.answer) {
+          const id = String(entry.request.answer.approvalId);
+          return expectedKey === id || expectedKey === `approval:${id}`;
+        }
+        if (entry.request.kind === "question" && "requestId" in entry.request.answer) {
+          const id = String(entry.request.answer.requestId);
+          return expectedKey === id || expectedKey === `question:${id}`;
+        }
+        return false;
+      });
+      if (exact !== undefined) return exact;
+      // Fail closed when a specific non-escalation requestKey was recorded and
+      // does not match any live pending request on this worker thread.
+      if (!expectedKey.startsWith("escalation:")) return undefined;
+    }
+    return candidates[0];
   }, [selectedNode, pendingRowsState.rows]);
 
   function handleNodeKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentId: string): void {
@@ -682,7 +704,7 @@ export function CoordinatorDependencyGraph(props: CoordinatorDependencyGraphProp
                     </p>
                     {props.onOpenPlanOrProposal === undefined ? null : (
                       <OctantButton
-                        onClick={props.onOpenPlanOrProposal}
+                        onClick={() => props.onOpenPlanOrProposal?.({ kind: "plan" })}
                         size="sm"
                         type="button"
                         variant="secondary"
@@ -731,7 +753,12 @@ export function CoordinatorDependencyGraph(props: CoordinatorDependencyGraphProp
                   {selectedNode.fallbackReviewId !== undefined &&
                   props.onOpenPlanOrProposal !== undefined ? (
                     <OctantButton
-                      onClick={props.onOpenPlanOrProposal}
+                      onClick={() => {
+                        const fallbackId = selectedNode.fallbackReviewId;
+                        if (fallbackId !== undefined) {
+                          props.onOpenPlanOrProposal?.({ kind: "fallback", fallbackId });
+                        }
+                      }}
                       size="sm"
                       type="button"
                       variant="solid"
@@ -743,7 +770,14 @@ export function CoordinatorDependencyGraph(props: CoordinatorDependencyGraphProp
                   {(selectedNode.status === "proposed" || selectedNode.status === "held") &&
                   props.onOpenPlanOrProposal !== undefined ? (
                     <OctantButton
-                      onClick={props.onOpenPlanOrProposal}
+                      onClick={() =>
+                        props.onOpenPlanOrProposal?.({
+                          kind: "proposal",
+                          ...(selectedNode.proposalId === undefined
+                            ? {}
+                            : { proposalId: selectedNode.proposalId }),
+                        })
+                      }
                       size="sm"
                       type="button"
                       variant="secondary"

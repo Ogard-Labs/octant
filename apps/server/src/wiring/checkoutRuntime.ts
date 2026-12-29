@@ -642,6 +642,7 @@ export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persist
     | "threadFollowUpSuggestions"
     | "spendCeiling"
     | "threadAwaitsHarnessApproval"
+    | "readThreadHarnessPendingApproval"
     | "turnMetrics"
   > &
   Pick<
@@ -813,6 +814,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     resolveThreadStrict,
     conversationInputTransfer,
     threadAwaitsHarnessApproval,
+    readThreadHarnessPendingApproval,
     agentMessageService,
     agentRunPersistence,
     agentsManagedToolsFor,
@@ -4543,6 +4545,98 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           ? { ok: true }
           : { ok: false, message: snap.refusal.message };
       },
+      workerSpend: (workerIds) => {
+        const result = new Map<
+          string,
+          {
+            readonly kind: "provider-recorded" | "api-estimate" | "unavailable";
+            readonly amountUsd?: number;
+          }
+        >();
+        if (workerIds.length === 0) return result;
+        try {
+          const placeholders = workerIds.map(() => "?").join(", ");
+          const rows = persistence.connection
+            .prepare(
+              `SELECT subject_id,
+                      SUM(CASE WHEN cost_kind = 'provider-recorded' AND cost_usd_micros IS NOT NULL THEN cost_usd_micros ELSE 0 END) AS recorded_micros,
+                      SUM(CASE WHEN cost_kind = 'provider-recorded' AND cost_usd_micros IS NOT NULL THEN 1 ELSE 0 END) AS recorded_count,
+                      SUM(CASE WHEN cost_kind = 'api-estimate' AND cost_usd_micros IS NOT NULL THEN cost_usd_micros ELSE 0 END) AS estimate_micros,
+                      SUM(CASE WHEN cost_kind = 'api-estimate' AND cost_usd_micros IS NOT NULL THEN 1 ELSE 0 END) AS estimate_count,
+                      SUM(CASE WHEN cost_usd_micros IS NULL THEN 1 ELSE 0 END) AS unpriced_count
+               FROM usage_record_projection
+               WHERE subject_type = 'thread.checkout' AND subject_id IN (${placeholders})
+               GROUP BY subject_id`,
+            )
+            .all(...workerIds) as ReadonlyArray<{
+            readonly subject_id: string | null;
+            readonly recorded_micros: number | null;
+            readonly recorded_count: number | null;
+            readonly estimate_micros: number | null;
+            readonly estimate_count: number | null;
+            readonly unpriced_count: number | null;
+          }>;
+          for (const row of rows) {
+            if (row.subject_id === null) continue;
+            const recordedCount = Number(row.recorded_count ?? 0);
+            const estimateCount = Number(row.estimate_count ?? 0);
+            const recordedUsd = Number(row.recorded_micros ?? 0) / 1_000_000;
+            const estimateUsd = Number(row.estimate_micros ?? 0) / 1_000_000;
+            if (recordedCount > 0 && estimateCount === 0) {
+              result.set(row.subject_id, { kind: "provider-recorded", amountUsd: recordedUsd });
+            } else if (estimateCount > 0) {
+              result.set(row.subject_id, {
+                kind: "api-estimate",
+                amountUsd: recordedUsd + estimateUsd,
+              });
+            } else {
+              result.set(row.subject_id, { kind: "unavailable" });
+            }
+          }
+        } catch {
+          return result;
+        }
+        return result;
+      },
+      workerPendingRequests: (workerThreadId) => {
+        const items: Array<{
+          readonly requestKey: string;
+          readonly kind: "permission" | "question" | "escalation";
+          readonly summary: string;
+        }> = [];
+        // Passive, side-effect-free read of live turn requests only — never invokes
+        // listPendingForWindow or triggers second-opinion model calls.
+        for (const req of codeOperationRuntime?.passivePendingRequestsForThread?.(workerThreadId) ??
+          []) {
+          if (req.kind === "approval") {
+            items.push({
+              requestKey: `${THREAD_ROUTE.checkout}:${workerThreadId}:${String(req.approvalId)}`,
+              kind: "permission",
+              summary: req.summary.slice(0, 400),
+            });
+          } else {
+            items.push({
+              requestKey: `${THREAD_ROUTE.checkout}:${workerThreadId}:${req.requestId}`,
+              kind: "question",
+              summary: req.prompt.slice(0, 400),
+            });
+          }
+        }
+        const leadApproval = readThreadHarnessPendingApproval?.(workerThreadId);
+        if (leadApproval !== undefined) {
+          const text = leadApproval.summary.slice(0, 400);
+          items.push({
+            requestKey:
+              `${THREAD_ROUTE.checkout}:${workerThreadId}:lead-approval:${leadApproval.requestedAt}:${text}`.slice(
+                0,
+                256,
+              ),
+            kind: "permission",
+            summary: text,
+          });
+        }
+        return items;
+      },
       workerPullRequestHead: (workerThreadId) => {
         const worker = persistence.readThreadWithCheckout(decodeThreadId(workerThreadId));
         if (worker === undefined) return undefined;
@@ -4553,19 +4647,27 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           .listForThread(worker.id)
           .find((candidate) => (pr === undefined ? true : candidate.number === pr.number));
         if (link === undefined) return undefined;
-        const state: "open" | "draft" | "merged" | "closed" = pr?.state ?? "open";
-        const checkout = persistence.readCodeCheckout(worker.checkoutId);
-        const headSha =
-          checkout?.head.kind === "branch" || checkout?.head.kind === "detached"
-            ? checkout.head.oid
-            : undefined;
+        // Read remote PR head SHA and independently observed check revision from
+        // cached remote GitHub observations; never substitute local checkout HEAD.
+        const cachedRemote = projectPullRequestService.cachedPullRequestForTarget(
+          worker.projectId,
+          link.repositoryOwner,
+          link.repositoryName,
+          link.number,
+        );
+        const state: "open" | "draft" | "merged" | "closed" =
+          cachedRemote?.state ?? pr?.state ?? "open";
+        const checks = cachedRemote?.checks ?? pr?.checks;
         return {
-          repositoryOwner: link.repositoryOwner,
-          repositoryName: link.repositoryName,
-          number: link.number,
+          repositoryOwner: cachedRemote?.repositoryOwner ?? link.repositoryOwner,
+          repositoryName: cachedRemote?.repositoryName ?? link.repositoryName,
+          number: cachedRemote?.number ?? link.number,
           state,
-          ...(pr?.checks === undefined ? {} : { checks: pr.checks }),
-          ...(headSha === undefined ? {} : { headSha }),
+          ...(checks === undefined ? {} : { checks }),
+          ...(cachedRemote?.headSha === undefined ? {} : { headSha: cachedRemote.headSha }),
+          ...(cachedRemote?.checksHeadSha === undefined
+            ? {}
+            : { checksHeadSha: cachedRemote.checksHeadSha }),
         };
       },
       propose: (coordinatorThreadId, draft, workerOptions, assignmentId) => {

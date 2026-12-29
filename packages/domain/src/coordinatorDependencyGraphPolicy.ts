@@ -135,34 +135,40 @@ export function buildCoordinatorDependencyGraph(input: {
   readonly stagedStarts: ReadonlyArray<RecordedStagedStartGraphInput>;
   readonly proposals: ReadonlyArray<RecordedProposalGraphInput>;
 }): BuiltCoordinatorDependencyGraph {
-  // Map any threadId/proposalId/stagedStartId to its canonical stable assignmentId.
+  // Map any proposalId/stagedStartId/threadId to its durable canonical assignmentId.
+  // Proposals and staged starts own the durable assignmentId so transitioning from
+  // proposed -> queued -> dispatched worker keeps the exact same node identity
+  // (preventing selection jumps when an immediate proposal creates a new threadId).
   const canonicalId = new Map<string, string>();
-  const workerByThreadId = new Map<string, RecordedWorkerGraphInput>();
-  for (const worker of input.workers) {
-    workerByThreadId.set(String(worker.threadId), worker);
-    canonicalId.set(String(worker.threadId), worker.assignmentId);
-    canonicalId.set(worker.assignmentId, worker.assignmentId);
+  for (const proposal of input.proposals) {
+    const target = proposal.assignmentId;
+    canonicalId.set(proposal.proposalId, target);
+    canonicalId.set(proposal.assignmentId, target);
+    if (proposal.stagedStartId !== undefined) {
+      canonicalId.set(proposal.stagedStartId, target);
+    }
+    if (proposal.createdThreadId !== undefined) {
+      canonicalId.set(String(proposal.createdThreadId), target);
+    }
   }
   for (const staged of input.stagedStarts) {
     const target =
-      staged.workerThreadId !== undefined
-        ? (canonicalId.get(String(staged.workerThreadId)) ?? staged.assignmentId)
-        : staged.assignmentId;
+      canonicalId.get(staged.stagedStartId) ??
+      canonicalId.get(staged.assignmentId) ??
+      staged.assignmentId;
     canonicalId.set(staged.assignmentId, target);
     canonicalId.set(staged.stagedStartId, target);
     if (staged.workerThreadId !== undefined) {
       canonicalId.set(String(staged.workerThreadId), target);
     }
   }
-  for (const proposal of input.proposals) {
+  for (const worker of input.workers) {
     const target =
-      proposal.createdThreadId !== undefined
-        ? (canonicalId.get(String(proposal.createdThreadId)) ?? proposal.assignmentId)
-        : proposal.stagedStartId !== undefined
-          ? (canonicalId.get(proposal.stagedStartId) ?? proposal.assignmentId)
-          : proposal.assignmentId;
-    canonicalId.set(proposal.proposalId, target);
-    canonicalId.set(proposal.assignmentId, target);
+      canonicalId.get(String(worker.threadId)) ??
+      canonicalId.get(worker.assignmentId) ??
+      worker.assignmentId;
+    canonicalId.set(String(worker.threadId), target);
+    canonicalId.set(worker.assignmentId, target);
   }
 
   const resolveId = (raw: string): string => canonicalId.get(raw) ?? raw;
@@ -525,11 +531,15 @@ export function redactCoordinatorGraphForViewer(
   canViewProject: (projectId: ProjectId) => boolean,
 ): CoordinatorWorkspaceGraphSnapshot {
   const allowedNodeIds = new Set<string>();
+  const restrictedWorkerIds = new Set<string>();
   const nodes = snapshot.nodes.map((node): CoordinatorDependencyNode => {
     if (canViewProject(node.destination.projectId)) {
       allowedNodeIds.add(node.assignmentId);
+      if (node.threadId !== undefined) allowedNodeIds.add(String(node.threadId));
       return node;
     }
+    restrictedWorkerIds.add(node.assignmentId);
+    if (node.threadId !== undefined) restrictedWorkerIds.add(String(node.threadId));
     const waitingReason: CoordinatorWaitingReason | undefined =
       node.waitingReason === undefined
         ? undefined
@@ -570,12 +580,26 @@ export function redactCoordinatorGraphForViewer(
   const fallbackReviews = snapshot.fallbackReviews.filter((review) =>
     canViewProject(review.projectId),
   );
-  const doneWhen = snapshot.doneWhen.filter(
-    (condition) =>
-      condition.workerThreadId === undefined ||
-      allowedNodeIds.has(String(condition.workerThreadId)) ||
-      canViewProject(snapshot.projectId),
-  );
+  const homeVisible = canViewProject(snapshot.projectId);
+  const doneWhen = !homeVisible
+    ? []
+    : snapshot.doneWhen.filter((condition) => {
+        if (
+          condition.workerThreadId !== undefined &&
+          restrictedWorkerIds.has(String(condition.workerThreadId))
+        ) {
+          return false;
+        }
+        if (condition.kind === "thread-done") {
+          const referencedId = condition.itemKey.startsWith("thread-done:")
+            ? condition.itemKey.slice("thread-done:".length)
+            : undefined;
+          if (referencedId !== undefined && restrictedWorkerIds.has(referencedId)) {
+            return false;
+          }
+        }
+        return true;
+      });
   return {
     ...snapshot,
     nodes,

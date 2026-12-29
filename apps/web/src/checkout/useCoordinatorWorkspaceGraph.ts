@@ -5,6 +5,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const GRAPH_POLL_MS = 4_000;
 
+function isAuthorizationFailure(caught: unknown): boolean {
+  if (caught === null || typeof caught !== "object") return false;
+  if ("failure" in caught && typeof caught.failure === "object" && caught.failure !== null) {
+    const category = "category" in caught.failure ? caught.failure.category : undefined;
+    if (category === "unauthorized") return true;
+  }
+  if ("category" in caught && caught.category === "unauthorized") return true;
+  if ("status" in caught && (caught.status === 401 || caught.status === 403)) return true;
+  if ("statusCode" in caught && (caught.statusCode === 401 || caught.statusCode === 403)) {
+    return true;
+  }
+  if (caught instanceof Error) {
+    return /\b(401|403|unauthorized|not authorized|forbidden|revoked)\b/i.test(caught.message);
+  }
+  return false;
+}
+
 export interface CoordinatorWorkspaceGraphState {
   readonly supported: boolean;
   readonly loading: boolean;
@@ -44,8 +61,13 @@ export function useCoordinatorWorkspaceGraph(input: {
   }, []);
 
   useEffect(() => {
+    // Advance epoch immediately on coordinator, enabled, or revision change so
+    // any stale in-flight response from a prior epoch is always discarded.
+    const effectEpoch = ++requestCounter.current;
     if (!enabled || !supported || reader === undefined || coordinatorThreadId === undefined) {
-      return undefined;
+      return () => {
+        requestCounter.current += 1;
+      };
     }
     const threadKey = String(coordinatorThreadId);
     let disposed = false;
@@ -55,7 +77,7 @@ export function useCoordinatorWorkspaceGraph(input: {
       activeController?.abort();
       const controller = new AbortController();
       activeController = controller;
-      const sequence = ++requestCounter.current;
+      const sequence = initial ? effectEpoch : ++requestCounter.current;
       if (initial) {
         setState((current) => ({
           ...(current.forId === threadKey ? current : { stale: false }),
@@ -65,7 +87,7 @@ export function useCoordinatorWorkspaceGraph(input: {
       }
       try {
         const next = await reader(coordinatorThreadId, controller.signal);
-        if (disposed || sequence !== requestCounter.current) return;
+        if (disposed || controller.signal.aborted || sequence !== requestCounter.current) return;
         setState({
           forId: threadKey,
           loading: false,
@@ -78,8 +100,11 @@ export function useCoordinatorWorkspaceGraph(input: {
           caught instanceof Error && caught.message.length > 0
             ? caught.message
             : "Could not refresh live worker status from this computer.";
+        const authFailure = isAuthorizationFailure(caught);
         setState((current) => ({
-          ...(current.forId === threadKey && current.snapshot !== undefined
+          // Immediately clear cached graph snapshot on authorization failure
+          // (401/403/revocation) so restricted data is never kept visible.
+          ...(!authFailure && current.forId === threadKey && current.snapshot !== undefined
             ? { snapshot: current.snapshot }
             : {}),
           forId: threadKey,
@@ -99,6 +124,7 @@ export function useCoordinatorWorkspaceGraph(input: {
         : undefined;
     return () => {
       disposed = true;
+      requestCounter.current += 1;
       activeController?.abort();
       if (interval !== undefined) window.clearInterval(interval);
     };

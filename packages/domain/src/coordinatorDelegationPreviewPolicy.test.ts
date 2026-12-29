@@ -247,4 +247,36 @@ describe("coordinatorDelegationPreviewPolicy", () => {
     expect(alreadyRunning.eligible).toBe(false);
     if (!alreadyRunning.eligible) expect(alreadyRunning.reason).toBe("already-running");
   });
+
+  it("enforces live coordinator Strict over stored proposal strict flag and allows fixed Full access on an Ask-first coordinator", () => {
+    // Proposal saved while Strict was off (`strict: false`) must be refused once
+    // live host Strict is on for a marked coordinator without fixedWorkerLevel.
+    const refusedUnderLiveStrict = validateCoordinatorProposalConfig({
+      task: "feature",
+      executionPolicy: "full-access",
+      strict: false,
+      coordinatorStrict: true,
+      coordinatorLevel: "full-access",
+      coordinatorMarked: true,
+      originalProposedLevel: "full-access",
+    });
+    expect(refusedUnderLiveStrict.valid).toBe(false);
+    if (!refusedUnderLiveStrict.valid) {
+      expect(refusedUnderLiveStrict.reason).toBe("incompatible-access");
+    }
+
+    // Legitimate fixed Full access on an Ask-first (`approval-gated`) coordinator
+    // is allowed even when marked, per coordinator-threads.md.
+    const allowedFixedFullAccess = validateCoordinatorProposalConfig({
+      task: "feature",
+      executionPolicy: "full-access",
+      strict: true,
+      coordinatorStrict: true,
+      coordinatorLevel: "approval-gated",
+      coordinatorMarked: true,
+      fixedWorkerLevel: "full-access",
+      originalProposedLevel: "full-access",
+    });
+    expect(allowedFixedFullAccess).toEqual({ valid: true });
+  });
 });

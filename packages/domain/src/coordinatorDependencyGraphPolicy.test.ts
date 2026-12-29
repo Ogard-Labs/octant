@@ -396,4 +396,138 @@ describe("coordinatorDependencyGraphPolicy", () => {
     expect(evaluated.unmet[0]).toMatch(/older revision|stale/i);
     expect(evaluated.unmet[1]).toMatch(/not settled/i);
   });
+
+  it("keeps stable canonical proposal assignmentId when an immediately approved proposal dispatches to a distinct worker threadId", () => {
+    const proposalId = "50000000-0000-4000-8000-000000000088";
+    const dispatchedWorkerId = "10000000-0000-4000-8000-000000000099" as ThreadId;
+
+    const beforeApproval = buildCoordinatorDependencyGraph({
+      workers: [],
+      stagedStarts: [],
+      proposals: [
+        {
+          proposalId,
+          assignmentId: proposalId,
+          title: "Update site",
+          status: "pending",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          proposedAt: NOW,
+        },
+      ],
+    });
+    expect(beforeApproval.nodes).toHaveLength(1);
+    expect(beforeApproval.nodes[0]?.assignmentId).toBe(proposalId);
+
+    const afterImmediateApproval = buildCoordinatorDependencyGraph({
+      workers: [
+        {
+          assignmentId: String(dispatchedWorkerId),
+          threadId: dispatchedWorkerId,
+          title: "Update site",
+          status: "working",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          createdAt: NOW,
+        },
+      ],
+      stagedStarts: [],
+      proposals: [
+        {
+          proposalId,
+          assignmentId: proposalId,
+          title: "Update site",
+          status: "confirmed",
+          createdThreadId: dispatchedWorkerId,
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          proposedAt: NOW,
+        },
+      ],
+    });
+    expect(afterImmediateApproval.nodes).toHaveLength(1);
+    expect(afterImmediateApproval.nodes[0]?.assignmentId).toBe(proposalId);
+    expect(afterImmediateApproval.nodes[0]?.kind).toBe("worker");
+    expect(afterImmediateApproval.nodes[0]?.threadId).toBe(dispatchedWorkerId);
+    expect(afterImmediateApproval.nodes[0]?.proposalId).toBe(proposalId);
+  });
+
+  it("omits restricted worker titles, summaries, and details from Done when completion evidence even when the home Project is visible", () => {
+    const redacted = redactCoordinatorGraphForViewer(
+      {
+        coordinatorThreadId: COORD_ID,
+        projectId: PROJECT_A,
+        startingMode: "propose-for-approval",
+        observedAt: NOW,
+        earlierSpend: {
+          reportedWorkerCount: 0,
+          apiEquivalentWorkerCount: 0,
+          unpricedWorkerCount: 0,
+          currency: "USD",
+        },
+        nodes: [
+          {
+            assignmentId: String(BUILD_ID),
+            kind: "worker",
+            status: "working",
+            title: "Public build",
+            threadId: BUILD_ID,
+            destination: { projectId: PROJECT_A, projectName: "Release 2.0" },
+          },
+          {
+            assignmentId: String(SITE_ID),
+            kind: "worker",
+            status: "needs-you",
+            title: "Secret payroll migration",
+            summary: "Rotate private billing keys.",
+            threadId: SITE_ID,
+            destination: { projectId: PROJECT_RESTRICTED, projectName: "Secret Payroll" },
+          },
+        ],
+        edges: [],
+        fallbackReviews: [],
+        doneWhen: [
+          {
+            itemKey: `thread-done:${String(BUILD_ID)}`,
+            kind: "thread-done",
+            label: "Public build",
+            met: false,
+            statusReason: "Not settled yet.",
+            workerThreadId: BUILD_ID,
+            settled: false,
+          },
+          {
+            itemKey: `thread-done:${String(SITE_ID)}`,
+            kind: "thread-done",
+            label: "Secret payroll migration",
+            met: false,
+            statusReason: "Waiting on request (Approve secret payroll key export) before settling.",
+            workerThreadId: SITE_ID,
+            pendingRequestKey: `code:${String(SITE_ID)}:req-secret`,
+            settled: false,
+          },
+          {
+            itemKey: "pull-request-checks-green:secret-org/payroll#99",
+            kind: "pull-request-checks-green",
+            label: "Required checks on secret-org/payroll#99",
+            met: false,
+            statusReason: "Required checks are pending on the current revision.",
+            workerThreadId: SITE_ID,
+            repositoryOwner: "secret-org",
+            repositoryName: "payroll",
+            pullRequestNumber: 99,
+          },
+        ],
+        automaticRecords: [],
+      },
+      (projectId) => String(projectId) === String(PROJECT_A),
+    );
+
+    expect(redacted.doneWhen).toHaveLength(1);
+    expect(redacted.doneWhen[0]?.workerThreadId).toBe(BUILD_ID);
+    const serialized = JSON.stringify(redacted.doneWhen);
+    expect(serialized).not.toContain("Secret payroll");
+    expect(serialized).not.toContain("payroll");
+    expect(serialized).not.toContain("req-secret");
+  });
 });

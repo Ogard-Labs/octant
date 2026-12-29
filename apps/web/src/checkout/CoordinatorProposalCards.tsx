@@ -83,7 +83,7 @@ export function CoordinatorProposalCards(
       }
     }
     for (const node of graph.snapshot?.nodes ?? []) {
-      if (node.status === "settled" || node.status === "finished" || node.status === "in-review") {
+      if (node.status === "settled") {
         ids.add(node.assignmentId);
         if (node.threadId !== undefined) ids.add(String(node.threadId));
         if (node.proposalId !== undefined) ids.add(node.proposalId);
@@ -98,8 +98,7 @@ export function CoordinatorProposalCards(
       String(entry.proposal.plannerThreadId) === String(props.coordinatorThreadId),
   );
   const hasAutomaticOrFallback =
-    (graph.snapshot?.startingMode === "start-without-asking" &&
-      (graph.snapshot.automaticRecords.length ?? 0) > 0) ||
+    (graph.snapshot?.automaticRecords.length ?? 0) > 0 ||
     (graph.snapshot?.fallbackReviews.length ?? 0) > 0;
   if (!planner.supported && !hasAutomaticOrFallback) return null;
   const batchNotStarted =

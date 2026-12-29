@@ -21,7 +21,10 @@ import {
   type CoordinatorWorkerRow,
   type CoordinatorWorkerState,
 } from "./coordinatorWorkerPanel";
-import { useCoordinatorWorkersPanelState } from "./coordinatorWorkersPanelStore";
+import {
+  useCoordinatorWorkersPanelState,
+  type CoordinatorConversationTargetInput,
+} from "./coordinatorWorkersPanelStore";
 import type { CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
 import { useCoordinatorWorkspaceGraph } from "./useCoordinatorWorkspaceGraph";
 
@@ -110,11 +113,13 @@ function WorkerRow(props: {
   readonly row: CoordinatorWorkerRow;
   readonly headingId: string;
   readonly now: number;
+  readonly waitingReason?: string | undefined;
   readonly onOpen: (threadId: string) => void;
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
 }) {
   const { row } = props;
   const select = props.onSelectPullRequest;
+  const waitingReason = row.waitingReason ?? props.waitingReason;
   return (
     <li className="coordinator-workers-panel__row" data-state={row.state}>
       <OctantButton
@@ -135,6 +140,11 @@ function WorkerRow(props: {
             {row.progress.count}
             <span className="sr-only"> tasks done</span>
             {` · ${row.progress.step}`}
+          </span>
+        )}
+        {waitingReason === undefined ? null : (
+          <span className="coordinator-workers-panel__waiting" title={waitingReason}>
+            {waitingReason}
           </span>
         )}
         <span className="coordinator-workers-panel__facts">
@@ -175,6 +185,7 @@ function Section(props: {
   readonly state: CoordinatorWorkerState;
   readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
   readonly now: number;
+  readonly waitingByThreadId?: ReadonlyMap<string, string> | undefined;
   readonly onOpen: (threadId: string) => void;
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
 }) {
@@ -199,6 +210,7 @@ function Section(props: {
               onOpen={props.onOpen}
               onSelectPullRequest={props.onSelectPullRequest}
               row={row}
+              waitingReason={props.waitingByThreadId?.get(row.threadId)}
             />
           ))}
         </ul>
@@ -224,6 +236,7 @@ export interface CoordinatorGraphContext {
   readonly pendingRequestSource?: CoordinatorWorkerRequestSource;
   readonly onInspectPartialEdits?: (threadId: ThreadId) => void;
   readonly onFollowUpWorker?: (threadId: ThreadId, prompt: string) => Promise<void>;
+  readonly onNavigateToTarget?: (target: CoordinatorConversationTargetInput) => void;
 }
 
 export default function CoordinatorWorkersPanel(props: {
@@ -236,17 +249,65 @@ export default function CoordinatorWorkersPanel(props: {
   readonly branchPreview?: CoordinatorBranchPreviewContext;
   readonly graphContext?: CoordinatorGraphContext;
 }) {
-  const { state, setOpen, setView, setFullPane, selectNode } = useCoordinatorWorkersPanelState(
-    props.coordinatorThreadId,
-  );
+  const { state, setOpen, setView, setFullPane, selectNode, navigateToTarget } =
+    useCoordinatorWorkersPanelState(props.coordinatorThreadId);
   const [branchDialogOpen, setBranchDialogOpen] = useState(false);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const now = props.now ?? Date.now();
+  const hasGraph = props.graphContext !== undefined;
+  const activeView = hasGraph ? state.view : "list";
   const graph = useCoordinatorWorkspaceGraph({
     client: props.graphContext?.client,
     coordinatorThreadId: props.graphContext?.coordinatorThreadId,
-    enabled: state.view === "graph" && props.graphContext !== undefined,
+    enabled: hasGraph,
   });
+  const { waitingByThreadId, pendingWaitingNodes } = useMemo(() => {
+    const map = new Map<string, string>();
+    const pendingNodes: Array<{
+      readonly assignmentId: string;
+      readonly title: string;
+      readonly waitingReason: string;
+      readonly modelLabel?: string;
+    }> = [];
+    const nodes = graph.snapshot?.nodes;
+    if (nodes === undefined) return { waitingByThreadId: map, pendingWaitingNodes: pendingNodes };
+    const titles = new Map<string, string>();
+    for (const node of nodes) {
+      titles.set(node.assignmentId, node.title);
+      if (node.threadId !== undefined) titles.set(String(node.threadId), node.title);
+      if (node.proposalId !== undefined) titles.set(node.proposalId, node.title);
+    }
+    const formatReason = (node: (typeof nodes)[number]): string | undefined => {
+      const reason = node.waitingReason;
+      if (reason === undefined) return undefined;
+      const names = (reason.prerequisiteIds ?? []).map((id) => titles.get(id) ?? id);
+      if (reason.kind === "missing-prerequisites" && names.length > 0) {
+        return `Waiting on prerequisites: ${names.join(", ")}`;
+      }
+      if (reason.kind === "prerequisite-failed" && names.length > 0) {
+        return `Blocked by failed prerequisite: ${names.join(", ")}`;
+      }
+      if (reason.kind === "prerequisite-archived" && names.length > 0) {
+        return `Blocked by archived prerequisite: ${names.join(", ")}`;
+      }
+      return reason.message;
+    };
+    for (const node of nodes) {
+      const text = formatReason(node);
+      if (text === undefined) continue;
+      if (node.threadId !== undefined) {
+        map.set(String(node.threadId), text);
+      } else if (node.status === "queued" || node.status === "blocked") {
+        pendingNodes.push({
+          assignmentId: node.assignmentId,
+          title: node.title,
+          waitingReason: text,
+          ...(node.modelName === undefined ? {} : { modelLabel: node.modelName }),
+        });
+      }
+    }
+    return { waitingByThreadId: map, pendingWaitingNodes: pendingNodes };
+  }, [graph.snapshot]);
   const combinableCount = props.source.rows.filter(
     (row) => row.state === "in-review" || row.state === "settled",
   ).length;
@@ -258,57 +319,68 @@ export default function CoordinatorWorkersPanel(props: {
   const canOpenInlinePreview =
     props.branchPreview !== undefined && previewFn !== undefined && branchChoices.length >= 2;
   const showPreviewButton =
-    state.view === "list" &&
+    activeView === "list" &&
     (canOpenInlinePreview || (props.onPreviewBranches !== undefined && combinableCount >= 2));
   return (
     <aside
       aria-label={`Workers of ${props.coordinatorTitle}`}
       className="coordinator-workers-panel"
-      data-full-pane={state.fullPane ? "true" : undefined}
-      data-view={state.view}
+      data-full-pane={hasGraph && state.fullPane ? "true" : undefined}
+      data-view={activeView}
     >
       <header className="coordinator-workers-panel__header">
-        <div className="coordinator-workers-panel__heading-group">
-          {state.fullPane ? (
-            <OctantButton
-              onClick={() => setFullPane(false)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              <ArrowLeft aria-hidden="true" size={16} />
-              Back to conversation
-            </OctantButton>
-          ) : null}
-          <h2>Workers</h2>
-        </div>
-        <div className="coordinator-workers-panel__header-actions">
-          <OctantToggleGroup
-            aria-label="Workers view"
-            onValueChange={(values) => {
-              const next = values[0];
-              if (next === "list" || next === "graph") setView(next);
-            }}
-            value={[state.view]}
-          >
-            <OctantToggleGroupItem aria-label="List" value="list">
-              <List aria-hidden="true" size={16} />
-              List
-            </OctantToggleGroupItem>
-            <OctantToggleGroupItem aria-label="Graph" value="graph">
-              <Network aria-hidden="true" size={16} />
-              Graph
-            </OctantToggleGroupItem>
-          </OctantToggleGroup>
-          {state.view === "graph" && !state.fullPane ? (
-            <OctantIconButton label="Open Graph full pane" onClick={() => setFullPane(true)}>
-              <Maximize2 aria-hidden="true" size={16} />
+        {hasGraph ? (
+          <>
+            <div className="coordinator-workers-panel__heading-group">
+              {state.fullPane ? (
+                <OctantButton
+                  onClick={() => setFullPane(false)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <ArrowLeft aria-hidden="true" size={16} />
+                  Back to conversation
+                </OctantButton>
+              ) : null}
+              <h2>Workers</h2>
+            </div>
+            <div className="coordinator-workers-panel__header-actions">
+              <OctantToggleGroup
+                aria-label="Workers view"
+                onValueChange={(values) => {
+                  const next = values[0];
+                  if (next === "list" || next === "graph") setView(next);
+                }}
+                value={[activeView]}
+              >
+                <OctantToggleGroupItem aria-label="List" value="list">
+                  <List aria-hidden="true" size={16} />
+                  List
+                </OctantToggleGroupItem>
+                <OctantToggleGroupItem aria-label="Graph" value="graph">
+                  <Network aria-hidden="true" size={16} />
+                  Graph
+                </OctantToggleGroupItem>
+              </OctantToggleGroup>
+              {activeView === "graph" && !state.fullPane ? (
+                <OctantIconButton label="Open Graph full pane" onClick={() => setFullPane(true)}>
+                  <Maximize2 aria-hidden="true" size={16} />
+                </OctantIconButton>
+              ) : null}
+              <OctantIconButton label="Close Workers" onClick={() => setOpen(false)}>
+                <X aria-hidden="true" size={16} />
+              </OctantIconButton>
+            </div>
+          </>
+        ) : (
+          <>
+            <h2>Workers</h2>
+            <OctantIconButton label="Close Workers" onClick={() => setOpen(false)}>
+              <X aria-hidden="true" size={16} />
             </OctantIconButton>
-          ) : null}
-          <OctantIconButton label="Close Workers" onClick={() => setOpen(false)}>
-            <X aria-hidden="true" size={16} />
-          </OctantIconButton>
-        </div>
+          </>
+        )}
       </header>
       {showPreviewButton ? (
         <OctantButton
@@ -378,7 +450,7 @@ export default function CoordinatorWorkersPanel(props: {
           />
         </Suspense>
       ) : null}
-      {state.view === "graph" ? (
+      {activeView === "graph" ? (
         <CoordinatorDependencyGraph
           {...(props.graphContext?.client === undefined
             ? {}
@@ -393,9 +465,9 @@ export default function CoordinatorWorkersPanel(props: {
           {...(props.graphContext?.onInspectPartialEdits === undefined
             ? {}
             : { onInspectPartialEdits: props.graphContext.onInspectPartialEdits })}
-          onOpenPlanOrProposal={() => {
-            setFullPane(false);
-            setOpen(false);
+          onOpenPlanOrProposal={(target) => {
+            navigateToTarget(target);
+            props.graphContext?.onNavigateToTarget?.(target);
           }}
           onOpenWorker={props.source.onOpenWorker}
           onRefresh={graph.refresh}
@@ -413,10 +485,50 @@ export default function CoordinatorWorkersPanel(props: {
         />
       ) : (
         <>
-          {props.source.rows.length === 0 ? (
+          {props.source.rows.length === 0 && pendingWaitingNodes.length === 0 ? (
             <p className="coordinator-workers-panel__empty">
               No workers yet. Ask the coordinator to start some.
             </p>
+          ) : null}
+          {pendingWaitingNodes.length > 0 ? (
+            <section aria-label="Queued and waiting" className="coordinator-workers-panel__section">
+              <h3>{`Queued · ${String(pendingWaitingNodes.length)}`}</h3>
+              <ul>
+                {pendingWaitingNodes.map((node) => (
+                  <li className="coordinator-workers-panel__row" key={node.assignmentId}>
+                    <OctantButton
+                      className="coordinator-workers-panel__open"
+                      onClick={() => {
+                        selectNode(node.assignmentId);
+                        setView("graph");
+                      }}
+                      type="button"
+                      variant="bare"
+                    >
+                      <span className="coordinator-workers-panel__title" title={node.title}>
+                        {node.title}
+                      </span>
+                      <span
+                        className="coordinator-workers-panel__waiting"
+                        title={node.waitingReason}
+                      >
+                        {node.waitingReason}
+                      </span>
+                      {node.modelLabel === undefined ? null : (
+                        <span className="coordinator-workers-panel__facts">
+                          <span
+                            className="coordinator-workers-panel__model"
+                            title={node.modelLabel}
+                          >
+                            {node.modelLabel}
+                          </span>
+                        </span>
+                      )}
+                    </OctantButton>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ) : null}
           {COORDINATOR_WORKER_SECTION_ORDER.map((sectionState) => (
             <Section
@@ -426,6 +538,7 @@ export default function CoordinatorWorkersPanel(props: {
               onSelectPullRequest={props.onSelectPullRequest}
               rows={props.source.rows.filter((row) => row.state === sectionState)}
               state={sectionState}
+              waitingByThreadId={waitingByThreadId}
             />
           ))}
         </>

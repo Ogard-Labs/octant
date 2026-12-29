@@ -34,12 +34,13 @@ import {
   WORKER_ROLE_NAMES,
   type PickerGroup,
 } from "@octant/domain";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { coordinatorChoiceNote } from "../agents/coordinatorWorkers";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
+import { useCoordinatorConversationNavigation } from "./coordinatorWorkersPanelStore";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
 
 const STRICT_READ_ONLY_VALUE = "strict-read-only";
@@ -170,17 +171,20 @@ function accessSelectOptions(input: {
     { id: "approval-gated", label: accessLevelName("approval-gated") },
   ];
   const canAcceptEdits =
-    input.coordinatorLevel !== "plan" &&
-    input.coordinatorLevel !== "approval-gated" &&
-    input.originalProposedLevel !== "plan" &&
-    input.originalProposedLevel !== "approval-gated" &&
-    input.projectAccessLimit !== "ask-first";
+    input.fixedWorkerLevel === "auto-accept-edits" ||
+    input.fixedWorkerLevel === "full-access" ||
+    (input.coordinatorLevel !== "plan" &&
+      input.coordinatorLevel !== "approval-gated" &&
+      input.originalProposedLevel !== "plan" &&
+      input.originalProposedLevel !== "approval-gated" &&
+      input.projectAccessLimit !== "ask-first");
   if (canAcceptEdits) {
     options.push({ id: "auto-accept-edits", label: accessLevelName("auto-accept-edits") });
   }
   const canFullAccess =
-    input.coordinatorLevel === "full-access" &&
-    input.originalProposedLevel === "full-access" &&
+    (input.fixedWorkerLevel === "full-access" ||
+      (input.coordinatorLevel === "full-access" &&
+        input.originalProposedLevel === "full-access")) &&
     input.projectAccessLimit === undefined;
   if (canFullAccess) {
     options.push({ id: "full-access", label: accessLevelName("full-access") });
@@ -197,7 +201,7 @@ function accessSelectOptions(input: {
 function isSettledNodeStatus(
   status: CoordinatorWorkspaceGraphSnapshot["nodes"][number]["status"],
 ): boolean {
-  return status === "settled" || status === "finished" || status === "in-review";
+  return status === "settled";
 }
 
 export interface CoordinatorDelegationPreviewProps {
@@ -242,6 +246,10 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
   const [draftIssues, setDraftIssues] = useState<Readonly<Record<string, LocalDraftIssue>>>({});
   const [fallbackBusyId, setFallbackBusyId] = useState<string>();
   const [fallbackNotice, setFallbackNotice] = useState<string>();
+  const [forcedOpen, setForcedOpen] = useState(false);
+  const stackRef = useRef<HTMLDivElement>(null);
+  const lastNavigationNonce = useRef(0);
+  const navigation = useCoordinatorConversationNavigation(String(props.coordinatorThreadId));
 
   const catalog = useMemo(
     () => collectModelCatalog(props.providerGroups ?? []),
@@ -276,6 +284,8 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
           settled.add(node.assignmentId);
           if (node.threadId !== undefined) settled.add(String(node.threadId));
           if (node.proposalId !== undefined) settled.add(node.proposalId);
+          completed += 1;
+        } else if (node.status === "finished") {
           completed += 1;
         }
       }
@@ -403,9 +413,47 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
   );
 
   const automaticRecords: ReadonlyArray<CoordinatorAutomaticRoutingRecord> =
-    graphSnapshot?.startingMode === "start-without-asking" ? graphSnapshot.automaticRecords : [];
+    graphSnapshot?.automaticRecords ?? [];
   const fallbackReviews: ReadonlyArray<CoordinatorFallbackReview> =
     graphSnapshot?.fallbackReviews ?? [];
+
+  useEffect(() => {
+    const target = navigation.target;
+    if (target === undefined || target.nonce === lastNavigationNonce.current) return;
+    lastNavigationNonce.current = target.nonce;
+    if (target.kind === "plan" || target.kind === "proposal") {
+      setForcedOpen(true);
+    }
+    const root = stackRef.current;
+    if (root === null) {
+      navigation.clear();
+      return;
+    }
+    const focusTarget = () => {
+      if (target.kind === "plan" || target.kind === "proposal") {
+        const details = root.querySelector<HTMLDetailsElement>(
+          'section[aria-label="Delegation preview"] details',
+        );
+        if (details !== null) details.open = true;
+      }
+      let el: HTMLElement | null = null;
+      if (target.kind === "proposal" && target.proposalId !== undefined) {
+        el = root.querySelector<HTMLElement>(`[data-proposal-id="${target.proposalId}"]`);
+      } else if (target.kind === "fallback") {
+        el =
+          root.querySelector<HTMLElement>(`[data-fallback-id="${target.fallbackId}"]`) ??
+          root.querySelector<HTMLElement>('section[aria-label="Replacement model review"]');
+      } else {
+        el = root.querySelector<HTMLElement>('section[aria-label="Delegation preview"]');
+      }
+      if (el !== null) {
+        el.scrollIntoView?.({ block: "nearest" });
+        el.focus?.({ preventScroll: true });
+      }
+      navigation.clear();
+    };
+    focusTarget();
+  }, [navigation]);
 
   if (proposals.length === 0 && automaticRecords.length === 0 && fallbackReviews.length === 0) {
     return null;
@@ -691,16 +739,17 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
   }
 
   return (
-    <div className="delegation-preview-stack">
+    <div className="delegation-preview-stack" ref={stackRef}>
       {proposals.length > 0 ? (
         <section
           aria-label="Delegation preview"
           className="delegation-preview"
           data-held={anyHeld ? "true" : undefined}
+          tabIndex={-1}
         >
           <OctantCollapsible
             open={
-              props.defaultOpen === true || anyHeld || planSummary.blockedCount > 0
+              props.defaultOpen === true || forcedOpen || anyHeld || planSummary.blockedCount > 0
                 ? true
                 : undefined
             }
@@ -825,7 +874,9 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                       className="delegation-preview__row"
                       data-blocked={item.blockedReason !== undefined ? "true" : undefined}
                       data-held={isHeld ? "true" : undefined}
+                      data-proposal-id={item.id}
                       key={item.id}
+                      tabIndex={-1}
                     >
                       <div className="delegation-preview__row-head">
                         <span className="delegation-preview__row-title">
@@ -1072,7 +1123,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       ) : null}
 
       {fallbackReviews.length > 0 ? (
-        <section aria-label="Replacement model review" className="delegation-preview">
+        <section aria-label="Replacement model review" className="delegation-preview" tabIndex={-1}>
           <div className="delegation-preview__body">
             <p className="delegation-preview__section-label">First-turn replacement model review</p>
             {fallbackNotice === undefined ? null : (
@@ -1084,7 +1135,12 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
               {fallbackReviews.map((review) => {
                 const busy = fallbackBusyId === review.fallbackId;
                 return (
-                  <li className="delegation-preview__row" key={review.fallbackId}>
+                  <li
+                    className="delegation-preview__row"
+                    data-fallback-id={review.fallbackId}
+                    key={review.fallbackId}
+                    tabIndex={-1}
+                  >
                     <div className="delegation-preview__row-head">
                       <span className="delegation-preview__row-title">{review.workerTitle}</span>
                       <span className="delegation-preview__row-state">

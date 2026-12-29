@@ -11,6 +11,7 @@ import {
 } from "./checkoutThreads";
 import {
   CoordinatorWorkerChoice,
+  CoordinatorWorkerRoleName,
   CoordinatorWorkerSize,
   CoordinatorWorkerTask,
   MAX_COORDINATOR_START_AFTER,
@@ -124,6 +125,12 @@ const CodePlannerProposalFields = {
       reviewedProviderKind: Schema.optional(
         Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
       ),
+      /** Original sibling worker reference being reviewed, preserved through queued dispatch. */
+      reviews: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(160))),
+      /** Explicit role override name if the coordinator supplied one with `why`. */
+      role: Schema.optional(CoordinatorWorkerRoleName),
+      /** Risk flag recorded at start proposal time (e.g. high-risk review). */
+      risk: Schema.optional(Schema.Literal("high")),
       /**
        * The review flow the coordinator named, by the name Settings holds for
        * it. An approved proposal starts the worker with it. The card does not

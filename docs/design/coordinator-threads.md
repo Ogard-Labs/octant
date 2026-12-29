@@ -428,9 +428,13 @@ request clears both. A restart forgets them.
   meanwhile is left alone, and the model they chose is not marked down for
   the earlier failure. The host knows a turn failed before any output only when the
   provider recorded a session for it; a turn whose provider never got that far
-  is left as it is, and the coordinator hears of it as a state notice. A next
-  model that would ask a person first, or none at all, leaves the worker too.
-  The prompt is kept in memory for up to 15 minutes for this, never journaled.
+  is left as it is, and the coordinator hears of it as a state notice. When the
+  next eligible replacement model sits in a role with **Ask before using**, the
+  host does not move the worker automatically; instead it creates a versioned
+  [first-turn fallback review](#delegation-preview) with the same 15-minute
+  in-memory prompt lifetime, expiring the pending offer after 15 minutes. When
+  no eligible model remains, the worker stays as it is. The prompt is kept in
+  memory for up to 15 minutes for this, never journaled.
 - **Ask before using.** A start whose role has **Ask before using** becomes a
   proposal through the proposal path below, even under Start without asking,
   and a retry that climbs into such a role asks too; a named model asks when a
@@ -1264,10 +1268,18 @@ first-turn replacement model requires consent.
   next eligible replacement model requires approval, the host creates a
   versioned fallback review (`POST /api/code/coordinator/fallback/commands`)
   showing the affected worker, unavailable model, proposed replacement,
-  possible cost, and reason for consent. The host revalidates eligibility on
-  approval and suppresses duplicate approvals or retries once a fallback is
-  already running. A failed turn that already produced edits routes to worker
-  recovery in **Workers -> Graph** instead.
+  possible cost, and reason for consent. Each pending offer shares the
+  15-minute in-memory prompt lifetime and expires (`superseded`) after 15
+  minutes so stale offers cannot start later. On approval, the host atomically
+  reserves the decision before moving the worker (so concurrent approve and
+  decline never both succeed), revalidates live role membership, model
+  availability, and active non-Done coordinator and worker eligibility, and
+  suppresses duplicate approvals or retries once a fallback is already running.
+  If moving the worker to the replacement model succeeds while starting the
+  replacement turn is temporarily refused (for example by turn admission or a
+  spend ceiling), the host preserves recoverable post-move state so retrying
+  the approval starts the turn cleanly once ready. A failed turn that already
+  produced edits routes to worker recovery in **Workers -> Graph** instead.
 
 ## Live worker dependency graph
 

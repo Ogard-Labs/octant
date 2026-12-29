@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { MAX_CHECKOUT_THREAD_TITLE_LENGTH } from "./checkoutThreads";
 import {
   CoordinatorStartingChoice,
   CoordinatorWorkerChoice,
@@ -121,7 +122,7 @@ export const CoordinatorFallbackReview = Schema.Struct({
   coordinatorThreadId: ThreadId,
   projectId: ProjectId,
   workerThreadId: ThreadId,
-  workerTitle: BoundedText(160),
+  workerTitle: BoundedText(MAX_CHECKOUT_THREAD_TITLE_LENGTH),
   failedOperationId: BoundedText(128),
   failedProviderInstanceId: ProviderInstanceId,
   failedModelId: ProviderModelId,
@@ -197,9 +198,10 @@ export type CoordinatorFallbackOutcome = typeof CoordinatorFallbackOutcome.Type;
  * starting choices, shown without pausing work or allowing retroactive edits.
  */
 export const CoordinatorAutomaticRoutingRecord = Schema.Struct({
+  dispatchMode: Schema.optional(Schema.Literal("automatic")),
   assignmentId: BoundedText(128),
   workerThreadId: ThreadId,
-  title: BoundedText(160),
+  title: BoundedText(MAX_CHECKOUT_THREAD_TITLE_LENGTH),
   destinationProjectId: ProjectId,
   destinationProjectName: BoundedText(160),
   restricted: Schema.optional(Schema.Literal(true)),
@@ -298,7 +300,7 @@ export const CoordinatorDependencyNode = Schema.Struct({
   assignmentId: BoundedText(128),
   kind: CoordinatorDependencyNodeKind,
   status: CoordinatorDependencyNodeStatus,
-  title: BoundedText(160),
+  title: BoundedText(MAX_CHECKOUT_THREAD_TITLE_LENGTH),
   summary: Schema.optional(BoundedText(4_000)),
   restricted: Schema.optional(Schema.Literal(true)),
   threadId: Schema.optional(ThreadId),

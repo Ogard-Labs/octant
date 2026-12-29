@@ -162,6 +162,7 @@ export interface CodePlannerServiceOptions {
     readonly proposal: CodePlannerWorkProposal;
     readonly windowId: WindowId;
     readonly after: ReadonlyArray<string>;
+    readonly stagedStartId?: string;
   }) =>
     | {
         readonly status: "queued";
@@ -451,6 +452,9 @@ export class CodePlannerService {
       readonly modelName?: string;
       readonly needsImages?: true;
       readonly reviewedProviderKind?: string;
+      readonly reviews?: string;
+      readonly role?: string;
+      readonly risk?: "high";
       /** The review flow the start named, by the name Settings holds for it. */
       readonly flow?: string;
       /** Earlier sibling workers or pending proposals of the same coordinator this start depends on. */
@@ -746,15 +750,21 @@ export class CodePlannerService {
       decision.proposal,
       command.creation,
     );
+    const creationWithStrict: CheckoutPlannerThreadCreation =
+      decision.proposal.workerOptions?.strict !== undefined &&
+      creationWithOptions.kind === THREAD_COMMAND.checkout.createManaged &&
+      creationWithOptions.strict === undefined
+        ? { ...creationWithOptions, strict: decision.proposal.workerOptions.strict }
+        : creationWithOptions;
     const creationCommand: CheckoutPlannerThreadCreation =
       dependencyBaseBranch !== undefined &&
-      creationWithOptions.kind === THREAD_COMMAND.checkout.createManaged
+      creationWithStrict.kind === THREAD_COMMAND.checkout.createManaged
         ? {
-            ...creationWithOptions,
+            ...creationWithStrict,
             sourceBranch: dependencyBaseBranch,
             startFromOrigin: false,
           }
-        : creationWithOptions;
+        : creationWithStrict;
     const executionContext = {
       ...this.#inheritedMarkFor(decision.proposal),
       ...this.#choiceFor(decision.proposal, creationCommand),
@@ -904,10 +914,20 @@ export class CodePlannerService {
           ...(kept.reviewedProviderKind === undefined
             ? {}
             : { reviewedProviderKind: kept.reviewedProviderKind }),
-          // The worker still runs its flow's stages and dependencies; only its model changes.
+          ...(kept.reviews === undefined ? {} : { reviews: kept.reviews }),
+          ...(kept.risk === undefined ? {} : { risk: kept.risk }),
+          // The worker still runs its flow's stages, task, size, strictness, and dependencies; only its model changes.
           ...(kept.flow === undefined ? {} : { flow: kept.flow }),
           ...(kept.after === undefined ? {} : { after: kept.after }),
           ...(kept.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
+          ...(kept.task === undefined ? {} : { task: kept.task }),
+          ...(kept.size === undefined ? {} : { size: kept.size }),
+          ...(kept.strict === undefined ? {} : { strict: kept.strict }),
+          ...(kept.branchBase === undefined ? {} : { branchBase: kept.branchBase }),
+          ...(kept.destinationFolder === undefined
+            ? {}
+            : { destinationFolder: kept.destinationFolder }),
+          ...(kept.fixedWorkerLevel === true ? { fixedWorkerLevel: true as const } : {}),
           providerInstanceId: rechosen.resolved.providerInstanceId,
           modelId: rechosen.resolved.modelId,
           ...(rechosen.resolved.choice === undefined ? {} : { choice: rechosen.resolved.choice }),
@@ -968,6 +988,7 @@ export class CodePlannerService {
       ...(proposal.workerOptions?.task === undefined ? {} : { task: proposal.workerOptions.task }),
       executionPolicy,
       ...(strict === undefined ? {} : { strict }),
+      coordinatorStrict: coordinator?.strict ?? true,
       coordinatorLevel: coordinator?.executionPolicy ?? executionPolicy,
       coordinatorMarked: this.#isMarkedWithOutsideContent(String(proposal.plannerThreadId)),
       ...(coordinator?.coordinatorWorkerLevel === undefined
@@ -1212,6 +1233,14 @@ export class CodePlannerService {
       return { status: "refused", reason: "proposal-not-found", message: "Proposal not found." };
     }
     const proposal = projected.proposal;
+    const key = String(proposal.id);
+    if (proposal.creationAttempt?.status === "creating" || this.#creating.has(key)) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "This proposal is already creating its thread.",
+      };
+    }
     if (proposal.status !== "pending") {
       return {
         status: "refused",
@@ -1283,22 +1312,47 @@ export class CodePlannerService {
         message: "Queued staged starts are unavailable on this host.",
       };
     }
-    const queued = this.#queueStagedProposal({
-      proposal,
-      windowId: authenticatedWindowId,
-      after: resolvedAfter,
-    });
-    if (queued.status === "refused") return queued;
+    const queueStagedProposal = this.#queueStagedProposal;
+    const stagedStartId = this.#uuid();
     const next = decodeCodePlannerWorkProposal({
       ...proposal,
       status: "queued",
       resolvedAt: decodeTimestamp(this.#clock()),
-      stagedStartId: queued.stagedStartId,
-      waitingFor: queued.waitingFor,
+      stagedStartId,
+      waitingFor: resolvedAfter,
     });
+    class StagedQueueRefused extends Error {
+      constructor(readonly refusal: Extract<CodePlannerProposalOutcome, { status: "refused" }>) {
+        super(refusal.message);
+      }
+    }
+    this.#creating.add(key);
     try {
-      this.#appendProposal(next, expectedVersion, actor);
+      // Commit proposal CAS and staged-start admission in one atomic SQLite
+      // transaction so a version conflict or queueing refusal never leaves an
+      // orphaned staged worker dispatch in the journal.
+      const runAtomic = this.#persistence.connection.transaction(() => {
+        this.#appendProposal(next, expectedVersion, actor);
+        const queued = queueStagedProposal({
+          proposal,
+          windowId: authenticatedWindowId,
+          after: resolvedAfter,
+          stagedStartId,
+        });
+        if (queued.status === "refused") {
+          throw new StagedQueueRefused(queued);
+        }
+        return queued;
+      });
+      const committed = runAtomic();
+      return {
+        status: "queued",
+        proposal: this.#requireProposal(next.id),
+        stagedStartId: committed.stagedStartId,
+        waitingFor: [...committed.waitingFor],
+      };
     } catch (error) {
+      if (error instanceof StagedQueueRefused) return error.refusal;
       if (error instanceof ConcurrencyConflict) {
         return {
           status: "refused",
@@ -1307,13 +1361,9 @@ export class CodePlannerService {
         };
       }
       throw this.#unavailable();
+    } finally {
+      this.#creating.delete(key);
     }
-    return {
-      status: "queued",
-      proposal: this.#requireProposal(next.id),
-      stagedStartId: queued.stagedStartId,
-      waitingFor: [...queued.waitingFor],
-    };
   }
 
   #readProposalByIdSafe(id: string): CodePlannerWorkProposal | undefined {

@@ -5668,7 +5668,11 @@ export class CheckoutThreadService {
                 providerInstanceId: command.providerInstanceId,
                 modelId: command.modelId,
                 modelOptionValues: command.modelOptionValues,
-                ...(executionContext?.commitPersonalMove ? { strict: true } : {}),
+                ...(executionContext?.commitPersonalMove
+                  ? { strict: true }
+                  : command.strict === undefined
+                    ? {}
+                    : { strict: command.strict }),
                 executionPolicy: managedAuthority.executionPolicy,
                 permissionPersistence: managedAuthority.permissionPersistence,
                 ...(command.autoApprove === true ? { autoApprove: true } : {}),

@@ -1,16 +1,26 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import type { ProjectId, ThreadId, UtcTimestamp } from "@octant/contracts";
+import type {
+  ProjectId,
+  ProviderInstanceId,
+  ProviderModelId,
+  ThreadId,
+  UtcTimestamp,
+} from "@octant/contracts";
+import { decodeThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type { CoordinatorWorkspaceGraphSnapshot } from "@octant/contracts/coordinator-delegation-graph";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CoordinatorDelegationPreview } from "./CoordinatorDelegationPreview";
 import { CoordinatorDependencyGraph } from "./CoordinatorDependencyGraph";
 import CoordinatorWorkersSidePanel from "./CoordinatorWorkersSidePanel";
 import {
   resetCoordinatorWorkersPanelStore,
   useCoordinatorWorkersPanelState,
 } from "./coordinatorWorkersPanelStore";
+import { useCoordinatorWorkspaceGraph } from "./useCoordinatorWorkspaceGraph";
 
 afterEach(() => {
   cleanup();
@@ -391,5 +401,333 @@ describe("CoordinatorDependencyGraph and Workers -> Graph full pane", () => {
     expect(screen.getByText(/Connection to this computer paused/i)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Review replacement model" }));
     expect(onOpenPlanOrProposal).toHaveBeenCalledTimes(1);
+  });
+
+  it("immediately clears cached graph snapshot on 401/403 authorization revocation and discards stale in-flight responses across coordinator changes", async () => {
+    const COORD_B = "10000000-0000-4000-8000-000000000099" as ThreadId;
+    let resolveSlowFirst: ((snap: CoordinatorWorkspaceGraphSnapshot) => void) | undefined;
+    let mode: "ok" | "forbidden" | "slow-then-switch" = "ok";
+
+    const readCoordinatorGraph = vi.fn(
+      (id: ThreadId): Promise<CoordinatorWorkspaceGraphSnapshot> => {
+        if (mode === "forbidden") {
+          const err = Object.assign(new Error("403 Forbidden: revoked"), {
+            failure: {
+              category: "unauthorized",
+              message: "The coordinator graph is not authorized.",
+            },
+          });
+          return Promise.reject(err);
+        }
+        if (mode === "slow-then-switch" && id === COORD_ID) {
+          return new Promise((resolve) => {
+            resolveSlowFirst = resolve;
+          });
+        }
+        return Promise.resolve({
+          ...releaseSnapshot(),
+          coordinatorThreadId: id,
+        });
+      },
+    );
+
+    function HookHarness(props: { readonly threadId: ThreadId; readonly revision: number }) {
+      const state = useCoordinatorWorkspaceGraph({
+        client: { readCoordinatorGraph },
+        coordinatorThreadId: props.threadId,
+        enabled: true,
+        pollMs: 0,
+        revision: props.revision,
+      });
+      return (
+        <div>
+          <span data-testid="graph-has-snapshot">{state.snapshot ? "yes" : "no"}</span>
+          <span data-testid="graph-owner">{state.snapshot?.coordinatorThreadId ?? "none"}</span>
+          <span data-testid="graph-error">{state.error ?? "none"}</span>
+        </div>
+      );
+    }
+
+    const { rerender } = render(<HookHarness revision={0} threadId={COORD_ID} />);
+    await waitFor(() => expect(screen.getByTestId("graph-has-snapshot")).toHaveTextContent("yes"));
+
+    // Revocation / 403 immediately clears the cached snapshot!
+    mode = "forbidden";
+    rerender(<HookHarness revision={1} threadId={COORD_ID} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("graph-error")).toHaveTextContent(/403|authorized/i),
+    );
+    expect(screen.getByTestId("graph-has-snapshot")).toHaveTextContent("no");
+
+    // Stale in-flight response for COORD_ID resolving AFTER switching to COORD_B is discarded.
+    mode = "slow-then-switch";
+    rerender(<HookHarness revision={2} threadId={COORD_ID} />);
+    rerender(<HookHarness revision={3} threadId={COORD_B} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("graph-owner")).toHaveTextContent(String(COORD_B)),
+    );
+    resolveSlowFirst?.(releaseSnapshot());
+    await Promise.resolve();
+    expect(screen.getByTestId("graph-owner")).toHaveTextContent(String(COORD_B));
+  });
+
+  it("matches pending requests by exact requestKey instead of taking the first request for the worker thread", async () => {
+    const req1Id = "70000000-0000-4000-8000-000000000001";
+    const req2Id = "70000000-0000-4000-8000-000000000002";
+    const snapshot: CoordinatorWorkspaceGraphSnapshot = {
+      ...releaseSnapshot(),
+      nodes: [
+        {
+          assignmentId: String(SITE_ID),
+          kind: "worker",
+          status: "needs-you",
+          title: "Update site",
+          threadId: SITE_ID,
+          destination: { projectId: PROJECT_ID, projectName: "Release 2.0" },
+          pendingRequest: {
+            requestKey: `${THREAD_ROUTE.checkout}:${String(SITE_ID)}:${req2Id}`,
+            kind: "question",
+            summary: "Confirm target release tag?",
+          },
+        },
+      ],
+      edges: [],
+      doneWhen: [],
+    };
+    const pendingClient = {
+      list: vi.fn(async () => ({
+        requests: [
+          {
+            mode: THREAD_ROUTE.checkout,
+            kind: "question",
+            projectId: PROJECT_ID,
+            threadId: SITE_ID,
+            threadTitle: "Update site",
+            text: "First unrelated question",
+            options: [{ label: "Ignore" }],
+            requestedAt: NOW,
+            answer: { threadId: SITE_ID, checkoutId: PROJECT_ID, requestId: req1Id },
+          },
+          {
+            mode: THREAD_ROUTE.checkout,
+            kind: "question",
+            projectId: PROJECT_ID,
+            threadId: SITE_ID,
+            threadTitle: "Update site",
+            text: "Confirm target release tag?",
+            options: [{ label: "v2.0.0" }],
+            requestedAt: NOW,
+            answer: { threadId: SITE_ID, checkoutId: PROJECT_ID, requestId: req2Id },
+          },
+        ],
+        asks: [],
+        truncated: false,
+      })),
+    };
+    render(
+      <CoordinatorDependencyGraph
+        coordinatorThreadId={String(COORD_ID)}
+        fullPane={false}
+        loading={false}
+        onOpenWorker={vi.fn()}
+        onRefresh={vi.fn()}
+        onSelectNode={vi.fn()}
+        pendingRequestSource={{
+          pendingRequestClient: pendingClient as never,
+          answerClients: {} as never,
+          feedRevision: 0,
+          settings: undefined,
+          workspace: undefined,
+          modes: [THREAD_ROUTE.checkout],
+        }}
+        rows={[]}
+        selectedNodeId={String(SITE_ID)}
+        snapshot={snapshot}
+        stale={false}
+      />,
+    );
+
+    const requestBox = await screen.findByLabelText("Original pending request");
+    expect(within(requestBox).getByText("Confirm target release tag?")).toBeVisible();
+    expect(within(requestBox).queryByText("First unrelated question")).toBeNull();
+  });
+
+  it("navigates from Graph recovery actions (Open plan, Review proposal, Review replacement model) to expand and focus the target in Delegation preview", async () => {
+    const proposalId = "50000000-0000-4000-8000-000000000041";
+    const fallbackId = "90000000-0000-4000-8000-000000000041";
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    const coordThread = decodeThreadWithCheckout({
+      id: COORD_ID,
+      projectId: PROJECT_ID,
+      bindingRevisionId: "00000000-0000-4000-8000-0000000000bb",
+      repositoryId: `repo_${"1".repeat(64)}`,
+      checkoutId: "00000000-0000-4000-8000-0000000000cc",
+      title: "Release 2.0",
+      providerInstanceId: "40000000-0000-4000-8000-000000000001",
+      modelId: "claude-sonnet-4-6",
+      executionPolicy: "auto-accept-edits",
+      permissionPersistence: "current-session",
+      deliveryTarget: {
+        branchIntent: "main",
+        remoteName: "origin",
+        proposedBaseRepository: "octo/site",
+        proposedBaseBranch: "main",
+        outcomeKind: "opened-pr",
+        confirmedAt: NOW,
+      },
+      coordinator: true,
+      lifecycle: "active",
+      pinned: false,
+      version: 1,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+
+    const graphSnap: CoordinatorWorkspaceGraphSnapshot = {
+      ...releaseSnapshot(),
+      nodes: [
+        {
+          assignmentId: proposalId,
+          kind: "proposal",
+          status: "proposed",
+          title: "Proposed release audit",
+          proposalId,
+          destination: { projectId: PROJECT_ID, projectName: "Release 2.0" },
+        },
+        {
+          assignmentId: ARCHIVED_BLOCKED,
+          kind: "queued",
+          status: "blocked",
+          title: "Blocked mirror publish",
+          destination: { projectId: PROJECT_ID, projectName: "Release 2.0" },
+          waitingReason: {
+            kind: "prerequisite-archived",
+            message: "Prerequisite archived before settling.",
+          },
+        },
+        {
+          assignmentId: String(SITE_ID),
+          kind: "worker",
+          status: "failed",
+          title: "Update site",
+          threadId: SITE_ID,
+          destination: { projectId: PROJECT_ID, projectName: "Release 2.0" },
+          fallbackReviewId: fallbackId,
+        },
+      ],
+      edges: [],
+      fallbackReviews: [
+        {
+          fallbackId,
+          coordinatorThreadId: COORD_ID,
+          projectId: PROJECT_ID,
+          workerThreadId: SITE_ID,
+          workerTitle: "Update site",
+          failedOperationId: "op-1",
+          failedProviderInstanceId: "40000000-0000-4000-8000-000000000001" as ProviderInstanceId,
+          failedModelId: "gpt-5" as ProviderModelId,
+          failedModelName: "GPT-5",
+          proposedProviderInstanceId: "40000000-0000-4000-8000-000000000002" as ProviderInstanceId,
+          proposedModelId: "claude-opus-4-6" as ProviderModelId,
+          proposedModelName: "Claude Opus 4.6",
+          role: "deep",
+          choice: { role: "deep", rank: "chosen" },
+          reasonForConsent: "Hard problems asks before using.",
+          requiresApproval: true,
+          costEstimate: { kind: "unavailable", reason: "Unavailable." },
+          status: "pending",
+          version: 1 as never,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+      doneWhen: [],
+    };
+
+    const readCoordinatorGraph = vi.fn(async () => graphSnap);
+
+    function IntegratedHarness() {
+      const { state } = useCoordinatorWorkersPanelState(String(COORD_ID));
+      return (
+        <div>
+          <span data-testid="panel-open">{state.open ? "open" : "closed"}</span>
+          <CoordinatorDelegationPreview
+            client={{
+              execute: vi.fn(),
+              executePlannerProposal: vi.fn(),
+              putEvidence: vi.fn(),
+              executeOperation: vi.fn(),
+              executeCoordinatorFallback: vi.fn(),
+            }}
+            coordinatorThread={coordThread}
+            coordinatorThreadId={COORD_ID}
+            disabled={false}
+            graphSnapshot={graphSnap}
+            onBatchNotStarted={vi.fn()}
+            onDecide={vi.fn()}
+            onOpenThread={vi.fn()}
+            projectName="Release 2.0"
+            proposals={[
+              {
+                proposal: {
+                  id: proposalId as never,
+                  projectId: PROJECT_ID,
+                  plannerThreadId: COORD_ID,
+                  title: "Proposed release audit",
+                  intent: "Audit before shipping.",
+                  fromCoordinator: true,
+                  status: "pending",
+                  proposedAt: NOW,
+                  workerOptions: { executionPolicy: "approval-gated" },
+                },
+                proposalVersion: 1 as never,
+              },
+            ]}
+          />
+          <CoordinatorWorkersSidePanel
+            coordinatorThreadId={String(COORD_ID)}
+            coordinatorTitle="Release 2.0"
+            graphContext={{
+              client: { readCoordinatorGraph },
+              coordinatorThreadId: COORD_ID,
+            }}
+            source={{ rows: [], onOpenWorker: vi.fn() }}
+          />
+        </div>
+      );
+    }
+
+    render(<IntegratedHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Graph" }));
+    await waitFor(() => expect(readCoordinatorGraph).toHaveBeenCalled());
+
+    // 1. Review proposal -> expands Delegation preview details, scrolls & focuses the exact proposal row!
+    const proposalNode = await screen.findByRole("button", { name: /Proposed release audit/i });
+    fireEvent.click(proposalNode);
+    fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
+    await waitFor(() => {
+      const details = document.querySelector<HTMLDetailsElement>(
+        'section[aria-label="Delegation preview"] details',
+      );
+      expect(details?.open).toBe(true);
+      expect(document.activeElement?.getAttribute("data-proposal-id")).toBe(proposalId);
+    });
+    expect(scrollSpy).toHaveBeenCalled();
+
+    // 2. Open plan -> focuses Delegation preview plan section!
+    fireEvent.click(screen.getByRole("button", { name: /Blocked mirror publish/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Open plan" }));
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Delegation preview");
+    });
+
+    // 3. Review replacement model -> scrolls & focuses the exact fallback review row!
+    fireEvent.click(screen.getByRole("button", { name: /Update site, Failed/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Review replacement model" }));
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute("data-fallback-id")).toBe(fallbackId);
+    });
   });
 });

@@ -207,4 +207,97 @@ describe("coordinator delegation preview and dependency graph contracts", () => 
       }),
     ).toThrow();
   });
+
+  it("aligns worker title schema length to 200 characters across graph nodes, fallback reviews, and automatic routing records", () => {
+    const title161 = "A".repeat(161);
+    const title200 = "B".repeat(200);
+    const title201 = "C".repeat(201);
+
+    const decoded = decodeCoordinatorWorkspaceGraphSnapshot({
+      coordinatorThreadId: COORDINATOR_ID,
+      projectId: PROJECT_ID,
+      startingMode: "start-without-asking",
+      observedAt: NOW,
+      earlierSpend: {
+        reportedWorkerCount: 0,
+        apiEquivalentWorkerCount: 0,
+        unpricedWorkerCount: 0,
+        currency: "USD",
+      },
+      nodes: [
+        {
+          assignmentId: WORKER_ID,
+          kind: "worker",
+          status: "working",
+          title: title161,
+          threadId: WORKER_ID,
+          destination: { projectId: PROJECT_ID, projectName: "Release 2.0" },
+        },
+        {
+          assignmentId: PROPOSAL_ID,
+          kind: "proposal",
+          status: "proposed",
+          title: title200,
+          proposalId: PROPOSAL_ID,
+          destination: { projectId: PROJECT_ID, projectName: "Release 2.0" },
+        },
+      ],
+      edges: [],
+      fallbackReviews: [
+        {
+          fallbackId: FALLBACK_ID,
+          coordinatorThreadId: COORDINATOR_ID,
+          projectId: PROJECT_ID,
+          workerThreadId: WORKER_ID,
+          workerTitle: title200,
+          failedOperationId: "op-1",
+          failedProviderInstanceId: PROVIDER_ID,
+          failedModelId: "gpt-5",
+          failedModelName: "GPT-5",
+          proposedProviderInstanceId: PROVIDER_ID,
+          proposedModelId: "claude-sonnet-4-6",
+          proposedModelName: "Claude Sonnet 4.6",
+          role: "default",
+          choice: { role: "default", rank: { fallback: 1 } },
+          reasonForConsent: "Hard problems asks before using.",
+          requiresApproval: true,
+          costEstimate: { kind: "unavailable", reason: "No price table." },
+          status: "pending",
+          version: 1,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+      doneWhen: [],
+      automaticRecords: [
+        {
+          dispatchMode: "automatic",
+          assignmentId: WORKER_ID,
+          workerThreadId: WORKER_ID,
+          title: title200,
+          destinationProjectId: PROJECT_ID,
+          destinationProjectName: "Release 2.0",
+          providerInstanceId: PROVIDER_ID,
+          providerName: "OpenAI",
+          modelId: "gpt-5",
+          modelName: "GPT-5",
+          accessLevel: "approval-gated",
+          prerequisites: [],
+          recordedAt: NOW,
+        },
+      ],
+    });
+    expect(decoded.nodes[0]?.title).toBe(title161);
+    expect(decoded.nodes[1]?.title).toBe(title200);
+    expect(decoded.fallbackReviews[0]?.workerTitle).toBe(title200);
+    expect(decoded.automaticRecords[0]?.title).toBe(title200);
+    expect(decoded.automaticRecords[0]?.dispatchMode).toBe("automatic");
+
+    expect(() =>
+      decodeCoordinatorWorkspaceGraphSnapshot({
+        ...decoded,
+        nodes: [{ ...decoded.nodes[0]!, title: title201 }],
+      }),
+    ).toThrow();
+  });
 });

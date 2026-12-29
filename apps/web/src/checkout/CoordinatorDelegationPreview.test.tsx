@@ -723,4 +723,148 @@ describe("CoordinatorDelegationPreview", () => {
       });
     });
   });
+
+  it("treats only host-settled prerequisites as ready (not finished or in-review) and shows automatic records regardless of current startingMode", async () => {
+    const execute = vi.fn(async (cmd: { readonly kind: string; readonly projectId?: string }) =>
+      cmd.kind === "prepare-code-project-checkout"
+        ? {
+            kind: "checkout-prepared" as const,
+            projectId: cmd.projectId as ProjectId,
+            bindingRevisionId: "00000000-0000-4000-8000-0000000000bb" as never,
+            branches: ["main"],
+          }
+        : undefined,
+    );
+    const finishedPrereqId = "10000000-0000-4000-8000-000000000077" as ThreadId;
+    const inReviewPrereqId = "10000000-0000-4000-8000-000000000078" as ThreadId;
+    const reviewEntry: CodePlannerView["proposals"][number] = {
+      proposalVersion: 1 as never,
+      proposal: {
+        id: "50000000-0000-4000-8000-000000000077" as never,
+        projectId: PROJECT_ID,
+        plannerThreadId: COORD_ID,
+        fromCoordinator: true,
+        title: "Dependent release check",
+        intent: "Verify after finished and in-review workers actually settle.",
+        status: "pending",
+        proposedAt: NOW,
+        workerOptions: {
+          task: "review",
+          size: "normal",
+          providerInstanceId: PROVIDER_OPENAI,
+          modelId: "gpt-5" as ProviderModelId,
+          modelName: "GPT-5",
+          executionPolicy: "plan",
+          branchBase: "main",
+          after: [finishedPrereqId, inReviewPrereqId],
+        },
+      },
+    };
+    const executePlannerProposal = vi.fn(
+      async (command: { readonly kind: string; readonly proposalId: string }) => {
+        if (command.kind === "queue-planner-work-proposal") {
+          return {
+            status: "queued" as const,
+            proposal: {
+              ...reviewEntry.proposal,
+              status: "queued" as const,
+              resolvedAt: NOW,
+              stagedStartId: "90000000-0000-4000-8000-000000000044",
+              waitingFor: [String(finishedPrereqId), String(inReviewPrereqId)],
+            },
+            stagedStartId: "90000000-0000-4000-8000-000000000044",
+            waitingFor: [String(finishedPrereqId), String(inReviewPrereqId)],
+          };
+        }
+        return {
+          status: "refused" as const,
+          reason: "prerequisite-blocked" as const,
+          message: "unexpected confirm",
+        };
+      },
+    );
+
+    const snapshot = makeSnapshot({
+      startingMode: "propose-for-approval",
+      nodes: [
+        {
+          assignmentId: String(finishedPrereqId),
+          kind: "worker",
+          status: "finished",
+          title: "Finished build",
+          threadId: finishedPrereqId,
+          destination: { projectId: PROJECT_ID, projectName: "Release 2.0" },
+        },
+        {
+          assignmentId: String(inReviewPrereqId),
+          kind: "worker",
+          status: "in-review",
+          title: "In-review docs",
+          threadId: inReviewPrereqId,
+          destination: { projectId: PROJECT_ID, projectName: "Release 2.0" },
+        },
+      ],
+      automaticRecords: [
+        {
+          dispatchMode: "automatic",
+          assignmentId: String(BUILD_ID),
+          workerThreadId: BUILD_ID,
+          title: "Earlier automatic run",
+          destinationProjectId: PROJECT_ID,
+          destinationProjectName: "Release 2.0",
+          providerInstanceId: PROVIDER_ANTHROPIC,
+          providerName: "Anthropic",
+          modelId: "claude-sonnet-4-6" as ProviderModelId,
+          modelName: "Claude Sonnet 4.6",
+          accessLevel: "approval-gated",
+          prerequisites: [],
+          recordedAt: NOW,
+        },
+      ],
+    });
+
+    render(
+      <CoordinatorDelegationPreview
+        client={{
+          execute: execute as never,
+          executePlannerProposal: executePlannerProposal as never,
+          putEvidence: vi.fn(),
+          executeOperation: vi.fn(),
+        }}
+        coordinatorThread={coordinatorThread}
+        coordinatorThreadId={COORD_ID}
+        defaultOpen
+        disabled={false}
+        graphSnapshot={snapshot}
+        onBatchNotStarted={vi.fn()}
+        onDecide={(action) => {
+          void action();
+        }}
+        onOpenThread={vi.fn()}
+        projectName="Release 2.0"
+        proposals={[reviewEntry]}
+        providerGroups={providerGroups}
+      />,
+    );
+
+    // Neither `finished` nor `in-review` counts as host-settled -> stays prerequisite-gated!
+    const preview = screen.getByLabelText("Delegation preview");
+    expect(within(preview).getAllByText(/Waits for prerequisites/i).length).toBeGreaterThan(0);
+    expect(within(preview).queryByText(/Starts now/i)).toBeNull();
+
+    fireEvent.click(within(preview).getByRole("button", { name: /Approve 1 assignment/i }));
+    await waitFor(() => {
+      expect(executePlannerProposal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "queue-planner-work-proposal",
+          proposalId: reviewEntry.proposal.id,
+        }),
+      );
+    });
+
+    // Durable automatic routing record stays visible even when startingMode is propose-for-approval!
+    const autoSection = screen.getByLabelText("Automatic delegation record");
+    fireEvent.click(within(autoSection).getByText(/Delegation record · 1 started automatically/i));
+    expect(within(autoSection).getByText(/Earlier automatic run/i)).toBeVisible();
+  });
 });

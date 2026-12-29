@@ -137,6 +137,11 @@ function WorkerCard(props: {
         <span className="coordinator-worker-card__title" title={row.title}>
           {row.title}
         </span>
+        {row.waitingReason === undefined ? null : (
+          <span className="coordinator-worker-card__waiting" title={row.waitingReason}>
+            {row.waitingReason}
+          </span>
+        )}
         <span className="coordinator-worker-card__model">{row.modelLabel}</span>
         <span className="coordinator-worker-card__state">
           <StatusMark state={presentation} />

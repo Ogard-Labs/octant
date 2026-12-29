@@ -138,6 +138,7 @@ export async function approveCoordinatorProposal(input: {
         ? { modelOptionValues: requested.modelOptionValues }
         : {}),
       executionPolicy: coordinatorProposalLevel(entry),
+      ...(requested?.strict === undefined ? {} : { strict: requested.strict }),
       permissionPersistence: "current-session",
       deliveryTarget: {
         ...deliveryTarget,

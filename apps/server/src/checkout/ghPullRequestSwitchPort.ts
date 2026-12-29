@@ -423,7 +423,12 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
 
     const logs = new Map<string, string | undefined>();
     let deployment: Promise<string | undefined> | undefined;
-    let unstable: Promise<"green" | "pending" | "failing" | "unavailable"> | undefined;
+    let unstable:
+      | Promise<{
+          readonly status: "green" | "pending" | "failing" | "unavailable";
+          readonly checksHeadSha?: string;
+        }>
+      | undefined;
     const assess = async (babysit: PullRequestBabysitRules | undefined) => {
       const checks = babysit?.checks === "all" ? allChecks : requiredChecks;
       if (checks === undefined) return;
@@ -506,13 +511,16 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
           (pullRequest.mergeStateStatus === "CLEAN" ||
             (pullRequest.mergeStateStatus === "UNSTABLE" &&
               babysit.checks === "required" &&
-              (await (unstable ??= this.#requiredChecksForCondition(
-                request,
-                repository,
-                base.baseBranch,
-                "UNSTABLE",
-                signal,
-              ))) === "green"));
+              (
+                await (unstable ??= this.#requiredChecksForCondition(
+                  request,
+                  repository,
+                  base.baseBranch,
+                  "UNSTABLE",
+                  headSha,
+                  signal,
+                ))
+              ).status === "green"));
       }
       const waitingOn: CodeProjectPullRequestMergeWait[] = [];
       const mergeChecks =
@@ -624,9 +632,10 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
   }
 
   /**
-   * Closed-set read for a coordinator's done-when condition: only merge state
-   * and (when requested) required checks status, never PR titles, comments, or
-   * check logs.
+   * Closed-set read for a coordinator's done-when condition: only verified PR
+   * identity, remote head SHA, merge state, and (when requested) required checks
+   * status with its independently observed checked commit SHA — never PR titles,
+   * comments, or check logs.
    */
   async observePullRequestCondition(
     request: ForgePullRequestSwitchRequest,
@@ -645,16 +654,40 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         String(request.number),
         ...ghRepositoryArguments(host, repository),
         "--json",
-        options.requiredChecks ? "state,baseRefName,mergeStateStatus" : "state",
+        options.requiredChecks
+          ? "number,url,state,baseRefName,mergeStateStatus,headRefOid"
+          : "number,url,state,headRefOid",
       ],
       signal,
     );
     if (view === undefined || view.exitCode !== 0) return { status: "unavailable" };
     const pullRequest = parseJson(view.stdout);
     if (!isRecord(pullRequest)) return { status: "unavailable" };
+    if (pullRequest.number !== undefined && pullRequest.number !== request.number) {
+      return { status: "unavailable" };
+    }
+    if (
+      pullRequest.url !== undefined &&
+      (typeof pullRequest.url !== "string" ||
+        pullRequest.url.toLowerCase() !==
+          `https://${host}/${repository.toLowerCase()}/pull/${request.number}`)
+    ) {
+      return { status: "unavailable" };
+    }
     const state = normalizeState(pullRequest.state);
     if (state === undefined) return { status: "unavailable" };
-    if (!options.requiredChecks) return { status: "observed", state };
+    const headSha =
+      typeof pullRequest.headRefOid === "string" &&
+      /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(pullRequest.headRefOid)
+        ? pullRequest.headRefOid
+        : undefined;
+    const identity = {
+      repositoryOwner: request.owner,
+      repositoryName: request.name,
+      number: request.number,
+      ...(headSha === undefined ? {} : { headSha }),
+    };
+    if (!options.requiredChecks) return { status: "observed", state, ...identity };
     const mergeStateStatus =
       typeof pullRequest.mergeStateStatus === "string"
         ? pullRequest.mergeStateStatus.toUpperCase()
@@ -668,9 +701,18 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       repository,
       baseBranch,
       mergeStateStatus,
+      headSha,
       signal,
     );
-    return { status: "observed", state, requiredChecks };
+    return {
+      status: "observed",
+      state,
+      ...identity,
+      requiredChecks: requiredChecks.status,
+      ...(requiredChecks.checksHeadSha === undefined
+        ? {}
+        : { checksHeadSha: requiredChecks.checksHeadSha }),
+    };
   }
 
   /**
@@ -688,8 +730,12 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     repository: string,
     baseBranch: string | undefined,
     mergeStateStatus: string | undefined,
+    observedHeadSha: string | undefined,
     signal: AbortSignal,
-  ): Promise<"green" | "pending" | "failing" | "unavailable"> {
+  ): Promise<{
+    readonly status: "green" | "pending" | "failing" | "unavailable";
+    readonly checksHeadSha?: string;
+  }> {
     const { host } = request;
     const result = await this.#run(
       [
@@ -703,30 +749,52 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       ],
       signal,
     );
-    if (result === undefined) return "unavailable";
+    if (result === undefined) return { status: "unavailable" };
     const value = parseJson(result.stdout);
     const noChecksReported = !Array.isArray(value)
       ? lacksChecksJson(result) ||
         /no required checks|no checks reported/i.test(`${result.stderr ?? ""}\n${result.stdout}`)
       : value.length === 0;
     if (!noChecksReported) {
-      if (!Array.isArray(value)) return "unavailable";
+      if (!Array.isArray(value)) return { status: "unavailable" };
       let pending = false;
       for (const entry of value) {
-        if (!isRecord(entry)) return "unavailable";
-        if (entry.bucket === "fail" || entry.bucket === "cancel") return "failing";
+        if (!isRecord(entry)) return { status: "unavailable" };
+        if (entry.bucket === "fail" || entry.bucket === "cancel") {
+          return {
+            status: "failing",
+            ...(observedHeadSha === undefined ? {} : { checksHeadSha: observedHeadSha }),
+          };
+        }
         if (entry.bucket === "pending") {
           pending = true;
         } else if (entry.bucket !== "pass" && entry.bucket !== "skipping") {
-          return "unavailable";
+          return { status: "unavailable" };
         }
       }
-      if (pending) return "pending";
+      if (pending) {
+        return {
+          status: "pending",
+          ...(observedHeadSha === undefined ? {} : { checksHeadSha: observedHeadSha }),
+        };
+      }
     }
-    if (mergeStateStatus === "CLEAN") return "green";
+    // `mergeStateStatus === "CLEAN"` came from the same atomic `gh pr view`
+    // response as `headRefOid`, verifying required checks on that exact head.
+    if (mergeStateStatus === "CLEAN") {
+      return {
+        status: "green",
+        ...(observedHeadSha === undefined ? {} : { checksHeadSha: observedHeadSha }),
+      };
+    }
     const required = await this.#baseBranchRequiredChecks(host, repository, baseBranch, signal);
-    if (required.status !== "ready") return "unavailable";
-    if (required.checks.length === 0) return "green";
+    if (required.status !== "ready") return { status: "unavailable" };
+    if (required.checks.length === 0) {
+      return {
+        status: "green",
+        ...(observedHeadSha === undefined ? {} : { checksHeadSha: observedHeadSha }),
+      };
+    }
 
     const rollups = await this.#pullRequestCommitRollups(
       host,
@@ -735,11 +803,15 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       request.number,
       signal,
     );
-    if (rollups.status !== "ready") return "unavailable";
-    if (rollups.testMergeChecks !== undefined && rollups.testMergeChecks.length > 0) {
-      return evaluateCommitRequiredChecks(required.checks, rollups.testMergeChecks);
-    }
-    return evaluateCommitRequiredChecks(required.checks, rollups.headChecks);
+    if (rollups.status !== "ready") return { status: "unavailable" };
+    const status =
+      rollups.testMergeChecks !== undefined && rollups.testMergeChecks.length > 0
+        ? evaluateCommitRequiredChecks(required.checks, rollups.testMergeChecks)
+        : evaluateCommitRequiredChecks(required.checks, rollups.headChecks);
+    return {
+      status,
+      ...(rollups.headOid === undefined ? {} : { checksHeadSha: rollups.headOid }),
+    };
   }
 
   /**
@@ -864,6 +936,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
   ): Promise<
     | {
         readonly status: "ready";
+        readonly headOid?: string;
         readonly headChecks: ReadonlyArray<ObservedCommitCheck>;
         readonly testMergeChecks?: ReadonlyArray<ObservedCommitCheck>;
       }
@@ -897,6 +970,10 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     const headCommit =
       firstNode !== undefined && isRecord(firstNode.commit) ? firstNode.commit : undefined;
     if (headCommit === undefined) return { status: "unavailable" };
+    const headOid =
+      typeof headCommit.oid === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(headCommit.oid)
+        ? headCommit.oid
+        : undefined;
 
     const headChecks = await this.#collectCommitRollupChecks(
       host,
@@ -910,7 +987,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     if (headChecks === undefined) return { status: "unavailable" };
 
     if (pr?.potentialMergeCommit === null || pr?.potentialMergeCommit === undefined) {
-      return { status: "ready", headChecks };
+      return { status: "ready", ...(headOid === undefined ? {} : { headOid }), headChecks };
     }
     if (!isRecord(pr.potentialMergeCommit)) return { status: "unavailable" };
     const testMergeChecks = await this.#collectCommitRollupChecks(
@@ -923,7 +1000,12 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       signal,
     );
     if (testMergeChecks === undefined) return { status: "unavailable" };
-    return { status: "ready", headChecks, testMergeChecks };
+    return {
+      status: "ready",
+      ...(headOid === undefined ? {} : { headOid }),
+      headChecks,
+      testMergeChecks,
+    };
   }
 
   async #collectCommitRollupChecks(

@@ -11,6 +11,7 @@ import {
   enabledModes,
   threadRoute,
   modelRolesRouteHelpers,
+  nativeHarnessApprovalLine,
   readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
   folderAccessOf,
@@ -86,7 +87,7 @@ import { isRoutineHostScope } from "../routineHostScope";
 import { stableCodeFileId } from "./checkoutThreads";
 import { readFolderlessThreadView } from "../folderless/folderlessThreadService";
 import { FolderThreadProjection } from "../folder/folderThreadProjection";
-import { awaitsLeadApproval } from "../harness/leadApprovalAttention";
+import { awaitsLeadApproval, leadApprovalFor } from "../harness/leadApprovalAttention";
 import { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
 import { ManagedWorktreeSetReceiptStore } from "../checkout/managedWorktreeSetReceiptStore";
 import {
@@ -965,6 +966,30 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       },
       threadId,
     );
+  const readThreadHarnessPendingApproval = (
+    threadId: string,
+  ):
+    | {
+        readonly approvalId: string;
+        readonly requestedAt: string;
+        readonly summary: string;
+      }
+    | undefined => {
+    const pending = leadApprovalFor(
+      {
+        approvals: nativeHarnessApprovals,
+        sessions: nativeHarnessSessions,
+      },
+      threadId,
+    );
+    if (pending === undefined) return undefined;
+    const summary = nativeHarnessApprovalLine(pending.approval);
+    return {
+      approvalId: String(pending.approval.id),
+      requestedAt: pending.approval.askedAt,
+      summary,
+    };
+  };
   // Follow-up suggestions ride the same per-turn hooks as the harness, but
   // on every provider: any model can end a reply with the block, and the
   // chips it becomes are the thread's, not the harness session's.
@@ -2520,6 +2545,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     spendCeilingHolder,
     structuredOutputs,
     threadAwaitsHarnessApproval,
+    readThreadHarnessPendingApproval,
     threadFollowUpSuggestions,
     turnMetrics,
   };
