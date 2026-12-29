@@ -401,11 +401,13 @@ governed by external stacks.
   Standing session grants and remembered Full access do not silently satisfy these classes on a
   tainted thread. Enforcement: the policy engine's thread-elevation step,
   `resolveThreadElevation` in `packages/domain/src/toolCallPolicy.ts`, fed by the taint projection
-  in `apps/server`. It asks afresh, under every posture that allows the tool at all (Plan refuses
-  most of them outright), for each closed-catalog entry marked `irreversibleUnderTaint`, and a
+  in `apps/server`. It asks afresh, under every posture below Full access that allows the tool at all
+  (Plan refuses most of them outright), for each closed-catalog entry marked `irreversibleUnderTaint`, and a
   catalog test refuses an entry in any of the four classes without that flag. Today `mcp-tool`
   (privilege expansion) is the only entry in one of the four classes; the flag also covers
-  `computer-use`, `web-fetch`, and the harness `bash`, `edit`, `write`, `goal-check`, and `diagnostics`. A Code Git action a person takes from a window (discard, restore, push, create a
+  `computer-use`, `web-fetch`, and the harness `bash`, `edit`, `write`, `goal-check`, and `diagnostics`.
+  Computer use and MCP servers ask because of the mark only under Strict; the harness tools ask with
+  Strict on or off ([Thread data](../design/thread-data.md#untrusted-content-taint), 2026-12-29). A Code Git action a person takes from a window (discard, restore, push, create a
   pull request, bring a run home) is that person's own per-action act, and no agent tool issues
   one. The prompt says the mark is why it asks and names the sources that marked the thread,
   with how often and when each was last read: the harness, MCP tool, and Computer use approvals

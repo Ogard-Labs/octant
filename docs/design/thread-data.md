@@ -18,17 +18,31 @@
   a person turns it down for one thread by setting its level, or for a
   Project's new threads by setting the Project's level, in Work and Code
   alike, and back up the same way (`outsideContentRecordedOnly`). No
-  switch turns it down at a level below Full access: the gate is what keeps
-  a marked thread's irreversible calls asking there, so turning it down
-  means choosing Full access for that scope. The mark
+  switch turns it down for the harness's own tools at a level below Full
+  access: the gate is what keeps a marked thread's irreversible calls asking
+  there, so turning it down means choosing Full access for that scope. The mark
   itself is recorded at every level, because the journal records what came
-  in. One gate enforces it today:
-  `resolveThreadElevation` in `packages/domain/src/toolCallPolicy.ts` asks
-  afresh, under every posture below Full access that allows the tool at all,
-  for each closed-catalog entry marked `irreversibleUnderTaint`
-  (MCP tools, computer-use, the harness's `web-fetch`, `bash`, `edit`,
-  `write`, `goal-check`, and `diagnostics`); Plan refuses all of these but `web-fetch`
-  before that check. At Full access in Work and Code the taint is recorded only (see
+  in. Which tools ask because of the mark depends on Strict (2026-12-29):
+  - **Below Full access, with Strict on or off.** `resolveThreadElevation` in
+    `packages/domain/src/toolCallPolicy.ts` asks afresh for the harness's
+    `web-fetch`, `bash`, `edit`, `write`, `goal-check`, and `diagnostics`, and
+    for an edit through `octant_thread_repositories`, which is decided as
+    `edit`. Their closed-catalog entries are marked `irreversibleUnderTaint`.
+    Plan refuses all of these but `web-fetch` before that check.
+  - **Below Full access, only under Strict.** Computer use asks for every
+    action (`decideComputerUseApproval`), and a network MCP server asks once
+    more on that thread (`decideExtensionToolGrant`,
+    [Connectors](connectors.md#mcp-session-policy)). Both entries carry the
+    flag too, but outside Strict the host does not count the mark for them, so
+    the level and the remembered grants decide as before it. Delegation and
+    pull-request comments follow the same rule
+    ([Approvals](approvals.md#guardrail-levels-and-strict)).
+  - **Not because of the mark.** `octant_debug` asks once for each session
+    below Full access, and that answer holds after the thread has read outside
+    content ([Debugger](debugger.md)). Browser and `web-search` do not ask
+    because of it either.
+
+  At Full access in Work and Code the taint is recorded only (see
   [modes](../architecture.md#modes-chat-work-and-code)). A contract test refuses a catalog entry in a
   destructive, credential, outside-Project, or privilege-expansion class
   without that flag. A Code Git action a person takes from a window is that
@@ -54,6 +68,7 @@
   Computer use approval the host gates as marked but whose sources it cannot
   read carries an empty list, so it still says so. A child run's approval
   names no sources: it is never remembered in the first place.
+
 - **Provider runtimes' own web tools.** A runtime's built-in web search or page
   fetch, or a tool the model's provider runs on its own servers, hands its
   result to the model without Octant seeing it. The adapter reports the call
