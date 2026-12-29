@@ -145,6 +145,11 @@ export function createComputerUseToolService(options: {
    * its own unless Strict is on"). Absent reads as Strict.
    */
   readonly strict?: (owner: ComputerUseOwner) => boolean;
+  /**
+   * Whether an ask covers its one action, with no app grant kept from it: the
+   * owner is a child, whose card offers Allow once.
+   */
+  readonly asksPerAction?: (owner: ComputerUseOwner) => boolean;
   /** The sources that marked the owner's thread, read when an approval is asked. */
   readonly outsideContent?: (owner: ComputerUseOwner) => ApprovalOutsideContent | undefined;
   /** Whether a remembered Project grant already covers this Project and app. */
@@ -720,14 +725,16 @@ export function createComputerUseToolService(options: {
       );
     }
     const requiresApproval = approval.kind === "required";
+    const asksPerAction = options.asksPerAction?.(owner) === true;
     const action = {
       owner,
       command,
       appId,
       sessionId,
       authority,
-      oneTimeOnly: approval.kind === "required" && approval.scope === "one-time",
-      canRememberForProject: approval.kind === "required" && approval.canRememberForProject,
+      oneTimeOnly: approval.kind === "required" && (asksPerAction || approval.scope === "one-time"),
+      canRememberForProject:
+        approval.kind === "required" && !asksPerAction && approval.canRememberForProject,
       ...(reason === undefined ? {} : { reason }),
     };
     pending.set(actionId, action);

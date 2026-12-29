@@ -559,6 +559,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
             ((owner.mode === THREAD_ROUTE.checkout || owner.mode === THREAD_ROUTE.folder) &&
               deps.isPairedDeviceScope(owner.windowId) &&
               !deps.isRestrictedDeviceScope(owner.windowId)),
+          asksPerAction: (owner) => childOwner(owner) !== undefined,
           ...(computerUseDesktop === undefined ? {} : { desktop: computerUseDesktop }),
           ...(!leasingOffered
             ? {}
