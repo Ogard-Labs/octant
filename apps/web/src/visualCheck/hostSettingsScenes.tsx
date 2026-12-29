@@ -1,6 +1,5 @@
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
-import type { CodeToolchainInventory } from "@octant/contracts";
-import { DEFAULT_HOST_RESOURCE_POLICY } from "@octant/contracts";
+import { decodeCodeToolchainInventory, DEFAULT_HOST_RESOURCE_POLICY } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ComponentProps } from "react";
 import { SettingsView } from "../shell/SettingsView";
@@ -43,11 +42,16 @@ const debugAdapter = (id: string, displayName: string) => ({
   args: [],
   available: false,
   enabled: true,
-  declaration: { runtimes: ["go"], importTypes: ["go"], debugPorts: 0, launchArguments: {} },
+  declaration: {
+    runtimes: ["go"],
+    importTypes: ["go"],
+    debugPorts: 0,
+    launchArguments: { program: "{{program}}" },
+  },
 });
 
 /** One known language server is on this computer, and one the person added; no debug adapter is. */
-const TOOLCHAINS = {
+const TOOLCHAINS = decodeCodeToolchainInventory({
   bundledTypeScript: { enabled: true, available: true, languages: ["typescript"] },
   languageServers: [
     languageServer("pyright", "Pyright (Python)"),
@@ -69,7 +73,7 @@ const TOOLCHAINS = {
     debugAdapter("go-delve", "Go (Delve)"),
     debugAdapter("lldb-dap", "LLDB (lldb-dap)"),
   ],
-} as unknown as CodeToolchainInventory;
+});
 
 const CODE_SETTINGS = {
   bootstrap: {
