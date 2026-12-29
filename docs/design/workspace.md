@@ -1999,7 +1999,9 @@ host's journal numbers its own positions. A window posts a read when it opens a
 thread, from Mark as read and the Review page's mark-seen, and while a thread on
 screen moves. A thread behind a page that covers the panes is not on screen: its
 read waits for the page to close, and is dropped when the page closes on another
-thread. Opening a thread the host reports marked unread posts its read
+thread. Opening a thread also means closing a page onto it and choosing the
+row of the thread already in front: both clear a Mark unread, though nothing
+loads. Opening a thread the host reports marked unread posts its read
 even when this window had already sent that position. It sends its moves to the
 host at most every 2 s, and the host journals at most one event per thread every
 5 s. A read that fails to reach the host is sent again, unless the person marked

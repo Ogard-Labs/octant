@@ -4002,6 +4002,25 @@ function LaunchedShell(
     if (activeCheckoutThreadId === undefined || readsWait) return;
     markCheckoutThreadRead(activeCheckoutThreadId);
   }, [activeCheckoutThreadId, markCheckoutThreadRead, readsWait]);
+  // The same for a Work and a Chat thread: one marked unread while a page
+  // covered it was still open behind the page, so nothing loaded again to read
+  // it. Their marks change with every list read, so the newest is held here.
+  const markOthersRead = useRef({
+    folder: folderThreadNavigation.markThreadRead,
+    folderless: folderlessThreadController.markThreadRead,
+  });
+  markOthersRead.current = {
+    folder: folderThreadNavigation.markThreadRead,
+    folderless: folderlessThreadController.markThreadRead,
+  };
+  useEffect(() => {
+    if (activeFolderThreadId === undefined || readsWait) return;
+    markOthersRead.current.folder(String(activeFolderThreadId));
+  }, [activeFolderThreadId, readsWait]);
+  useEffect(() => {
+    if (activeFolderlessThreadId === undefined || readsWait) return;
+    markOthersRead.current.folderless(activeFolderlessThreadId);
+  }, [activeFolderlessThreadId, readsWait]);
   const openCheckoutThreadIds = useMemo(
     () =>
       controller.workspace === undefined
@@ -8250,6 +8269,20 @@ function LaunchedShell(
           void checkoutThreadController.wakeThread(decodeThreadId(threadId));
       },
       [THREAD_ROUTE.folder]: wakeFolderThreadIfDue,
+    },
+    readIfInFront: {
+      [THREAD_ROUTE.text](threadId) {
+        if (activeFolderlessThreadId !== undefined && String(activeFolderlessThreadId) === threadId)
+          folderlessThreadController.markThreadRead(activeFolderlessThreadId);
+      },
+      [THREAD_ROUTE.checkout](threadId) {
+        if (activeCheckoutThreadId !== undefined && String(activeCheckoutThreadId) === threadId)
+          markCheckoutThreadRead(activeCheckoutThreadId);
+      },
+      [THREAD_ROUTE.folder](threadId) {
+        if (activeFolderThreadId !== undefined && String(activeFolderThreadId) === threadId)
+          folderThreadNavigation.markThreadRead(threadId);
+      },
     },
   });
   function expandMenuBarNavigator() {
