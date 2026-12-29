@@ -12,8 +12,14 @@ import {
   type ConnectLibraryStoredKeyFile,
 } from "@octant/contracts/connect-library";
 import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
+import type { LibraryEncloses } from "@octant/domain/connect-library-enclosures";
 import type { LibraryFile } from "@octant/domain/connect-library-rows";
 import { openSqlite, type SqliteConnection } from "../../persistence/sqlitePort";
+import {
+  libraryLockedBytes,
+  libraryTextDigest,
+  type LibrarySignedText,
+} from "./connectLibraryFiles";
 import type { LibraryVault } from "./connectLibraryVault";
 
 /** What an entry in a locked file is about, so that nobody has to open it again to know. */
@@ -44,10 +50,17 @@ export interface KeptLockedFile extends Own {
   readonly kind: "locked";
   readonly file: LibraryFile;
   readonly lockKey: string;
-  /** Nothing for a note. */
+  /** Only for a change to an artifact, and the next one only for what it shows. */
   readonly about?: LibraryAbout;
+  readonly encloses?: LibraryEncloses;
   /** What asked for it to be written, where this computer wrote it. */
   readonly queueId?: string;
+  /** How much room it takes there. */
+  readonly size: number;
+  /** The digest of its text, where that cannot be worked out from what is kept here. */
+  readonly textDigest?: string;
+  /** The person deleted here for good what it held. */
+  readonly forgotten?: true;
 }
 /** It is there and does not open. For want of a key, its bytes are kept until that comes. */
 export interface KeptShutFile {
@@ -56,12 +69,6 @@ export interface KeptShutFile {
   readonly lockKey?: string;
 }
 export type KeptLibraryFile = KeptKeyFile | KeptLockedFile | KeptShutFile;
-
-/** The text that was signed, and by which signature. */
-export interface SignedLibraryText {
-  readonly text: string;
-  readonly signature: string;
-}
 
 const SCHEMA = `
   PRAGMA synchronous = FULL;
@@ -88,7 +95,10 @@ interface FileFacts {
   readonly ring?: ReadonlyArray<string>;
   readonly lockKey?: string;
   readonly about?: LibraryAbout;
+  readonly encloses?: LibraryEncloses;
   readonly queueId?: string;
+  readonly size?: number;
+  readonly textDigest?: string;
   readonly why?: KeptShutFile["why"];
 }
 
@@ -98,18 +108,31 @@ interface FileRow {
   readonly kind: KeptLibraryFile["kind"];
   readonly facts: string;
   readonly text: Uint8Array | null;
+  /** How much of the text there is, compressed. */
+  readonly packed: number | null;
   readonly signature: string | null;
   readonly sent: number;
 }
+
+const WORTH_SHRINKING_BYTES = 64 * 1024 * 1024;
 
 const unpack = (bytes: Uint8Array | null): string =>
   inflateRawSync(bytes ?? new Uint8Array(), {
     maxOutputLength: CONNECT_LIBRARY_MAX_TEXT_BYTES,
   }).toString("utf8");
 
+/** The version of an artifact that a file holds. */
+const versionIn = ({ about }: KeptLockedFile): string | undefined =>
+  about?.kind === "artifact-version" ? about.versionId : undefined;
+/** The one that it is a list of, by what that shows. */
+const versionListed = ({ encloses }: KeptLockedFile): string | undefined =>
+  encloses?.kind === "shows" ? encloses.versionId : undefined;
+
 export class LibraryStore {
   readonly #database: SqliteConnection;
   readonly #files = new Map<string, Map<number, KeptLibraryFile>>();
+  /** Versions that the person deleted here for good, and that did not come again since. */
+  readonly #forgotten = new Set<string>();
 
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -117,13 +140,19 @@ export class LibraryStore {
     this.#database.exec(SCHEMA);
     // Only a key file's own text says what counts by it. The others are read when asked for.
     const rows = this.#database.prepare(`
-      SELECT row, number, kind, facts, sent, signature,
+      SELECT row, number, kind, facts, sent, signature, length(text) AS packed,
         CASE kind WHEN 'keys' THEN text END AS text
       FROM files ORDER BY row, number
     `);
+    const here = new Set<string>();
     for (const row of rows.all() as ReadonlyArray<FileRow>) {
-      this.#rowOf(row.row).set(row.number, readFile(row));
+      const kept = readFile(row);
+      this.#rowOf(row.row).set(row.number, kept);
+      const versionId = kept.kind === "locked" ? versionIn(kept) : undefined;
+      if (kept.kind !== "locked" || versionId === undefined) continue;
+      (kept.forgotten === true ? this.#forgotten : here).add(versionId);
     }
+    for (const versionId of here) this.#forgotten.delete(versionId);
   }
 
   close(): void {
@@ -227,12 +256,21 @@ export class LibraryStore {
     return files;
   }
 
-  /** In the place of whatever was there. A locked file comes with what was signed, or as it is. */
+  /**
+   * In the place of whatever was there. A locked file comes with what was
+   * signed, or as it is. The bytes of a piece are not kept here, and neither is
+   * what a version shows that the person deleted here for good before that came,
+   * unless it `isWanted` all the same.
+   */
   put(
     row: string,
     number: number,
     kept: KeptLibraryFile,
-    of: { readonly signed?: SignedLibraryText; readonly locked?: Uint8Array } = {},
+    of: {
+      readonly signed?: LibrarySignedText;
+      readonly locked?: Uint8Array;
+      readonly isWanted?: true;
+    } = {},
   ): void {
     const { facts, text } = factsOf(kept, of.signed);
     const bytes = text === undefined ? of.locked : deflateRawSync(text.text);
@@ -252,6 +290,10 @@ export class LibraryStore {
         kept.kind === "shut" || kept.sent ? 1 : 0,
       );
     this.#rowOf(row).set(number, kept);
+    if (kept.kind !== "locked") return;
+    this.#forgotten.delete(versionIn(kept) ?? "");
+    const isOfForgotten = this.#forgotten.has(versionListed(kept) ?? "");
+    if (isOfForgotten && of.isWanted !== true) this.#forgetText(row, number);
   }
 
   /** The service has it now, or does not after all. */
@@ -276,7 +318,8 @@ export class LibraryStore {
     return found ?? {};
   }
 
-  signed(row: string, number: number): SignedLibraryText | undefined {
+  /** The text that was signed. What follows that of a piece is not here. */
+  signed(row: string, number: number): LibrarySignedText | undefined {
     const { signature, text } = this.#textOf(row, number);
     if (text === undefined || text === null || typeof signature !== "string") return undefined;
     return { text: unpack(text), signature };
@@ -288,35 +331,121 @@ export class LibraryStore {
     return this.#textOf(row, number).text ?? undefined;
   }
 
-  /** The person deleted here for good what it holds. That it was there, and its digest, stay. */
-  forgetText(row: string, number: number): void {
-    if (this.file(row, number)?.kind !== "locked") return;
+  /**
+   * The person deleted these artifacts here for good, so what the files say of
+   * them goes. That those were there stays, and so do the other computers' own
+   * copies. A change that `cameSince` stays too, with what that version shows.
+   * `goes` is told of each change that does not, before anything is forgotten.
+   */
+  forgetArtifacts(
+    canvasIds: ReadonlySet<string>,
+    {
+      cameSince,
+      goes,
+    }: {
+      readonly cameSince: (kept: KeptLockedFile, row: string, number: number) => boolean;
+      readonly goes: (kept: KeptLockedFile, row: string, number: number) => void;
+    },
+  ): void {
+    const files = [...this.#files].flatMap(([row, all]) =>
+      [...all].flatMap(([number, kept]) => {
+        if (kept.kind !== "locked") return [];
+        const { canvasId } = kept.about ?? kept.encloses ?? {};
+        if (canvasId === undefined || !canvasIds.has(canvasId)) return [];
+        const stays = kept.about !== undefined && cameSince(kept, row, number);
+        return [{ kept, number, row, stays }];
+      }),
+    );
+    const staying = new Set(files.map(({ kept, stays }) => (stays ? versionIn(kept) : undefined)));
+    const going = files.filter(({ kept, stays }) => {
+      const versionId = versionIn(kept) ?? versionListed(kept);
+      return !stays && (versionId === undefined || !staying.has(versionId));
+    });
+    for (const { kept, number, row } of going) {
+      if (kept.about !== undefined) goes(kept, row, number);
+    }
+    this.together(() => {
+      for (const { number, row } of going) this.#forgetText(row, number);
+    });
+  }
+
+  /** That it was there stays, and which version it was of, and its digests and sizes. */
+  #forgetText(row: string, number: number): void {
+    const kept = this.file(row, number);
+    if (kept?.kind !== "locked" || kept.forgotten === true) return;
+    const textDigest = kept.textDigest ?? this.#digestOf(row, number);
+    const { encloses } = kept;
+    const forgotten: KeptLockedFile = {
+      ...kept,
+      // What it names are files of the person's Projects.
+      ...(encloses?.kind === "shows" ? { encloses: { ...encloses, things: [] } } : {}),
+      forgotten: true,
+      ...(textDigest === undefined ? {} : { textDigest }),
+    };
     this.#database
-      .prepare("UPDATE files SET text = NULL WHERE row = ? AND number = ?")
-      .run(row, number);
+      .prepare("UPDATE files SET text = NULL, facts = ? WHERE row = ? AND number = ?")
+      .run(JSON.stringify(lockedFactsOf(forgotten)), row, number);
+    this.#rowOf(row).set(number, forgotten);
+    const versionId = versionIn(kept);
+    if (versionId !== undefined) this.#forgotten.add(versionId);
+  }
+
+  /**
+   * Gives back to the disk what files took up here while they waited for their
+   * key, once there is so much of it that this is worth writing the rest anew.
+   */
+  shrink(): void {
+    const count = (name: string) => Number(this.#database.pragma(name, { simple: true }));
+    const free = count("freelist_count");
+    const isMuch = free * count("page_size") >= WORTH_SHRINKING_BYTES;
+    if (isMuch && free * 2 >= count("page_count")) this.#database.exec("VACUUM");
+  }
+
+  /** The digest of a locked file's text, which a note about it gives. */
+  textDigest(row: string, number: number): string | undefined {
+    const kept = this.file(row, number);
+    if (kept?.kind !== "locked") return undefined;
+    return kept.textDigest ?? this.#digestOf(row, number);
+  }
+
+  #digestOf(row: string, number: number): string | undefined {
+    const signed = this.signed(row, number);
+    return signed === undefined ? undefined : libraryTextDigest(signed.text);
   }
 }
 
+const lockedFactsOf = ({
+  about,
+  encloses,
+  file,
+  lockKey,
+  queueId,
+  size,
+  textDigest,
+}: KeptLockedFile): FileFacts => ({
+  file,
+  lockKey,
+  size,
+  ...(about === undefined ? {} : { about }),
+  ...(encloses === undefined ? {} : { encloses }),
+  ...(queueId === undefined ? {} : { queueId }),
+  ...(textDigest === undefined ? {} : { textDigest }),
+});
+
 function factsOf(
   kept: KeptLibraryFile,
-  signed: SignedLibraryText | undefined,
-): { readonly facts: FileFacts; readonly text: SignedLibraryText | undefined } {
+  signed: LibrarySignedText | undefined,
+): {
+  readonly facts: FileFacts;
+  readonly text: Pick<LibrarySignedText, "signature" | "text"> | undefined;
+} {
   if (kept.kind === "shut") {
     const { lockKey, why } = kept;
     return { facts: lockKey === undefined ? { why } : { why, lockKey }, text: undefined };
   }
   if (kept.kind === "locked") {
-    const { about, file, lockKey, queueId } = kept;
     if (signed === undefined) throw new Error("A locked library file is kept with its text.");
-    return {
-      facts: {
-        file,
-        lockKey,
-        ...(about === undefined ? {} : { about }),
-        ...(queueId === undefined ? {} : { queueId }),
-      },
-      text: signed,
-    };
+    return { facts: lockedFactsOf(kept), text: signed };
   }
   const { file, ring, stored } = kept;
   const { holds: _, ...placed } = file;
@@ -330,8 +459,9 @@ function factsOf(
   };
 }
 
-function readFile({ facts, kind, sent, signature, text }: FileRow): KeptLibraryFile {
-  const { about, code, file, lockKey, queueId, ring, why } = JSON.parse(facts) as FileFacts;
+function readFile({ facts, kind, packed, sent, signature, text }: FileRow): KeptLibraryFile {
+  const read = JSON.parse(facts) as FileFacts;
+  const { about, code, encloses, file, lockKey, queueId, ring, size, textDigest, why } = read;
   if (kind === "shut" || file === undefined) {
     return { kind: "shut", why: why ?? "broken", ...(lockKey === undefined ? {} : { lockKey }) };
   }
@@ -358,7 +488,12 @@ function readFile({ facts, kind, sent, signature, text }: FileRow): KeptLibraryF
     file: { ...file, holds },
     lockKey: lockKey ?? "",
     sent: isSent,
+    // One that was kept before its size was takes as much as it did when it was locked.
+    size: size ?? libraryLockedBytes(packed ?? 0),
     ...(about === undefined ? {} : { about }),
+    ...(encloses === undefined ? {} : { encloses }),
     ...(queueId === undefined ? {} : { queueId }),
+    ...(textDigest === undefined ? {} : { textDigest }),
+    ...(packed === null ? { forgotten: true as const } : {}),
   };
 }

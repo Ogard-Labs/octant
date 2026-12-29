@@ -3,17 +3,15 @@ import { MenuView } from "@expo/ui/community/menu";
 import { useTheme } from "../../design-system";
 import type { ActionMenuProps } from "./ActionMenu";
 import { Icon } from "./Icon";
+import { useAndroidMenu } from "./useAndroidMenu";
 
 /** Material dropdown anchored to the bar item. */
 export function ActionMenu(props: ActionMenuProps) {
   const { colors, scheme } = useTheme();
+  const actions = useAndroidMenu(props.items);
   return (
     <MenuView
-      actions={props.items.map((item) => ({
-        id: item.id,
-        title: item.label,
-        attributes: { disabled: item.disabled === true },
-      }))}
+      actions={actions}
       colorScheme={scheme}
       testID={props.testID}
       onPressAction={({ nativeEvent }) => {

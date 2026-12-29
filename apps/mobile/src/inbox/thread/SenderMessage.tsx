@@ -5,11 +5,12 @@ import {
   messageSenderLabel,
   messageSenderMeta,
   messageSenderText,
-  messageSenderThreadId,
+  messageSenderThread,
   messageSenderTitle,
   SENDER_TEXT_NOT_KEPT,
   sentMessageState,
   sentMessageTitle,
+  type MessageThread,
 } from "@octant/client-runtime/message-sender-words";
 import type {
   MessageSender,
@@ -29,7 +30,7 @@ import { Text } from "../../ui/Text";
 import type { MobileIconName } from "../../ui/symbols";
 import { pressFeedback, transcriptTarget } from "../../ui/transcriptLayout";
 import { messageTime } from "../../ui/turnTime";
-import { useSenderThreads, type MessageThread } from "./senderThreads";
+import { useSenderThreads } from "./senderThreads";
 import { TurnNote } from "./TurnNotes";
 import { t, tShared } from "../../language/translate";
 
@@ -214,7 +215,7 @@ export function SenderMessage(props: {
 }) {
   const { sender } = props;
   const { place } = useSenderThreads();
-  const title = messageSenderTitle(sender, place(sender), t);
+  const title = messageSenderTitle(sender, place(messageSenderThread(sender)), t);
   const text = messageSenderText(sender, props.prompt);
   const words = messageSenderFirstWords(sender, text);
   const note = tShared(messageHostNote(sender, props.prompt));
@@ -245,7 +246,7 @@ export function SenderMessage(props: {
       </TurnNote>
       <LineActions
         copy={text}
-        thread={{ kind: sender.kind, threadId: messageSenderThreadId(sender) }}
+        thread={messageSenderThread(sender)}
         {...(props.turnActions === undefined ? {} : { turnActions: props.turnActions })}
       />
     </Line>
@@ -262,7 +263,10 @@ export function SenderRun(props: {
   const { sender } = props;
   const { place } = useSenderThreads();
   const outside = messageSenderIsAgent(sender);
-  const name = MOBILE_COPY.senderRun(props.count, messageSenderTitle(sender, place(sender), t));
+  const name = MOBILE_COPY.senderRun(
+    props.count,
+    messageSenderTitle(sender, place(messageSenderThread(sender)), t),
+  );
   return (
     <Line
       icon={KIND_ICONS[sender.kind]}

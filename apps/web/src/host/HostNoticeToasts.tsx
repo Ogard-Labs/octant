@@ -36,6 +36,8 @@ export function HostNoticeToasts(props: {
   readonly onOpenThread: (thread: RestartNoticeThread) => void;
   readonly onOpenHost: () => void;
   readonly onOpenConnect: () => void;
+  /** Opens what takes up a person's room on Octant Connect. */
+  readonly onOpenConnectRoom: () => void;
   readonly onContinueFromPhone?: ((location: DesktopContinuation) => void) | undefined;
   readonly bridge?: OctantHostBridge | undefined;
 }) {
@@ -123,6 +125,7 @@ export function HostNoticeToasts(props: {
             <ConnectInWindow
               addComputerThroughConnect={props.bridge?.addComputerThroughConnect}
               hub={connectHub}
+              onOpenRoom={props.onOpenConnectRoom}
               onOpenSettings={props.onOpenConnect}
               stack={stack}
             />

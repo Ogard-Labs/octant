@@ -1,5 +1,6 @@
 import {
   connectLibraryCodeWords,
+  connectLibraryRoomWords,
   connectLibraryStandingWords,
   connectLibraryWaitsFor,
   type ConnectLibraryTone,
@@ -35,6 +36,7 @@ import {
   ConnectLibraryTurnOnDialog,
   ConnectLibraryUseCodeDialog,
 } from "./ConnectLibraryDialogs";
+import { ConnectRoomDialog } from "./ConnectRoomDialog";
 import { connectDay, connectMoment, connectUsedAgo } from "./connectWindowWords";
 import { connectHostOf } from "./useConnectHost";
 import type { ConnectLibrary } from "./useConnectLibrary";
@@ -47,7 +49,7 @@ interface Question {
   readonly destructive: boolean;
   readonly command: ConnectLibraryHostCommand;
 }
-type Opened = "turn-on" | "code" | "use-code" | Question;
+type Opened = "turn-on" | "code" | "use-code" | "room" | Question;
 
 const TONES: Readonly<Record<ConnectLibraryTone, SettingsStateTone>> = {
   well: "ok",
@@ -147,6 +149,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
     status,
     waitsFor === undefined ? undefined : nameOf(waitsFor),
   );
+  const roomSaid = space === undefined ? undefined : connectLibraryRoomWords(space);
   const own = computers.find((each) => each.own === true);
   const others = computers.filter((each) => each.own !== true);
   const isAlone = others.every((each) => each.standing === "none");
@@ -307,14 +310,33 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
         ) : null}
         {!isOn || space === undefined ? null : (
           <SettingRow
-            description="What your computers sent, with every version."
+            description={
+              roomSaid?.detail ??
+              "What your computers sent, with every version and what those show."
+            }
+            focused={focusedSetting === "sync-connect-space"}
             label="Space used"
             scope="host"
             settingId="sync-connect-space"
           >
-            <span className="sync-settings__muted">
-              {formatBytes(space.bytes)} of {formatBytes(space.mostBytes)}
-            </span>
+            <div className="host-settings__controls">
+              {roomSaid === undefined ? null : (
+                <SettingsStateWord tone="attention">{roomSaid.state}</SettingsStateWord>
+              )}
+              <span className="sync-settings__muted">
+                {formatBytes(space.bytes)} of {formatBytes(space.mostBytes)}
+              </span>
+              <OctantButton
+                aria-haspopup="dialog"
+                disabled={busy}
+                onClick={open("room")}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                What takes room…
+              </OctantButton>
+            </div>
           </SettingRow>
         )}
         {earlier === 0 ? null : (
@@ -393,6 +415,8 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
             replaces={code.kind === "stands" || code.kind === "waits"}
             restoreFocus={opener}
           />
+        ) : opened === "room" ? (
+          <ConnectRoomDialog library={library} onClose={close} restoreFocus={opener} />
         ) : opened === "use-code" ? (
           <ConnectLibraryUseCodeDialog
             instead={props.instead}

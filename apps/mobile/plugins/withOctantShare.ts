@@ -30,12 +30,13 @@ const EXTENSION_BUNDLE_SUFFIX = "share";
 const IOS_DEPLOYMENT_TARGET = "16.4";
 
 /**
- * Source in `modules/octant-share` to its name in the extension. The words file
- * is the push module's; the `xcode` library keeps one reference per bare file
+ * Source in `modules/octant-share` to its name in the extension. The mark and
+ * words files are shared with the push module; the `xcode` library keeps one reference per bare file
  * name, so this target's copy has a name of its own.
  */
 const EXTENSION_SOURCES = {
   "share-extension/ShareViewController.swift": "ShareViewController.swift",
+  "../octant-push/status-widget/OctantMark.swift": "ShareOctantMark.swift",
   "../octant-push/ios/OutsideWords.swift": "ShareOutsideWords.swift",
 } as const;
 const PRIVACY_MANIFEST_FILE = "PrivacyInfo.xcprivacy";

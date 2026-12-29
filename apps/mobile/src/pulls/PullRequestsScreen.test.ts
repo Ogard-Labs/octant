@@ -335,7 +335,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     expect(rowsIn("ready")).toEqual(["mobile-pr-row-812"]);
     expect(rowsIn("in-progress")).toEqual(["mobile-pr-row-44", "mobile-pr-row-809"]);
     const failing = seen("mobile-pr-row-815")?.getAttribute("aria-label") ?? "";
-    expect(failing).toContain("4 of 6 passed");
+    expect(failing).toContain("2 failed of 6");
     expect(failing).toContain("Babysitting");
     expect(failing).toContain("Studio Mac");
     expect(seen("mobile-pr-row-44")?.getAttribute("aria-label")).toContain("Merge queued");

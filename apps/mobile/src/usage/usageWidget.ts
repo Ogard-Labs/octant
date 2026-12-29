@@ -8,7 +8,7 @@ import {
 import { buildUsageWidgetSnapshot, type UsageWidgetComputerRead } from "./usageWidgetSnapshot";
 
 /**
- * The iOS side of the usage widget, in the push module. Every answer crosses
+ * The native side of the usage widget, in the push module. Every answer crosses
  * as `unknown`: a missing or older module reads as unsupported, never as a
  * write that happened.
  */
@@ -19,7 +19,7 @@ export interface UsageWidgetNativeModule {
 }
 
 export interface UsageWidgetPort {
-  /** Only an iOS build with the widget extension and its App Group. */
+  /** Only builds that can write and clear usage snapshots. */
   readonly supported: boolean;
   readonly write: (snapshotJson: string) => Promise<boolean>;
   /** Deletes the snapshot and reloads the widget's timelines. */
@@ -32,15 +32,18 @@ export const UNSUPPORTED_USAGE_WIDGET_PORT: UsageWidgetPort = {
   clear: async () => false,
 };
 
-/** Only the iOS extension supports the Usage widget. */
 export function createNativeUsageWidgetPort(
   native: UsageWidgetNativeModule | null,
   platform: string,
 ): UsageWidgetPort {
-  if (native === null || platform !== "ios") return UNSUPPORTED_USAGE_WIDGET_PORT;
+  if (native === null || (platform !== "ios" && platform !== "android"))
+    return UNSUPPORTED_USAGE_WIDGET_PORT;
   let supported = false;
   try {
-    supported = native.isUsageWidgetSupported?.() === true;
+    supported =
+      native.isUsageWidgetSupported?.() === true &&
+      typeof native.writeUsageWidgetSnapshot === "function" &&
+      typeof native.clearUsageWidgetSnapshot === "function";
   } catch {
     supported = false;
   }
@@ -224,7 +227,7 @@ export function createUsageWidgetPublisher(input: {
         if (!port.supported || !(await preference.read())) return;
         const at = now();
         const current = new Set(reads.hostIds);
-        for (const hostId of [...held.keys()]) if (!current.has(hostId)) held.delete(hostId);
+        for (const hostId of held.keys()) if (!current.has(hostId)) held.delete(hostId);
         for (const hostId of reads.hostIds) {
           const computers = reads.reads.get(hostId);
           if (computers !== undefined) {

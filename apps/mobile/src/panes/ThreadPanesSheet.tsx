@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import type { ThreadPanePaths } from "./threadPanesPresentation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { pullRequestStateInk } from "../ui/statusPresentation";
@@ -210,8 +210,9 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
   const site = <ThreadSite beside={props.besideThread === true} sites={sites} />;
   if (props.besideThread === true && showsSite(sites)) return site;
 
-  return (
-    <View style={styles.fill}>
+  // Carry optional tools with the pane. A focused diff owns its viewport until Back.
+  const tools = (
+    <>
       {site}
       {props.views.length === 0 ? null : (
         <View style={styles.views}>
@@ -282,6 +283,10 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
           </ListSection>
         </View>
       )}
+    </>
+  );
+  return (
+    <View style={styles.fill}>
       <View style={styles.switcher}>
         <SegmentedControl
           onSelect={setPane}
@@ -295,6 +300,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
         // The Review pane brings its own scrolling: its open diff is a
         // virtualized list, which a vertical ScrollView around it would defeat.
         <ReviewPane
+          tools={tools}
           paths={props.paths}
           key={`${props.transport.hostId}:${scope.threadId}:${scope.checkoutId}:${props.focusDiff?.requestId ?? ""}`}
           hostLabel={props.hostLabel}
@@ -307,6 +313,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
         />
       ) : props.visible ? (
         <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
+          {tools}
           {active === "environment" ? (
             scope === undefined ? (
               <Loading />
@@ -884,6 +891,7 @@ function useWorkingTreeFile(
 }
 
 function ReviewPane(props: {
+  readonly tools: ReactNode;
   readonly paths: ThreadPanePaths | undefined;
   readonly hostLabel: string | undefined;
   readonly focus?: MobileDiffFocus | undefined;
@@ -932,6 +940,7 @@ function ReviewPane(props: {
   if (changes === undefined) {
     return (
       <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
+        {props.tools}
         <Loading />
       </ScrollView>
     );
@@ -1071,6 +1080,7 @@ function ReviewPane(props: {
     (changes.status === "ready" ? changes.value.totals : undefined) ?? workingTreeTotals(files);
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
+      {props.tools}
       <View testID="mobile-pane-review">
         {open && changes.status === "ready" ? (
           <ListNote

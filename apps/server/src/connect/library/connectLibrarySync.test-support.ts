@@ -26,6 +26,7 @@ import {
   readConnectCircle,
   type ConnectCircle,
 } from "@octant/domain/octant-connect-circle";
+import { CanvasEnclosureStore } from "../../canvas/canvasEnclosureStore";
 import { publicKeyFingerprint } from "../../hub/hubCrypto";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import { connectCircleCrypto } from "../connectCircleKeeper";
@@ -40,6 +41,9 @@ import { exampleEntry, exampleHostSignature } from "./connectLibraryVectors.test
 interface Kept {
   readonly kind: "keys" | "locked" | "dropped";
   readonly bytes: Uint8Array;
+  /** Its turn among all that was ever sent. */
+  readonly turn: number;
+  readonly by: string;
 }
 interface KeptRow {
   readonly list: string;
@@ -65,6 +69,8 @@ export class TestService {
   readonly #overRows = new Set<string>();
   takes = true;
   isFull = false;
+  /** Of locked files. More than that is refused, as `isFull` does with any. */
+  mostBytes = 100_000_000;
   /** What every request is answered with. */
   down: ConnectHostRefusalKind | undefined;
   /** Nothing is answered before this is over. */
@@ -80,11 +86,20 @@ export class TestService {
   /** A key file is answered as if somebody had the row deleted a moment ago. */
   endsWithKeys = false;
   asked = 0;
+  /** How long each answer takes. */
+  takesMs = 0;
   /** Somebody had all of it go after seven days. */
   goesAt: UtcTimestamp | undefined;
   now = Date.parse("2026-12-27T10:00:00.000Z");
   /** Files that it does not hand out. */
   readonly hides = new Set<string>();
+  /** Rows that nobody but the computer whose they are has a right to. */
+  readonly keepsApart = new Set<string>();
+  /** The next files that are dropped are gone, and that answer does not come back. */
+  losesDrop = false;
+  /** What a request to drop files, and nothing else, is answered with. */
+  dropDown: ConnectHostRefusalKind | undefined;
+  #turns = 0;
 
   get entries(): ConnectCircleEntry[] {
     return this.lists.at(-1) ?? [];
@@ -93,6 +108,11 @@ export class TestService {
     const circle = await readConnectCircle(this.entries, connectCircleCrypto);
     if (circle === undefined) throw new Error("The list does not hold.");
     return circle;
+  }
+  /** How large everything is that it keeps. */
+  get bytes(): number {
+    const files = [...this.rows.values()].flatMap((row) => [...row.files.values()]);
+    return files.reduce((sum, { bytes }) => sum + bytes.byteLength, 0);
   }
   /** As a disk that lost some files leaves it. */
   lose(row: string, ...numbers: ReadonlyArray<number>): void {
@@ -120,6 +140,7 @@ export class TestService {
       answer: (own: string) => LibraryReply<A> | Promise<LibraryReply<A>>,
     ): Promise<LibraryReply<A>> => {
       this.asked += 1;
+      this.now += this.takesMs;
       await this.holds;
       if (this.down !== undefined) return refused(this.down);
       const { computers } = libraryListOf(await this.standing(), publicKeyFingerprint);
@@ -154,6 +175,7 @@ export class TestService {
         return asking((own) => this.#add(file, own));
       },
       over: (said) => asking(() => this.#end(said)),
+      drop: (asked) => asking((own) => this.#drop(asked, own)),
       order: (goes) =>
         asking(() => {
           const at = this.now + 7 * 24 * 60 * 60_000;
@@ -165,10 +187,14 @@ export class TestService {
 
   #state(): ConnectLibraryState {
     const at = new Date(this.now).toISOString() as UtcTimestamp;
+    const there = [...this.rows.values()].flatMap(({ files }) =>
+      [...files.values()].filter(({ kind }) => kind !== "dropped"),
+    );
+    const { bytes, mostBytes } = this;
     return {
       status: "ok",
       takes: this.takes,
-      space: { bytes: 0, mostBytes: 1_000, files: 0, mostFiles: 1_000 },
+      space: { bytes, mostBytes, files: there.length, mostFiles: 1_000 },
       rows: [...this.rows].map(([row, { entry, files, list, newest, statement }]) => ({
         row: row as ReplicaInstanceId,
         list,
@@ -200,7 +226,8 @@ export class TestService {
   #add({ bytes, kind, number, row }: LibraryOutgoing, own: string): Answer {
     if (this.#overRows.has(row)) return ok("over");
     if (kind === "change" && !this.takes) return ok("off");
-    if (kind === "change" && this.isFull) return ok("full");
+    const isTooMuch = this.bytes + bytes.byteLength > this.mostBytes;
+    if (kind === "change" && (this.isFull || isTooMuch)) return ok("full");
     let found = this.rows.get(row);
     if (found === undefined) {
       if (kind !== "keys" || number !== 1) return ok("not-next");
@@ -221,12 +248,44 @@ export class TestService {
       found = { list: list.id, entry, statement: said, files: new Map(), newest: 0 };
       this.rows.set(row, found);
     }
+    if (found.entry !== own && this.keepsApart.has(row)) return refused("not-allowed");
     if (found.entry === own && number > found.newest + 1) return ok("not-next");
     if (found.files.has(number)) return ok("taken");
-    found.files.set(number, { kind: kind === "keys" ? "keys" : "locked", bytes });
+    this.#turns += 1;
+    const turn = this.#turns;
+    found.files.set(number, { kind: kind === "keys" ? "keys" : "locked", bytes, turn, by: own });
     found.newest = Math.max(found.newest, number);
     if (this.losesAnswer) {
       this.losesAnswer = false;
+      return refused("unreachable");
+    }
+    return ok("done");
+  }
+
+  /** What the real one checks of it, but for how a computer came by its right to a row. */
+  #drop({ files, note }: Parameters<ConnectLibraryClient["drop"]>[0], own: string): Answer {
+    if (this.dropDown !== undefined) return refused(this.dropDown);
+    const says = this.rows.get(note.row);
+    const saying = says?.files.get(note.number);
+    if (says === undefined || saying === undefined) return refused("not-found");
+    if (says.entry !== own || saying.by !== own || saying.kind !== "locked") {
+      return refused("not-allowed");
+    }
+    const gone: Array<() => void> = [];
+    for (const { number, row } of files) {
+      const its = this.rows.get(row);
+      const mayDrop = its?.entry === own || !this.keepsApart.has(row);
+      if (its === undefined || !mayDrop) return refused("not-allowed");
+      const file = its.files.get(number);
+      if (file === undefined || file.kind === "dropped") continue;
+      const isBefore = row === note.row ? number < note.number : file.turn <= saying.turn;
+      if (file.kind === "keys" || !isBefore) return refused("not-allowed");
+      const dropped = { ...file, kind: "dropped", bytes: new Uint8Array() } as const;
+      gone.push(() => its.files.set(number, dropped));
+    }
+    for (const drop of gone) drop();
+    if (this.losesDrop) {
+      this.losesDrop = false;
       return refused("unreachable");
     }
     return ok("done");
@@ -271,9 +330,14 @@ export class TestComputer {
   /** The signed list as far as its host has read it. */
   circle: ConnectCircle | undefined;
   isOn = true;
+  /** The threads of its artifacts are in Plan. */
+  isPlan = false;
   mostParts: number | undefined;
+  /** How much its disk has to spare. */
+  freeBytes = Number.MAX_SAFE_INTEGER;
   computer!: LibraryComputer;
   store!: LibraryStore;
+  enclosures!: CanvasEnclosureStore;
   vault!: LibraryVault;
   sync!: LibrarySync;
   client!: ReturnType<TestService["for"]>;
@@ -309,6 +373,11 @@ export class TestComputer {
       delete: async (ref) => void this.credentials.delete(ref),
     } as ProviderCredentialStore;
     this.store = new LibraryStore(join(this.#folder, "library.sqlite"));
+    this.enclosures = new CanvasEnclosureStore({
+      folder: join(this.#folder, "enclosures"),
+      now: () => this.#service.now,
+      freeBytes: () => this.freeBytes,
+    });
     const [ref] = this.credentials.keys();
     this.vault = await (ref === undefined
       ? LibraryVault.make(credentials)
@@ -317,6 +386,8 @@ export class TestComputer {
     this.computer = await LibraryComputer.open({
       store,
       vault,
+      pieces: this.enclosures.pieces,
+      synced: { isDoneWith: () => true, hasVersion: () => false },
       identity: this.identity,
     });
     this.client = this.#service.for(this.member);
@@ -328,6 +399,7 @@ export class TestComputer {
       circle: async () => this.circle,
       circleIsNewer: () => undefined,
       isOn: () => this.isOn,
+      isHeldBack: ({ encloses }) => encloses !== undefined && this.isPlan,
       matched: () => this.matched,
       now: () => this.#service.now,
       ...(this.mostParts === undefined ? {} : { mostParts: this.mostParts }),
@@ -335,6 +407,7 @@ export class TestComputer {
   }
   close(): void {
     this.store.close();
+    this.enclosures.close();
   }
   /** Its files as they are now, without what its credential store holds. */
   async backup(): Promise<() => Promise<void>> {

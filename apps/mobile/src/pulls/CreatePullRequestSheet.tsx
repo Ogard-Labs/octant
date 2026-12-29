@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 import {
   createBrowserAutomationClient,
   createMobilePullRequest,
@@ -15,14 +15,14 @@ import {
   type ThreadWithCheckout,
 } from "@octant/contracts";
 import { browserProofPullRequestSection } from "@octant/domain";
-import { radii, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { CODE_GIT_COPY } from "../git/codeGitCopy";
 import { confirmGit, pushTarget } from "../git/gitTarget";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { ToolButton } from "../ui/ToolButton";
 import { BottomSheet } from "../ui/BottomSheet";
 import { MIN_TAP_TARGET } from "../ui/touchTarget";
-import { Icon } from "../ui/Icon";
+import { SwitchRow } from "../ui/SwitchRow";
 import { Text, TextInput } from "../ui/Text";
 import { t, tShared } from "../language/translate";
 
@@ -231,88 +231,40 @@ function CreateForCheckout(props: CreatePullRequestSheetProps) {
     () =>
       StyleSheet.create({
         body: {
-          paddingHorizontal: mobileSpacing.md,
-          paddingBottom: mobileSpacing.lg,
-          gap: mobileSpacing.sm,
+          paddingHorizontal: space.md,
+          paddingBottom: space.lg,
+          gap: space.sm,
         },
         label: {
-          ...mobileTypography.caption,
+          ...typography.caption,
           color: colors.textSecondary,
           fontWeight: "600",
         },
         input: {
-          minHeight: 40,
-          paddingHorizontal: mobileSpacing.sm,
-          paddingVertical: mobileSpacing.xs,
+          minHeight: MIN_TAP_TARGET,
+          paddingHorizontal: space.sm,
+          paddingVertical: space.xs,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
           backgroundColor: colors.instrumentWell,
           color: colors.textPrimary,
-          ...mobileTypography.detail,
+          ...typography.body,
         },
         multiline: {
           minHeight: 110,
           textAlignVertical: "top",
         },
-        toggleRow: {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: mobileSpacing.sm,
-          minHeight: 38,
-        },
-        toggleLabel: {
-          ...mobileTypography.detail,
-          color: colors.textPrimary,
-          flex: 1,
-        },
         note: {
-          ...mobileTypography.caption,
+          ...typography.caption,
           color: colors.textSecondary,
         },
         error: {
-          ...mobileTypography.caption,
+          ...typography.caption,
           color: colors.danger,
-        },
-        submit: {
-          minHeight: MIN_TAP_TARGET,
-          borderRadius: radii.sm,
-          backgroundColor: colors.proceedFill,
-          alignItems: "center",
-          justifyContent: "center",
-          marginTop: mobileSpacing.xs,
-        },
-        submitDisabled: { opacity: 0.5 },
-        submitLabel: {
-          ...mobileTypography.detail,
-          fontWeight: "600",
-          color: colors.proceedLabel,
         },
       }),
     [colors],
-  );
-
-  const Toggle = (toggleProps: {
-    readonly checked: boolean;
-    readonly label: string;
-    readonly onToggle: () => void;
-    readonly testID: string;
-  }) => (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: toggleProps.checked }}
-      disabled={busy}
-      onPress={toggleProps.onToggle}
-      style={styles.toggleRow}
-      testID={toggleProps.testID}
-    >
-      <Icon
-        color={toggleProps.checked ? colors.accent : colors.textTertiary}
-        name={toggleProps.checked ? "checkbox-outline" : "square-outline"}
-        size={18}
-      />
-      <Text style={styles.toggleLabel}>{toggleProps.label}</Text>
-    </Pressable>
   );
 
   return (
@@ -361,22 +313,28 @@ function CreateForCheckout(props: CreatePullRequestSheetProps) {
           testID="mobile-create-pr-body"
           value={body}
         />
-        <Toggle
-          checked={draft}
+        <SwitchRow
+          inset={false}
+          disabled={busy}
+          value={draft}
           label={t("Open as draft")}
-          onToggle={() => setDraft((current) => !current)}
+          onValueChange={setDraft}
           testID="mobile-create-pr-draft"
         />
-        <Toggle
-          checked={pushBeforeOpen}
+        <SwitchRow
+          inset={false}
+          disabled={busy}
+          value={pushBeforeOpen}
           label={t("Push local commits before opening")}
-          onToggle={() => setPushChoice(!pushBeforeOpen)}
+          onValueChange={setPushChoice}
           testID="mobile-create-pr-push"
         />
-        <Toggle
-          checked={includeBrowserProof}
+        <SwitchRow
+          inset={false}
+          disabled={busy}
+          value={includeBrowserProof}
           label={t("Include Browser check summary")}
-          onToggle={() => setIncludeBrowserProof((current) => !current)}
+          onValueChange={setIncludeBrowserProof}
           testID="mobile-create-pr-browser-proof"
         />
         {browserProofNote === undefined ? null : (
@@ -412,35 +370,31 @@ function CreateForCheckout(props: CreatePullRequestSheetProps) {
                     "Can’t verify a branch to push. Reload or turn off pushing to use the delivery branch.",
                   )}
             </Text>
-            <Pressable
-              accessibilityRole="button"
+            <ToolButton
+              label={t("Reload checkout")}
               disabled={busy}
-              style={{ minHeight: MIN_TAP_TARGET, justifyContent: "center" }}
               onPress={reload}
-              testID="mobile-create-pr-read-again"
-            >
-              <Text style={{ color: colors.accent }}>{t("Reload checkout")}</Text>
-            </Pressable>
+              testID="mobile-create-pr-reload"
+            />
           </>
         ) : null}
         {!pushBeforeOpen && from === destination ? (
           <Text style={styles.error}>{t("Choose a base other than the delivery branch.")}</Text>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
+        <ToolButton
+          primary
           disabled={disabled}
+          busy={busy}
           onPress={() => void submit()}
-          style={[styles.submit, disabled ? styles.submitDisabled : null]}
           testID="mobile-create-pr-submit"
-        >
-          {busy ? (
-            <ActivityIndicator color={colors.proceedLabel} size="small" />
-          ) : (
-            <Text style={styles.submitLabel}>
-              {draft ? t("Create draft pull request") : t("Create pull request")}
-            </Text>
-          )}
-        </Pressable>
+          label={
+            busy
+              ? t("Creating…")
+              : draft
+                ? t("Create draft pull request")
+                : t("Create pull request")
+          }
+        />
       </ScrollView>
     </BottomSheet>
   );

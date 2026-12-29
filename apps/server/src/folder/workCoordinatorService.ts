@@ -33,6 +33,7 @@ import {
   type ProviderExecutionPolicy,
   type ProviderModelOption,
   type ProviderModelOptionValues,
+  type SiblingThreadState,
   type ThreadWorkingDirectory,
   type WindowId,
   type WorkCoordinatorCommandOutcome,
@@ -57,6 +58,7 @@ import {
   decideWorkCoordinatorStart,
   decideWorkCoordinatorUndesignation,
   normalizeWorkCoordinatorLevel,
+  parseAnySiblingThreadReference,
   readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
   resolveProviderInstanceIdentifier,
@@ -70,10 +72,13 @@ import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
 import {
   LINKED_WORKER_GUIDANCE,
+  type LinkedWorkerChange,
   type LinkedWorkerPort,
   type LinkedPlacement,
 } from "../coordinator/linkedWorkers";
 import type { CoordinatorCounts } from "../coordinator/coordinatorCountStore";
+import { END_TURN_GUIDANCE } from "../coordinator/coordinatorGuidance";
+import { OwedWakes } from "../coordinator/owedWakes";
 import {
   describeWorkerOutcome,
   workerOutcome,
@@ -107,6 +112,17 @@ function workDoneReason(worker: ThreadWithFolderGrant): WorkerOutcome["doneReaso
   if (worker.completedAt !== undefined && worker.settledBy !== undefined) return worker.settledBy;
   if (worker.completionConfirmed === true) return "marked-done";
   return worker.lifecycle === "active" ? undefined : worker.lifecycle;
+}
+
+function isLocalWorker(
+  thread: ThreadWithFolderGrant | undefined,
+  coordinator: ThreadWithFolderGrant,
+): thread is ThreadWithFolderGrant {
+  return (
+    thread?.coordinatorThreadId === coordinator.id &&
+    thread.projectId === coordinator.projectId &&
+    thread.lifecycle !== "deleted"
+  );
 }
 
 type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
@@ -176,15 +192,26 @@ export interface WorkCoordinatorServiceOptions {
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly now: () => number;
+  /** Wakes the coordinator for a worker's change under its bounds, and says whether it decided to. */
   readonly onWorkerNotice?: (
-    input: WorkerOutcome & {
-      readonly coordinatorThreadId: ThreadId;
-      readonly workerThreadId: ThreadId;
-      readonly state: CoordinatorWorkerState;
-      readonly linked?: true;
-    },
-  ) => Promise<void> | void;
+    input: WorkerNoticeWake & { readonly others?: number },
+  ) => Promise<boolean>;
+  /** Counts the round of a worker that this coordinator's turn started. */
+  readonly onWorkerStarted?: (input: {
+    readonly coordinatorThreadId: ThreadId;
+    readonly workerThreadId: ThreadId;
+    readonly turnId: string;
+  }) => void;
+  /** Whether a change in a worker this coordinator's turn starts would wake it again. */
+  readonly workerChangeWouldWake?: (coordinatorThreadId: ThreadId) => boolean;
 }
+
+type WorkerNoticeWake = WorkerOutcome & {
+  readonly coordinatorThreadId: ThreadId;
+  readonly workerThreadId: ThreadId;
+  readonly state: CoordinatorWorkerState;
+  readonly linked?: LinkedWorkerChange;
+};
 
 export class WorkCoordinatorServiceError extends Error {
   override readonly name = "WorkCoordinatorServiceError";
@@ -210,6 +237,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   readonly #lastState = new Map<string, CoordinatorWorkerState>();
   readonly #lastTurn = new Map<string, string | undefined>();
   readonly #notices = new Map<string, Map<string, PendingWorkNotice>>();
+  readonly #owedWakes = new OwedWakes<WorkerNoticeWake>();
   #sweeping = false;
 
   constructor(options: WorkCoordinatorServiceOptions) {
@@ -613,9 +641,11 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       const outcome = workerOutcome(this.#options.latestTurn(worker.id), workDoneReason(worker));
       return `- ${String(worker.id)}@${String(worker.projectId)}: ${state ?? "unknown"}${describeWorkerOutcome(outcome)} (updated ${worker.updatedAt})`;
     });
-    const linked = this.#options.linkedWorkers?.()?.roster(threadId) ?? [];
+    const linkedWorkers = this.#options.linkedWorkers?.();
+    const linked = linkedWorkers?.roster(threadId) ?? [];
     const notices = this.#notices.get(String(coordinator.id));
     this.#notices.delete(String(coordinator.id));
+    this.#owedWakes.settle(String(coordinator.id));
     const currentWorkers = new Set(workers.map((worker) => String(worker.id)));
     const changes = [...(notices?.entries() ?? [])]
       .filter(([workerId]) => currentWorkers.has(workerId))
@@ -635,7 +665,12 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
             "This is the lasting Project conversation. Answer questions inline. Start separate workers for distinct tasks inside this Project's folders, and send revisions to the worker already assigned.",
           ]
         : []),
-      LINKED_WORKER_GUIDANCE,
+      ...(this.#options.workerChangeWouldWake?.(coordinator.id) === true
+        ? [END_TURN_GUIDANCE]
+        : []),
+      ...(linked.length > 0 || linkedWorkers?.hasComputers() === true
+        ? [LINKED_WORKER_GUIDANCE]
+        : []),
       workers.length === 0
         ? linked.length === 0
           ? "You have no workers yet."
@@ -925,17 +960,68 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   }
 
   /**
-   * Scans open workers of designated Work coordinators and records host-fact
-   * state notices when a worker settles, waits on the person, or finishes.
+   * The coordinator's own read or wait told it what a worker does now, so that
+   * state wakes it no more.
+   */
+  saw(coordinatorId: string, reference: string, state: SiblingThreadState): void {
+    const target = parseAnySiblingThreadReference(reference);
+    if (target === undefined) return;
+    const workerId = String(target.threadId);
+    if (target.kind === "remote") {
+      this.#options.linkedWorkers?.()?.saw(coordinatorId, reference, state);
+      this.#owedWakes.forget(coordinatorId, workerId);
+      return;
+    }
+    const worker = this.#readThreadByString(workerId);
+    // The answer told only that state; what the worker has done since is news.
+    if (
+      worker?.coordinatorThreadId !== undefined &&
+      worker.coordinatorThreadId === coordinatorId &&
+      this.#workerState(worker) === state
+    )
+      this.#owedWakes.saw(coordinatorId, workerId, {
+        state,
+        turnId: this.#options.latestTurn(worker.id)?.id,
+      });
+  }
+
+  /**
+   * The changes still to wake a coordinator for. A worker that moved to another
+   * Project, or that works again, has nothing to say.
+   */
+  #owedTo(coordinator: ThreadWithFolderGrant): ReadonlyArray<WorkerNoticeWake> {
+    const coordinatorId = String(coordinator.id);
+    for (const { linked, workerThreadId } of this.#owedWakes.owedTo(coordinatorId)) {
+      if (linked !== undefined) continue;
+      const worker = this.#options.readThread(workerThreadId);
+      if (!isLocalWorker(worker, coordinator) || this.#workerState(worker) === "working")
+        this.#owedWakes.forget(coordinatorId, String(workerThreadId));
+    }
+    return this.#owedWakes.owedTo(coordinatorId);
+  }
+
+  /**
+   * Scans open workers of designated Work coordinators, records host-fact
+   * state notices when a worker settles, waits on the person, or finishes, and
+   * wakes an idle coordinator for one. A coordinator that was working when the
+   * change came is woken by the first sweep that finds it idle.
    */
   async sweep(): Promise<void> {
+    if (this.#sweeping) return;
+    this.#owedWakes.keepOnly((id) => {
+      const thread = this.#readThreadByString(id);
+      return (
+        thread !== undefined &&
+        this.#workerState(thread) !== "done" &&
+        this.#readsAsCoordinator(thread)
+      );
+    });
     if (
-      this.#sweeping ||
-      (this.#options.projection.designatedThreadIds().length === 0 &&
-        !(
-          this.#options.hasProjectConversations?.() ??
-          this.#options.isProjectConversation !== undefined
-        ))
+      this.#options.projection.designatedThreadIds().length === 0 &&
+      !(
+        this.#options.hasProjectConversations?.() ??
+        this.#options.isProjectConversation !== undefined
+      )
     )
       return;
     this.#sweeping = true;
@@ -943,24 +1029,20 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       const threads = this.#options.readThreads();
       for (const coordinator of threads) {
         if (!this.#readsAsCoordinator(coordinator)) continue;
+        const coordinatorId = String(coordinator.id);
         for (const candidate of threads) {
           if (candidate.coordinatorThreadId !== coordinator.id) continue;
-          // A previous worker wake or linked refresh may have yielded since
-          // we listed the threads. Never dispatch a notice from that snapshot.
+          // An earlier coordinator's wake or linked refresh may have yielded
+          // since we listed the threads. Never record a notice from that snapshot.
           const worker = this.#options.readThread(candidate.id);
-          if (
-            worker?.coordinatorThreadId !== coordinator.id ||
-            worker.projectId !== coordinator.projectId ||
-            worker.lifecycle === "deleted"
-          ) {
-            continue;
-          }
+          if (!isLocalWorker(worker, coordinator)) continue;
           const key = String(worker.id);
           const next = this.#workerState(worker);
           if (next === undefined) continue;
           const previous = this.#lastState.get(key);
           this.#lastState.set(key, next);
           const turn = this.#options.latestTurn(worker.id);
+          const known = this.#owedWakes.knows(key, { state: next, turnId: turn?.id });
           const previousTurn = this.#lastTurn.get(key);
           this.#lastTurn.set(key, turn?.id);
           const finishedUnseen =
@@ -976,31 +1058,51 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
             !this.#readsAsCoordinator(current)
           )
             break;
-          const pending =
-            this.#notices.get(String(coordinator.id)) ?? new Map<string, PendingWorkNotice>();
+          const pending = this.#notices.get(coordinatorId) ?? new Map<string, PendingWorkNotice>();
           const outcome = workerOutcome(turn, workDoneReason(worker));
           pending.set(key, {
             state: next,
             at: new Date(this.#options.now()).toISOString(),
             ...outcome,
           });
-          this.#notices.set(String(coordinator.id), pending);
-          await this.#options.onWorkerNotice?.({
+          this.#notices.set(coordinatorId, pending);
+          if (known) continue;
+          this.#owedWakes.owe(coordinatorId, key, {
             coordinatorThreadId: coordinator.id,
             workerThreadId: worker.id,
             state: next,
             ...outcome,
           });
         }
-        if (this.#workerState(coordinator) !== "idle") continue;
-        const linked = await this.#options.linkedWorkers?.()?.refresh(String(coordinator.id));
-        if (linked !== undefined && this.isCoordinator(String(coordinator.id))) {
-          await this.#options.onWorkerNotice?.({
-            coordinatorThreadId: coordinator.id,
-            workerThreadId: decodeThreadId(linked.threadId),
-            linked: true,
-            state: linked.state,
-          });
+        const linked =
+          this.#workerState(coordinator) === "idle"
+            ? await this.#options.linkedWorkers?.()?.refresh(coordinatorId)
+            : undefined;
+        for (const change of linked ?? []) {
+          if (change.state === "working") this.#owedWakes.forget(coordinatorId, change.threadId);
+          else
+            this.#owedWakes.owe(coordinatorId, change.threadId, {
+              coordinatorThreadId: coordinator.id,
+              workerThreadId: decodeThreadId(change.threadId),
+              linked: change,
+              state: change.state,
+            });
+        }
+        const state = this.#workerState(coordinator);
+        this.#owedWakes.follow(coordinatorId, state, this.#options.latestTurn(coordinator.id));
+        if (state !== "idle") continue;
+        for (const wake of this.#owedWakes.owedTo(coordinatorId)) {
+          // The refresh or the wake tried before this one may have yielded.
+          const current = this.#options.readThread(coordinator.id);
+          if (current === undefined || !this.#readsAsCoordinator(current)) break;
+          const owed = this.#owedTo(current);
+          if (!owed.includes(wake)) continue;
+          const others = owed.length - 1;
+          const notice = others === 0 ? wake : { ...wake, others };
+          if ((await this.#options.onWorkerNotice?.(notice)) === true) {
+            this.#owedWakes.settle(coordinatorId);
+            break;
+          }
         }
       }
     } finally {
@@ -1105,6 +1207,12 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       input.call.prompt,
       coordinatorSender(input.caller),
     );
+    if (started.status === "started")
+      this.#options.onWorkerStarted?.({
+        coordinatorThreadId: input.caller.id,
+        workerThreadId: created.thread.id,
+        turnId: started.turnId,
+      });
     return {
       result: {
         status: "started",

@@ -1790,6 +1790,20 @@ describe("DesignStudio", () => {
 
     expect(screen.getByTestId("design-font-status").textContent).toContain("unavailable");
     expect(screen.getByText("BrandSans (unavailable)")).toBeTruthy();
+
+    rerender(
+      <DesignStudio
+        allowProjectFonts
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+        resolvedFonts={[
+          { family: "BrandSans", status: "unavailable", reason: "missing", onItsWay: true },
+        ]}
+      />,
+    );
+    expect(screen.getByText("BrandSans (not here yet)")).toBeTruthy();
   });
 
   it("displays external conflict notices and a reload action inside dialog mode", () => {

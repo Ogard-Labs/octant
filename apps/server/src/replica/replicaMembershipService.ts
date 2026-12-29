@@ -89,6 +89,11 @@ export interface ReplicaArtifactRead {
   readonly sequence: number;
   readonly entry: ReplicaCanvasEntry;
   readonly text: string;
+  /**
+   * One of the deletions that a single note in a library on Octant Connect
+   * makes, which all stand at the place of that note.
+   */
+  readonly isOfNote?: true;
 }
 
 /**
@@ -114,6 +119,8 @@ export type ReplicaArtifactPublishOutcome =
   | { readonly status: "published"; readonly sequence: number }
   /** Sync is off or no store is chosen: nothing was called. */
   | { readonly status: "not-configured" }
+  /** The person deleted the artifact while this waited for its turn, so it is queued no more. */
+  | { readonly status: "withdrawn" }
   | {
       readonly status: "failed";
       readonly reason:

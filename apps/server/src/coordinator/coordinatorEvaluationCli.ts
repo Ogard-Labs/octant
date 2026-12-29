@@ -82,6 +82,7 @@ const projectInputSchema = Schema.Union([
 export const decodeInputs = Schema.decodeUnknownSync(
   Schema.Struct({
     status: inputSchema,
+    waiting: inputSchema,
     assign: inputSchema,
     revise: inputSchema,
     projectQuestion: projectInputSchema,

@@ -991,6 +991,7 @@ export function wireHarness(deps: HarnessDependencies) {
     hubActScope: hubActScopeSlot.current,
     threadProjectId,
     answeredElsewhere: turnsAnsweredElsewhere.mark,
+    onPersonWrote: (threadId) => deps.liveTurns.personWrote(threadId),
     windowAuthorityStore,
     store: {
       read: (threadId) => {

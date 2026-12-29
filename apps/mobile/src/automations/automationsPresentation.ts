@@ -134,9 +134,14 @@ export function automationRowText(summary: AutomationSummary, now: string): Auto
     summary.lifecycle === "enabled" && summary.nextDueAt !== null
       ? routineNextRunLabel(summary.nextDueAt, now, spokenLabels())
       : undefined;
+  const schedule = routineScheduleLabel(summary.trigger, spokenLabels());
+  const zone = summary.trigger.kind === "weekly-local" ? summary.trigger.timeZone : undefined;
   return {
     title: summary.displayName,
-    schedule: routineScheduleLabel(summary.trigger, spokenLabels()),
+    schedule:
+      zone && zone !== new Intl.DateTimeFormat().resolvedOptions().timeZone
+        ? `${schedule} · ${zone}`
+        : schedule,
     state,
     // An age belongs beside the result it dates.
     notes: (state === last ? [lastWords, next] : [next, lastWords]).filter(

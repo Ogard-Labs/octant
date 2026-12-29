@@ -65,6 +65,7 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
     | "windowAuthorityStore"
     | "isPairedDeviceScope"
     | "isRestrictedDeviceScope"
+    | "liveTurns"
     | "machineChangeFeed"
     | "onWindowRevoked"
   > &
@@ -101,6 +102,7 @@ const NO_THREADS: SiblingThreadSource = {
 export function wireZen(deps: ZenDependencies) {
   const {
     hostSiblingThreadsSlot,
+    liveTurns,
     machineChangeFeed,
     navigatorStopSlot,
     onWindowRevoked,
@@ -426,6 +428,7 @@ export function wireZen(deps: ZenDependencies) {
       readsPerTurn: () => navigatorSettings().siblingThreadReadsPerTurn,
       waitsPerTurn: () => navigatorSettings().siblingThreadWaitsPerTurn,
       waitLimitMs: () => navigatorSettings().siblingThreadWaitLimitSeconds * 1_000,
+      personMessages: (threadId) => liveTurns.personMessages(threadId),
       clock: () => new Date().toISOString(),
     }),
     { results: "host-answers" },

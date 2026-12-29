@@ -192,14 +192,40 @@ const LIBRARY = {
   earlier: 0,
 };
 const CODE = "7KQM-42XH-9TBC-RD5W-V8NE-3JZP-60GY";
+const MB = 1024 ** 2;
+const kept = (id: number, versions: number, megabytes: number, title?: string) => ({
+  canvasId: `0000000${id}-0000-4000-8000-000000000000`,
+  ...(title === undefined ? {} : { title }),
+  versions,
+  mark: "m",
+  bytes: Math.round(megabytes * MB),
+});
+/** What takes the room, the largest first, with a title too long for its row. */
+const ROOM = {
+  artifacts: [
+    kept(1, 14, 388.2, "Product film for the autumn launch"),
+    kept(2, 1, 214, "Interview with the first customers"),
+    kept(3, 32, 141.6, "Brand book"),
+    kept(4, 9, 96.4, "What we learned from a year of weekly releases, and what to do otherwise"),
+    kept(5, 3, 71, "Launch review"),
+    kept(6, 118, 38.5, "Roadmap"),
+    kept(7, 2, 12.1),
+    { ...kept(8, 5, 4.3), isPurged: true },
+    kept(9, 6, 0.9, "Weekly numbers"),
+  ],
+  ownBytes: 2 * MB,
+  goingBytes: 6 * MB,
+  shutBytes: 0,
+};
 const library = (now: Readonly<Record<string, unknown>>): typeof ANSWERS => ({
   ...ANSWERS,
   "connect-library": () => ({ ...LIBRARY, ...now }),
   "connect-library-command": () => ({
     status: "ok",
     library: { ...LIBRARY, ...now },
-    count: { versions: 1_204, bytes: 38 * 1024 ** 2 },
+    count: { versions: 1_204, bytes: 38 * MB },
     code: CODE,
+    room: ROOM,
   }),
 });
 /** Artifacts kept in step through Octant Connect, and a computer where nothing is sent yet. */
@@ -246,6 +272,14 @@ const SIGNING_IN: typeof ANSWERS = {
   "sign-in-check": () => ({ status: "pending" }),
 };
 
+const NEARLY_FULL = {
+  ...library({
+    standing: "in-step",
+    space: { bytes: 975 * MB, mostBytes: 1024 * MB, level: "low" },
+  }),
+  ...standing({ kind: "in" }),
+};
+
 const STATES = {
   in: ANSWERS,
   waiting: WAITING,
@@ -254,7 +288,10 @@ const STATES = {
   syncing: SYNCING,
   "not-syncing": NOT_SYNCING,
   "signing-in": SIGNING_IN,
+  "nearly-full": NEARLY_FULL,
 };
+
+const SYNC_STATES: ReadonlySet<string> = new Set(["syncing", "not-syncing", "nearly-full"]);
 
 /** What the window asks on any page: about a new device, or about another list in place of its own. */
 export function OctantConnectQuestionScene(props: { readonly state?: keyof typeof STATES }) {
@@ -266,6 +303,7 @@ export function OctantConnectQuestionScene(props: { readonly state?: keyof typeo
       <ConnectInWindow
         addComputerThroughConnect={undefined}
         hub={hub}
+        onOpenRoom={noop}
         onOpenSettings={noop}
         stack={undefined}
       />
@@ -315,7 +353,7 @@ const bridge = (answers: typeof ANSWERS): Partial<OctantHostBridge> => ({
 export function OctantConnectScene(props: { readonly state?: keyof typeof STATES }) {
   const [hostBridge] = useState(() => bridge(STATES[props.state ?? "in"]));
   const [stack] = useState(connectStack);
-  const isSync = props.state === "syncing" || props.state === "not-syncing";
+  const isSync = props.state !== undefined && SYNC_STATES.has(props.state);
   return (
     <HostFederationStackContext.Provider value={stack}>
       <SettingsView

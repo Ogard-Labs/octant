@@ -319,7 +319,8 @@ brings it to their own devices over a private network.
   nothing does, it says that everything is running. It has the look of octant.sh
   and loads nothing from there or from anywhere else but itself.
 - **What it does:** adds, lets in, declines, removes and blocks addresses, signs
-  an account out, deletes one, and sets the sign-up rules. The commands on the
+  an account out, deletes one, and sets the sign-up rules and [how much each account
+  may keep and share](connect-allowances.md#who-sets-it). The commands on the
   server do the same. It reads no profile, prints no code that signs in, and
   cannot restore a backup.
 - **Whose it is:** one email address, the first one of the setup unless another is
@@ -916,8 +917,13 @@ card.
   and is signed with a key the deployment gives both processes. In this mode the
   older create request without an owner proof is refused, since it carries no
   pass.
+- The pass also says how many links the account may have at once and how many days one may
+  last, by its [allowance](connect-allowances.md#what-counts), with a mark that is the same for
+  each of its links. An older share service does not know this form and refuses it. So it is
+  updated before Connect, or together with it.
 - The owner proof still controls updating and revoking, so a link can be revoked
-  after signing out.
+  after signing out. A computer sends a pass with an update too, where it can get one, since only
+  that can make a link last longer than it had to.
 - Anyone with the link and any required password can open it. Naming who may
   view is not part of a link. [Connect shared artifacts](connect-shared-artifacts.md)
   owns sharing with people, which is not built yet.
@@ -1168,7 +1174,8 @@ decide.
 | How often each limit was met, and by which accounts, in memory                                                                                       | A day, or a restart                                                                               |
 | Of each lock screen card, in the notification process: a digest of its name, its Apple channel, the app and Apple environment                        | Eight hours and ten minutes after it started, or until Apple takes the deletion                   |
 | A digest of each phone's push token and each card's name, to count its limits, in memory                                                             | An hour, or a restart                                                                             |
-| Published links, in the share service                                                                                                                | Expiry or revocation                                                                              |
+| What one account may have where that differs from the standard, and the last day of it                                                               | It is taken back, or the account removed                                                          |
+| Published links, in the share service, each with the mark of its account and the last day it may get                                                 | Expiry or revocation                                                                              |
 | Each file of an [artifact library](connect-artifact-library.md), locked, with its place, size and time, and what key files say in the open           | It is dropped, its row deleted, or the account removed                                            |
 | That a file was dropped                                                                                                                              | Its row is deleted, or the account removed                                                        |
 | Which rows of a library are over, and the signature that says so                                                                                     | The account is removed                                                                            |

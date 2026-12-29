@@ -188,6 +188,7 @@ function harness(options?: {
   readonly clock?: () => string;
   readonly resolveShareImages?: CanvasExportServiceOptions["resolveShareImages"];
   readonly planMode?: (canvasId: CanvasId) => boolean;
+  readonly mostDays?: (serviceUrl: string) => number | undefined;
 }) {
   const connection = options?.connection ?? openConnection();
   const service = options?.service ?? fakeService();
@@ -218,6 +219,7 @@ function harness(options?: {
     clock: () => decodeUtcTimestamp(clock()),
     actor: localActor,
     ...(options?.planMode === undefined ? {} : { planMode: options.planMode }),
+    ...(options?.mostDays === undefined ? {} : { mostDays: options.mostDays }),
   });
   const exports = new CanvasExportService({
     load: () => options?.doc ?? sourcedCanvas,
@@ -401,6 +403,68 @@ describe("public links", () => {
     expect(h.service.calls).toEqual([]);
   });
 
+  it("says how long a link may last where the account has a limit, beside the card", async () => {
+    let mostDays: number | undefined = 7;
+    const asked: string[] = [];
+    const h = harness({
+      mostDays: (address) => {
+        asked.push(address);
+        return mostDays;
+      },
+    });
+    h.turnOn();
+    const limited = await h.exports.prepare(prepare(), true, "local-window");
+    if (limited.kind !== "approval") throw new Error("Expected an approval card.");
+    expect(limited.mostLinkDays).toBe(7);
+    expect(limited.card.destinationLinkTerms?.defaultExpiryDays).toBe(7);
+    expect(limited.card.destinationNote).toContain(
+      "A link from your account lasts 7 days at most.",
+    );
+    // A window or phone from before reads the card strictly, so nothing new may be inside it.
+    expect(limited.card).not.toHaveProperty("mostLinkDays");
+    expect(asked).toContain(serviceUrl);
+
+    mostDays = 90;
+    const roomier = await h.exports.prepare(prepare(), true, "local-window");
+    if (roomier.kind !== "approval") throw new Error("Expected an approval card.");
+    expect(roomier.mostLinkDays).toBe(90);
+    expect(roomier.card.destinationLinkTerms?.defaultExpiryDays).toBe(30);
+
+    mostDays = undefined;
+    const free = await h.exports.prepare(prepare(), true, "local-window");
+    if (free.kind !== "approval") throw new Error("Expected an approval card.");
+    expect(free).not.toHaveProperty("mostLinkDays");
+    expect(free.card.destinationNote).not.toContain("at most");
+  });
+
+  it.each([
+    [1, "Your computers have 1 public link together"],
+    [100, "Your computers have 100 public links together"],
+  ])("says that the account has its %i already, and what to do about it", async (most, says) => {
+    const h = harness();
+    h.turnOn();
+    vi.spyOn(h.service.port, "create").mockResolvedValue({
+      kind: "refused",
+      code: "unauthorized",
+      message: "This account has as many links as it may.",
+      mostLinks: most,
+    });
+    const { decided } = await publish(h);
+    expect(decided).toMatchObject({
+      kind: "exported",
+      record: {
+        outcome: {
+          kind: "refused",
+          message: expect.stringContaining(
+            `${says}, which is as many as your account may have at once. Revoke one first.`,
+          ),
+        },
+      },
+    });
+    expect(h.links.list(canvasId).shares).toEqual([]);
+    expect(h.secrets.held.size).toBe(0);
+  });
+
   it("sends exactly the filtered share document the card showed, without host, Project, or source identity", async () => {
     const h = harness();
     h.turnOn();
@@ -443,7 +507,12 @@ describe("public links", () => {
       if (decided.kind !== "exported") throw new Error("Expected a recorded export.");
       expect(decided.record.outcome).toEqual({
         kind: "receipt",
-        receipt: { kind: "link", href: url, ...(first === "A" ? { remoteId: publicShareId } : {}) },
+        receipt: {
+          kind: "link",
+          href: url,
+          expiresAt: null,
+          ...(first === "A" ? { remoteId: publicShareId } : {}),
+        },
       });
       expect(JSON.parse(h.journalText())).toContainEqual(
         expect.objectContaining({ eventName: "canvas.export@1", payload: decided.record }),
@@ -589,7 +658,11 @@ describe("public links", () => {
   it("updates the reviewed link with the chosen expiry and keeps its existing password", async () => {
     const h = harness();
     h.turnOn();
-    await publish(h, { expiry: { kind: "days", days: 30 }, password: "original password" });
+    const terms = { expiry: { kind: "days", days: 30 }, password: "original password" } as const;
+    // As the service has it, which may be sooner than what the person chose.
+    expect((await publish(h, terms)).decided).toMatchObject({
+      record: { outcome: { kind: "receipt", receipt: { expiresAt } } },
+    });
     const { card, decided } = await publish(h, { expiry: { kind: "never" } });
     expect(card.destinationLinkTerms?.updatesLink).toBe(
       `https://canvas.octant.sh/s/${h.service.shareId}`,
@@ -598,7 +671,10 @@ describe("public links", () => {
     expect(decided).toMatchObject({
       kind: "exported",
       record: {
-        outcome: { kind: "receipt", receipt: { href: card.destinationLinkTerms?.updatesLink } },
+        outcome: {
+          kind: "receipt",
+          receipt: { href: card.destinationLinkTerms?.updatesLink, expiresAt: null },
+        },
       },
     });
     expect(h.service.calls.map((call) => call.kind)).toEqual(["create", "update"]);

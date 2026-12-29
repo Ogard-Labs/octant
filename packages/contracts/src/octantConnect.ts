@@ -541,8 +541,20 @@ export const decodeConnectSharePass = Schema.decodeUnknownSync(
   ConnectSharePass,
   STRICT_DECODE_OPTIONS,
 );
-/** The header a create carries its pass in. */
+/** The header a create carries its pass in, and an update that may get new days. */
 export const CONNECT_SHARE_PASS_HEADER = "octant-connect-pass";
+
+/**
+ * What an account's public links may be; one without a number has no limit.
+ * A later service may say more here, so whoever reads it takes what it knows.
+ */
+export const ConnectAllowance = Schema.Struct({
+  status: Schema.Literal("ok"),
+  mostLinks: Schema.optional(PositiveInt),
+  mostLinkDays: Schema.optional(PositiveInt),
+});
+export type ConnectAllowance = typeof ConnectAllowance.Type;
+export const decodeConnectAllowance = Schema.decodeUnknownSync(ConnectAllowance);
 
 export const CONNECT_ROUTES = {
   about: "/v1/about",
@@ -564,6 +576,7 @@ export const CONNECT_ROUTES = {
   profile: "/v1/profile",
   threadSettings: "/v1/thread-settings",
   sharePass: "/v1/share-pass",
+  allowance: "/v1/allowance",
   /** A listed computer's waiting WebSocket. */
   contact: "/v1/computer/contact",
   /** A device's WebSocket to one computer. */
@@ -899,6 +912,13 @@ export const ConnectHostStatus = Schema.Struct({
       /** Why the last try at Connect failed, until one works. */
       problem: Schema.optional(ConnectHostRefusalKind),
       shareAddress: Schema.optional(CanvasPublicShareServiceUrl),
+      /** What the account's links there may be. A number that is absent has no limit. */
+      links: Schema.optional(
+        Schema.Struct({
+          most: Schema.optional(PositiveInt),
+          mostDays: Schema.optional(PositiveInt),
+        }),
+      ),
       provider: Schema.optional(Schema.Struct({ name: ConnectName })),
       suggestedName: Schema.optional(UserDisplayName),
     }),

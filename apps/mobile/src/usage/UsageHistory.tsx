@@ -23,6 +23,7 @@ import {
 import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { EmptyPlace } from "../ui/EmptyPlace";
 import { ChoicePill } from "../ui/ChoicePill";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
@@ -75,12 +76,9 @@ export function UsageHistory(props: {
   });
   if (host === undefined) {
     return (
-      <Text
-        style={[styles.alone, { color: colors.textSecondary }]}
-        testID="mobile-usage-history-no-computer"
-      >
-        {COPY.noComputer}
-      </Text>
+      <View testID="mobile-usage-history-no-computer">
+        <EmptyPlace icon="speedometer-outline" text={COPY.noComputer} />
+      </View>
     );
   }
   const state = usageHistoryReadState(reading);
@@ -308,7 +306,11 @@ function Overview(props: {
           .join(", ")}`;
   return (
     <ListSection
-      footer={notes.join(" ")}
+      footer={
+        day === undefined || metric === "tokens"
+          ? notes.join(" ")
+          : `${COPY.chartWholePeriod} · ${notes.join(" ")}`
+      }
       testID="mobile-usage-history-overview"
       title={COPY.overview}
     >
@@ -493,7 +495,10 @@ function Totals(props: { readonly data: LocalUsageHistoryResponse }) {
     },
   ].filter((row) => row.value !== undefined);
   return (
-    <ListSection testID="mobile-usage-history-totals" title={COPY.totals}>
+    <ListSection
+      testID="mobile-usage-history-totals"
+      title={`${COPY.totals} · ${COPY.chartWholePeriod}`}
+    >
       {rows.map((row, index) => (
         <ListRow
           detail={tShared(row.detail)}
@@ -556,7 +561,10 @@ function Breakdown(props: {
   const shown = all ? rows : rows.slice(0, FIRST_ROWS);
   const more = rows.length > FIRST_ROWS;
   return (
-    <ListSection testID="mobile-usage-history-breakdown" title={COPY.breakdown}>
+    <ListSection
+      testID="mobile-usage-history-breakdown"
+      title={`${COPY.breakdown} · ${COPY.chartWholePeriod}`}
+    >
       <View style={styles.sectionHead}>
         <SegmentedControl<"model" | "day">
           onSelect={(next) => {
@@ -639,14 +647,6 @@ function Coverage(props: { readonly data: LocalUsageHistoryResponse }) {
 }
 
 const styles = StyleSheet.create({
-  alone: {
-    ...typography.detail,
-    paddingHorizontal: space.xl,
-    paddingVertical: space.sm,
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-  },
   pills: {
     flexDirection: "row",
     flexWrap: "wrap",

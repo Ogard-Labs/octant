@@ -1441,6 +1441,60 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("draws a deck again once more of what its artifact shows is here", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const drawn = fakeRenderer(requests);
+    let whileDrawing: (() => void) | undefined;
+    const blocks = [
+      { blockId: "signups", schemaVersion: 1, kind: "metric", label: "Weekly signups", value: 1 },
+      {
+        blockId: "deck",
+        schemaVersion: 26,
+        kind: "deck",
+        title: "Launch review",
+        slides: [{ slideId: "a", blockId: "signups" }],
+      },
+    ];
+    const { service, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition: deckDefinition(blocks),
+      },
+      renderer: {
+        ...drawn,
+        renderPictures: async (request, ...others) => {
+          const pictures = await drawn.renderPictures(request, ...others);
+          whileDrawing?.();
+          whileDrawing = undefined;
+          return pictures;
+        },
+      },
+    });
+    const drawnAfterAsking = async () => {
+      const slide = await service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId: "a",
+        frameTheme: undefined,
+      });
+      expect(slide.kind).toBe("drawn");
+      return requests.length;
+    };
+    expect(await drawnAfterAsking()).toBe(1);
+    expect(await drawnAfterAsking()).toBe(1);
+    service.redraw("99999999-9999-4999-8999-999999999999");
+    expect(await drawnAfterAsking()).toBe(1);
+    // One that came while the deck was drawn may not be in that drawing.
+    whileDrawing = () => service.redraw(String(canvasId));
+    service.redraw(String(canvasId));
+    expect(await drawnAfterAsking()).toBe(2);
+    expect(await drawnAfterAsking()).toBe(3);
+    expect(await drawnAfterAsking()).toBe(3);
+    connection.close();
+  });
+
   it("answers that a host with no browser cannot draw a slide", async () => {
     const blocks = [
       { blockId: "signups", schemaVersion: 1, kind: "metric", label: "Weekly signups", value: 1 },
@@ -1969,6 +2023,7 @@ describe("canvas export service", () => {
         frameTheme: expect.objectContaining({ scheme: "dark" }),
       }),
       expect.anything(),
+      { canvasId, versionId },
     );
     connection.close();
   });

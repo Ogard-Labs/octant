@@ -931,6 +931,27 @@ dt {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+.stack {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+}
+.allowance {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.stack h2 + .quiet {
+  margin-top: 6px;
+}
+#found .allowance {
+  flex: 1 1 100%;
+  margin-top: 4px;
+  padding-left: 44px;
+}
+#found .allowance > button {
+  justify-self: start;
+}
 
 /* Security */
 #join {
@@ -1031,7 +1052,7 @@ dialog form {
     flex: 1;
     padding: 0 8px;
   }
-  #found .acts {
+  #found :is(.acts, .allowance) {
     padding-left: 0;
   }
 }

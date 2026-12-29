@@ -5,6 +5,7 @@
 import type {
   ConnectHostRefusalKind,
   ConnectHostSignIn,
+  ConnectHostStatus,
   ConnectPlatform,
 } from "@octant/contracts/octant-connect";
 import type { ConnectAddRefusal } from "@octant/contracts/octant-connect-circle";
@@ -88,6 +89,20 @@ export function connectAddRefusalWords(kind: ConnectAddRefusal): string {
 /** `https://octant.example.com` as a person says it. */
 export function connectAddressName(address: string): string {
   return address.replace(/^https:\/\//, "");
+}
+
+/** What the account's public links may be, or nothing where there is no limit. */
+export function connectLinksWords(
+  links: NonNullable<ConnectHostStatus["signedIn"]>["links"],
+): string | undefined {
+  const { most, mostDays } = links ?? {};
+  const days =
+    mostDays === undefined
+      ? undefined
+      : `${mostDays === 1 ? "1 day" : `${String(mostDays)} days`} at most`;
+  if (most === undefined) return days === undefined ? undefined : `Each lasts ${days}.`;
+  const many = `Your account may have ${String(most)} at once`;
+  return days === undefined ? `${many}.` : `${many}, each for ${days}.`;
 }
 
 /**

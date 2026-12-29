@@ -2333,22 +2333,110 @@ describe("a profile kept in step", () => {
   });
 });
 
+/** An Octant Connect service with a share service of its own beside it. */
+const sharesAt = (shareOrigin: string) => ({
+  environment: {
+    OCTANT_CONNECT_SHARE_ORIGIN: shareOrigin,
+    OCTANT_CONNECT_SHARE_PASS_KEY: "k".repeat(43),
+  },
+});
+
+describe("what the account's links may be", () => {
+  const shareOrigin = "https://share.octant.example.com";
+  const oftenAsks = { timing: { retryMs: 50, profileLookMs: 0 } };
+
+  it(
+    "is known from signing in, and again when whoever runs the service changed it",
+    async () => {
+      const at = await service(sharesAt(shareOrigin));
+      at.admin("allowance", "link-days", "30");
+      const host = computer(oftenAsks);
+      expect(host.connect.mostLinkDays(shareOrigin)).toBeUndefined();
+      const { signedIn } = await signIn(host, at);
+      expect(signedIn?.links).toEqual({ most: 100, mostDays: 30 });
+      expect(host.connect.mostLinkDays(shareOrigin)).toBe(30);
+      expect(host.connect.mostLinkDays(`${shareOrigin}/`)).toBe(30);
+      // Any other service has rules of its own, and so has a link with no address yet.
+      expect(host.connect.mostLinkDays("https://share.example.net")).toBeUndefined();
+      expect(host.connect.mostLinkDays("")).toBeUndefined();
+
+      at.admin("allowance", ME, "links", "5");
+      at.admin("allowance", ME, "link-days", "none");
+      await host.connect.look();
+      expect(host.connect.status().signedIn?.links).toEqual({ most: 5 });
+      expect(host.connect.mostLinkDays(shareOrigin)).toBeUndefined();
+      at.admin("allowance", ME, "links", "none");
+      await host.connect.look();
+      expect(host.connect.status().signedIn).not.toHaveProperty("links");
+
+      await run(host, { kind: "sign-out" });
+      expect(host.connect.mostLinkDays(shareOrigin)).toBeUndefined();
+    },
+    TEST_MS,
+  );
+
+  it(
+    "stays as it was while Connect does not answer, and is no limit from a service that says none",
+    async () => {
+      const at = await service(sharesAt(shareOrigin));
+      at.admin("allowance", "link-days", "30");
+      let answers: "as it is" | "not at all" | "from before" = "as it is";
+      const host = computer({
+        ...oftenAsks,
+        fetch: async (url, init) => {
+          const isAsked = String(url).endsWith(CONNECT_ROUTES.allowance);
+          if (isAsked && answers === "not at all") throw new Error("The network went away.");
+          if (isAsked && answers === "from before") {
+            return Response.json({ status: "refused", kind: "not-found" }, { status: 404 });
+          }
+          return await fetch(url, init);
+        },
+      });
+      await signIn(host, at);
+      answers = "not at all";
+      await host.connect.look();
+      expect(host.connect.mostLinkDays(shareOrigin)).toBe(30);
+      answers = "from before";
+      await host.connect.look();
+      expect(host.connect.mostLinkDays(shareOrigin)).toBeUndefined();
+      expect(host.connect.status().signedIn).not.toHaveProperty("links");
+      const link = { serviceUrl: shareOrigin, shareId: "A".repeat(22) };
+      expect(await host.connect.sharePassFor(link)).toBeDefined();
+    },
+    TEST_MS,
+  );
+
+  it(
+    "is not asked of a service that has no share service",
+    async () => {
+      const at = await service();
+      const asked: string[] = [];
+      const host = computer({
+        ...oftenAsks,
+        fetch: async (url, init) => {
+          asked.push(new URL(String(url)).pathname);
+          return await fetch(url, init);
+        },
+      });
+      expect((await signIn(host, at)).signedIn).not.toHaveProperty("links");
+      await host.connect.look();
+      expect(asked).not.toContain(CONNECT_ROUTES.allowance);
+    },
+    TEST_MS,
+  );
+});
+
 describe("a pass to publish a link", () => {
   it(
     "is asked for only for Connect's own share service",
     async () => {
       const shareOrigin = "https://share.octant.example.com";
-      const at = await service({
-        environment: {
-          OCTANT_CONNECT_SHARE_ORIGIN: shareOrigin,
-          OCTANT_CONNECT_SHARE_PASS_KEY: "k".repeat(43),
-        },
-      });
+      const at = await service(sharesAt(shareOrigin));
       const host = computer();
       const link = { serviceUrl: shareOrigin, shareId: "A".repeat(22) };
       expect(await host.connect.sharePassFor(link)).toBeUndefined();
       expect((await signIn(host, at)).signedIn?.shareAddress).toBe(shareOrigin);
-      expect(await host.connect.sharePassFor(link)).toMatch(/^v1\./);
+      expect(await host.connect.sharePassFor(link)).toMatch(/^v2\./);
       expect(
         await host.connect.sharePassFor({ ...link, serviceUrl: "https://share.example.net" }),
       ).toBeUndefined();
@@ -2360,12 +2448,7 @@ describe("a pass to publish a link", () => {
     "goes to where the share service is now, without signing in again",
     async () => {
       const shareOrigin = "https://share.example.com";
-      const at = await service({
-        environment: {
-          OCTANT_CONNECT_SHARE_ORIGIN: shareOrigin,
-          OCTANT_CONNECT_SHARE_PASS_KEY: "k".repeat(43),
-        },
-      });
+      const at = await service(sharesAt(shareOrigin));
       const host = computer();
       await signIn(host, at);
       // As it was when this computer signed in.
@@ -2382,7 +2465,7 @@ describe("a pass to publish a link", () => {
       await vi.waitFor(() => expect(later.status().signedIn?.shareAddress).toBe(shareOrigin));
       expect(
         await later.sharePassFor({ serviceUrl: shareOrigin, shareId: "A".repeat(22) }),
-      ).toMatch(/^v1\./);
+      ).toMatch(/^v2\./);
       expect(host.held.state.signedIn).toMatchObject({ entryId: signedIn.entryId });
     },
     TEST_MS,

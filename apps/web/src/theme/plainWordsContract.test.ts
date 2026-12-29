@@ -136,6 +136,7 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
   { where: /^dockModules\/(TasksModule|ThreadTaskBoard)\.tsx:/, text: /\b(Tasks|task list)\b/i },
   { where: /^transcript\/ThreadTasksPanel\.tsx:/, text: /\btasks?\b/i },
   { where: /^composer\/(ComposerWorkPills|WorkPillLists)\.tsx:/, text: /\b(Tasks|tasks done)\b/ },
+  { where: /^checkout\/CoordinatorWorkersSidePanel\.tsx:/, text: /\btasks done\b/ },
   { where: /^plan\/ThreadTaskViewer\.tsx:/, text: /^Task progress$/ },
   { where: /^providers\/providerSettingsPresentation\.ts:/, text: /^Task progress$/ },
   { where: /^harness\/NativeHarnessSessionCard\.tsx:/, text: /^(Tasks|Lead tasks)$/ },

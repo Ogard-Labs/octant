@@ -14274,6 +14274,12 @@ function LaunchedShell(
                   setting: "connect-accept",
                 })
               }
+              onOpenConnectRoom={() =>
+                void openSettings({
+                  section: "remote-access",
+                  setting: "sync-connect-space",
+                })
+              }
               onOpenHost={() => void openSettings({ section: "host" })}
               onOpenThread={openCommandThread}
               onReview={() =>

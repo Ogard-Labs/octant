@@ -2067,12 +2067,27 @@ describe("another computer's agents starting and steering threads here", () => {
     expect(restarted.openCount(callerThreadId)).toBe(2);
     expect(restarted.openCount(String(unknownThreadId))).toBe(0);
     state.current = { state: "waiting" };
-    expect(await restarted.refresh(callerThreadId)).toMatchObject({ state: "waiting-for-person" });
-    expect(await restarted.refresh(callerThreadId)).toBeUndefined();
-    state.current = { state: "idle", lastCompletedTurnId: completedTurnId };
-    expect(await restarted.refresh(callerThreadId)).toBeUndefined();
+    const changes = async () =>
+      (await restarted.refresh(callerThreadId)).map((it) => `${it.computer}: ${it.state}`).sort();
+    expect(await changes()).toEqual(["Desktop: waiting-for-person", "Laptop: waiting-for-person"]);
+    expect(await changes()).toEqual([]);
+    state.current = { state: "working" };
     now += 15_000;
-    expect(await restarted.refresh(callerThreadId)).toMatchObject({ state: "idle" });
+    expect(await changes()).toEqual(["Desktop: working", "Laptop: working"]);
+    state.current = { state: "idle", lastCompletedTurnId: completedTurnId };
+    expect(await changes()).toEqual([]);
+    // What the coordinator read itself is no news to it.
+    const onLaptop = hub.peerThreadActions
+      .workers(callerThreadId)
+      .find(({ memberId }) => String(memberId) === laptop.computer.hostId);
+    restarted.saw(
+      callerThreadId,
+      `${onLaptop?.targetThreadId}@${grantedProjectId}@${laptop.computer.hostId}`,
+      "idle",
+    );
+    expect(restarted.openCount(callerThreadId)).toBe(1);
+    now += 15_000;
+    expect(await changes()).toEqual(["Desktop: idle"]);
     expect(restarted.roster(callerThreadId).join(" ")).toContain("idle");
     expect(restarted.roster(callerThreadId).join(" ")).not.toContain(start.prompt);
     expect(restarted.openCount(callerThreadId)).toBe(0);

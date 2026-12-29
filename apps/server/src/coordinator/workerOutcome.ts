@@ -10,6 +10,8 @@ export interface CoordinatorTurn {
   readonly running?: boolean | undefined;
   /** Stopped halfway, at a usage limit or by a restart, with the thread waiting for it to go on. */
   readonly parked?: boolean | undefined;
+  /** Ended by a Stop before it was done. */
+  readonly stopped?: boolean | undefined;
 }
 
 export interface WorkerOutcome {

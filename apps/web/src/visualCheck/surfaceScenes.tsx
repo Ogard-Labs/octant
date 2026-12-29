@@ -262,7 +262,7 @@ const FINISHED_RECEIPT: ThreadFinishedReceipt = {
   unavailableCount: 0,
 };
 
-function UserTurn(props: { readonly text: string; readonly at: string }) {
+export function UserTurn(props: { readonly text: string; readonly at: string }) {
   return (
     <article aria-label="Your message" className="checkout-workspace__message turn-user">
       <div className="bubble">

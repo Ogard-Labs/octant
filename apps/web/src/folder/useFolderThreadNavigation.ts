@@ -1,6 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ThreadLiveStep,
+  ThreadTurnProgress,
   ThreadUsageLimited,
   WorkStatusDatedItem,
   ThreadWithFolderGrant,
@@ -48,6 +49,7 @@ export function buildFolderThreadNavigation(
     readonly followUpDue?: WorkStatusDatedItem | undefined;
     readonly turnStartedAt?: string | undefined;
     readonly liveStep?: ThreadLiveStep | undefined;
+    readonly turnProgress?: ThreadTurnProgress | undefined;
     readonly limited?: ThreadUsageLimited | undefined;
     readonly latestTurnFailed?: true | undefined;
     readonly stoppedTurnId?: string | undefined;
@@ -97,6 +99,7 @@ export function buildFolderThreadNavigation(
         ...(live?.followUpDue === undefined ? {} : { followUpDue: live.followUpDue }),
         ...(live?.turnStartedAt === undefined ? {} : { turnStartedAt: live.turnStartedAt }),
         ...(live?.liveStep === undefined ? {} : { liveStep: live.liveStep }),
+        ...(live?.turnProgress === undefined ? {} : { turnProgress: live.turnProgress }),
         ...(live?.limited === undefined ? {} : { limited: live.limited }),
         ...(live?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
         ...(live?.stoppedTurnId === undefined ? {} : { stopId: String(live.stoppedTurnId) }),

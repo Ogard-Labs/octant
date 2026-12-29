@@ -234,6 +234,14 @@ export const libraryStretchesOf = (extent: LibraryExtent): ReadonlyArray<Library
   return [to, ...below];
 };
 
+/** The same without what it names from that place on. */
+export function libraryExtentBefore(extent: LibraryExtent, number: number): LibraryExtent {
+  const [to = LIBRARY_NOTHING, ...below] = libraryStretchesOf(extent).filter(
+    (each) => each.number < number,
+  );
+  return below.length === 0 ? to : { ...to, below };
+}
+
 /**
  * How far these files of a row go, and every file that somebody had come to
  * before and that is not one of them. Of two for one place it is the one from before.

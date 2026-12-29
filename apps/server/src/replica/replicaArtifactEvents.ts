@@ -49,6 +49,8 @@ export const REPLICA_ARTIFACT_EVENT_NAMES = {
   backfillResumed: "replica.backfill-resumed@1",
   backfillQueued: "replica.backfill-version-queued@1",
   backfillRestoring: "replica.backfill-restore-requested@1",
+  withdrawn: "replica.artifact-withdrawn@1",
+  changeErased: "replica.artifact-change-erased@1",
 } as const;
 
 export const ReplicaArtifactKind = Schema.Literals(["artifact-version", "artifact-tombstone"]);
@@ -92,6 +94,22 @@ export const ReplicaBackfillQueued = Schema.Struct({
   ...ReplicaArtifactQueued.fields,
   backfillId: Schema.String.check(Schema.isGUID()),
 });
+
+/**
+ * The person deleted an artifact from the library that sync keeps it in. What
+ * was queued of it before this does not go out, and what is made of it later
+ * does. `versionId` is the version that stood in a thread here then: that one
+ * is deleted once a note that says so is in the library, and one that takes its
+ * place is not. `notes` are the names that those notes were asked for by.
+ */
+export const ReplicaArtifactWithdrawn = Schema.Struct({
+  canvasId: CanvasId,
+  versionId: Schema.optional(CanvasVersionId),
+  notes: Schema.Array(Schema.String.check(Schema.isGUID())).pipe(
+    Schema.check(Schema.isMaxLength(1_000)),
+  ),
+});
+export type ReplicaArtifactWithdrawn = typeof ReplicaArtifactWithdrawn.Type;
 
 /**
  * A change to a Canvas's comments this host will publish, in the same queue
@@ -244,6 +262,17 @@ export const ReplicaArtifactSlotErased = Schema.Struct({
 });
 
 /**
+ * Sync is done with one file of a library on Octant Connect, whose Canvas a
+ * person erased here, also where it never took that file in. It goes by the
+ * file and not by its slot: one that was never sent leaves its slot to another.
+ */
+export const ReplicaArtifactChangeErased = Schema.Struct({
+  instanceId: ReplicaInstanceId,
+  sequence: Sequence,
+  digest: Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
+});
+
+/**
  * Refusals that depend only on the entry's own bytes, so reading it again can
  * never change them. Its slot is settled. A refusal that depends on standing
  * or on another slot - an instance not admitted yet, a cut that may move, an
@@ -263,6 +292,8 @@ export function registerReplicaArtifactEvents(registry: EventRegistry): EventReg
     .register(names.backfillResumed, 1, ReplicaBackfillMarked)
     .register(names.backfillQueued, 1, ReplicaBackfillQueued)
     .register(names.backfillRestoring, 1, ReplicaBackfillRestoring)
+    .register(names.withdrawn, 1, ReplicaArtifactWithdrawn)
+    .register(names.changeErased, 1, ReplicaArtifactChangeErased)
     .register(names.queued, 1, ReplicaArtifactQueued)
     .register(names.publishRefused, 1, ReplicaArtifactPublishRefused)
     .register(names.published, 1, ReplicaArtifactPublished)
@@ -282,6 +313,9 @@ export const decodeReplicaArtifactQueued = Schema.decodeUnknownSync(ReplicaArtif
   onExcessProperty: "error",
 });
 export const decodeReplicaBackfillRestoring = Schema.decodeUnknownSync(ReplicaBackfillRestoring, {
+  onExcessProperty: "error",
+});
+export const decodeReplicaArtifactWithdrawn = Schema.decodeUnknownSync(ReplicaArtifactWithdrawn, {
   onExcessProperty: "error",
 });
 export const decodeReplicaBackfillStarted = Schema.decodeUnknownSync(ReplicaBackfillStarted, {
@@ -307,6 +341,10 @@ export const decodeReplicaArtifactReconciled = Schema.decodeUnknownSync(
 export const decodeReplicaArtifactSlotErased = Schema.decodeUnknownSync(ReplicaArtifactSlotErased, {
   onExcessProperty: "error",
 });
+export const decodeReplicaArtifactChangeErased = Schema.decodeUnknownSync(
+  ReplicaArtifactChangeErased,
+  { onExcessProperty: "error" },
+);
 export const decodeReplicaCommentQueued = Schema.decodeUnknownSync(ReplicaCommentQueued, {
   onExcessProperty: "error",
 });

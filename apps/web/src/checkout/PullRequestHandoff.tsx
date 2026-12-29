@@ -2,8 +2,8 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { CheckoutThreadClient } from "@octant/client-runtime";
 import {
   AUTO_FIX_OFFER,
-  MERGE_WHEN_READY_OFFER,
   PULL_REQUEST_HANDOFF_HEADING,
+  pullRequestOfferTarget,
   readyPullRequestNotice,
 } from "@octant/domain/code-pull-request-switch-policy";
 import type {
@@ -39,8 +39,6 @@ const AutoFixOffer = lazy(() =>
 const MergeWhenReadyOffer = lazy(() =>
   import("./MergeWhenReadyOffer").then((module) => ({ default: module.MergeWhenReadyOffer })),
 );
-
-const OFFER_LINE = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+) /;
 
 const MERGE_METHODS = [
   { id: "squash", label: "Squash and merge" },
@@ -334,14 +332,9 @@ function ThreadHandoffLine({
       </li>
     );
   const autoFix = line.endsWith(AUTO_FIX_OFFER);
-  const offer = autoFix || line.endsWith(MERGE_WHEN_READY_OFFER) ? OFFER_LINE.exec(line) : null;
-  if (offer?.[1] !== undefined && offer[2] !== undefined && offer[3] !== undefined) {
-    const target = {
-      projectId,
-      repositoryOwner: offer[1],
-      repositoryName: offer[2],
-      number: Number(offer[3]),
-    };
+  const offered = pullRequestOfferTarget(line);
+  if (offered !== undefined) {
+    const target = { projectId, ...offered };
     return (
       <li>
         {autoFix ? null : <span>{line} </span>}

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { decodeVideoJob, decodeWindowId, type VideoJob } from "@octant/contracts";
 import { decodeStableHostId, DeviceId, RemoteSessionId } from "@octant/contracts/remote-access";
 import { Schema } from "effect";
@@ -200,6 +203,44 @@ describe("video routes", () => {
     expect(readClipRange).toHaveBeenCalledOnce();
     current = true;
     expect((await handler(range()))?.status).toBe(404);
+  });
+
+  it("plays the copy that lies with an artifact for as long as it is there, and only a video", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "octant-artifact-clip-"));
+    try {
+      const path = join(folder, "clip");
+      const bytes = Uint8Array.from({ length: 100 }, (_, index) => index);
+      bytes.set(new TextEncoder().encode("ftypisom"), 4);
+      writeFileSync(path, bytes);
+      let isThere = true;
+      const { handler } = setup();
+      const issued = handler.issueClipTicket({
+        windowId: decodeWindowId(windowId),
+        principal: AGENT_ACCESS_ORIGIN as never,
+        file: async () => (isThere ? { path, size: bytes.byteLength } : undefined),
+      });
+      if (issued === undefined) throw new Error("No ticket.");
+      const ask = async (headers: Record<string, string> = {}) =>
+        await handler(new Request(`http://127.0.0.1:3100${issued.url}`, { headers }));
+      const part = await ask({ range: "bytes=10-19" });
+      expect(part?.status).toBe(206);
+      expect(part?.headers.get("content-range")).toBe("bytes 10-19/100");
+      expect(new Uint8Array(await (part?.arrayBuffer() ?? new ArrayBuffer(0)))).toEqual(
+        bytes.slice(10, 20),
+      );
+      const whole = await ask();
+      expect(whole?.status).toBe(200);
+      expect(new Uint8Array(await (whole?.arrayBuffer() ?? new ArrayBuffer(0)))).toEqual(bytes);
+      // Another computer can name anything a video.
+      writeFileSync(path, "<!doctype html><script>alert(1)</script>".padEnd(100));
+      expect((await ask())?.status).toBe(404);
+      writeFileSync(path, bytes);
+      expect((await ask())?.status).toBe(200);
+      isThere = false;
+      expect((await ask({ range: "bytes=10-19" }))?.status).toBe(404);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it("stops a job the window can open", async () => {

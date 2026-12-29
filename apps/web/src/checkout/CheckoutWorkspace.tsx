@@ -38,7 +38,8 @@ import {
 import { ProviderCloudSessions } from "./ProviderCloudSessions";
 import { WorktreeLaunchProgress } from "./WorktreeLaunchProgress";
 import { WorktreeLaunchContext } from "./worktreeLaunchContext";
-import { CoordinatorWorkerCards, type CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
+import type { CoordinatorAutoFixOffersProps } from "./CoordinatorAutoFixOffers";
+import { placeWorkerGroups, type CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
 import { useDroppedFolderMentions } from "../composer/useDroppedFolderMentions";
 import { toolCatalogContinuationNotice } from "../providers/ToolCatalogContinuation";
 import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
@@ -335,6 +336,7 @@ import { useScaffoldCatalog } from "../scaffolds/useScaffoldCatalog";
 import { WorkspacePresetPicker } from "../workspacePresets/WorkspacePresetPicker";
 import { useWorkspacePresets } from "../workspacePresets/useWorkspacePresets";
 import { PathMentionTypeahead, useCodePathMentions } from "./CodePathMentionPicker";
+import { lazyOr } from "../lib/lazyOr";
 import {
   PermissionModePicker,
   runningTurnKeepsNarrowerMode,
@@ -365,6 +367,12 @@ import { useComposerSuggestionInput } from "../composer/useComposerSuggestionInp
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
+
+// Only a coordinator's pane has workers whose offers it gathers.
+const CoordinatorAutoFixOffers = lazyOr<CoordinatorAutoFixOffersProps>(
+  async () => (await import("./CoordinatorAutoFixOffers")).CoordinatorAutoFixOffers,
+  () => null,
+);
 
 export type CheckoutAttachmentClient = Pick<
   CheckoutThreadClient,
@@ -515,8 +523,8 @@ export interface CheckoutWorkspaceProps {
    */
   readonly coordinatorWorkerAsks?: ReactNode;
   /**
-   * A coordinator's workers, drawn as small cards at the end of the turn that
-   * started each one. Absent on any other thread.
+   * A coordinator's workers, drawn at the end of the turn that started them and
+   * as a pill above the composer. Absent on any other thread.
    */
   readonly coordinatorWorkers?: CoordinatorWorkersSource;
   readonly serverUrl?: string;
@@ -807,6 +815,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   });
   const [babysitThread, setBabysitThread] = useState<ThreadId>();
   const pullRequestReceipts = useMemo(() => new Map<string, string>(), [props.threadId]);
+  const [openedWorkers] = useState(() => new Set<string>());
   const canBabysit =
     view?.thread.lifecycle === "active" &&
     !serverCheckout &&
@@ -1810,28 +1819,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     ),
     threadCanvases.cards,
   );
-  // A worker's card goes where its turn ended, by the host's creation time for
-  // the worker. A worker the transcript cannot place yet (turns not loaded, or
-  // created before the first turn) is listed at the end, so none is hidden.
-  const workerCardPlacement =
+  const turnSpans = threadTurnSpans(
+    messages,
+    (message) => message.id,
+    (message) => (message.role === "user" ? message.at : undefined),
+  );
+  const workerGroups =
     props.coordinatorWorkers === undefined
       ? undefined
-      : placeByTurn(
-          threadTurnSpans(
-            messages,
-            (message) => message.id,
-            (message) => (message.role === "user" ? message.at : undefined),
-          ),
-          props.coordinatorWorkers.rows,
-          (row) => row.createdAt,
-          (row) => row.threadId,
-        );
+      : placeWorkerGroups(props.coordinatorWorkers, turnSpans, openedWorkers);
   const imagePlacement = placeByTurn(
-    threadTurnSpans(
-      messages,
-      (message) => message.id,
-      (message) => (message.role === "user" ? message.at : undefined),
-    ),
+    turnSpans,
     threadImages.jobs,
     (job) => String(job.createdAt),
     (job) => String(job.id),
@@ -2933,17 +2931,21 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       windowCapability={props.windowCapability}
                       paired={props.pairedThreadSecrets}
                     />
-                    {props.coordinatorWorkers === undefined ||
-                    workerCardPlacement === undefined ? null : (
-                      <CoordinatorWorkerCards
+                    {workerGroups?.atEnd}
+                    {props.coordinatorWorkerAsks}
+                    {props.coordinatorWorkers === undefined || !canBabysit || readOnly ? null : (
+                      <CoordinatorAutoFixOffers
+                        client={checkoutThreadClient}
+                        conversationAt={messages.at(-1)?.id}
+                        key={`auto-fix-${String(props.threadId)}`}
+                        mayStartAutoFix={
+                          props.pairedDevice !== true || props.actsAsHostPerson === true
+                        }
+                        onDismissLine={props.controller.dismissPullRequestOffer}
                         onOpenWorker={props.coordinatorWorkers.onOpenWorker}
-                        onOpenBeside={props.coordinatorWorkers.onOpenBeside}
-                        rows={props.coordinatorWorkers.rows.filter(
-                          (row) => !workerCardPlacement.placed.has(row.threadId),
-                        )}
+                        workers={props.coordinatorWorkers.rows}
                       />
                     )}
-                    {props.coordinatorWorkerAsks}
                     {props.projectReport}
                   </>
                 }
@@ -2999,18 +3001,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 }
                 {...(canvasClient === undefined &&
                 (imageClient === undefined || imageProfiles === undefined) &&
-                workerCardPlacement === undefined
+                workerGroups === undefined
                   ? {}
                   : {
                       afterItem: (message: (typeof messages)[number]) => (
                         <>
-                          {props.coordinatorWorkers === undefined ? null : (
-                            <CoordinatorWorkerCards
-                              onOpenWorker={props.coordinatorWorkers.onOpenWorker}
-                              onOpenBeside={props.coordinatorWorkers.onOpenBeside}
-                              rows={workerCardPlacement?.byRow.get(message.id) ?? []}
-                            />
-                          )}
+                          {workerGroups?.afterRow(message.id)}
                           {turnCanvases(canvasPlacement.byRow.get(message.id))}
                           {imageClient === undefined || imageProfiles === undefined ? null : (
                             <GeneratedImageJobs
@@ -4042,7 +4038,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               : { pendingHandoff: { entry: pendingSwitch, providerGroups } })}
             queue={
               <>
-                <ComposerWorkPills threadId={String(props.threadId)} working={busy} />
+                <ComposerWorkPills
+                  threadId={String(props.threadId)}
+                  workers={props.coordinatorWorkers}
+                  working={busy}
+                />
                 <ThreadBackgroundWork
                   threadId={props.threadId}
                   {...(unifiedWaitsClient === undefined

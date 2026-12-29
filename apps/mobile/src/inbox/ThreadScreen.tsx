@@ -83,6 +83,7 @@ import {
   requestDesktopContinuation,
 } from "@octant/client-runtime/continue-on-desktop";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
+import type { MessageThread } from "@octant/client-runtime/message-sender-words";
 import { accessLevelName, parkedStopReleased, presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
@@ -188,11 +189,7 @@ import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
 import { MobileProjectHookResults } from "./thread/ProjectHookResults";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
-import {
-  ThreadTranscriptList,
-  type MessageThread,
-  type SenderThreads,
-} from "./thread/senderThreads";
+import { ThreadTranscriptList, type SenderThreads } from "./thread/senderThreads";
 import { useThreadLinks } from "../ui/threadLinks";
 import { useKeptThreadPage } from "./thread/useKeptThreadPage";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
@@ -3943,7 +3940,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     unsaved={outbox.unsaved}
                     messages={waiting}
                     progress={outbox.progress}
-                    onDelete={(message) => outbox.remove(message.id)}
+                    deleting={outbox.deleting}
+                    onUndo={outbox.undoDiscard}
+                    onDelete={outbox.discard}
                     onEdit={
                       draftOpen
                         ? (message) => {
@@ -4342,6 +4341,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 activeSurface === "browser" &&
                 transport !== undefined ? (
                   <BrowserSurfacePanel
+                    downloadScope={
+                      citedFilesReady && !historyOnly && saved.shown === undefined
+                        ? selected.mode === THREAD_ROUTE.checkout && citedCheckoutId
+                          ? { mode: THREAD_ROUTE.checkout, checkoutId: citedCheckoutId }
+                          : selected.mode === THREAD_ROUTE.folder && citedProjectId
+                            ? { mode: THREAD_ROUTE.folder, projectId: citedProjectId }
+                            : undefined
+                        : undefined
+                    }
                     actsAsHostPerson={standing.actsAsHostPerson}
                     mode={selected.mode}
                     reach={browserReach}
@@ -4847,6 +4855,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </BottomSheet>
         <BottomSheet
           onClose={() => setDetailsOpen(false)}
+          size={offlineDemo ? "fitted" : "half"}
           testID="mobile-thread-details"
           title={MOBILE_COPY.threadDetails}
           visible={detailsOpen}

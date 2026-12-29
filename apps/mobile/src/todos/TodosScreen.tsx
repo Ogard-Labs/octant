@@ -5,6 +5,7 @@ import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native"
 import { Text, TextInput } from "../ui/Text";
 import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { Icon } from "../ui/Icon";
+import { ChoicePill } from "../ui/ChoicePill";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
@@ -51,7 +52,7 @@ export interface TodosScreenProps {
 export function TodosScreen(props: TodosScreenProps) {
   const { colors, surfaceStyle } = useTheme();
   const glass = surfaceStyle === "glass";
-  const { transport, hosts } = useMobileSession();
+  const { transport, hosts, inboxHostFilter, setInboxHostFilter } = useMobileSession();
   const [view, setView] = useState<TodoListView>();
   const [problem, setProblem] = useState<string>();
   const text = props.draft.text;
@@ -68,7 +69,9 @@ export function TodosScreen(props: TodosScreenProps) {
   const reads = useRef(0);
   const sending = useRef(false);
   const transportId = transport?.hostId;
-  const hostName = hosts.find((host) => host.hostId === transportId)?.label;
+  const selectedHostId = inboxHostFilter !== "all" ? inboxHostFilter : transportId;
+  const hostName = hosts.find((host) => host.hostId === selectedHostId)?.label;
+  const canSelectHost = hosts.length > 1 && !busy;
 
   const failureText = (reason: "unreachable" | "invalid" | "signed-out", unsaved: boolean) =>
     reason === "signed-out"
@@ -282,7 +285,7 @@ export function TodosScreen(props: TodosScreenProps) {
         >
           <Icon
             color={done ? colors.success : colors.textSecondary}
-            name={done ? "checkmark-circle" : "ellipse-outline"}
+            name={done ? "checkmark-circle" : "radio-button-off"}
             size={24}
           />
         </Pressable>
@@ -307,9 +310,31 @@ export function TodosScreen(props: TodosScreenProps) {
     transport !== undefined && view !== undefined && !busy && text.trim().length > 0;
   return (
     <ScreenBody style={styles.shell} testID="mobile-todos">
-      <ScreenHeader subtitle={hostName} title={MOBILE_SCREEN_TITLES.todos} />
+      <ScreenHeader
+        subtitle={canSelectHost ? undefined : hostName}
+        title={MOBILE_SCREEN_TITLES.todos}
+      />
       <PageScroll contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
+          {canSelectHost ? (
+            <ChoicePill
+              look="filter"
+              title={t("Computer")}
+              options={hosts.map((host) => ({
+                id: host.hostId,
+                label: formatScreenshotSafeLabel(host.label),
+              }))}
+              selected={selectedHostId ?? ""}
+              selectedLabel={
+                hostName ? formatScreenshotSafeLabel(hostName) : t("Computer unavailable")
+              }
+              onSelect={(id) => {
+                if (!sending.current && hosts.some((host) => host.hostId === id))
+                  setInboxHostFilter(id);
+              }}
+              testID="mobile-todos-computer"
+            />
+          ) : null}
           <View style={styles.addRow}>
             <Icon color={colors.textTertiary} name="add-circle-outline" size={20} />
             <TextInput

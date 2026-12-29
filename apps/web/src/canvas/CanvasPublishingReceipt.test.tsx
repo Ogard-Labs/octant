@@ -385,6 +385,20 @@ describe("Canvas publishing receipts", () => {
   });
 
   it.each([
+    [null, "Never expires"],
+    ["2027-01-27T10:00:00.000Z", `Expires ${new Date("2027-01-27T10:00Z").toLocaleString()}`],
+  ])("says when the link ends, as the service has it (%s)", async (expiresAt, ends) => {
+    const { receipt } = link(publishedUrl);
+    const outcome = { kind: "receipt", receipt: { ...receipt, expiresAt } };
+    const { approve } = await review(
+      vi.fn().mockResolvedValue({ ...confirmed, record: { ...confirmed.record, outcome } }),
+    );
+    await approve();
+    const said = `Exported. Version 1 · Artifact page · Public link · ${ends}`;
+    expect(screen.getByText(said)).toHaveFocus();
+  });
+
+  it.each([
     [link(publishedUrl), "Link reported. Version 1 · Artifact page · Public link"],
     [link(otherUrl), "couldn’t confirm"],
     [{ kind: "refused", code: "refused", message: "Upload declined." }, "Upload declined."],

@@ -1,7 +1,16 @@
 import { addressKey, readAddress } from "./address.ts";
 import { mintServerCode } from "./keys.ts";
 import { SIGN_UP_MODES, SIGN_UP_NUMBERS, type SignUpMode } from "./admissions.ts";
-import { GB } from "./libraryRecords.ts";
+import {
+  ALLOWANCE_NUMBERS,
+  type AllowanceNumber,
+  GB,
+  MB,
+  type OwnNumber,
+  readDay,
+  readMost,
+  typeMost,
+} from "./allowances.ts";
 import { ConnectStore } from "./store.ts";
 
 const USAGE = `Octant Connect, on the server that runs it:
@@ -24,8 +33,17 @@ const USAGE = `Octant Connect, on the server that runs it:
 
   octant-connect library                   whether artifact libraries are kept, and how much there is
   octant-connect library <on|off>          take new versions, or not; what is there stays
-  octant-connect library-each <GB>         how much each account may keep
-  octant-connect library-all <GB>          how much all of them may keep together
+  octant-connect library-all <GB>          how much all accounts may keep together
+
+  octant-connect allowance                 how much each account may keep and share
+  octant-connect allowance <what> <most>   change that for everybody without numbers of their own
+  octant-connect allowance <email>         what one account may have, and how much it uses
+  octant-connect allowance <email> <what> <most> [--until <day>]
+                                           a number of its own; standard takes it back
+
+    <what>  room (of artifacts), links (public ones at once) or link-days (how long one may last)
+    <most>  a number, none for no limit, and for room an amount such as 100MB or 5GB
+    <day>   the last day it holds, such as 2027-12-31
 
   octant-connect panel-reset               take the passkeys and the authenticator app off the panel
 
@@ -72,23 +90,117 @@ function signUpNow({ admissions }: ConnectStore): string {
 }
 
 const size = (bytes: number): string =>
-  bytes >= GB ? `${(bytes / GB).toFixed(1)} GB` : `${String(Math.ceil(bytes / 1_000_000))} MB`;
+  bytes >= GB ? `${(bytes / GB).toFixed(1)} GB` : `${String(Math.ceil(bytes / MB))} MB`;
 
-function libraryNow({ library }: ConnectStore): string {
-  const { allBytes, eachBytes, takes } = library.rules();
+function libraryNow({ allowances, library }: ConnectStore): string {
+  const { allBytes, takes } = library.rules();
+  const { room } = allowances.standard();
   const { bytes, files } = library.spaceOfAll();
+  const each = Number.isFinite(room)
+    ? `Each account may keep ${size(room)}`
+    : "Each account may keep as much as there is room for";
   return [
     takes
       ? "Artifact libraries are on: computers may keep new versions here."
       : "Artifact libraries are off: nothing new is taken, and what is there can be read and deleted.",
-    `Each account may keep ${size(eachBytes)}, and all of them ${size(allBytes)}. ${count(library.accounts().length, "account")} ${library.accounts().length === 1 ? "keeps" : "keep"} ${size(bytes)} in ${count(files, "file")}.`,
+    `${each}, and all of them ${size(allBytes)}. ${count(library.accounts().length, "account")} ${library.accounts().length === 1 ? "keeps" : "keep"} ${size(bytes)} in ${count(files, "file")}.`,
     "You cannot read any of it.",
   ].join("\n");
+}
+
+/** Each number on a line of its own: what it is of, how much, and what more there is to say. */
+function numbersNow(lines: ReadonlyArray<readonly [AllowanceNumber, number, string?]>): string {
+  return lines
+    .map(([number, most, more = ""]) => {
+      const says = Number.isFinite(most) ? typeMost(number, most) : "no limit";
+      return `${number.padEnd(11)}${says}${more}`;
+    })
+    .join("\n");
+}
+
+function standardNow({ allowances }: ConnectStore): string {
+  const standard = allowances.standard();
+  return `What each account may have, unless it has numbers of its own:\n${numbersNow(
+    ALLOWANCE_NUMBERS.map((number) => [number, standard[number]]),
+  )}`;
+}
+
+function ownNow(email: string, accountId: string, { allowances, library }: ConnectStore): string {
+  const own = allowances.own(accountId);
+  const standard = allowances.standard();
+  return `${email} uses ${size(library.space(accountId).bytes)}, and may have:\n${numbersNow(
+    ALLOWANCE_NUMBERS.map((number) => {
+      const its = own.get(number);
+      if (its === undefined) return [number, standard[number], ", the standard"];
+      return [number, its.most, its.lastDay === undefined ? "" : `, until ${its.lastDay}`];
+    }),
+  )}`;
+}
+
+/** How much accounts may keep and share, which takes more words than the other commands. */
+function allowance(words: ReadonlyArray<string>, store: ConnectStore): AdminAnswer {
+  const { allowances } = store;
+  const [first] = words;
+  if (first === undefined) return done(standardNow(store));
+  const isOne = first.includes("@");
+  const email = isOne ? addressKey(first) : undefined;
+  if (isOne && email === undefined) return failed("That is not an email address.", 2);
+  const accountId = email === undefined ? undefined : store.accountId(email);
+  if (email !== undefined && accountId === undefined) {
+    return failed(
+      store.isListed(email)
+        ? `${email} has not signed in yet, so there is no account to give numbers to.`
+        : `${email} has no account.`,
+    );
+  }
+  const now = () =>
+    done(
+      email === undefined || accountId === undefined
+        ? standardNow(store)
+        : ownNow(email, accountId, store),
+    );
+  const [what, typed, until, day, ...more] = isOne ? words.slice(1) : words;
+  if (what === undefined) return now();
+  const number = ALLOWANCE_NUMBERS.find((each) => each === what);
+  const isAsked = until === undefined || (until === "--until" && day !== undefined);
+  if (number === undefined || typed === undefined || !isAsked || more.length > 0) {
+    return failed(USAGE, 2);
+  }
+  if (typed === "standard") {
+    if (accountId === undefined) return failed("The standard is the number you set here.", 2);
+    if (until !== undefined) return failed("The standard has no last day.", 2);
+    allowances.setOwn(accountId, number, undefined);
+    return now();
+  }
+  const most = readMost(number, typed);
+  if (most === undefined) {
+    return failed(
+      number === "room"
+        ? "That is an amount such as 100MB or 5GB, or none for no limit."
+        : "That is a whole number such as 100, or none for no limit.",
+      2,
+    );
+  }
+  if (accountId === undefined) {
+    if (until !== undefined) return failed("The standard has no last day.", 2);
+    allowances.setStandard({ [number]: most });
+    return now();
+  }
+  const lastDay = day === undefined ? undefined : readDay(day);
+  if (day !== undefined && lastDay === undefined) {
+    return failed("That is a day such as 2027-12-31.", 2);
+  }
+  if (lastDay !== undefined && allowances.isOver(lastDay))
+    return failed("That day has gone by.", 2);
+  const own: OwnNumber = { most, lastDay };
+  allowances.setOwn(accountId, number, own);
+  return now();
 }
 
 /** Runs one command against the service's own data, beside the running service. */
 export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): AdminAnswer {
   const [command, argument, ...rest] = args;
+  if (command === "allowance") return allowance(args.slice(1), store);
   if (command === undefined || rest.length > 0) return failed(USAGE, 2);
   if (command === "people" && argument === undefined) {
     const people = store.addresses();
@@ -129,9 +241,11 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
   }
   if (argument === undefined) return failed(USAGE, 2);
   if (command === "library-each" || command === "library-all") {
-    const most = /^\d{1,5}(\.\d)?$/.test(argument) ? Number(argument) * GB : 0;
+    const most = /^\d{1,5}(\.\d)?$/.test(argument) ? Math.round(Number(argument) * GB) : 0;
     if (most <= 0) return failed("That is a number of gigabytes, such as 1 or 0.5.", 2);
-    store.library.setRules(command === "library-all" ? { allBytes: most } : { eachBytes: most });
+    // The one for each account is the room of its allowance, under its name from before that.
+    if (command === "library-all") store.library.setRules({ allBytes: most });
+    else store.allowances.setStandard({ room: most });
     return done(libraryNow(store));
   }
   if (command === "sign-up-per-day" || command === "most-people") {
@@ -152,7 +266,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
       return failed("The backup could not be written. The file must not exist yet.");
     }
     return done(
-      `Wrote ${argument}. It holds email addresses, computer names, profiles and thread settings, and not the files of artifact libraries, which are in the library folder beside the service's data.`,
+      `Wrote ${argument}. It holds email addresses, computer names, profiles, thread settings and how much single accounts may have, and not the files of artifact libraries, which are in the library folder beside the service's data.`,
     );
   }
   if (command === "restore") {

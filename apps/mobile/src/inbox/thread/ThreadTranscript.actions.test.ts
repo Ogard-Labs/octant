@@ -1052,6 +1052,21 @@ describe("messages the person did not write in the composer", () => {
     expect(label("mobile-folder-prompt-w2")).toMatch(/^Message from another thread,/);
   });
 
+  it("says which worker woke its coordinator and what it did, and opens it", async () => {
+    const { host } = transcript(
+      work([{ sender: { kind: "wake", worker: { threadId: "budget", change: "failed" } } }]),
+    );
+    const line = host.querySelector<HTMLElement>('[data-testid="mobile-folder-prompt-w1-toggle"]');
+    expect(line?.getAttribute("aria-label")).toBe(
+      "Octant woke this thread · Budget numbers stopped with an error, not written by you.",
+    );
+    await act(async () => line?.click());
+    await act(async () =>
+      host.querySelector<HTMLElement>('[data-testid="mobile-message-action-open-thread"]')?.click(),
+    );
+    expect(opened).toHaveBeenLastCalledWith({ kind: "worker", threadId: "budget" });
+  });
+
   it("offers no way to open the thread being read, or one only another computer lists", async () => {
     const { host } = transcript(
       work([

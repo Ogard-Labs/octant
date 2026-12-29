@@ -21,6 +21,7 @@ import {
   decodeCanvasVideoTicketRequest,
   type CanvasDesignFontFaceResolution,
   type CanvasDesignSystem,
+  type CanvasVersion,
   type CanvasVideoBlock,
   type CanvasVideoTicketOutcome,
   type CanvasVideoTicketRequest,
@@ -266,6 +267,8 @@ export interface CanvasRouteDependencies {
   readonly resolveDesignFonts?: (
     block: CanvasDesignFontResolutionTarget,
     provenance: CanvasProvenance | undefined,
+    /** Absent for a page of no Canvas, such as a shared one. */
+    version?: Pick<CanvasVersion, "canvasId" | "versionId">,
   ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
   /**
    * Brings the export destinations' connection state current before they are
@@ -317,15 +320,17 @@ export interface CanvasRouteDependencies {
   /**
    * Issues a short-lived ranged clip ticket for a video block after the
    * caller's Canvas read has been reauthorized and the video job's ownership
-   * has been checked against the Canvas version's provenance.
+   * has been checked against the Canvas version's provenance. A video made on
+   * another computer is read from the copy kept with the artifact, which may
+   * still be on its way.
    */
   readonly issueCanvasVideoTicket?: (input: {
     readonly jobId: CanvasVideoBlock["generatedVideoJobId"];
-    readonly provenance: CanvasProvenance;
+    readonly version: CanvasVersion;
     readonly windowId: WindowId;
     readonly principal: ClientPrincipal;
     readonly sessionNow?: () => number;
-  }) => { readonly url: string; readonly expiresAt: string } | undefined;
+  }) => { readonly url: string; readonly expiresAt: string } | "on-its-way" | undefined;
   /**
    * Where a shared snapshot's image bytes are kept, apart from the journal.
    * Absent, a snapshot is served with the images its journaled copy names
@@ -3977,7 +3982,10 @@ async function resolveDesignAssetsForReader(
     found?.kind === "design" &&
     (found.fonts?.length ?? 0) > 0 &&
     dependencies.resolveDesignFonts !== undefined
-      ? await dependencies.resolveDesignFonts({ fonts: found.fonts }, definition.provenance)
+      ? await dependencies.resolveDesignFonts({ fonts: found.fonts }, definition.provenance, {
+          canvasId: input.canvasId,
+          versionId: read.version.versionId,
+        })
       : undefined;
   const baseOutcome: Extract<CanvasDesignAssetsOutcome, { readonly kind: "ready" }> = {
     kind: "ready",
@@ -4020,7 +4028,10 @@ async function resolveLookFontsForReader(
   const resolved =
     fonts.length === 0 || dependencies.resolveDesignFonts === undefined
       ? undefined
-      : await dependencies.resolveDesignFonts({ fonts }, definition.provenance);
+      : await dependencies.resolveDesignFonts({ fonts }, definition.provenance, {
+          canvasId,
+          versionId: read.version.versionId,
+        });
   return { ...base, resolvedFonts: fitResolvedFontsToResponseBudget(base, resolved) ?? [] };
 }
 
@@ -4220,7 +4231,10 @@ async function renderCanvasHtmlFileForReader(
       if ((block.fonts?.length ?? 0) === 0 && referencedBundledDesignFonts(target).length === 0) {
         continue;
       }
-      const faces = await resolveFonts(target, definition.provenance);
+      const faces = await resolveFonts(target, definition.provenance, {
+        canvasId: input.canvasId,
+        versionId: read.version.versionId,
+      });
       if (faces.length > 0) designFonts.set(String(block.blockId), faces);
     }
   }
@@ -4331,11 +4345,8 @@ async function issueCanvasVideoTicket(
     readonly sessionNow?: () => number;
   },
 ): Promise<CanvasVideoTicketOutcome> {
-  const unavailable = (reason: string): CanvasVideoTicketOutcome => ({
-    kind: "unavailable",
-    canvasId: input.request.canvasId,
-    reason,
-  });
+  const unavailable = (reason: string) =>
+    ({ kind: "unavailable", canvasId: input.request.canvasId, reason }) as const;
   if (dependencies.issueCanvasVideoTicket === undefined) {
     return unavailable("Video playback is unavailable on this host.");
   }
@@ -4360,13 +4371,16 @@ async function issueCanvasVideoTicket(
   }
   const ticket = dependencies.issueCanvasVideoTicket({
     jobId: block.generatedVideoJobId,
-    provenance: read.version.definition.provenance,
+    version: read.version,
     windowId: input.windowId,
     principal: input.principal,
     ...(input.sessionNow === undefined ? {} : { sessionNow: input.sessionNow }),
   });
   if (ticket === undefined) {
     return unavailable("Video unavailable.");
+  }
+  if (ticket === "on-its-way") {
+    return { ...unavailable("This video is not here yet."), onItsWay: true };
   }
   return {
     kind: "ready",
@@ -4594,6 +4608,9 @@ async function serveDesignPage(
     });
   }
   const grant = redeemed;
+  const { canvasId, versionId } = grant;
+  const version =
+    canvasId !== undefined && versionId !== undefined ? { canvasId, versionId } : undefined;
   const assets =
     grant.sharedAssets ??
     ((grant.block.assets ?? []).length === 0 ||
@@ -4603,9 +4620,7 @@ async function serveDesignPage(
       : await dependencies.resolveDesignAssets(
           grant.block,
           grant.provenance,
-          grant.canvasId !== undefined && grant.versionId !== undefined
-            ? { canvasId: grant.canvasId, versionId: grant.versionId, marks: "labelled" }
-            : undefined,
+          version === undefined ? undefined : { ...version, marks: "labelled" },
         ));
   // A token is minted for a frame a browser on this machine is loading, and
   // for a page the desktop's main process asks for its prototype host. The
@@ -4639,7 +4654,7 @@ async function serveDesignPage(
   const fonts =
     ((grant.block.fonts?.length ?? 0) > 0 || referencedBundledDesignFonts(fontTarget).length > 0) &&
     dependencies.resolveDesignFonts !== undefined
-      ? await dependencies.resolveDesignFonts(fontTarget, grant.provenance)
+      ? await dependencies.resolveDesignFonts(fontTarget, grant.provenance, version)
       : undefined;
   await loadCanvasJsxTransform([grant.block]);
   return new Response(

@@ -58,6 +58,9 @@ export interface CanvasPictureProps {
   readonly title: string;
   readonly width: number;
   readonly height: number;
+  /** A single set of readings follows the drawing into full screen. */
+  readonly readings?: ReactNode;
+  readonly legend?: ReactNode;
   readonly draw: (width: number, height: number) => ReactNode;
 }
 
@@ -87,7 +90,7 @@ export function CanvasPicture(props: CanvasPictureProps) {
         ) : null}
         <Text style={[styles.expand, { color: colors.accent }]}>{t("Full screen")}</Text>
       </Pressable>
-      {open ? <ZoomPicture {...props} onClose={() => setOpen(false)} /> : null}
+      {open ? <ZoomPicture {...props} onClose={() => setOpen(false)} /> : props.readings}
     </>
   );
 }
@@ -179,6 +182,8 @@ export function ZoomPicture(
   };
   return (
     <CanvasFullScreen title={props.title} onClose={props.onClose} actions={props.actions}>
+      {props.legend}
+      {props.readings}
       <View
         style={styles.root}
         onLayout={({ nativeEvent: { layout } }) =>

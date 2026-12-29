@@ -3729,6 +3729,12 @@ export type CanvasDesignAssetMark = typeof CanvasDesignAssetMark.Type;
 export const CanvasDesignAssetMarks = Schema.Literals(["labelled", "recorded"]);
 export type CanvasDesignAssetMarks = typeof CanvasDesignAssetMarks.Type;
 
+/**
+ * What the version shows was made on another of the person's computers and is
+ * on its way from there, or may be, so it is worth asking again in a while.
+ */
+const OnItsWay = Schema.optional(Schema.Literal(true));
+
 export const CanvasDesignAssetResolution = Schema.Union([
   Schema.Struct({
     assetId: CanvasDesignAssetId,
@@ -3745,6 +3751,7 @@ export const CanvasDesignAssetResolution = Schema.Union([
     assetId: CanvasDesignAssetId,
     status: Schema.Literal("unavailable"),
     reason: CanvasDesignAssetUnavailableReason,
+    onItsWay: OnItsWay,
   }),
 ]);
 export type CanvasDesignAssetResolution = typeof CanvasDesignAssetResolution.Type;
@@ -3765,6 +3772,7 @@ export const CanvasDesignFontFaceResolution = Schema.Union([
     family: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
     status: Schema.Literal("unavailable"),
     reason: CanvasDesignAssetUnavailableReason,
+    onItsWay: OnItsWay,
   }),
 ]);
 export type CanvasDesignFontFaceResolution = typeof CanvasDesignFontFaceResolution.Type;
@@ -4701,6 +4709,7 @@ export const CanvasVideoTicketOutcome = Schema.Union([
     kind: Schema.Literal("unavailable"),
     canvasId: CanvasId,
     reason: CanvasNonEmptyText,
+    onItsWay: OnItsWay,
   }),
 ]);
 export type CanvasVideoTicketOutcome = typeof CanvasVideoTicketOutcome.Type;

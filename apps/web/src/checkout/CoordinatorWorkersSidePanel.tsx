@@ -122,6 +122,16 @@ function WorkerRow(props: {
         <span className="coordinator-workers-panel__title" title={row.title}>
           {row.title}
         </span>
+        {row.progress === undefined ? null : (
+          <span
+            className="coordinator-workers-panel__progress"
+            title={`${row.progress.count} tasks done, now: ${row.progress.step}`}
+          >
+            {row.progress.count}
+            <span className="sr-only"> tasks done</span>
+            {` · ${row.progress.step}`}
+          </span>
+        )}
         <span className="coordinator-workers-panel__facts">
           <span className="coordinator-workers-panel__model" title={row.modelLabel}>
             {row.modelLabel}

@@ -7,7 +7,7 @@
 // strictly under the shared status App Group's `Library/Caches/` directory
 // (never UserDefaults), and `isExcludedFromBackup` is set to `true` on every
 // write after the atomic rename so device backups never carry it. The phone
-// writes it only while "Show usage in the Home Screen widget" is on and deletes
+// writes it only while "Show usage in widgets" is on and deletes
 // it when the person turns that off.
 
 import Foundation
@@ -88,7 +88,7 @@ public enum UsageWidgetSnapshotStore {
       .appendingPathComponent(fileName, isDirectory: false)
   }
 
-  /// Decodes version 1 only, and drops any account label that looks like an
+  /// Decodes version 1 only, and drops any personal label that looks like an
   /// email address even if one was written, so the widget never draws one.
   public static func decode(_ data: Data) -> UsageWidgetSnapshotV1? {
     guard let decoded = try? JSONDecoder().decode(UsageWidgetSnapshotV1.self, from: data),
@@ -99,7 +99,7 @@ public enum UsageWidgetSnapshotStore {
       updatedAt: decoded.updatedAt,
       computers: decoded.computers.map { computer in
         UsageWidgetComputerV1(
-          label: computer.label,
+          label: looksLikeEmailAddress(computer.label) ? OutsideWords.text("Your computer") : computer.label,
           accounts: computer.accounts.map { account in
             UsageWidgetAccountV1(
               provider: account.provider,
@@ -166,6 +166,18 @@ public enum UsageWidgetSnapshotStore {
     } catch {
       return false
     }
+  }
+
+  /// Lock Screen families share just the fullest current window. Keep both
+  /// account and computer names out of this projection, including VoiceOver.
+  public static func lockScreenUsage(_ snapshot: UsageWidgetSnapshotV1, now: Date)
+    -> (provider: String, window: UsageWidgetWindowV1)?
+  {
+    snapshot.computers.flatMap { $0.accounts }
+      .flatMap { account in
+        currentWindows(account.windows, now: now).map { (provider: account.provider, window: $0) }
+      }
+      .max { $0.window.fraction < $1.window.fraction }
   }
 
   /// The windows still worth drawing at `now`: one whose reset has passed

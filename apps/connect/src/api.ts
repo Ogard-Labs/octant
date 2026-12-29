@@ -10,6 +10,7 @@ import {
   type ConnectProfileCopy,
   type ConnectProviderStarted,
   type ConnectRefusalKind,
+  type ConnectAllowance,
   type ConnectSharePass,
   type ConnectSignedIn,
   type ConnectSignOutRequest,
@@ -44,6 +45,7 @@ import {
   type ConnectAct,
   connectRoleMay,
   connectThreadSettingsText,
+  connectShareMarkPayload,
   connectSharePassPayload,
   connectSignInMay,
   formatConnectSharePass,
@@ -476,20 +478,37 @@ async function route(
     }
 
     case `POST ${CONNECT_ROUTES.sharePass}`: {
-      signedBy("ask-share-pass");
+      const { accountId } = signedBy("ask-share-pass");
       const { share } = context;
       if (share === undefined) throw new Refused("not-offered");
       const { shareId } = read(decodeConnectSharePassRequest, body);
-      const expiresAt = context.clock() + CONNECT_SHARE_PASS_LIFETIME_MS;
+      const { links: mostLinks, "link-days": mostDays } = store.allowances.of(accountId);
+      const mark = hmacBase64Url(share.passKey, connectShareMarkPayload(accountId));
+      const pass = {
+        shareId,
+        expiresAt: context.clock() + CONNECT_SHARE_PASS_LIFETIME_MS,
+        limits: { mark, mostLinks, mostDays },
+      };
       const signature = hmacBase64Url(
         share.passKey,
-        connectSharePassPayload({ shareId, shareOrigin: share.origin, expiresAt }),
+        connectSharePassPayload({ ...pass, shareOrigin: share.origin }),
       );
       return answer({
         status: "ok",
         shareAddress: share.origin,
-        pass: formatConnectSharePass({ shareId, expiresAt }, signature),
+        pass: formatConnectSharePass(pass, signature),
       } satisfies ConnectSharePass);
+    }
+
+    case `GET ${CONNECT_ROUTES.allowance}`: {
+      const { links, "link-days": days } = store.allowances.of(
+        signedBy("ask-share-pass").accountId,
+      );
+      return answer({
+        status: "ok",
+        ...(Number.isFinite(links) ? { mostLinks: links } : {}),
+        ...(Number.isFinite(days) ? { mostLinkDays: days } : {}),
+      } satisfies ConnectAllowance);
     }
 
     default:

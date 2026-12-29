@@ -4,6 +4,7 @@ import { MoreMenuSheet } from "./MoreMenuSheet";
 import type { MobileIconName } from "./symbols";
 
 export interface MoreMenuItem {
+  readonly startsSection?: boolean | undefined;
   readonly id: string;
   readonly label: string;
   readonly icon?: MobileIconName | undefined;

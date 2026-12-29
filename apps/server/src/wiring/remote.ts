@@ -458,6 +458,7 @@ export type RemoteDependencies = {
     | "canvasSharePasses"
     | "canvasPublicShareService"
     | "canvasService"
+    | "canvasEnclosures"
     | "canvasVersionImages"
     | "forgetPurgedCanvasImages"
   > &
@@ -1889,8 +1890,11 @@ export function wireRemote(deps: RemoteDependencies) {
     },
   });
   connectSlot.current = connect;
-  canvasSharePasses.current = (link) =>
-    connect.sharePassFor({ serviceUrl: link.serviceUrl, shareId: String(link.shareId) });
+  canvasSharePasses.current = {
+    passFor: (link) =>
+      connect.sharePassFor({ serviceUrl: link.serviceUrl, shareId: String(link.shareId) }),
+    mostDays: (serviceUrl) => connect.mostLinkDays(serviceUrl),
+  };
   shellService.onSettingsReplaced(({ previous, settings }) =>
     sameConnectProfile(previous.userProfile, settings.userProfile)
       ? undefined
@@ -1901,6 +1905,7 @@ export function wireRemote(deps: RemoteDependencies) {
   scheduleBackgroundInterval(() => void connect.look().catch(() => undefined), WEBHOOK_LOOK_MS);
   backgroundStops.push(() => connect.stop());
   backgroundStops.push(() => deps.connectLibrary.stop());
+  backgroundStops.push(() => deps.canvasEnclosures.close());
   const connectHostRoutes = createConnectHostRouteHandler({
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
@@ -3362,6 +3367,7 @@ export function wireRemote(deps: RemoteDependencies) {
       persistence.canvasProjection.evict(canvasIds);
       persistence.replicaArtifactProjection.evict(canvasIds);
       deps.connectLibrary.forgetArtifacts(canvasIds);
+      deps.canvasEnclosures.forget(canvasIds.map(String));
       // The erase took its comments and the agent's suggestions from the
       // journal; what the services hold of them goes too.
       deps.canvasCommentService.forget(canvasIds);

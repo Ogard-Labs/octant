@@ -261,7 +261,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
             screenKey={NEW_KEY}
             tabBarItemAccessibilityLabel={t("New thread")}
             tabBarItemTestID="mobile-new-thread"
-            title={MOBILE_COPY.newTab}
+            title={pad ? MOBILE_COPY.newTab : ""}
           />
         ) : null}
       </Tabs.Host>

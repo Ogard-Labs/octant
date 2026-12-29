@@ -62,12 +62,12 @@ export function NotificationSettings(props: {
           label={t("Why am I quiet?")}
           detail={
             status === "granted"
-              ? t("Phone permission allowed")
+              ? t("Device permission allowed")
               : status === "denied"
-                ? t("Phone permission denied")
+                ? t("Device permission denied")
                 : status === "undetermined"
                   ? t("Turn on alerts for a computer to ask for permission.")
-                  : t("Phone permission unknown")
+                  : t("Device permission unknown")
           }
           detailLines={3}
           accessory="none"
@@ -80,12 +80,12 @@ export function NotificationSettings(props: {
       {status === "denied" ? (
         <ListSection
           footer={t(
-            "This phone does not allow notifications from Octant, so no computer can reach you.",
+            "This device does not allow notifications from Octant, so no computer can reach you.",
           )}
         >
           <ListRow
             accessory="none"
-            label={t("Allow in the phone's settings")}
+            label={t("Allow in device settings")}
             labelTone={colors.accent}
             last
             onPress={() => void Linking.openSettings().catch(() => undefined)}

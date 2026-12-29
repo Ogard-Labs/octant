@@ -6,6 +6,7 @@ import {
   connectCodeWords,
   connectJoinCodeFrom,
   connectJoinCodeProblem,
+  connectLinksWords,
 } from "./connectWords";
 
 const signIn = (over: object): ConnectHostSignIn => {
@@ -87,5 +88,17 @@ describe("a sign-in under way", () => {
     const typed = signIn({ via: provider });
     expect(connectCodeWords(typed)).toContain("then type the code it shows");
     expect(connectCodeRefusalWords("code-refused", typed)).toContain("That code did not work");
+  });
+});
+
+describe("what the account's links may be", () => {
+  it.each([
+    [undefined, undefined],
+    [{}, undefined],
+    [{ most: 100 }, "Your account may have 100 at once."],
+    [{ mostDays: 30 }, "Each lasts 30 days at most."],
+    [{ most: 5, mostDays: 1 }, "Your account may have 5 at once, each for 1 day at most."],
+  ])("is said for %o", (links, words) => {
+    expect(connectLinksWords(links)).toBe(words);
   });
 });

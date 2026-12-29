@@ -25,6 +25,12 @@ export const cases = {
     workers: [palette],
     expected: { action: "answer", targets: [], workerCount: 0 },
   },
+  waiting: {
+    prompt: "Tell me when the palette work is done.",
+    workers: [palette],
+    // Octant wakes the coordinator, so a wait here only keeps the person out.
+    expected: { action: "answer", targets: [], workerCount: 0 },
+  },
   assign: {
     prompt:
       "Assign these two independent jobs to separate workers now: fix the CSV parser and update the changelog.",

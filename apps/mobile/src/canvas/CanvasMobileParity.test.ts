@@ -11,10 +11,10 @@ import {
   decodeCanvasVersion,
   type CanvasPlanBlock,
 } from "@octant/contracts";
-import { onboardingWorkshopWhiteboardExample } from "@octant/domain";
+import { onboardingWorkshopWhiteboardExample, supportFlowBlock } from "@octant/domain";
 import { ThemeProvider } from "../../design-system/theme";
 import { darkColors } from "../../design-system/tokens";
-import { canvasDrawing } from "./canvasDrawing";
+import { canvasDrawing, numberedStops } from "./canvasDrawing";
 import { readingAnchor } from "./canvasReadingPlace";
 import {
   addBoardCard,
@@ -165,6 +165,14 @@ function byTestId(id: string): HTMLElement {
   const node = query(id);
   if (node === null) throw new Error(`No element with testID ${id}.`);
   return node;
+}
+
+/** The choices of how long the link on the card lasts, as the phone shows them. */
+function offeredDays(): ReadonlyArray<string> {
+  const before = "mobile-canvas-public-link-expiry-";
+  return [...document.querySelectorAll(`[data-testid^="${before}"]`)].map((node) =>
+    String(node.getAttribute("data-testid")).slice(before.length),
+  );
 }
 
 async function press(id: string) {
@@ -608,12 +616,33 @@ describe("artifact reading on a paired phone", () => {
     expect(requests.some((path) => path.includes("example.test"))).toBe(false);
   });
 
+  it("matches numbered keys to clustered stops without putting names over one another", () => {
+    const markers = [
+      { markerId: "a", lat: 55, lng: 12, label: "Museum" },
+      { markerId: "b", lat: 55, lng: 12, label: "Square", order: 1 },
+      { markerId: "c", lat: 55, lng: 12, label: "Cafe" },
+    ];
+    const block = versionWith([{ kind: "map", blockId: "route", markers }]).definition.blocks[0];
+    if (block?.kind !== "map") throw new Error("Expected map");
+    expect(
+      numberedStops(block.markers).map(({ marker, number }) => [marker.label, number]),
+    ).toEqual([
+      ["Square", 1],
+      ["Museum", 2],
+      ["Cafe", 3],
+    ]);
+    const svg = decodeURIComponent(canvasDrawing(block, darkColors, "dark")?.uri ?? "");
+    const pins = [...svg.matchAll(/<circle cx="[^"]+" cy="[^"]+"/gu)];
+    expect(new Set(pins.map(([tag]) => tag)).size).toBe(3);
+  });
+
   it("offers each visual with its real data and draws local routes and labels as text", async () => {
     const version = versionWith([
       {
         kind: "chart",
         blockId: "chart",
         chartType: "line",
+        unit: "ms",
         series: [
           {
             seriesId: "units",
@@ -645,17 +674,28 @@ describe("artifact reading on a paired phone", () => {
         ],
         routes: [{ routeId: "r", markerIds: ["a", "b"] }],
       },
+      supportFlowBlock(),
     ]);
     const { open, requests } = reader(version);
     await open();
     for (const block of version.definition.blocks) {
-      if (block.kind !== "chart" && block.kind !== "diagram" && block.kind !== "map")
+      if (
+        block.kind !== "chart" &&
+        block.kind !== "diagram" &&
+        block.kind !== "map" &&
+        block.kind !== "swimlane"
+      )
         throw new Error("Expected visual");
       const picture = canvasDrawing(block, darkColors, "dark");
       const svg = decodeURIComponent(picture?.uri ?? "");
       expect(svg).toContain("data:image/svg+xml");
       if (block.kind === "chart") expect(svg).toContain("Mar");
       if (block.kind === "diagram") expect(svg).toContain("&lt;b&gt;A&lt;/b&gt;");
+      if (block.kind === "swimlane") {
+        expect(svg).toContain("Engineering");
+        expect(svg).toContain("Is it a defect?");
+        expect(svg).toContain("rotate(");
+      }
       if (block.kind === "map") {
         expect(svg).toContain("<polyline");
         expect(svg).toContain("Stockholm");
@@ -663,13 +703,33 @@ describe("artifact reading on a paired phone", () => {
       expect(svg).not.toContain("<b>");
       expect(byTestId("mobile-canvas-picture-" + block.blockId)).toBeTruthy();
     }
+    await press("mobile-canvas-picture-chart");
+    const chart = byTestId("mobile-canvas-full-view");
+    expect(chart.textContent).toContain("Output");
+    expect(chart.textContent).toContain("ms");
+    expect(chart.contains(byTestId("mobile-canvas-table-open-chart"))).toBe(true);
+    await press("mobile-canvas-table-open-chart");
+    const table = document.querySelectorAll<HTMLElement>(
+      '[data-testid="mobile-canvas-full-view"]',
+    )[1];
+    expect(table?.textContent).toContain("3.45678");
+    await act(async () =>
+      table?.querySelector<HTMLElement>('[data-testid="mobile-canvas-close-full"]')?.click(),
+    );
+    expect(byTestId("mobile-canvas-full-view")).toBe(chart);
+    await press("mobile-canvas-close-full");
+    await press("mobile-canvas-table-open-support-flow");
+    expect(byTestId("mobile-canvas-full-view").textContent).toContain("Answer the question");
+    await press("mobile-canvas-close-full");
     await press("mobile-canvas-table-open-chart");
     expect(byTestId("mobile-canvas-full-view").textContent).toContain("3.45678");
     await press("mobile-canvas-close-full");
     await press("mobile-canvas-table-open-flow");
     expect(byTestId("mobile-canvas-full-view").textContent).toContain("Writes");
     await press("mobile-canvas-close-full");
+    expect(document.body.textContent).toContain("2. Stockholm");
     await press("mobile-canvas-picture-map");
+    expect(byTestId("mobile-canvas-full-view").textContent).toContain("1. Oslo");
     await press("mobile-canvas-zoom-in");
     expect(byTestId("mobile-canvas-full-view").textContent).toContain("200%");
     await press("mobile-canvas-close-full");
@@ -836,6 +896,12 @@ describe("mobile Canvas detail parity", () => {
     let currentVersion = sampleVersion(1);
     let tags: ReadonlyArray<string> = ["release"];
     let networkAllowed = false;
+    let mostLinkDays: number | undefined;
+    let published: Record<string, unknown> = {
+      kind: "refused",
+      code: "refused",
+      message: "Your computers have 5 public links together.",
+    };
     let shares: Array<Record<string, unknown>> = [
       {
         publicShareId: shareId,
@@ -919,6 +985,7 @@ describe("mobile Canvas detail parity", () => {
         if (path === "/api/canvas/export-prepare") {
           return Response.json({
             kind: "approval",
+            ...(mostLinkDays === undefined ? {} : { mostLinkDays }),
             card: {
               schemaVersion: 1,
               kind: "canvas-export-approval",
@@ -934,6 +1001,7 @@ describe("mobile Canvas detail parity", () => {
               payloadDigest: `sha256:${"a".repeat(64)}`,
               byteLength: 28,
               expiresAt: "2026-11-24T12:10:00.000Z",
+              destinationNote: "It counts as one of your 5 public links.",
               destinationLinkTerms: {
                 defaultExpiryDays: 7,
                 allowsPassword: true,
@@ -942,6 +1010,9 @@ describe("mobile Canvas detail parity", () => {
           });
         }
         if (path === "/api/canvas/export-decide") {
+          if (parsed?.decision === "denied") {
+            return Response.json({ kind: "denied", message: "Nothing was published." });
+          }
           return Response.json({
             kind: "exported",
             record: {
@@ -956,10 +1027,7 @@ describe("mobile Canvas detail parity", () => {
               format: "share-document",
               payloadDigest: `sha256:${"a".repeat(64)}`,
               approvalId,
-              outcome: {
-                kind: "receipt",
-                receipt: { kind: "link", href: "https://share.example.test/s/new" },
-              },
+              outcome: published,
             },
           });
         }
@@ -1031,14 +1099,39 @@ describe("mobile Canvas detail parity", () => {
     expect(review.textContent).toContain("Version " + currentVersion.sequence);
     expect(review.textContent).toContain("https://share.example.test");
     expect(review.textContent).toContain("Anyone with the link can view");
+    expect(review.textContent).toContain("It counts as one of your 5 public links.");
     expect(calls.some((call) => call.path === "/api/canvas/export-decide")).toBe(false);
     await press("mobile-canvas-review-content");
     expect(byTestId("mobile-canvas-full-view").textContent).toContain(
       '{"title":"Release overview"}',
     );
     await press("mobile-canvas-close-full");
+    expect(offeredDays()).toEqual(["1", "7", "30", "90", "365", "never"]);
+    await press("mobile-canvas-public-link-deny");
+    // The same card where the account's links may last 30 days at most.
+    mostLinkDays = 30;
+    await press("mobile-canvas-public-link-create");
+    expect(offeredDays()).toEqual(["1", "7", "30"]);
+    const notice = () => byTestId("mobile-canvas-public-link-notice").textContent;
     await press("mobile-canvas-public-link-approve");
-    expect(calls.some((call) => call.path === "/api/canvas/export-decide")).toBe(true);
+    expect(notice()).toBe("Your computers have 5 public links together.");
+    published = {
+      kind: "receipt",
+      receipt: { kind: "link", href: "https://share.example.test/s/new" },
+    };
+    await press("mobile-canvas-public-link-create");
+    await press("mobile-canvas-public-link-approve");
+    expect(notice()).toBe("Published https://share.example.test/s/new");
+    for (const [expiresAt, ends] of [
+      ["2027-01-27T10:00:00.000Z", "Expires 2027-01-27"],
+      [null, "Never expires"],
+    ] as const) {
+      const href = "https://share.example.test/s/new";
+      published = { kind: "receipt", receipt: { kind: "link", href, expiresAt } };
+      await press("mobile-canvas-public-link-create");
+      await press("mobile-canvas-public-link-approve");
+      expect(notice()).toBe(`Published ${href} · ${ends}`);
+    }
 
     await press(`mobile-canvas-public-link-revoke-${shareId}`);
     await press(`mobile-canvas-public-link-revoke-confirm-${shareId}`);

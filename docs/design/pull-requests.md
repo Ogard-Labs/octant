@@ -1662,6 +1662,22 @@ CI or reviewers should be woken, not left polling; maintainer request,
   belongs to, in the hairline receipt frame the files a turn changed have.
   **Merge when ready** can appear alongside it. A notice for the same pull
   request replaces both.
+- **The same offer at the coordinator** (maintainer decision, 2026-12-28). A
+  coordinator's transcript ends with the Auto-fix offers its own workers still
+  have open, in one receipt frame titled **Workers' pull requests**. Each row
+  names the worker, which it opens, and the pull request, with **Start Auto-fix**
+  and **Not now**. Two or more also have **Start Auto-fix for all N**, one click
+  that starts them one after another. They are the workers' own offers and no new
+  ones. Every start names that worker's thread and pull request, and the host
+  checks it as it checks a start in the worker's thread. An answer in either place
+  answers both. One the host refuses keeps its row with the reason, and the rest
+  start. What was started is named until the conversation goes on. The offers
+  stand here only in a window on the computer that runs the coordinator; a
+  paired browser shows each one in its worker's own thread. There is no shortcut
+  and no Enter here either. The list leaves out a
+  settled worker, a pull request that is merged or closed, and one Auto-fix
+  already watches. Nothing tells the coordinator's agent about the offers, and it
+  cannot answer one.
 
 - **GitLab Merge when ready.** A local window or the host person's Full
   pairing can use the switch. An agent uses `merge` with `auto` under the merge rule above. Both pin the reviewed

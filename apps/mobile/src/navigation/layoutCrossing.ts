@@ -96,8 +96,15 @@ export function padFromPhone(stack: PhoneStack): PadLayout {
   if (thread?.params !== undefined) {
     const place = padPlaceFor(stack.place);
     const params = thread.params as MobileStackParams["thread"];
-    // Only the stacked thread owns the queue controls and Back to Activity.
-    if (params.review !== undefined) return { place, pages: stack.pages };
+    // A decision queue and a filtered Overview both need the original Back
+    // destination. Promoting their thread to the stage would erase that page.
+    if (
+      params.review !== undefined ||
+      stack.pages
+        .slice(0, threadAt)
+        .some((page) => page.name === "activity" || page.name === "overview")
+    )
+      return { place, pages: stack.pages };
     return {
       place: place === "prs" ? "threads" : place,
       thread: {

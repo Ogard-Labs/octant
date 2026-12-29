@@ -44,6 +44,7 @@ import type { CanvasCommentEvent } from "@octant/contracts/canvas-board";
 import type { CanvasChoiceAnswerEvent } from "@octant/contracts/canvas-choice-answer";
 import {
   REPLICA_ENTRY_FORMAT,
+  REPLICA_MAX_PARENTS,
   decodeReplicaArtifactEntry,
   decodeReplicaChoiceAnswerEntry,
   decodeReplicaCommentEntry,
@@ -69,6 +70,7 @@ import {
   reconcileReplicaEntry,
   replicaArtifactHeads,
   replicaArtifactStanding,
+  replicaParentsFor,
   resolveReplicaChoiceAnswer,
   type ReplicaArtifactRecord,
   type ReplicaInstanceMembership,
@@ -88,12 +90,13 @@ import {
   type ReplicaChoiceAnswerQueued,
   type ReplicaCommentQueued,
 } from "./replicaArtifactEvents";
-import type {
-  ReplicaArtifactState,
-  ReplicaQueuedEntry,
-  ReplicaSyncedArtifact,
-  ReplicaSyncedTombstone,
-  ReplicaSyncedVersion,
+import {
+  replicaVersionsBeforeHere,
+  type ReplicaArtifactState,
+  type ReplicaQueuedEntry,
+  type ReplicaSyncedArtifact,
+  type ReplicaSyncedTombstone,
+  type ReplicaSyncedVersion,
 } from "./replicaArtifactProjection";
 import { renderArtifactThumbnail } from "../canvas/artifactRender";
 import type {
@@ -366,10 +369,16 @@ export class ReplicaArtifactImport implements ReplicaArtifactReconciler {
           ? replicaChoiceAnswerTextLeavesSafely(read.entry.change)
           : replicaArtifactTextLeavesSafely(read.entry.bundle.definition);
     if (!safe) return { outcome: "refused", reason: "unsafe-content" };
-    return reconcileReplicaEntry(
-      this.#localState(membership, local.instanceId, listed, read.entry, restoring),
-      read.entry,
+    const state = this.#localState(membership, local.instanceId, listed, read.entry, restoring);
+    if (read.isOfNote !== true) return reconcileReplicaEntry(state, read.entry);
+    // Another deletion at that place is of the same note, and takes nothing from this one.
+    const applied = state.applied.filter(
+      ({ instanceId, kind, sequence }) =>
+        kind !== "artifact-tombstone" ||
+        sequence !== read.sequence ||
+        !same(instanceId, read.instanceId),
     );
+    return reconcileReplicaEntry({ ...state, applied }, read.entry);
   }
 
   #localState(
@@ -468,8 +477,11 @@ interface HeldVersion {
   readonly canvasId: CanvasId;
   readonly createdAt: string;
   readonly sequence: number;
-  readonly parents: ReadonlyArray<string>;
+  /** Those that sync has it with. One of a Canvas here is given its own when it goes. */
+  readonly parents?: ReadonlyArray<string>;
   readonly version: CanvasVersion | ArtifactBundle;
+  /** It was made on this computer, not read from another one's. */
+  readonly isLocal: boolean;
 }
 
 export class ReplicaArtifactSyncService {
@@ -782,8 +794,7 @@ export class ReplicaArtifactSyncService {
       if (same(batch.canvasId, canvasId) && batch.state === "running")
         this.controlBackfill(canvasId, batch.backfillId, false);
     }
-    const result = this.#queue({ kind: "artifact-tombstone", canvasId, version: bundle, parents });
-    if (result.status === "refused")
+    if (!this.#queueDeletion(canvasId, bundle, parents))
       return {
         status: "refused",
         reason: "sync-off",
@@ -865,14 +876,8 @@ export class ReplicaArtifactSyncService {
       }
       for (let index = 0; index < backfill.versionIds.length; index += 1) {
         const id = backfill.versionIds[index];
-        const state = this.#ports.artifactState();
-        if (
-          state.artifact(backfill.canvasId)?.versions.some((held) => same(held.versionId, id)) ||
-          state.outbox.some(
-            (held) => held.kind === "artifact-version" && same(held.bundle.octant.versionId, id),
-          )
-        )
-          continue;
+        const sent = this.#sent(backfill.canvasId);
+        if (sent.has(String(id))) continue;
         const version = this.#ports
           .canvas(backfill.canvasId)
           ?.versions.find((held) => same(held.versionId, id));
@@ -888,16 +893,7 @@ export class ReplicaArtifactSyncService {
           .canvas(backfill.canvasId)
           ?.versions.filter(
             (candidate) =>
-              candidate.sequence < version.sequence &&
-              (state
-                .artifact(backfill.canvasId)
-                ?.versions.some((held) => same(held.versionId, candidate.versionId)) ||
-                state.outbox.some(
-                  (held) =>
-                    held.kind === "artifact-version" &&
-                    same(held.artifact.canvasId, backfill.canvasId) &&
-                    same(held.bundle.octant.versionId, candidate.versionId),
-                )),
+              candidate.sequence < version.sequence && sent.has(String(candidate.versionId)),
           )
           .toSorted((left, right) => right.sequence - left.sequence)[0]?.versionId;
         const queued = this.#queue({
@@ -942,24 +938,56 @@ export class ReplicaArtifactSyncService {
         lacks(versionId, createdAt) &&
         ((synced?.tombstones.length ?? 0) === 0 || heads.has(versionId));
       const known = new Set(synced?.versions.map(({ versionId }) => String(versionId)));
-      for (const { bundle, parentVersionIds, versionId } of synced?.versions ?? []) {
+      for (const { bundle, local, parentVersionIds, versionId } of synced?.versions ?? []) {
         const { createdAt, sequence } = bundle.octant;
         if (!isSent(String(versionId), createdAt)) continue;
         const parents = parentVersionIds.map(String);
-        yield { canvasId, createdAt, parents, sequence, version: bundle };
+        yield { canvasId, createdAt, parents, sequence, version: bundle, isLocal: local };
       }
       const versions = (canvas?.versions ?? []).toSorted((a, b) => a.sequence - b.sequence);
-      for (const [at, version] of versions.entries()) {
+      for (const version of versions) {
         const { createdAt, sequence, versionId } = version;
         if (version.definition.provenance.projectId === null) continue;
         // One artifact can have versions from several threads.
         if (!this.#publicationAllowed(version)) continue;
         if (known.has(String(versionId)) || !isSent(String(versionId), createdAt)) continue;
-        const previous = versions[at - 1];
-        const parents = previous === undefined ? [] : [String(previous.versionId)];
-        yield { canvasId, createdAt, parents, sequence, version };
+        yield { canvasId, createdAt, sequence, version, isLocal: true };
       }
     }
+  }
+
+  /** Versions of an artifact that sync has, or that wait to go out. */
+  #sent(canvasId: CanvasId): ReadonlySet<string> {
+    const { artifact, outbox } = this.#ports.artifactState();
+    const waiting = outbox.flatMap(({ artifact: of, bundle, kind }) =>
+      kind === "artifact-version" && same(of.canvasId, canvasId) ? [bundle.octant] : [],
+    );
+    const all = [...(artifact(canvasId)?.versions ?? []), ...waiting];
+    return new Set(all.map(({ versionId }) => String(versionId)));
+  }
+
+  /**
+   * What a version made here names as those that it was made from: the one
+   * before it, and all back to the last that went out, or to the first where
+   * none did. Those in between may never go, as what was made in Plan, and one
+   * from before may go later. Either would then stand beside this one.
+   */
+  #madeFrom({ canvasId, sequence }: CanvasVersion): ReadonlyArray<string> {
+    const state = this.#ports.artifactState();
+    const here = (this.#ports.canvas(canvasId)?.versions ?? [])
+      .filter((candidate) => candidate.sequence < sequence)
+      .toSorted((left, right) => left.sequence - right.sequence);
+    const earlier = replicaVersionsBeforeHere(state, canvasId, here);
+    const sent = this.#sent(canvasId);
+    const last = earlier.findIndex((versionId) => sent.has(versionId));
+    // Once it was deleted, the one that this was made from may be gone for good. A computer
+    // that was away then knows it by one from before that.
+    const wasDeleted =
+      state.withdrawn(canvasId) !== undefined ||
+      (state.artifact(canvasId)?.tombstones.length ?? 0) > 0;
+    const named = wasDeleted || last === -1 ? earlier : earlier.slice(0, last + 1);
+    const most = REPLICA_MAX_PARENTS - 1;
+    return [...named.slice(0, most), ...named.slice(most).slice(-1)];
   }
 
   /** How large a version is as it is sent, or nothing when it stays on this computer. */
@@ -970,15 +998,22 @@ export class ReplicaArtifactSyncService {
     return bytes > MAX_ARTIFACT_BUNDLE_BYTES ? undefined : bytes;
   }
 
-  /** What there is to send when a person turns a library on for everything made so far. */
-  async countHeld({ inStore }: { readonly inStore: ReadonlySet<string> }): Promise<{
-    readonly versions: number;
-    readonly bytes: number;
-  }> {
+  /**
+   * What there is to send when a person turns a library on for everything made
+   * so far, with what the versions made here show where `shows` measures that.
+   */
+  async countHeld({
+    inStore,
+    shows,
+  }: {
+    readonly inStore: ReadonlySet<string>;
+    readonly shows?: (canvasId: string, versionId: string) => Promise<number>;
+  }): Promise<{ readonly versions: number; readonly bytes: number }> {
     let bytes = 0;
     let versions = 0;
     let looked = 0;
-    for (const { version } of this.#held((versionId) => !inStore.has(versionId))) {
+    const all = this.#held((versionId) => !inStore.has(versionId));
+    for (const { canvasId, isLocal, version } of all) {
       looked += 1;
       // Each is written out to be measured, and others on this computer wait meanwhile.
       if (looked % COUNTED_AT_ONCE === 0) {
@@ -988,6 +1023,9 @@ export class ReplicaArtifactSyncService {
       if (size === undefined) continue;
       versions += 1;
       bytes += size;
+      if (shows === undefined || !isLocal) continue;
+      const { versionId } = "octant" in version ? version.octant : version;
+      bytes += await shows(String(canvasId), String(versionId));
     }
     return { versions, bytes };
   }
@@ -1023,10 +1061,15 @@ export class ReplicaArtifactSyncService {
         one.sequence - other.sequence,
     );
     let queued = 0;
-    for (const { canvasId, parents, version } of held) {
+    for (const { canvasId, parents = [], version } of held) {
       if (queued === most) break;
       if (this.#sentBytes(version) === undefined) continue;
-      const result = this.#queue({ kind: "artifact-version", canvasId, version, parents });
+      const result = this.#queue({
+        kind: "artifact-version",
+        canvasId,
+        version,
+        parents: "octant" in version ? parents : this.#madeFrom(version),
+      });
       if (result.status === "queued") queued += 1;
     }
     return queued;
@@ -1047,20 +1090,18 @@ export class ReplicaArtifactSyncService {
       if (version.definition.provenance.projectId === null) return;
       // A version another computer wrote, now open in a thread here, is
       // already in the store under its writer's slot; it is not published
-      // again under this computer's.
-      const synced = this.#ports.artifactState().artifact(version.canvasId);
-      if (synced?.versions.some((held) => same(held.versionId, version.versionId)) === true) {
-        return;
-      }
-      const versions = this.#ports.canvas(version.canvasId)?.versions ?? [];
-      const parent = versions
-        .filter((candidate) => candidate.sequence < version.sequence)
-        .sort((left, right) => right.sequence - left.sequence)[0];
+      // again under this computer's. Nor is one that was restored while it was
+      // open in no thread, whether it went out already or still waits.
+      const { artifact, outbox } = this.#ports.artifactState();
+      const isIt = (versionId: string) => same(versionId, version.versionId);
+      const waits = outbox.some(({ bundle }) => isIt(bundle.octant.versionId));
+      const synced = artifact(version.canvasId);
+      if (waits || synced?.versions.some((held) => isIt(held.versionId)) === true) return;
       this.#queue({
         kind: "artifact-version",
         canvasId: version.canvasId,
         version,
-        parents: resolving ?? (parent === undefined ? [] : [String(parent.versionId)]),
+        parents: resolving ?? this.#madeFrom(version),
       });
       await this.drain();
     } catch {
@@ -1077,11 +1118,17 @@ export class ReplicaArtifactSyncService {
    */
   resolveNext(canvasId: CanvasId, parents: ReadonlyArray<string>): () => void {
     const key = String(canvasId);
-    const sorted = [...new Set(parents.map(String))].sort();
-    this.#resolving.set(key, sorted);
+    const resolved = this.#parentsFor(canvasId, parents);
+    this.#resolving.set(key, resolved);
     return () => {
-      if (this.#resolving.get(key) === sorted) this.#resolving.delete(key);
+      if (this.#resolving.get(key) === resolved) this.#resolving.delete(key);
     };
+  }
+
+  /** What a version that resolves all of these can name, the first of them for certain. */
+  #parentsFor(canvasId: CanvasId, parents: ReadonlyArray<string>): ReadonlyArray<string> {
+    const versions = this.#ports.artifactState().artifact(canvasId)?.versions ?? [];
+    return replicaParentsFor(versions, parents.map(String));
   }
 
   /**
@@ -1102,7 +1149,7 @@ export class ReplicaArtifactSyncService {
       kind: "artifact-version",
       canvasId: input.canvasId,
       version: input.bundle,
-      parents: [...new Set(input.parents.map(String))].sort(),
+      parents: this.#parentsFor(input.canvasId, input.parents),
     });
     if (queued.status === "refused") return queued;
     await this.drain().catch(() => undefined);
@@ -1115,6 +1162,19 @@ export class ReplicaArtifactSyncService {
   /** Whether this computer can publish at all: sync on and an identity that can still write. */
   publishes(): boolean {
     return this.#queues();
+  }
+
+  /**
+   * The person deletes an artifact from the library that sync keeps it in.
+   * What is queued of it does not go out any more. A version, a comment or an
+   * answer made later is queued as always. `notes` name what tells the others.
+   */
+  withdraw(canvasId: CanvasId, notes: ReadonlyArray<string>): void {
+    const versionId = this.#ports.canvas(canvasId)?.currentVersion.versionId;
+    this.#ports.journal.append({
+      eventName: REPLICA_ARTIFACT_EVENT_NAMES.withdrawn,
+      payload: { canvasId, ...(versionId === undefined ? {} : { versionId }), notes },
+    });
   }
 
   /**
@@ -1138,7 +1198,7 @@ export class ReplicaArtifactSyncService {
       const bundleOf =
         local ?? synced?.versions.find((version) => same(version.versionId, parents[0]))?.bundle;
       if (bundleOf === undefined) return;
-      this.#queue({ kind: "artifact-tombstone", canvasId, version: bundleOf, parents });
+      this.#queueDeletion(canvasId, bundleOf, parents);
       await this.drain();
     } catch {
       // As for a version: the deletion stands locally whatever the store does.
@@ -1545,7 +1605,7 @@ export class ReplicaArtifactSyncService {
         queueId: next.queueId,
         build: (origin) => replicaCanvasEntryFor(next, origin),
       });
-      if (outcome.status === "published") continue;
+      if (outcome.status === "published" || outcome.status === "withdrawn") continue;
       if (outcome.status === "not-configured") return;
       // One receipt per reason: a retry on the interval that fails the same
       // way says nothing new.
@@ -1564,6 +1624,21 @@ export class ReplicaArtifactSyncService {
     if (this.#ports.store().status !== "selected") return false;
     const state = this.#ports.membershipState();
     return state.local !== undefined && !state.localFinished;
+  }
+
+  /** Several where one has no room for all the versions that it is of. */
+  #queueDeletion(
+    canvasId: CanvasId,
+    version: CanvasVersion | ArtifactBundle,
+    parents: ReadonlyArray<string>,
+  ): boolean {
+    for (let from = 0; from === 0 || from < parents.length; from += REPLICA_MAX_PARENTS) {
+      const some = parents.slice(from, from + REPLICA_MAX_PARENTS);
+      const kind = "artifact-tombstone";
+      const { status } = this.#queue({ kind, canvasId, version, parents: some });
+      if (status === "refused") return false;
+    }
+    return true;
   }
 
   /** Only a member in good standing publishes; anything else stays queued. */
@@ -1765,7 +1840,7 @@ function commentChangeOf(event: CanvasCommentEvent): ReplicaCommentChange | unde
 
 /** The entry a queued artifact becomes at one slot. Rebuilt at the same slot it is the same bytes. */
 export function replicaArtifactEntryFor(
-  queued: ReplicaArtifactQueued,
+  queued: Pick<ReplicaArtifactQueued, "kind" | "artifact" | "parents" | "bundle">,
   origin: ReplicaArtifactEntry["origin"],
 ): ReplicaArtifactEntry {
   const bundle = decodeArtifactBundle(JSON.parse(encodeArtifactBundle(queued.bundle)));

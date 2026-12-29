@@ -406,6 +406,7 @@ function SignedIn(
               <ConnectShareAddress
                 client={props.publicLinks}
                 focused={focused("connect-share")}
+                links={signedIn.links}
                 shareAddress={signedIn.shareAddress}
               />
             )}

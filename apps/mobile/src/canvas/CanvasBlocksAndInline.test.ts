@@ -626,6 +626,10 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
       createElement(CanvasLibrarySheet, {
         embedded: true,
         computerPicker: createElement("button", null, "Studio Mac"),
+        renderHeader: ({ onBack }) =>
+          onBack
+            ? createElement("button", { onClick: onBack, "data-testid": "native-back" }, "Back")
+            : null,
         actsAsHostPerson: false,
         watchingOnly: true,
         stale: false,
@@ -635,13 +639,14 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
         onClose: () => undefined,
       }),
     );
-    const control = (id: string) => view.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const control = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
     const tap = async (id: string) => {
       const target = control(id);
       expect(target).toBeTruthy();
       await act(async () => target?.click());
     };
     expect(view.textContent).toContain("Support triage");
+    await tap("mobile-canvas-filter-tag");
     await tap("mobile-canvas-filter-tag-name-Launch");
     expect(view.textContent).not.toContain("Support triage");
     await tap("mobile-canvas-row-20000000-0000-4000-8000-000000000111");
@@ -653,6 +658,12 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
     expect(control("mobile-canvas-back")).toBeNull();
     expect(view.textContent).toContain("Launch checklist");
     expect(view.textContent).not.toContain("Support triage");
+    await tap("mobile-canvas-row-20000000-0000-4000-8000-000000000111");
+    await tap("native-back");
+    expect(control("native-back")).toBeNull();
+    expect(view.textContent).toContain("Launch checklist");
+    expect(view.textContent).not.toContain("Support triage");
+    await tap("mobile-canvas-filter-tag");
     await tap("mobile-canvas-filter-tag-all");
     expect(view.textContent).toContain("Support triage");
   });

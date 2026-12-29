@@ -3,6 +3,8 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { PROVIDER_USAGE_COLOR_FALLBACKS } from "@octant/theme";
+import { colorsForScheme, lightColors } from "../../design-system/tokens";
 import { ThemeProvider } from "../../design-system/theme";
 import { UsageScreen } from "./UsageScreen";
 
@@ -104,15 +106,18 @@ describe("UsageScreen hub spoke freshness", () => {
   });
 
   it("visibly labels cached hub spoke readings when a spoke transitions from ready to stale", async () => {
-    const resetAt = new Date(Date.now() + 3_600_000).toISOString();
+    const observedAt = new Date().toISOString();
+    const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
+    const id = "00000000-0000-4000-8000-000000000301";
     sessionState.freshness = "ready";
     sessionState.transport = {
       hostId: "hub-1",
       authenticatedFetch: async (request) => {
         if (request.path === "/api/provider-usage-limits") {
           return Response.json({
-            accounts: [],
-            updatedAt: new Date().toISOString(),
+            version: 1,
+            entries: [],
+            refreshedAt: observedAt,
           });
         }
         if (request.path === "/api/providers") {
@@ -125,25 +130,53 @@ describe("UsageScreen hub spoke freshness", () => {
                 memberId: "spoke-1",
                 name: "Linux Box",
                 freshness: sessionState.freshness,
-                providers: [{ id: "p-1", displayName: "Codex", driverKind: "codex" }],
+                providers: [{ id, displayName: "Personal", driverKind: "codex" }],
                 limits: {
-                  accounts: [
+                  version: 1,
+                  refreshedAt: observedAt,
+                  entries: [
                     {
-                      providerInstanceId: "p-1",
-                      driverKind: "codex",
+                      providerInstanceId: id,
+                      source: "provider-runtime",
+                      observedAt,
                       status: "available",
-                      windows: [
-                        {
-                          id: "five-hour",
-                          label: "5h limit",
-                          usedPercent: 42,
-                          resetsAt: resetAt,
-                          status: "ok",
-                        },
-                      ],
+                      limits: {
+                        providerInstanceId: id,
+                        scope: "account",
+                        requests: { status: "unavailable" },
+                        tokens: { status: "unavailable" },
+                        concurrency: { status: "unavailable" },
+                        retry: { status: "inactive" },
+                        quota: "available",
+                        source: "runtime-reported",
+                        confidence: "high",
+                        updatedAt: observedAt,
+                        rateLimitWindows: [
+                          {
+                            window: "five_hour",
+                            utilization: 0.42,
+                            status: "allowed",
+                            observedAt,
+                            resetsAt,
+                          },
+                          {
+                            window: "seven_day",
+                            utilization: 0.85,
+                            status: "warning",
+                            observedAt,
+                            resetsAt,
+                          },
+                          {
+                            window: "monthly",
+                            utilization: 1,
+                            status: "exhausted",
+                            observedAt,
+                            resetsAt,
+                          },
+                        ],
+                      },
                     },
                   ],
-                  updatedAt: new Date().toISOString(),
                 },
               },
             ],
@@ -167,6 +200,24 @@ describe("UsageScreen hub spoke freshness", () => {
     });
 
     expect(container.textContent).toContain("Linux Box · via Studio Mac");
+    expect(container.textContent).toContain("Codex · Personal");
+    const bar = (window: string) =>
+      container.querySelector<HTMLElement>(
+        `[data-testid="mobile-usage-bar-spoke-1-${id}-${window}"]`,
+      );
+    const cssColor = (color: string) => {
+      const element = document.createElement("div");
+      element.style.backgroundColor = color;
+      return element.style.backgroundColor;
+    };
+    expect(bar("five_hour")?.style.width).toBe("42%");
+    expect(bar("five_hour")?.style.backgroundColor).toBe(
+      cssColor(PROVIDER_USAGE_COLOR_FALLBACKS.codex!),
+    );
+    expect(bar("seven_day")?.style.backgroundColor).toBe(
+      cssColor(PROVIDER_USAGE_COLOR_FALLBACKS.codex!),
+    );
+    expect(bar("monthly")?.style.backgroundColor).toBe(cssColor(lightColors.warning));
     expect(
       container.querySelector('[data-testid="mobile-usage-hub-spoke-stale-spoke-1"]'),
     ).toBeNull();
@@ -184,11 +235,24 @@ describe("UsageScreen hub spoke freshness", () => {
     expect(staleNote).not.toBeNull();
     expect(staleNote?.textContent).toContain("Cached usage");
 
+    await act(async () =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          accentStyle: "mono",
+          children: createElement(UsageScreen),
+        }),
+      ),
+    );
+    expect(bar("seven_day")?.style.backgroundColor).toBe(
+      cssColor(colorsForScheme("light", "mono").textSecondary),
+    );
+
     await act(async () => root.unmount());
   });
 });
 
-describe("UsageScreen Home Screen widget switch", () => {
+describe("UsageScreen widget switch", () => {
   beforeEach(() => {
     widgetState.calls = [];
   });
@@ -204,7 +268,7 @@ describe("UsageScreen Home Screen widget switch", () => {
       hostId: "hub-1",
       authenticatedFetch: async (request) =>
         request.path === "/api/provider-usage-limits"
-          ? Response.json({ entries: [], updatedAt: new Date().toISOString() })
+          ? Response.json({ version: 1, entries: [], refreshedAt: new Date().toISOString() })
           : Response.json({}, { status: 404 }),
     };
   }
@@ -221,7 +285,7 @@ describe("UsageScreen Home Screen widget switch", () => {
     return { container, root };
   }
 
-  it("offers no switch where the phone has no usage widget, as on Android", async () => {
+  it("offers no switch where the device has no usage widget", async () => {
     sessionState.transport = emptyTransport();
     const { container, root } = await renderUsage();
     expect(container.querySelector('[data-testid="mobile-usage-widget"]')).toBeNull();
@@ -235,7 +299,7 @@ describe("UsageScreen Home Screen widget switch", () => {
     sessionState.transport = emptyTransport();
     const { container, root } = await renderUsage();
     const section = container.querySelector('[data-testid="mobile-usage-widget"]');
-    expect(section?.textContent).toContain("Show usage in the Home Screen widget");
+    expect(section?.textContent).toContain("Show usage in widgets");
     const toggle = container.querySelector<HTMLInputElement>(
       '[data-testid="mobile-usage-widget-switch"] input, input[data-testid="mobile-usage-widget-switch"]',
     );

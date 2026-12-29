@@ -10,6 +10,7 @@ import {
   formatCoordinatorEvidenceFacts,
   readsAsCoordinator,
   validateCoordinatorAfter,
+  workerChangeWouldWake,
   workerEscalationAsksFirst,
 } from "./coordinatorPolicy";
 import { threadsToolOperations } from "./siblingThreadPolicy";
@@ -269,6 +270,19 @@ describe("waking for a message", () => {
     expect(decideMessageWake({ ...wake, recipient: worker, senderThreadId: "other" }).status).toBe(
       "carry",
     );
+  });
+
+  it("expects a worker's change to wake the coordinator only while its switch and both bounds allow it", () => {
+    const turn = { messageWake: true, wakeHop: undefined, wakeTurnsInLastHour: 0 };
+    expect(workerChangeWouldWake(turn)).toBe(true);
+    expect(workerChangeWouldWake({ ...turn, messageWake: false })).toBe(false);
+    expect(workerChangeWouldWake({ ...turn, wakeTurnsInLastHour: 29 })).toBe(true);
+    expect(workerChangeWouldWake({ ...turn, wakeTurnsInLastHour: 30 })).toBe(false);
+    // The worker's turn is one hop on from the wake, and its answer the next.
+    expect(workerChangeWouldWake({ ...turn, wakeHop: 7 })).toBe(true);
+    expect(workerChangeWouldWake({ ...turn, wakeHop: 8 })).toBe(false);
+    expect(workerChangeWouldWake({ ...turn, wakeHop: 8, bounds: { rounds: 20 } })).toBe(true);
+    expect(workerChangeWouldWake({ ...turn, bounds: { rounds: 1 } })).toBe(false);
   });
 
   it("lets a wake no agent's answer caused pass the rounds, but not the hourly bound or the switch", () => {

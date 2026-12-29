@@ -58,6 +58,23 @@ export function isPullRequestOfferLine(line: string): boolean {
   return line.endsWith(` ${AUTO_FIX_OFFER}`) || line.endsWith(` ${MERGE_WHEN_READY_OFFER}`);
 }
 
+const OFFERED_PULL_REQUEST = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+) /;
+
+/** The GitHub pull request an offer's line names; nothing for any other line. */
+export function pullRequestOfferTarget(line: string):
+  | {
+      readonly repositoryOwner: string;
+      readonly repositoryName: string;
+      readonly number: number;
+    }
+  | undefined {
+  const named = isPullRequestOfferLine(line) ? OFFERED_PULL_REQUEST.exec(line) : null;
+  const [, repositoryOwner, repositoryName, number] = named ?? [];
+  return repositoryOwner === undefined || repositoryName === undefined || number === undefined
+    ? undefined
+    : { repositoryOwner, repositoryName, number: Number(number) };
+}
+
 export function pullRequestHandoffHasNotice(lines: readonly string[], ref: string): boolean {
   const prefix = `${ref.toLowerCase()} `;
   return lines.some(

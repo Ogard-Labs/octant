@@ -177,12 +177,42 @@ private struct WidgetHeadline {
 private func statusSymbol(for status: String, outOfDate: Bool) -> String {
   if outOfDate { return "clock.badge.exclamationmark" }
   switch status {
-  case "approval-needed": return "hand.raised.fill"
+  case "approval-needed": return "shield.fill"
   case "needs-input": return "questionmark.circle.fill"
-  case "failed": return "exclamationmark.triangle.fill"
-  case "working": return "bolt.fill"
+  case "failed": return "xmark.circle.fill"
+  case "working": return "circle.dotted"
+  case "recent": return "bubble.left"
   case "done": return "checkmark.circle.fill"
   default: return "circle.fill"
+  }
+}
+
+private struct StatusGlyph: View {
+  let status: String
+  let stale: Bool
+  var size: CGFloat = 15
+
+  private var tint: Color {
+    if stale { return .secondary }
+    switch status {
+    case "approval-needed", "needs-input": return .orange
+    case "failed": return .red
+    case "working": return .blue
+    case "done": return .green
+    default: return .secondary
+    }
+  }
+
+  var body: some View {
+    Group {
+      if status == "working" && !stale {
+        OpenRing().frame(width: size, height: size)
+      } else {
+        Image(systemName: statusSymbol(for: status, outOfDate: stale))
+      }
+    }
+    .foregroundStyle(tint)
+    .accessibilityHidden(true)
   }
 }
 
@@ -353,22 +383,27 @@ private struct AgentActivityWidgetView: View {
           .foregroundStyle(.secondary)
         Spacer()
       } else {
-        ForEach(Array(rows.prefix(3).enumerated()), id: \.offset) { _, item in
+        ForEach(Array(rows.prefix(min(3, rowLimit)).enumerated()), id: \.offset) { _, item in
           let outOfDate = WidgetSnapshotStore.isRowOutOfDate(
             status: item.row.status,
             staleAt: item.staleAt,
             now: entry.date
           )
           let label = self.label(for: item)
-          VStack(alignment: .leading, spacing: 1) {
-            Text(item.row.title ?? label)
-              .font(.caption.weight(.medium))
-              .lineLimit(1)
-            Text(item.row.title == nil ? item.row.computerName : "\(label) · \(item.row.computerName)")
-              .font(.caption2)
-              .foregroundStyle(outOfDate ? .orange : .secondary)
-              .lineLimit(1)
+          HStack(spacing: 5) {
+            StatusGlyph(status: item.row.status, stale: outOfDate, size: 13)
+              .font(.caption)
+              .frame(width: 14)
+            VStack(alignment: .leading, spacing: 1) {
+              Text(item.row.title ?? label)
+                .font(.caption.weight(.medium))
+              Text(item.row.title == nil ? item.row.computerName : "\(label) · \(item.row.computerName)")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
           }
+          .accessibilityElement(children: .combine)
         }
         Spacer(minLength: 0)
       }
@@ -445,17 +480,15 @@ private struct AgentActivityWidgetView: View {
     )
     let label = self.label(for: (row: row, staleAt: staleAt))
     let hint = row.visibleProject.map { "\($0) · \(row.computerName)" } ?? row.computerName
-    let glyph = threadGlyph(row.status, stale: stale)
     let stacked = textSize.isAccessibilitySize
     let status = Text(label)
       .font(large ? .caption.weight(.medium) : .caption2.weight(.medium))
       .foregroundStyle(.secondary)
       .minimumScaleFactor(0.7)
     return HStack(spacing: 8) {
-      Image(systemName: glyph.symbol)
+      StatusGlyph(status: row.status, stale: stale, size: large ? 19 : 16)
         .font(large ? .body : .subheadline)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .foregroundStyle(glyph.color)
         .frame(width: stacked ? nil : (large ? 20 : 16))
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 1) {
@@ -478,19 +511,6 @@ private struct AgentActivityWidgetView: View {
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
     .accessibilityLabel([row.title, hint, label].compactMap { $0 }.joined(separator: ", "))
-  }
-
-  private func threadGlyph(_ status: String, stale: Bool) -> (symbol: String, color: Color) {
-    if stale { return ("clock.badge.exclamationmark", .secondary) }
-    switch status {
-    case "approval-needed": return ("hand.raised.fill", .orange)
-    case "needs-input": return ("questionmark.circle.fill", .orange)
-    case "failed": return ("xmark.circle.fill", .red)
-    case "working": return ("circle.dotted", .blue)
-    case "done": return ("checkmark.circle.fill", .green)
-    case "recent": return ("bubble.left", .secondary)
-    default: return ("circle.fill", .secondary)
-    }
   }
 }
 
@@ -541,15 +561,13 @@ struct AgentActivityWidget: Widget {
       let progress = !stale && row.unfinished ? row.turnProgress?.label : nil
       let timer = stale ? nil : row.elapsedInterval(staleAt: staleAt, now: now)
       HStack(spacing: 5) {
-        Image(systemName: statusSymbol(for: row.status, outOfDate: stale))
-          .foregroundStyle(stale ? .orange : .secondary)
-          .accessibilityHidden(true)
+        StatusGlyph(status: row.status, stale: stale)
         ViewThatFits(in: .horizontal) {
           Text(label(stale: stale)).fixedSize()
           Text(shortLabel(stale: stale))
         }
           .fontWeight(.medium)
-          .foregroundStyle(stale ? .orange : .primary)
+          .foregroundStyle(stale ? .secondary : .primary)
           .layoutPriority(1)
         if let title = row.title, !textSize.isAccessibilitySize {
           Text(title)
@@ -626,62 +644,6 @@ struct AgentActivityWidget: Widget {
     }
   }
 
-  /// The Octant mark, drawn from the same blade as the app's own mark (the
-  /// `aperture` symbol in `apps/web/public/icons.svg`): one rounded blade
-  /// turned eight times in a 100-unit box, under the mark's own slant.
-  struct OctantMark: Shape {
-    /// The blade's three edges, in the order the mark's path draws them.
-    static let edges: [(CGPoint, CGPoint)] = [
-      (CGPoint(x: -2.272, y: -20.936), CGPoint(x: 37.062, y: -21.118)),
-      (CGPoint(x: 37.697, y: -22.831), CGPoint(x: 15.328, y: -42.222)),
-      (CGPoint(x: 13.952, y: -42.123), CGPoint(x: -3.014, y: -22.551)),
-    ]
-    static let cornerRadius: CGFloat = 0.975
-    static let slant = CGAffineTransform(
-      a: 1.0461, b: -0.0134, c: -0.1278, d: 1.0067, tx: 50, ty: 50)
-
-    func path(in rect: CGRect) -> Path {
-      let edges = Self.edges
-      // Each corner is where two edges would meet; the arc between them is
-      // the rounding the mark's path spells out.
-      let corners = (0..<3).map { Self.crossing(edges[$0], edges[($0 + 1) % 3]) }
-      var blade = Path()
-      blade.move(to: edges[0].0)
-      for index in 0..<3 {
-        blade.addArc(
-          tangent1End: corners[index], tangent2End: corners[(index + 1) % 3],
-          radius: Self.cornerRadius)
-      }
-      blade.closeSubpath()
-
-      let scale = min(rect.width, rect.height) / 100
-      let fit = CGAffineTransform(
-        a: scale, b: 0, c: 0, d: scale,
-        tx: rect.midX - 50 * scale, ty: rect.midY - 50 * scale)
-      var mark = Path()
-      for turn in 0..<8 {
-        let placed = CGAffineTransform(rotationAngle: CGFloat(turn) * .pi / 4)
-          .concatenating(Self.slant)
-          .concatenating(fit)
-        mark.addPath(blade, transform: placed)
-      }
-      return mark
-    }
-
-    private static func crossing(
-      _ first: (CGPoint, CGPoint), _ second: (CGPoint, CGPoint)
-    ) -> CGPoint {
-      let (a, b) = first
-      let (c, d) = second
-      let denominator = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x)
-      let left = a.x * b.y - a.y * b.x
-      let right = c.x * d.y - c.y * d.x
-      return CGPoint(
-        x: (left * (c.x - d.x) - (a.x - b.x) * right) / denominator,
-        y: (left * (c.y - d.y) - (a.y - b.y) * right) / denominator)
-    }
-  }
-
   /// The open ring Octant shows for work in progress, at the proportions of
   /// the app's spinner: a 288° arc of radius 9 and stroke 2 in a 24-unit box.
   /// A Live Activity does not animate on its own, so the ring stands still.
@@ -719,11 +681,11 @@ struct AgentActivityWidget: Widget {
 
     private var symbol: String {
       switch compact.state {
-      case .stale: return "clock.badge.exclamationmark"
-      case .approval: return "hand.raised.fill"
-      case .input: return "questionmark.circle.fill"
-      case .failed: return "exclamationmark.triangle.fill"
-      case .done: return "checkmark.circle.fill"
+      case .stale: return statusSymbol(for: "stale", outOfDate: true)
+      case .approval: return statusSymbol(for: "approval-needed", outOfDate: false)
+      case .input: return statusSymbol(for: "needs-input", outOfDate: false)
+      case .failed: return statusSymbol(for: "failed", outOfDate: false)
+      case .done: return statusSymbol(for: "done", outOfDate: false)
       case .working, .idle: return "circle.fill"
       }
     }

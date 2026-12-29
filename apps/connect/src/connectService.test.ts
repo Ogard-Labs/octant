@@ -807,6 +807,7 @@ describe("what a sign-in may do", () => {
     ],
     "read the profile": ["GET", "/v1/profile"],
     "get a share pass": ["POST", "/v1/share-pass", { shareId: "s".repeat(22) }],
+    "read what links may be": ["GET", "/v1/allowance"],
     "ask a computer to add it": [
       "POST",
       "/v1/introduction",
@@ -823,58 +824,75 @@ describe("what a sign-in may do", () => {
     return allowed;
   }
 
-  test("is settled by its role until a computer is on the list, and by the list after that", async () => {
-    start();
-    const phone = await signIn();
-    const studio = await signIn("desktop");
-    const box = await signIn("computer");
-    const DEVICE = [
-      "read the list",
-      "read the account",
-      "sign another out",
-      "read the profile",
-      "ask a computer to add it",
-    ];
-    const DESKTOP = [
-      "read the list",
-      "read the account",
-      "sign another out",
-      "read the profile",
-      "get a share pass",
-      "ask a computer to add it",
-    ];
-    const BOX = ["read the list", "read the profile", "get a share pass"];
-    expect([await may(phone), await may(studio), await may(box)]).toEqual([DEVICE, DESKTOP, BOX]);
+  test.each([
+    ["the standard", {}],
+    ["as little as there can be", { room: "0.001MB", links: "1", "link-days": "1" }],
+    ["no limit", { room: "none", links: "none", "link-days": "none" }],
+  ])(
+    "is settled by its role until a computer is on the list, and by the list after that, with %s on what it may keep and share",
+    async (_, allowance) => {
+      start();
+      for (const [number, most] of Object.entries(allowance)) {
+        expect(admin("allowance", number, most).code).toBe(0);
+      }
+      const phone = await signIn();
+      const studio = await signIn("desktop");
+      const box = await signIn("computer");
+      const DEVICE = [
+        "read the list",
+        "read the account",
+        "sign another out",
+        "read the profile",
+        "ask a computer to add it",
+      ];
+      const DESKTOP = [
+        "read the list",
+        "read the account",
+        "sign another out",
+        "read the profile",
+        "get a share pass",
+        "read what links may be",
+        "ask a computer to add it",
+      ];
+      const BOX = [
+        "read the list",
+        "read the profile",
+        "get a share pass",
+        "read what links may be",
+      ];
+      expect([await may(phone), await may(studio), await may(box)]).toEqual([DEVICE, DESKTOP, BOX]);
 
-    const boxKey = testKey();
-    const boxHost = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a12";
-    expect((await proveComputer(box, boxKey, boxHost)).body.status).toBe("ok");
-    const accepted = [
-      { role: "device", publicKey: phone.spki } as const,
-      computerMember(boxKey, boxHost),
-    ];
-    await startList(studio, accepted);
-    expect([await may(phone), await may(studio), await may(box)]).toEqual([
-      DEVICE,
-      Object.keys(ACTS),
-      BOX,
-    ]);
+      const boxKey = testKey();
+      const boxHost = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a12";
+      expect((await proveComputer(box, boxKey, boxHost)).body.status).toBe("ok");
+      const accepted = [
+        { role: "device", publicKey: phone.spki } as const,
+        computerMember(boxKey, boxHost),
+      ];
+      await startList(studio, accepted);
+      expect([await may(phone), await may(studio), await may(box)]).toEqual([
+        DEVICE,
+        Object.keys(ACTS),
+        BOX,
+      ]);
 
-    now += 61 * MINUTE;
-    const waiting = [await signIn(), await signIn("desktop"), await signIn("computer")];
-    for (const key of waiting) expect(await may(key)).toEqual(["read the list"]);
+      now += 61 * MINUTE;
+      const waiting = [await signIn(), await signIn("desktop"), await signIn("computer")];
+      for (const key of waiting) expect(await may(key)).toEqual(["read the list"]);
 
-    const PROVEN = ["read the list", "read the account", "sign another out"];
-    const proven = [
-      await signInOnServer("device"),
-      await signInOnServer("desktop"),
-      await signInOnServer("computer"),
-    ];
-    const could = [PROVEN, PROVEN, ["read the list"]];
-    for (const [index, key] of proven.entries()) expect(await may(key)).toEqual(could[index] ?? []);
-    now += 30 * MINUTE;
-    for (const key of proven) expect(await may(key)).toEqual(["read the list"]);
-  });
+      const PROVEN = ["read the list", "read the account", "sign another out"];
+      const proven = [
+        await signInOnServer("device"),
+        await signInOnServer("desktop"),
+        await signInOnServer("computer"),
+      ];
+      const could = [PROVEN, PROVEN, ["read the list"]];
+      for (const [index, key] of proven.entries())
+        expect(await may(key)).toEqual(could[index] ?? []);
+      now += 30 * MINUTE;
+      for (const key of proven) expect(await may(key)).toEqual(["read the list"]);
+    },
+  );
 
   test("leaves one that waits its own name, its request, its contact and the way out", async () => {
     start();
@@ -1887,20 +1905,28 @@ describe("what keeps one from taking the place of others", () => {
 });
 
 describe("a pass for the share service", () => {
+  const share = { origin: "https://share.octant.example.com", passKey: "k".repeat(43) };
+  const signed = (text: string) =>
+    createHmac("sha256", share.passKey).update(text).digest("base64url");
+
   test("goes to a computer, for one link, and to no device", async () => {
-    start({ share: { origin: "https://share.octant.example.com", passKey: "k".repeat(43) } });
+    start({ share });
     const about = await ask("GET", "/v1/about");
-    expect(about.body.shareAddress).toBe("https://share.octant.example.com");
+    expect(about.body.shareAddress).toBe(share.origin);
     const computer = await signIn("computer");
     const shareId = "s".repeat(22);
-    const pass = await ask("POST", "/v1/share-pass", { shareId }, computer);
-    const expiresAt = now + 5 * MINUTE;
-    const signature = createHmac("sha256", "k".repeat(43))
-      .update(
-        `octant/connect-share-pass/v1|https://share.octant.example.com|${shareId}|${String(expiresAt)}`,
-      )
-      .digest("base64url");
-    expect(pass.body.pass).toBe(`v1.${shareId}.${String(expiresAt)}.${signature}`);
+    const pass = (await ask("POST", "/v1/share-pass", { shareId }, computer)).body.pass;
+    const [version, id, expiresAt, mark, links, days, signature] = pass.split(".");
+    expect([version, id, Number(expiresAt), links, days]).toEqual([
+      "v2",
+      shareId,
+      now + 5 * MINUTE,
+      "100",
+      "none",
+    ]);
+    expect(mark).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const facts = [share.origin, id, expiresAt, mark, links, days].join("|");
+    expect(signature).toBe(signed(`octant/connect-share-pass/v2|${facts}`));
     const device = await signIn();
     expect((await ask("POST", "/v1/share-pass", { shareId }, device)).body.kind).toBe(
       "not-allowed",
@@ -1910,6 +1936,40 @@ describe("a pass for the share service", () => {
     expect((await ask("POST", "/v1/share-pass", { shareId }, computer)).body.kind).toBe(
       "not-allowed",
     );
+    expect((await ask("GET", "/v1/allowance", undefined, computer)).body.kind).toBe("not-allowed");
+  });
+
+  test("says what this account's links may be, with one mark for all of them", async () => {
+    start({ share });
+    const [one, other] = [await signIn("computer"), await signIn("computer")];
+    admin("add", "other@example.com");
+    const stranger = await signIn("computer", "other@example.com");
+    const facts = async (key: TestKey) => {
+      const { body } = await ask("POST", "/v1/share-pass", { shareId: "s".repeat(22) }, key);
+      const [, , , mark, links, days] = body.pass.split(".");
+      return { mark, links, days, says: (await ask("GET", "/v1/allowance", undefined, key)).body };
+    };
+    const before = await facts(one);
+    expect(before.says).toEqual({ status: "ok", mostLinks: 100 });
+    admin("allowance", "link-days", "30");
+    admin("allowance", "me@example.com", "links", "5");
+    const mine = await facts(one);
+    expect(mine).toEqual({
+      mark: before.mark,
+      links: "5",
+      days: "30",
+      says: { status: "ok", mostLinks: 5, mostLinkDays: 30 },
+    });
+    expect(await facts(other)).toEqual(mine);
+    const theirs = await facts(stranger);
+    expect(theirs).toMatchObject({ links: "100", days: "30" });
+    expect(theirs.mark).not.toBe(mine.mark);
+    // It is made from an id that nobody outside the service has seen, and not from the address.
+    for (const email of ["me@example.com", "other@example.com"]) {
+      expect([mine.mark, theirs.mark]).not.toContain(
+        signed(`octant/connect-share-mark/v1|${email}`),
+      );
+    }
   });
 });
 

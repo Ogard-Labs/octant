@@ -29,7 +29,7 @@ backed by rebuildable `push_delivery_recent`), per-computer Live Activities
 starts by push while Octant is closed (iOS 18 and later; see
 [Live status start](#live-status-start)), the Agent Activity widget
 on iOS (`OctantStatusWidgetExtension`, backup-excluded App Group
-`Library/Caches`) and Android (app-private cache), the opt-in iOS Usage widget in the same extension (off by
+`Library/Caches`) and Android (app-private cache), the opt-in Usage widget on Android and in the iOS extension (off by
 default, decided 2026-12-14; see [M8](#maintainer-decisions)), and Home Screen quick actions (**New thread** and **Inbox** on
 iOS and Android) are implemented and verified in the container; physical-device
 passes, live APNs/FCM delivery and the public service itself remain maintainer
@@ -100,7 +100,7 @@ These rules hold for every phase and are not reopened by any slice:
   chevron, 16pt apart on the list's edge, as New thread names its choices: no
   fill, no border, no capsule (maintainer request, 2026-12-27). A filter that
   narrows the list says so by its own words in the accent. Threads, Pull
-  requests, Issues, Automations and Activity share it (`FilterWord`,
+  requests, Issues, Automations and Overview share it (`FilterWord`,
   `ChoicePill` with the `filter` look). Inbox chooses one of a few the same way,
   with an accent rule under the chosen word (`FilterChips`), drawn alike on
   both systems. The menu a word opens is the system's. In Threads the sliders
@@ -145,7 +145,7 @@ These rules hold for every phase and are not reopened by any slice:
   clock change skips. The same choices serve a row, a selection and a
   notification. Settle retains Undo. The row menu also offers the actions.
   **Select** in the list header's More menu starts a selection in Threads,
-  Inbox, a counted list or Activity, and comes first there. It also comes first in a row's long-press
+  Inbox, a counted list or Overview, and comes first there. It also comes first in a row's long-press
   menu and starts with that row checked. A tap toggles the check, swipes and
   the row menu are off, and a screen reader announces the selection state.
   Select All takes the loaded rows in unfolded groups, across computers.
@@ -194,15 +194,17 @@ These rules hold for every phase and are not reopened by any slice:
   conversation from sharing and queued sends. Hide its title and history
   when the pairing loses access. The host remains authoritative.
 - **Search and resume.** Threads has one search, the glass in its bar, which
-  filters the list. Go to anything is in the list's More menu, with Activity,
-  To-dos and Automations, so the bar holds two glyphs and the list starts
-  under its filters (maintainer request, 2026-12-27). Go to anything keeps the
+  filters the list. Go to anything is in the list's More menu. Group Select and Go to anything before
+  Overview, Artifacts, To-dos and Automations. Archived stands last in its
+  own group, outside the sidebar list. Keep Go to anything in More so the bar holds two glyphs and the list starts
+  under its filters. Show Cancel even with an empty query. Keep a quiet
+  first-result cue for the Go key. Go to anything keeps the
   query across layout changes. Before typing, show up to four visible threads from eligible
   reading positions and pending drafts, with drafts first. Include up
   to two unfinished reviews with counts. Use titles and a draft indicator
   only for threads and never search draft text. Respect the original pairing, Leave no trace and Focus.
   The local groups include actions, saved views, Projects and threads.
-  A saved view opens its Activity. A Project opens its own Threads list.
+  A saved view opens its Overview. A Project opens its own Threads list.
   Search everywhere carries the list query into Go to anything. It stands
   after the last result, or in the no-match state beside Clear search or
   Clear filters, and never above the rows, which it would push down. Show
@@ -239,7 +241,7 @@ These rules hold for every phase and are not reopened by any slice:
   the draft if they changed. A completed push remains completed when creation
   needs another attempt.
 - **System shortcuts.** On iOS, Siri and Shortcuts open Projects, start
-  an unsent Chat draft or open Activity for decisions. Android offers
+  an unsent draft or open Overview for decisions. Android offers
   these destinations as Quick Settings tiles. Queue an iOS launch request
   in memory until the app subscribes. On iOS 18 and later, Control Center
   and Lock Screen controls can also open a saved view in a push-enabled
@@ -249,12 +251,15 @@ These rules hold for every phase and are not reopened by any slice:
   including after folding, and never searches transcripts. All destinations
   pass through the normal unlock and pairing checks.
 - **Navigation.** In Settings, Navigation independently orders and hides
-  the phone tabs (one to four) and right rail, including Activity, To-dos,
+  the phone tabs (one to four) and right rail, including Overview, To-dos,
   Automations and Artifacts. Choose a new destination first. If all four
   phone slots are full, preview each replacement and move the displaced
   place to More. On return to a short root list expand the phone bar. A long
-  list allows minimization when scrolled. Overview is also in the thread
-  menu. More keeps hidden destinations reachable, including Settings itself.
+  list allows minimization when scrolled. Phone tabs use icons with spoken
+  names, including New. Keep tabs on lists and give conversations, reviews,
+  individual issues, runs and open artifacts their own reading space. The
+  separate phone and wide orders support dragging, buttons and accessibility
+  actions. A phone can open Wide screens before unfolding. More keeps hidden destinations reachable, including Settings itself.
   When More takes the fifth tab, New floats where space permits. Drag the sidebar grip, a short bar at the end of the sidebar's
   header, or use its accessibility actions to set
   a local preference of 300–480 points. Reserve 360 points for the stage,
@@ -263,7 +268,8 @@ These rules hold for every phase and are not reopened by any slice:
   while keeping the main conversation mounted. Exit or fold to restore it.
 - **Settings and diagnostics.** Search by purpose as well as by setting name.
   Show the last known contact and next step for an unavailable computer.
-  Keep notification permission, Focus and the computer's notification profile
+  Group local preferences under This device. Put Light and dark first in
+  Appearance and link to the current text size. Keep notification permission, Focus and the computer's notification profile
   and quiet hours together. Label the computer's local clock. For usage, show
   the reporting coverage and the chosen day. Preserve unknown amounts.
   When speaking or dictating, identify the source or the reason it cannot run.
@@ -484,12 +490,12 @@ These rules hold for every phase and are not reopened by any slice:
   When a reply needs a person's input, name the pending action, take the
   person to it or say why it is unavailable. Never imply work continues on
   a plan step waiting for an answer.
-- **Requests and failures.** Activity shows the first request near the counts
+- **Requests and failures.** Overview shows the first request near the counts
   and keeps incomplete coverage visible. Expand briefing and Focus on demand.
   Put waiting and failed workers first. Collapse finished workers in long lists.
   An automation identifies its schedule's zone and distinguishes retrying a
   failed run from starting a new one. Keep Archive in its menu.
-- **Briefing and Project overview.** Activity compares changes since the
+- **Briefing and Project overview.** Overview compares changes since the
   last visit in memory, even after dismissal of the recap. Today and Last
   7 days use local calendar dates and the latest visible active thread
   updates. Finished includes unread results and visit completions. Separate
@@ -530,10 +536,10 @@ These rules hold for every phase and are not reopened by any slice:
   pairing cannot inherit the old collection. Forgetting or revoking a
   member removes the collection. Temporary loss of a computer or filter
   leaves available matches visible with an unavailable indication. Never
-  substitute an unfiltered list. Thread search, Activity and widgets reuse
+  substitute an unfiltered list. Thread search, Overview and widgets reuse
   the same union, counting each computer, mode and thread once. A selection
   in Threads leaves the dashboard's selection alone and vice versa.
-- **Focus.** Activity offers Personal (initial), Work and Urgent only.
+- **Focus.** Overview offers Personal (initial), Work and Urgent only.
   Each remembers all Projects or one local collection. Intersect the scope
   with the thread lists, searches, attention counts, activity, recap and
   phone-published widget rows. A restricted widget waits for a phone refresh
@@ -562,9 +568,12 @@ These rules hold for every phase and are not reopened by any slice:
   [local reading position and catch-up links](thread-view.md) to return to
   the last visible row or jump to the relevant turns. No model call or
   additional access to the conversation is needed.
-- **Activity across computers.** Choose Activity in the More menu of
-  Threads or in Go to anything, or the pulse button in Inbox and beside the
-  workbench brand. This dashboard
+- **Overview across computers.** The former Activity destination and Overview
+  share one entry in Threads → More and Go to anything. Inbox remains the
+  decision queue. Keep the existing activity route for saved views, links,
+  shortcuts and custom tab orders. The workbench can show the summary beside
+  Threads without duplicating that list. Keep the selected computer, status
+  and project when opening a thread or changing layouts. Overview
   reads the same followed thread list across Chat, Work and Code. Only
   connected computers with a complete list contribute. Label unavailable or
   stale computers separately and keep their cached rows out of totals.
@@ -575,7 +584,7 @@ These rules hold for every phase and are not reopened by any slice:
   Finished each have a count. The unread dot marks a reading position.
   Count an unread result as Finished only when the thread is active and no
   higher state takes precedence, such as an approval, a failure or a limit.
-  Use the same rule for List, Inbox, Overview, Activity, Next, widgets and
+  Use the same rule for List, Inbox, Overview, Next, widgets and
   live status.
   The provider's reset ends the Limited countdown. Only a newer host report
   can replace the stopped turn. Leave failed and limited turns out of
@@ -590,7 +599,8 @@ These rules hold for every phase and are not reopened by any slice:
   dashboard respects List's detail choices and leaves the
   thread list's filters and arrangement alone. Phones fold the computer
   directory under the connection count, keeping the first waiting thread
-  within reach. Wide layouts and a fully disconnected list expand it.
+  within reach. Expand a fully disconnected list. Omit an empty Failed tile
+  unless selected. Keep the decision queue ahead of the pull request list.
 - **Review decisions.** Start with the ordered Needs you threads in the
   dashboard selection. Show the current position and whether the thread
   still waits. Refresh from the current list on each computer. Skip leaves
@@ -602,7 +612,7 @@ These rules hold for every phase and are not reopened by any slice:
   may take its place. A changed or answered request waits for the person's
   next action. If the original card cannot be shown, explain a sample,
   disconnected or read-only decision, a requested change or a missing
-  request. Returning to Activity keeps the
+  request. Returning to Overview keeps the
   original filters. The queue cannot grant an approval.
 - **Continue on desktop.** A directly paired phone with Full access can
   offer a live thread, message, working-tree file or changed line to a window on
@@ -801,13 +811,17 @@ These rules hold for every phase and are not reopened by any slice:
   answer while the person is on the page does not wait, and the page says so:
   a terminal session, a coordinator, a checked or linked branch, a to-do, and a
   first send that was never answered. Edit reopens New thread under new ids.
-- **Outbox.** Unfiltered Activity shows the phone-wide queue while it is
+- **Outbox.** Unfiltered Overview shows the phone-wide queue while it is
   nonempty. Inbox shows it only while a message may need the person: refused,
   unconfirmed, unsaved, for a computer that must be paired again or updated,
   or the first of a thread that has no row yet to say that it waits. One that goes by itself reads To send on its thread
   (maintainer request, 2026-12-27). Group by computer, mode and thread, with waiting,
   held, refused and unconfirmed messages distinguished from unsaved changes.
-  Editing opens the original thread. Only a refused first message in a
+  Separate Edit and Delete with full touch targets. For an unattempted
+  deletion, remove it from the persisted queue and offer Undo for six seconds.
+  Keep its position and sealed files until that offer ends. A later message
+  in the same thread cannot pass it. Require confirmation if it may already
+  have reached the computer. Editing opens the original thread. Only a refused first message in a
   ready, writable thread offers individual retry with the original ID.
   Warn before deleting an attempted message. Open at the first blocked
   entry. Offer Replace and Remove for files in a refused message that
@@ -906,6 +920,11 @@ These rules hold for every phase and are not reopened by any slice:
 - **Artifacts.** The same library works as a place and from a thread.
   Keep the computer visible and hold that selection through connection
   changes. Use the host's search, type, tag and truncation information.
+  Keep the selected tag, result count and rows consistent. Use a native search
+  button on device. Name chart series in full screen and keep View data
+  available. Match numbered stops to map labels. Offer a static swimlane
+  preview with lane and connection text. Flag known computer-only items
+  before opening.
   Use the supplied static previews with a type icon when absent. Opening a
   list must not download each file. Keep the way back to the filtered
   library within reach while reading a long artifact.
@@ -926,7 +945,18 @@ These rules hold for every phase and are not reopened by any slice:
   active terminal or remote device visible. Drop pending input when its
   session or control state changes. Browser downloads show the location
   reported by the computer or the reason it refused the file. Opening a
-  receipt leaves the page in place.
+  receipt leaves the page in place. Only an eligible interactive session with a
+  folder or Git checkout offers Preview for a supported workspace download.
+  Recheck the entry in Downloads and the original size and digest before
+  display. Folder PDF previews use extracted text. Other locations and
+  unsupported files retain the computer location. The receipt never grants file access.
+- **Sheets and review tools.** Align Thread views sections and controls to
+  one 16-point inset. Keep the pane selector above the pane's scrolling
+  tools. An open diff has a single virtualized scroll area. Group Insert
+  references, snippets and recent prompts separately. Keep branch, revision
+  and target visible before creating a pull request. Distinguish review
+  decisions, check counts and forge state. Preserve the filename when a
+  changed path must shorten.
 - Sensors (camera, microphone, photo library, files) are touched only on an
   explicit, visible user act, never in the background, and their permission
   strings name each use.
@@ -973,7 +1003,7 @@ These rules hold for every phase and are not reopened by any slice:
 | Model picker | The composer names the model and chosen reasoning level as space allows. Its model control stays separate from access. The native sheet opens on the selected account. Its rail and model list scroll independently, with account labels on mixed results and search across accounts at the bottom. The checked model shows its host-declared selection settings immediately below it, with Default first. Boolean settings have no accepted value and stay out. Favorites and the last five distinct explicit picks are account-qualified ids, sealed on this phone per computer and pairing, filtered against the current choices and removed when the pairing leaves. Demo choices stay in memory. |
 | Changing models | A new thread starts with the selected settings. An existing Chat sends only the person’s changes with the next message. On an idle, active Work or Code thread with known Project placement, a phone acting as the host person can stage a model and settings together. The host catalog and shared picker rules determine eligible models for this session and placement. A change of account on an existing conversation names the destination before Apply. Closing cancels the draft. Apply sends one versioned command and refreshes the thread even after a refusal. A rejected choice never enters Recent. A newer thread version, change of computer or loss of access invalidates the draft. The composer uses the computer’s confirmed choice. |
 | Settings | One short list that can be searched (`apps/mobile/src/hosts/HostsScreen.tsx`; maintainer request, 2026-11-30): what needs the person now (a device to review, an owner alert), the paired computers with Add computer, where new threads go (one row, drawn only when there are several computers to choose from), and the topics in groups: This phone (General, Notifications, Appearance, Threads, Voice, Navigation, Keyboard shortcuts, Privacy and security), Across your computers (Usage, Clone repositories, Octant Connect) and About. A topic with one plain answer says it on its row: the theme, the thread arrangement, how many computers send notifications, the version. General holds Keep the screen on (off at first: only while a thread the person has open is working, never while it waits on them) and Vibration. Notifications lists the computers with On or Off and opens each one's own choices; it says when the phone itself refuses notifications. Threads repeats the choices of Thread views, of a thread's Reply detail and of Activity's own menu, from the same components (`apps/mobile/src/settings/`): what each thread's row shows and where Reply detail starts are kept by the computer for all its devices, so each computer has its own. Voice says for each computer whether dictation and Read aloud are ready, and holds the Reading speed of this device. Providers, keys and extensions stay on the computer. Each computer opens a page of its own under its name: its state and Reconnect first, then a row that opens each part (`apps/mobile/src/hosts/ComputerPage.tsx`; maintainer request, 2026-12-22), then Remove; Appearance and Privacy and security each open theirs. A list of new devices stands there only while there is one to review. The pages are the Settings route with the page named, so the workbench keeps Settings chosen on them. Search matches a row's name or the settings its page holds and other words for them (`settingsTopics.ts`), every word required; the row then names the settings it found, and the page says when nothing matches. It was one page with every computer's panels one under the other, so a phone with three computers scrolled past two to reach Appearance. |
-| Usage | Settings opens Usage: for each paired computer, each provider account's plan windows with the share used, a bar, and when the window resets, read from `GET /api/provider-usage-limits` (pull to refresh posts `/api/provider-usage-limits/refresh`). A Full paired phone acting as the host's person also reads the plan limits other computers explicitly shared with that host via `GET /api/usage/hub-members` (`readMobileHubMembersUsage`). This includes direct links and existing membership grants. Each computer paired directly with the phone appears only once. Beside **Limits**, **Cost** and **Tokens** show the computer’s [local usage history](provider-usage.md) (maintainer request, 2026-12-26), one computer at a time, over the last 24 hours, 7, 30 or 90 days: totals, bars per day stacked by provider with a legend and the touched day’s figures, a breakdown by model or day, and source coverage (`apps/mobile/src/usage/UsageHistory.tsx`). The figures, periods and read are the computer’s own (`usageHistoryPresentation.ts` in `@octant/domain`, `readUsageHistoryToEnd` in `@octant/client-runtime`), and so are its words for estimated, recorded and missing cost. A day without a report is marked, never drawn as zero, and a screen reader steps through the days. The read repeats while the computer has more, and stops when the page closes. The computer answers `POST /api/usage/local-history` for a phone its own person paired at Full; another phone is told so, and an older computer that it needs an update. Usage is read-only. Windows are named and judged as the desktop does (`providerLimitWindow` in `@octant/client-runtime`): a window with no figure or a passed reset is left out, 80% used or a warning reads as near, and an exhausted window says "Limit reached"; the share is always in words, never the bar's colour alone. An account with no limits says why, and a failed read keeps the last windows marked old. A computer that refuses says it does not share usage with this phone; one out of reach says so. On iOS, Usage ends with **Show usage in the Home Screen widget**, off by default and kept per phone ([M8](#maintainer-decisions)); it shows only in a build with the widget extension. While it is on, the phone writes a versioned usage snapshot (`UsageWidgetSnapshotV1`, its own file beside the Agent Activity one) from the same reads Usage makes: when Usage opens, on pull to refresh, and when the app returns to the foreground or is unlocked. The vault takes the app down whenever it leaves the foreground, so after an unlock the phone reads once every paired computer's connection attempt has settled, since one still connecting would read as out of reach. The foreground write only reads; it never posts `/api/provider-usage-limits/refresh`, which starts provider processes. The snapshot holds, per computer, its label (a computer shared through another as "Laptop · via Studio Mac"); per account, the provider's name and the label the person typed, left out when it looks like an email address (an `@` followed by a dotted domain anywhere in it, as in "Work (me@example.com)"; "@handle" alone is not one); per window, its name, the share used in words, a fraction for the bar, and the reset time; and when its figures were read (the oldest time its computers report). A computer out of reach keeps the rows this session last read from it; one that stops sharing usage with this phone, revokes it, or is removed loses its rows, including from a write whose reads were already out. Computer labels are shown as Usage shows them; the email rule applies to account labels. It holds no email address, no account, plan, or computer identifier, and no address, and a window Usage leaves out stays out. Turning it off deletes the snapshot and reloads the widget. The widget (`OctantUsageWidget`, small, medium, and large) shows the update time, hides a window once its reset has passed, writes the share in words beside the bar, has no buttons or actions, and opens Usage (`octant://usage`) behind the vault and session gate; with no snapshot it says to turn it on in Octant. Android offers the Agent Activity widget only, so it has no Usage widget switch. |
+| Usage | Settings opens Usage: for each paired computer, each provider account's plan windows with the share used, a bar, and when the window resets, read from `GET /api/provider-usage-limits` (pull to refresh posts `/api/provider-usage-limits/refresh`). A Full paired phone acting as the host's person also reads the plan limits other computers explicitly shared with that host via `GET /api/usage/hub-members` (`readMobileHubMembersUsage`). This includes direct links and existing membership grants. Each computer paired directly with the phone appears only once. Beside **Limits**, **Cost** and **Tokens** show the computer’s [local usage history](provider-usage.md) (maintainer request, 2026-12-26), one computer at a time, over the last 24 hours, 7, 30 or 90 days: totals, bars per day stacked by provider with a legend and the touched day’s figures, a breakdown by model or day, and source coverage (`apps/mobile/src/usage/UsageHistory.tsx`). The figures, periods and read are the computer’s own (`usageHistoryPresentation.ts` in `@octant/domain`, `readUsageHistoryToEnd` in `@octant/client-runtime`), and so are its words for estimated, recorded and missing cost. A day without a report is marked, never drawn as zero, and a screen reader steps through the days. The read repeats while the computer has more, and stops when the page closes. The computer answers `POST /api/usage/local-history` for a phone its own person paired at Full; another phone is told so, and an older computer that it needs an update. Usage is read-only. Windows are named and judged as the desktop does (`providerLimitWindow` in `@octant/client-runtime`): a window with no figure or a passed reset is left out, 80% used or a warning reads as near, and an exhausted window says "Limit reached"; the share is always in words, never the bar's colour alone. An account with no limits says why, and a failed read keeps the last windows marked old. A computer that refuses says it does not share usage with this phone; one out of reach says so. Usage offers **Show usage in widgets** on iOS and Android, off by default and kept per device ([M8](#maintainer-decisions)); it shows only in a build with widget support. While it is on, the phone writes a versioned usage snapshot (`UsageWidgetSnapshotV1`, its own file beside the Agent Activity one) from the same reads Usage makes: when Usage opens, on pull to refresh, and when the app returns to the foreground or is unlocked. The vault takes the app down whenever it leaves the foreground, so after an unlock the phone reads once every paired computer's connection attempt has settled, since one still connecting would read as out of reach. The foreground write only reads; it never posts `/api/provider-usage-limits/refresh`, which starts provider processes. The snapshot holds, per computer, its label (a computer shared through another as "Laptop · via Studio Mac"); per account, the provider's name and the label the person typed, left out when it looks like an email address (an `@` followed by a dotted domain anywhere in it, as in "Work (me@example.com)"; "@handle" alone is not one); per window, its name, the share used in words, a fraction for the bar, and the reset time; and when its figures were read (the oldest time its computers report). A computer out of reach keeps the rows this session last read from it; one that stops sharing usage with this phone, revokes it, or is removed loses its rows, including from a write whose reads were already out. Filter email-like computer labels as well as account labels. It holds no email address, no account, plan, or computer identifier, and no address, and a window Usage leaves out stays out. Turning it off deletes the snapshot and reloads the widget. The widget (`OctantUsageWidget`, small, medium, and large) shows the update time, hides a window once its reset has passed, writes the share in words beside the bar, has no buttons or actions, and opens Usage (`octant://usage`) behind the vault and session gate; with no snapshot it says to turn it on in Octant. Android uses a private cache while its Usage widget is installed. The three iPhone Lock Screen layouts omit account and computer labels and show the fullest unexpired window. Keep stale states muted and reserve amber for a hold. |
 | Automations | A place reached as To-dos is (the thread list's More menu, Go to anything, the workbench's More menu, or a tab or rail button picked in Navigation; `apps/mobile/src/automations/`; maintainer request, 2026-12-26). It lists, opens, makes, changes, runs, pauses and archives automations on every connected computer. From 720 points the list and the open automation stand side by side, and folding carries the open one to its own page. The host decides every change ([Routines](routines.md#routines-and-the-automation-center)). |
 | Thread panes | Under the title the thread's bar shows, on a Code thread, its pull request in a few words, what blocks it first ("#812 checks failing", "#812 ready to merge", `threadPullRequestStatus`), then the Project and computer, so a narrow bar cuts the computer first. Beside them stand Changes on a Code thread, Files on a Work or Code thread (the Files pane, opened directly), Terminal (where the session has it), Pull request on a Code thread that has one (opening the same PR page as the Pull requests tab; Details also holds the review guide panel), and Details. Changes and Files are bar buttons where the bar is 462 points or wider; on an upright phone Changes alone is, and Files leads the one More that holds the rest, the system's menu on iOS and a sheet of rows on Android, because two buttons left the title half its words (maintainer request, 2026-12-27; Changes stays one tap away, as asked 2026-11-30); a screen that marks no action for the bar keeps its first as a button and, past two, folds the rest, so its title keeps its room (`barActions` in `apps/mobile/src/navigation/ScreenHeader.tsx`); the title takes its own column's width in a split layout and stands beside Back on an iPad, where a page on the workbench's stage has no tab bar above it and keeps its whole bar (it had been given the room beside one, so "Settings" read "S…" on an iPad mini) (`apps/mobile/src/navigation/ScreenHeader.tsx`). Details opens Views and panes, one sheet (or a trailing inspector column at 980 points or wider): full-screen views the host would fill (Browser, including pages, captures, recording, and downloads; Disposable Desktop when the thread has one; and on a Code thread Apple Simulator and Android Emulator; choosing one replaces the transcript and a Conversation chip leads back, so there is no tab row above the transcript; the Browser can shrink to a small card over the conversation, which a tap expands). Simulator discovers the Xcode workspace or project at the checkout's root, lists the booted Simulators to choose from (the one an agent asked to show, or the only one running, is chosen for the person), and draws the chosen one's screen from the host's frame stream (`POST /api/apple/screen-stream`); Android Emulator mirrors the same observation and input posture through `/api/android/{toolchain,artifacts,screen-stream}` (`AndroidEmulatorSurfacePanel.tsx`, `createMobileAndroidToolchainClient`, `confirmAndroidOnPhone`), with live JPEG stream, tap/swipe gestures, Back, Home, Rotate, and text typing gated by `simulator.operate` (so Android and Disposable Desktop stay hidden from Read-only sessions until read-only discovery/frame paths exist) and biometric-confirmed `code.approve-own-action` below Full access. On Apple Simulator, a tap or swipe on the drawn picture becomes a point in the device's own pixels, the bars beside a letterboxed picture taking no touches; a Simulator in landscape, whose frames stay portrait-sized, is drawn turned a quarter clockwise and its touches turned back, by the desktop pane's rule (`pictureIsTurned`, from the stream's orientation and then the host's snapshot), with Home and typed text beside it (`apps/mobile/src/surfaces/SimulatorSurfacePanel.tsx`, `createMobileAppleToolchainClient`). Input goes from a device its person paired at Full or at Approve and steer, and rides Full access or the device's live input grant; without either, Allow input asks on the phone in a system alert worded by the computer (Approve once or Cancel), and the computer mints a one-use approval for this phone and that action (`apps/mobile/src/surfaces/confirmOnPhone.ts`, `createMobileCodeOperationApprovalClient`). Read only and a device only the hub introduced watch. A stream that ends, or a host that cannot give one, shows the host's words with Reconnect, and the view never reconnects on its own; it stops the stream while the app is in the background. Then the desktop dock's panes at phone scale (`apps/mobile/src/panes/ThreadPanesSheet.tsx`, readers in `packages/client-runtime/src/mobileThreadPanesClient.ts`): Code and Work threads also expose Coordinators and Playbooks (`CoordinatorPlaybooksSheet.tsx`: live runs, step statuses, waiting-step ask cards, Retry step, Stop run, Saved playbooks delete), Server Projects and cloud machine resources/previews, and Terminal find, OSC-8 hyperlinks, and Browser grant revocation. A Code thread has Environment (Project name, branch and worktree folder name, Uncommitted changes with its +/− opening Review, this checkout's local servers, where **Open** shows one Octant started in the app's own web view, over the whole screen or beside the thread where the panes stand there ([rules](remote-server-access.md#local-servers-proxy-sessions-and-port-forwards); maintainer request, 2026-12-26), the Subagents counts, the linked pull request opening that same PR page), Review (the working tree's changed files with +/−, each opening its unified diff in mono with the diff inks and the syntax colours of the file's language (the old and new sides are each coloured as one text, so a comment spanning lines stays a comment; the + or − mark keeps the diff ink and the row's fill says added or removed), as a virtualized list so a large change stays smooth, every line with its old and new line numbers and long lines wrapped, a **Preview file** action, and the checkout's recent commits), Files (browsing the checkout or Work folder read-only and opening any file in native Quick Look on iOS via `QLPreviewController`, the system file viewer on Android via `Intent.ACTION_VIEW` + private `OctantFilePreviewProvider`, or the full-screen pinch/double-tap image preview modal, reading bytes strictly through existing forwarded `/api/code/files/open`, `/api/code/content/:id`, `/api/preview/open`, and `/api/preview/chunks` routes into `octant-preview-*` cache copies reclaimed on close and relaunch; `packages/client-runtime/src/mobileFilePreviewClient.ts`, `apps/mobile/src/surfaces/filePreviewCache.ts`, `ImagePreviewModal.native.tsx`), Context & usage, and Agents; Work threads have Files, Context & usage, and Agents; Chat threads have Context & usage and Agents. In every mode Agents opens the list of the thread's subagents and, for an Octant Harness thread, starts with Agent coordination: the session's status, model, turns, tasks, routes and advisor lines, with Pause or Resume for a device that may act (`apps/mobile/src/panes/AgentCoordinationSection.tsx`). Agents says the thread has no subagents only once the computer has answered so; until then it is loading, or says the list could not be read. The thread itself shows only what that session asks, the notice with Resume after a restart, and the follow-ups it suggested (`NativeHarnessSessionPanel.tsx`). Threads with generated image artifacts also list them by name under the transcript as they are made (`ThreadImageArtifacts.tsx`, reading through existing `/api/image/jobs` and `/api/image/thread-artifact` chunked routes) and open them in the native image preview modal with Quick Look / Open with… handoff. Environment and Review also hold the checkout's Git steps (`apps/mobile/src/git`, `mobileCodeCommitClient.ts`, `mobileCodeBranchesClient.ts`; maintainer request, 2026-12-26). **Commit…** lists the changed files, each with its change in a word and a tick, all ticked at first except an unsettled conflict, with **Include every file** and **Leave every file out**; a tracked file opens its diff. The person writes the message or takes **Suggest**, which stages the ticked files first because the host drafts from what is staged, and commits on the current branch or **On a new branch** (`create-git-branch`). The commit holds exactly the ticked files: the phone moves the others out of the index, reads the checkout again and sends nothing when the index is anything else. Every step carries the state token it was decided on. When the checkout has moved, the list is read again, the message and ticks stay, a change that appeared since is listed but left out, and the phone says so. After a commit it offers **Push to** the remote and **Create pull request…**, the latter unless the branch already has one. **Push** in Environment names where the branch goes and is hidden when the host counts nothing to push. **Switch branch…** searches the local branches with the current one marked and those another folder holds not selectable; with uncommitted changes it lists them and asks for **Stash and switch** or **Commit first**. A thread below Full access confirms each step on the phone. Commit and push are absent on Plan, for a watching device, and where the phone cannot confirm; a new branch, switching and pulling are offered only to a device acting as the host's person, never on a server Project. Suggest is absent on a server Project. A host from before `create-git-branch` refuses it, and the phone says Octant on that computer needs an update, with nothing changed. Every other row is a read the listener already forwards: the Project environment read, the Local servers list, `observe-git` with the evidence batch for patches up to 64 KiB and the same operation’s verified evidence for larger patches, Git history, the Code board card, the Code conversation window (a Code runtime's reported window), the context inspector (Chat and Work), and the usage query, worded by `turnMetricsDisplay.ts`. Changes reads up to 256 KiB of diff text for the checkout. Opening or paging to a tracked file whose patch was cut or omitted starts one more read with `diffPaths` for that file, including both names of a rename. Complete patches open immediately. The phone shows the available lines and marks the cut if that file alone exceeds 256 KiB. If an older host refuses the filter, the phone keeps the cut notice and adds “Update Octant on ‹computer› to read this file.” Untracked files keep the “New file” label. A device the host's own person paired at Full reads each subagent of a Chat, Work, or Code thread whose Project is active on the computer, and can stop one that is running, and can send a running one a note, through the routes a window uses (`/api/agent-runs/parent-summary`, `/api/agent-runs/cancel`, `/api/agent-runs/observed/stop`, and for a note `/api/agent-runs/steer` for a running Octant-managed run at the version the phone read, or `/api/agent-runs/observed/message` for a provider subagent whose running turn takes a message; maintainer decision, 2026-12-13). A note is at most 4,096 characters and is the person's, as from a window; Background and continuing a finished subagent stay on the computer. A device at a narrower level, one the hub introduced, or an agent grant is refused them. A refusal reads as the host's words, the unsent note stays in the sheet while it is open, and nothing in the sheet commits. For a session that acts as the host's person, the sheet also holds the device's own tools (`listMobileThreadTools`): in Work and Code, Project tools opens the Project terminal (`ProjectTerminalSheet` in `apps/mobile/src/surfaces/ProjectToolSheets.tsx`: the shell's screen drawn by the phone's own terminal from the raw output read with `read-output` (`apps/mobile/src/terminal/terminalScreen.ts`: cursor movement, erasing, scroll regions, the alternate screen, 16, 256 and true colours, wide characters and 2,000 lines of scrollback, in the theme's terminal palette with the desktop terminal's contrast floor), sized to the cells that fit and resized with `resize` when the sheet's size changes (the host applies a picked-up shell's size once the phone types, since a shared shell follows whoever typed last), typed into with the system keyboard plus a row of the keys it lacks (Control, Control-C, Escape, Tab, the arrows in the cursor key mode the program chose, and a few symbols), pastes wrapped when the program asked for bracketed paste, left running when the sheet closes and ended with **Stop terminal**; when the Project already has running shells the sheet first lists them from `list-running`, each with where it was opened ("Terminal opened at the computer", "on" a device's name, "on this phone"), beside **New terminal**, and a shell picked up there is attached to rather than started and draws its recent output without sending the terminal's own replies, so a question a program asked earlier is not typed into the shell; the terminal is written for Octant rather than taken from a terminal library, since the iOS one builds through a Swift package plugin every app build would have to trust and the Android one needs a newer Kotlin than the app's, maintainer direction 2026-11-26) and the Private page (an address, the page's picture, title and address, Refresh, Close page); in Chat, Import HTML… brings a file or pasted page into a new Canvas (`CanvasHtmlImportSheet.tsx`, `packages/client-runtime/src/mobileProjectToolsClient.ts`). Each uses the route a paired browser uses, and the host decides and journals it as the device |
 | Languages | The app's own words come in nine languages, chosen on the phone ([Languages](#languages)): `apps/mobile/src/language/`. |
@@ -2027,7 +2057,9 @@ here, and the system's own permission prompt comes only after that tap.
 
 Approved 2026-11-28: a person can share text, links, images, and files from
 other apps on iOS and Android into Octant, then choose a paired computer and a
-destination inside the unlocked app. All processing stays on the host through
+destination inside the unlocked app. On iOS show a receipt with the total
+item count and size only after staging succeeds. Keep names, destinations
+and sending inside the app. All processing stays on the host through
 its existing routes; no new host route, route class, event, or stored secret is
 added.
 

@@ -4,31 +4,44 @@ import {
   type CanvasDesignAssetResolution,
   type CanvasImageBlock,
 } from "@octant/contracts/canvas";
+import { anyOnItsWay, askUntilHere } from "../askUntilHere";
 import type { DesignAssetRuntime } from "./designDocument";
 
-/** Where an image block's picture stands: asked for, drawn, or not to be had. */
+/** Where an image block's picture stands: asked for, still to come, drawn, or not to be had. */
 export type ImageBlockPicture =
-  | { readonly kind: "loading" }
-  | { readonly kind: "drawn"; readonly url: string }
-  | { readonly kind: "unavailable" };
+  | { readonly kind: "loading" | "on-its-way" | "unavailable" }
+  | { readonly kind: "drawn"; readonly url: string };
 
-type Drawn = ImageBlockPicture;
+/** What stands in the frame of a picture that is not drawn. */
+export const IMAGE_BLOCK_WORDS: Record<Exclude<ImageBlockPicture["kind"], "drawn">, string> = {
+  loading: "Loading image",
+  "on-its-way": "Image not here yet",
+  unavailable: "Image unavailable",
+};
 
 /** An image block's picture from the host's answer for its block. */
-export function imageBlockPictureFrom(
-  assets: ReadonlyArray<CanvasDesignAssetResolution> | undefined,
-): ImageBlockPicture {
-  return drawnFrom(assets);
-}
-
-function drawnFrom(assets: ReadonlyArray<CanvasDesignAssetResolution> | undefined): Drawn {
-  const outcome = assets?.find(
+function drawnFrom(assets: ReadonlyArray<CanvasDesignAssetResolution>): ImageBlockPicture {
+  const outcome = assets.find(
     (entry) => String(entry.assetId) === String(CANVAS_IMAGE_BLOCK_ASSET_ID),
   );
-  return outcome?.status === "resolved"
-    ? { kind: "drawn", url: `data:${outcome.mediaType};base64,${outcome.data}` }
-    : { kind: "unavailable" };
+  if (outcome?.status === "resolved") {
+    return { kind: "drawn", url: `data:${outcome.mediaType};base64,${outcome.data}` };
+  }
+  return { kind: outcome?.onItsWay === true ? "on-its-way" : "unavailable" };
 }
+
+/** Asks for an image block's picture until it is here, and answers how to stop. */
+export const askForImageBlockPicture = (
+  runtime: DesignAssetRuntime,
+  blockId: string,
+  told: (picture: ImageBlockPicture) => void,
+): (() => void) =>
+  askUntilHere({
+    ask: () => runtime.resolve(blockId),
+    isOnItsWay: anyOnItsWay,
+    told: (assets) => told(drawnFrom(assets)),
+    failed: () => told({ kind: "unavailable" }),
+  });
 
 /* An image's badge is the design system's badge; each tone maps onto the
    badge recipe that carries the same meaning, as a status block's does. */
@@ -45,7 +58,9 @@ const badgeToneClass: Record<NonNullable<CanvasImageBlock["badge"]>["tone"], str
  * Project file, or a Browser capture. The host is asked each time the block
  * is drawn, under the Canvas version's own thread authority, so a deleted
  * image, a changed file, or a reader who may no longer see it gets the frame
- * that says the image is unavailable, never a stale picture. A title and a
+ * that says the image is unavailable, never a stale picture. One that is
+ * still to come from the person's other computer is asked for until it is
+ * here. A title and a
  * badge lead the caption, so a gallery of review screenshots reads as one
  * list of findings; the badge's words carry its meaning, not its tone.
  */
@@ -57,7 +72,7 @@ export function ImageBlock({
     Partial<Pick<CanvasImageBlock, "title" | "badge" | "focus" | "aspect">>;
   readonly runtime: DesignAssetRuntime | undefined;
 }) {
-  const [drawn, setDrawn] = useState<Drawn>(
+  const [drawn, setDrawn] = useState<ImageBlockPicture>(
     runtime === undefined ? { kind: "unavailable" } : { kind: "loading" },
   );
   useEffect(() => {
@@ -66,18 +81,7 @@ export function ImageBlock({
       return;
     }
     setDrawn({ kind: "loading" });
-    let current = true;
-    runtime
-      .resolve(String(block.blockId))
-      .then((assets) => {
-        if (current) setDrawn(drawnFrom(assets));
-      })
-      .catch(() => {
-        if (current) setDrawn({ kind: "unavailable" });
-      });
-    return () => {
-      current = false;
-    };
+    return askForImageBlockPicture(runtime, String(block.blockId), setDrawn);
   }, [block.blockId, runtime]);
   const titled = block.title !== undefined || block.badge !== undefined;
   return (
@@ -109,7 +113,7 @@ export function ImageBlock({
         />
       ) : (
         <div role="img" aria-label={block.alt} className="canvas-block__image-frame">
-          <span>{drawn.kind === "loading" ? "Loading image" : "Image unavailable"}</span>
+          <span>{IMAGE_BLOCK_WORDS[drawn.kind]}</span>
         </div>
       )}
       <figcaption>

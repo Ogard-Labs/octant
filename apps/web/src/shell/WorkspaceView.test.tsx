@@ -2173,6 +2173,127 @@ describe("WorkspaceView coordinator composer", () => {
     expect(panel).toHaveTextContent("Fix the parser");
   });
 
+  // Two workers of one coordinator, the first two tasks into a list of five.
+  const PARSER = "40000000-0000-4000-8000-0000000000ab";
+  const DOCS = "40000000-0000-4000-8000-0000000000ac";
+  const progress = {
+    turnProgress: { completed: 2, total: 5 },
+    liveStep: { kind: "tool", tool: "Command", argument: "bun run test" },
+  };
+
+  async function openWorkerFromPill() {
+    const user = userEvent.setup();
+    const pill = await screen.findByRole(
+      "button",
+      { name: "2 workers, 1 needs you. Show them" },
+      { timeout: 5_000 },
+    );
+    expect(pill.closest(".composer-pills")).not.toBeNull();
+    await user.click(pill);
+    const list = await screen.findByRole("list", { name: "Active workers" });
+    expect(list).toHaveTextContent("2 of 5 · Running bun run test");
+    await user.click(within(list).getByRole("button", { name: /^Fix the parser\./ }));
+  }
+
+  it("keeps a Code coordinator's workers in hand above its composer, each with its progress", async () => {
+    const base = propsFor(codeTab("thread", "Release coordinator"));
+    const onOpenCheckoutThread = vi.fn();
+    const worker = { projectId: ids.project, coordinatorThreadId: codeIds.thread };
+    render(
+      <WorkspaceView
+        {...base}
+        checkoutThreadController={
+          {
+            ...(base.checkoutThreadController as object),
+            navigation: [
+              { threadId: codeIds.thread, projectId: ids.project, title: "Hub", coordinator: true },
+              {
+                ...worker,
+                ...progress,
+                threadId: PARSER,
+                title: "Fix the parser",
+                executing: true,
+              },
+              { ...worker, threadId: DOCS, title: "Docs", awaitingInput: true },
+            ],
+          } as never
+        }
+        onOpenCheckoutThread={onOpenCheckoutThread}
+      />,
+    );
+    await openWorkerFromPill();
+    expect(onOpenCheckoutThread).toHaveBeenCalledExactlyOnceWith(
+      PARSER,
+      "Fix the parser",
+      ids.project,
+    );
+  });
+
+  it("keeps a Work coordinator's workers in hand above its composer, each with its progress", async () => {
+    const onOpenFolderThread = vi.fn();
+    const thread = {
+      id: ids.thread,
+      projectId: ids.project,
+      title: "Launch hub",
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000901",
+      modelId: "gpt-4",
+      version: 1,
+      createdAt: "2026-07-26T20:00:00.000Z",
+      updatedAt: "2026-07-26T20:00:00.000Z",
+    } as never;
+    const worker = { projectId: ids.project, coordinatorThreadId: ids.thread };
+    render(
+      <WorkspaceView
+        {...propsFor({
+          id: ids.tab,
+          kind: "thread",
+          mode: "work",
+          threadId: ids.thread,
+          title: "Launch hub",
+        } as WorkspaceTab)}
+        folderThreadClient={
+          { bootstrap: vi.fn(async () => ({ threads: [thread] })), execute: vi.fn() } as never
+        }
+        folderThreadNavigationRows={
+          [
+            {
+              threadId: ids.thread,
+              projectId: ids.project,
+              title: "Launch hub",
+              coordinator: true,
+            },
+            {
+              ...worker,
+              ...progress,
+              threadId: PARSER,
+              title: "Fix the parser",
+              activity: "working",
+            },
+            { ...worker, threadId: DOCS, title: "Docs", activity: "attention" },
+          ] as never
+        }
+        folderThreads={[thread]}
+        mode="work"
+        onOpenFolderThread={onOpenFolderThread}
+      />,
+    );
+    await openWorkerFromPill();
+    expect(onOpenFolderThread).toHaveBeenCalledExactlyOnceWith(
+      PARSER,
+      ids.project,
+      "Fix the parser",
+    );
+    // Started together, they are one line in the transcript until it is opened.
+    const line = screen.getByRole("button", { name: "2 workers, 1 needs you, 1 working" });
+    expect(line.closest(".transcript-scroll")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /^Worker Fix the parser/ })).toBeNull();
+    await userEvent.click(line);
+    expect(
+      screen.getByRole("button", { name: "Worker Fix the parser, Working, 2 of 5 tasks done" }),
+    ).toBeVisible();
+  });
+
   const workerQuestion = (requestId: string, text: string) => ({
     mode: "code",
     kind: "question",

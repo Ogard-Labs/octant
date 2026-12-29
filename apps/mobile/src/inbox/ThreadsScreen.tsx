@@ -475,25 +475,28 @@ export function ThreadsScreen(props: {
     [embedded],
   );
   const selection = useThreadSelection(listItems);
-  const overview =
-    props.onOpenOverview === undefined
-      ? []
-      : [
-          {
-            id: "overview",
-            label: MOBILE_COPY.overviewTitle,
-            icon: "grid-outline" as const,
-            onPress: props.onOpenOverview,
-            testID: "mobile-threads-open-overview",
-            folds: true,
-          },
-        ];
+  const openOverview =
+    props.onOpenOverview ?? (props.onOpenActivity ? () => props.onOpenActivity?.() : undefined);
+  const overview = openOverview
+    ? [
+        {
+          id: "overview",
+          label: MOBILE_COPY.overviewTitle,
+          icon: "pulse-outline" as const,
+          onPress: openOverview,
+          testID: "mobile-open-activity",
+          startsSection: true,
+          folds: true,
+        },
+      ]
+    : [];
   const archived =
     props.onOpenArchived === undefined
       ? []
       : [
           {
             id: "archived",
+            startsSection: true,
             label: MOBILE_COPY.archivedThreads,
             icon: "archive-outline" as const,
             onPress: props.onOpenArchived,
@@ -632,10 +635,10 @@ export function ThreadsScreen(props: {
           icon: "checkmark-circle-outline",
           onPress: selection.start,
         },
-        ...overview,
-        ...archived,
       ],
     },
+    ...(overview.length ? [{ id: "overview", items: overview }] : []),
+    ...(archived.length ? [{ id: "archive", items: archived }] : []),
   ];
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-threads">
@@ -662,17 +665,7 @@ export function ThreadsScreen(props: {
                     folds: true,
                   },
                 ]),
-            ...(props.onOpenActivity
-              ? [
-                  {
-                    label: t("Activity"),
-                    icon: "pulse-outline" as const,
-                    onPress: () => props.onOpenActivity?.(),
-                    testID: "mobile-open-activity",
-                    folds: true,
-                  },
-                ]
-              : []),
+            ...overview,
             ...(props.onOpenArtifacts
               ? [
                   {
@@ -706,7 +699,6 @@ export function ThreadsScreen(props: {
                   },
                 ]
               : []),
-            ...overview,
             ...archived,
           ]}
           search={{

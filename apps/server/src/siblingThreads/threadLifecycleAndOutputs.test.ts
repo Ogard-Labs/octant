@@ -2442,6 +2442,134 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     expect(oversized.isError).toBe(true);
   });
 
+  type ThreadsToolInput = Parameters<typeof createThreadsTools>[0];
+
+  /** One `wait untilOutput` on an idle worker, whose result `waitForOutput` settles. */
+  async function waitForOutputOf({
+    waitForOutput,
+    signal,
+    refuseDelivery,
+    ...ports
+  }: Pick<ThreadsToolInput, "coordinator" | "personMessages"> &
+    Required<Pick<NonNullable<ThreadsToolInput["lifecycle"]>, "waitForOutput">> & {
+      readonly signal?: AbortSignal;
+      readonly refuseDelivery?: boolean | undefined;
+    }) {
+    const { service, close } = createTestSiblingService();
+    if (refuseDelivery === true) {
+      const answer = {
+        status: "refused",
+        reason: "unavailable",
+        message: "Not recorded.",
+      } as const;
+      vi.spyOn(service, "deliverStructuredRead").mockReturnValue({
+        ok: false,
+        outcome: { answer, providerResult: answer },
+      });
+    }
+    const idle = async () => ({ result: {}, isError: false });
+    try {
+      const tools = createThreadsTools({
+        mode: "code",
+        windowId,
+        service,
+        source: {
+          thread: (id) => ({
+            threadId: id,
+            projectId,
+            mode: "code",
+            closed: false,
+            title: "Worker",
+            state: String(id) === String(siblingThreadId) ? "idle" : "working",
+            stateChangedAt: "2026-11-01T00:00:00.000Z",
+          }),
+          projectThreads: () => [],
+          readTranscript: async () => [],
+        },
+        callerThreadId: String(threadId),
+        toolConstraints: [],
+        profileDisplayName: "Default",
+        readPosture: () => "full-access",
+        ...ports,
+        lifecycle: {
+          search: idle,
+          readPaginated: idle,
+          launch: idle,
+          sendDirect: idle,
+          interrupt: idle,
+          organize: idle,
+          update: idle,
+          configure: idle,
+          transfer: idle,
+          queue: idle,
+          pendingRequests: idle,
+          attach: idle,
+          worktreeStatus: idle,
+          worktreeList: idle,
+          waitForOutput,
+        },
+      });
+      return await tools.execute({
+        name: SIBLING_THREADS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "wait",
+          reference: `${String(siblingThreadId)}@${String(projectId)}`,
+          timeoutMs: 60_000,
+          untilOutput: true,
+        }),
+        ...(signal === undefined ? {} : { signal }),
+      });
+    } finally {
+      close();
+    }
+  }
+
+  it("stops waiting for a thread's output when the person writes", async () => {
+    let written = 0;
+    const waited = await waitForOutputOf({
+      personMessages: () => written,
+      waitForOutput: async (_input, signal) => {
+        written = 1;
+        await new Promise<void>((resolve) => {
+          signal?.addEventListener("abort", () => resolve(), { once: true });
+        });
+        return { submitted: false };
+      },
+    });
+    expect(waited).toMatchObject({
+      isError: false,
+      result: { status: "waited", state: "idle", endedBy: "person-message" },
+    });
+  });
+
+  it.each([
+    { end: "the output", output: "Ship it.", looks: 1 },
+    { end: "no output in time", looks: 1 },
+    { end: "an output too large", output: "x".repeat(MAX_PROVIDER_TOOL_RESULT_BYTES), looks: 0 },
+    { end: "a refused delivery", output: "Ship it.", refuseDelivery: true, looks: 0 },
+    { end: "a Stop", stop: true, looks: 0 },
+  ])(
+    "counts a wait that ends in $end as $looks looks of the coordinator",
+    async ({ output, refuseDelivery, stop, looks }) => {
+      const saw = vi.fn();
+      const turn = new AbortController();
+      await waitForOutputOf({
+        coordinator: {
+          levelOf: () => undefined,
+          start: async () => ({ result: {}, isError: false }),
+          saw,
+        },
+        refuseDelivery,
+        signal: turn.signal,
+        waitForOutput: async () => {
+          if (stop === true) turn.abort();
+          return output === undefined ? { submitted: false } : { submitted: true, output };
+        },
+      });
+      expect(saw).toHaveBeenCalledTimes(looks);
+    },
+  );
+
   it("gives wait untilOutput the whole of the person's wait limit when it is above the default", async () => {
     const waitTimeoutsSeen: number[] = [];
     const targetRef = `${String(siblingThreadId)}@${String(projectId)}`;

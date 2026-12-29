@@ -242,11 +242,13 @@ export interface DesignFontRuntime {
 export type DesignAssetPlaceholderReason =
   | CanvasDesignAssetUnavailableReason
   | "loading"
-  | "not-loaded";
+  | "not-loaded"
+  | "on-its-way";
 
 const PLACEHOLDER_LABEL: Record<DesignAssetPlaceholderReason, string> = {
   loading: "Loading image",
   "not-loaded": "Image not shown here",
+  "on-its-way": "Image not here yet",
   missing: "Image not found",
   refused: "Image not available to this artifact",
   "too-large": "Image too large",
@@ -307,7 +309,7 @@ export function designAssetUrls(
         ? designAssetPlaceholder(id, resolved === undefined ? pending : "refused")
         : outcome.status === "resolved"
           ? `data:${outcome.mediaType};base64,${outcome.data}`
-          : designAssetPlaceholder(id, outcome.reason),
+          : designAssetPlaceholder(id, outcome.onItsWay === true ? "on-its-way" : outcome.reason),
     );
   }
   return urls;

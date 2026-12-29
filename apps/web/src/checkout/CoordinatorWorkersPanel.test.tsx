@@ -2,11 +2,14 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeThreadWithCheckout } from "@octant/contracts/checkout-threads";
+import { RevealHiddenStepsContext } from "../transcript/revealHiddenSteps";
 import {
   CoordinatorMenu,
   CoordinatorWorkerCards,
+  CoordinatorWorkerGroup,
   CoordinatorWorkersPanelSlot,
   CoordinatorWorkersToggle,
+  placeWorkerGroups,
   WorkerOfStrip,
   type CoordinatorModelRoutingSource,
 } from "./CoordinatorWorkersPanel";
@@ -146,6 +149,30 @@ describe("the coordinator's Workers panel", () => {
     const plain = within(panel).getByRole("button", { name: /Worker plain/ });
     expect(plain).not.toHaveTextContent("Review flow");
     expect(plain).toHaveTextContent("Sonnet 5.51h ago");
+  });
+
+  it("says how far down its task list a worker is under its title, and nothing on one without a list", () => {
+    render(
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c"
+        coordinatorTitle="Backlog"
+        now={NOW}
+        source={{
+          rows: [
+            row("listed", "working", { progress: { count: "2 of 5", step: "Running the tests" } }),
+            row("plain", "working"),
+          ],
+          onOpenWorker: vi.fn(),
+        }}
+      />,
+    );
+    const panel = screen.getByRole("complementary", { name: "Workers of Backlog" });
+    expect(within(panel).getByRole("button", { name: /Worker listed/ })).toHaveTextContent(
+      "Worker listed2 of 5 tasks done · Running the testsSonnet 5.51h ago",
+    );
+    expect(within(panel).getByRole("button", { name: /Worker plain/ })).toHaveTextContent(
+      "Worker plainSonnet 5.51h ago",
+    );
   });
 
   it("keeps Workers visible and offers conditions, limits, wake and model routing in the Coordinator menu", async () => {
@@ -351,6 +378,140 @@ describe("worker cards in the coordinator's transcript", () => {
     rerender(<CoordinatorWorkerCards onOpenWorker={onOpenWorker} rows={[row("w", "needs-you")]} />);
     await userEvent.click(screen.getByRole("button", { name: "Worker Worker w, Needs you" }));
     expect(onOpenWorker).toHaveBeenCalledWith("w");
+  });
+
+  it("counts the finished tasks after the state of one that keeps a list", () => {
+    render(
+      <CoordinatorWorkerCards
+        onOpenWorker={vi.fn()}
+        rows={[row("w", "working", { progress: { count: "2 of 5", step: "Running the tests" } })]}
+      />,
+    );
+    const card = screen.getByRole("button", {
+      name: "Worker Worker w, Working, 2 of 5 tasks done",
+    });
+    expect(card).toHaveTextContent("Working · 2 of 5");
+    expect(card).not.toHaveTextContent("Running the tests");
+  });
+
+  it("shows a lone worker as its card, with no line to open", () => {
+    render(
+      <CoordinatorWorkerGroup
+        onOpenWorker={vi.fn()}
+        openedWorkers={new Set()}
+        rows={[row("w", "working")]}
+      />,
+    );
+    expect(
+      screen.getAllByRole("button").map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Worker Worker w, Working"]);
+  });
+
+  it("folds workers started together into one line that says where they stand and opens to each", async () => {
+    const user = userEvent.setup();
+    const onOpenWorker = vi.fn();
+    const openedWorkers = new Set<string>();
+    const group = (...rows: ReadonlyArray<CoordinatorWorkerRow>) => (
+      <CoordinatorWorkerGroup
+        onOpenWorker={onOpenWorker}
+        openedWorkers={openedWorkers}
+        rows={rows}
+      />
+    );
+    const { rerender } = render(
+      group(row("a", "working"), row("b", "needs-you"), row("d", "working")),
+    );
+    const line = screen.getByRole("button", { name: "3 workers, 1 needs you, 2 working" });
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: /^Worker / })).toBeNull();
+
+    await user.click(line);
+    expect(line).toHaveAttribute("aria-expanded", "true");
+    const cards = screen.getByRole("group", { name: "Workers" });
+    expect(within(cards).getAllByRole("button")).toHaveLength(3);
+    await user.click(within(cards).getByRole("button", { name: "Worker Worker b, Needs you" }));
+    expect(onOpenWorker).toHaveBeenCalledWith("b");
+
+    // The line follows the workers, and stays open while the person reads it.
+    rerender(group(row("a", "finished"), row("b", "finished"), row("d", "finished")));
+    expect(screen.getByRole("button", { name: "3 workers, Finished" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await user.click(screen.getByRole("button", { name: "3 workers, Finished" }));
+    expect(screen.queryByRole("group", { name: "Workers" })).toBeNull();
+  });
+
+  it("stays as the person left it when its turn gets another row and its workers come and go", async () => {
+    const user = userEvent.setup();
+    const openedWorkers = new Set<string>();
+    const first = row("a", "working", { createdAt: "2026-11-15T10:01:00.000Z" });
+    const second = row("b", "working", { createdAt: "2026-11-15T10:02:00.000Z" });
+    const third = row("d", "working", { createdAt: "2026-11-15T10:03:00.000Z" });
+    const transcript = (lastRow: string, ...workers: ReadonlyArray<CoordinatorWorkerRow>) => {
+      const groups = placeWorkerGroups(
+        { rows: workers, onOpenWorker: vi.fn() },
+        [{ startedAt: "2026-11-15T10:00:00.000Z", endKey: lastRow }],
+        openedWorkers,
+      );
+      return ["reply", "answer"].map((key) => (
+        <article aria-label={key} key={key}>
+          {groups.afterRow(key)}
+        </article>
+      ));
+    };
+    const { rerender } = render(transcript("reply", second, first));
+    await user.click(screen.getByRole("button", { name: "2 workers, Working" }));
+
+    rerender(transcript("answer", first, third, second));
+    expect(
+      within(screen.getByRole("article", { name: "answer" })).getByRole("button", {
+        name: "3 workers, Working",
+      }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Worker Worker d, Working" })).toBeVisible();
+
+    // Its first worker is put away, and the line the person opened stays open.
+    rerender(transcript("answer", third, second));
+    expect(screen.getByRole("button", { name: "2 workers, Working" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+
+    rerender(transcript("answer", first, third, second));
+    await user.click(screen.getByRole("button", { name: "3 workers, Working" }));
+    rerender(transcript("reply", first, third, second));
+    expect(screen.getByRole("button", { name: "3 workers, Working" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+
+    // Those of no loaded turn stand in the order they last changed.
+    const atEnd = (...workers: ReadonlyArray<CoordinatorWorkerRow>) =>
+      placeWorkerGroups({ rows: workers, onOpenWorker: vi.fn() }, [], openedWorkers).atEnd;
+    rerender(atEnd(first, second));
+    await user.click(screen.getByRole("button", { name: "2 workers, Working" }));
+    rerender(atEnd(third, second, first));
+    expect(screen.getByRole("button", { name: "3 workers, Working" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("stands open while Find searches, so a folded worker's title is found", () => {
+    const group = (finding: boolean) => (
+      <RevealHiddenStepsContext.Provider value={finding}>
+        <CoordinatorWorkerGroup
+          onOpenWorker={vi.fn()}
+          openedWorkers={new Set()}
+          rows={[row("a", "working"), row("b", "working")]}
+        />
+      </RevealHiddenStepsContext.Provider>
+    );
+    const { rerender } = render(group(true));
+    expect(screen.getByRole("button", { name: "Worker Worker b, Working" })).toBeVisible();
+    rerender(group(false));
+    expect(screen.queryByRole("button", { name: "Worker Worker b, Working" })).toBeNull();
   });
 });
 

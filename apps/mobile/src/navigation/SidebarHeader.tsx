@@ -53,6 +53,7 @@ export function SidebarHeader(props: {
   readonly title: string;
   readonly spoken: string;
   readonly narrowed?: boolean | undefined;
+  readonly showAlternative?: boolean | undefined;
   /** Absent where the name has nothing to open. */
   readonly sections?: ReadonlyArray<MoreMenuSection> | undefined;
   readonly action?:
@@ -198,6 +199,7 @@ export function SidebarHeader(props: {
             ) : (
               <TitleMenu
                 maxWidth={sidebar.width - taken}
+                showAlternative={props.showAlternative}
                 narrowed={props.narrowed}
                 sections={sections}
                 spoken={props.spoken}

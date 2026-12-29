@@ -123,6 +123,7 @@ export function ProjectOverview(
       {!hidden?.includes("pullRequests") ? (
         <>
           <ListRow
+            icon="git-pull-request-outline"
             label={labels.pulls}
             value={String(pulls.length)}
             detail={t("First link per thread · Open or draft")}
@@ -130,6 +131,8 @@ export function ProjectOverview(
             testID="mobile-project-pulls"
           />
           <ListRow
+            icon="alert-circle-outline"
+            iconColor={checks.length ? colors.forgeClosed : undefined}
             label={labels.checks}
             valueTone={checks.length ? colors.forgeClosed : undefined}
             value={unknownChecks && !checks.length ? undefined : String(checks.length)}
@@ -141,6 +144,7 @@ export function ProjectOverview(
       ) : null}
       {!hidden?.includes("recent") ? (
         <ListRow
+          icon="time-outline"
           label={labels.changes}
           detail={t("Active threads by latest update")}
           value={String(rows.length)}
@@ -151,6 +155,7 @@ export function ProjectOverview(
       ) : null}
       {!props.urgent ? (
         <ListRow
+          icon="checkbox-outline"
           label={labels.todos}
           detail={tShared(todos.detail)}
           value={todos.available ? String(todos.items.length) : undefined}

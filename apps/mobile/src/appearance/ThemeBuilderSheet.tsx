@@ -88,22 +88,24 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
       StyleSheet.create({
         page: { flex: 1 },
         top: { paddingHorizontal: space.md, paddingBottom: space.md, gap: 12 },
-        controls: { flexDirection: "row", alignItems: "center", gap: space.sm },
+        controls: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
         previewSize: {
-          width: 44,
-          height: 44,
+          minHeight: 44,
+          flexDirection: "row",
+          gap: space.xs,
+          paddingHorizontal: space.sm,
           alignItems: "center",
           justifyContent: "center",
           borderRadius: radii.pill,
           backgroundColor: colors.control,
         },
-        mode: { flex: 1 },
+        mode: { flexGrow: 1, flexBasis: 116 },
         surprise: {
           minHeight: 44,
           flexDirection: "row",
           alignItems: "center",
           gap: 6,
-          paddingHorizontal: space.md,
+          paddingHorizontal: space.sm,
           borderRadius: radii.pill,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
@@ -135,11 +137,23 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
           borderWidth: 1.5,
         },
         toneDot: {
+          flexDirection: "row",
+          overflow: "hidden",
           width: 30,
           height: 30,
           borderRadius: radii.pill,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        half: { height: "100%", flex: 1 },
+        selectedTone: {
+          position: "absolute",
+          width: 18,
+          height: 18,
+          borderRadius: radii.pill,
+          backgroundColor: colors.accent,
           alignItems: "center",
           justifyContent: "center",
         },
@@ -222,8 +236,11 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
           <Icon
             color={colors.textPrimary}
             name={previewWide ? "phone-portrait-outline" : "desktop-outline"}
-            size={20}
+            size={16}
           />
+          <Text maxFontSizeMultiplier={1.4} style={styles.surpriseText}>
+            {previewWide ? t("Phone") : t("Wide")}
+          </Text>
         </Pressable>
         <Pressable
           accessibilityHint={MOBILE_COPY.themeBuilderShuffleHint}
@@ -323,17 +340,13 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
                         ]}
                         testID={`mobile-theme-builder-tone-${tone.id}`}
                       >
-                        <View
-                          style={[
-                            styles.toneDot,
-                            {
-                              backgroundColor:
-                                previewScheme === "dark" ? tone.swatchDark : tone.swatchLight,
-                            },
-                          ]}
-                        >
+                        <View style={styles.toneDot}>
+                          <View style={[styles.half, { backgroundColor: tone.swatchLight }]} />
+                          <View style={[styles.half, { backgroundColor: tone.swatchDark }]} />
                           {selected ? (
-                            <Icon color={preview.textStrong} name="checkmark" size={15} />
+                            <View style={styles.selectedTone}>
+                              <Icon color={colors.accentForeground} name="checkmark" size={13} />
+                            </View>
                           ) : null}
                         </View>
                         <Text
@@ -430,16 +443,15 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
             </View>
           </ListSection>
 
-          <ListSection
-            footer={draft.picture === "plain" ? MOBILE_COPY.backgroundEffectPlainHelp : undefined}
-            title={MOBILE_COPY.backgroundEffectTitle}
-          >
-            <EffectControls
-              effect={draft.effect}
-              onChange={(effect) => change({ effect })}
-              testIDPrefix="mobile-theme-builder"
-            />
-          </ListSection>
+          {draft.picture !== "plain" ? (
+            <ListSection title={MOBILE_COPY.backgroundEffectTitle}>
+              <EffectControls
+                effect={draft.effect}
+                onChange={(effect) => change({ effect })}
+                testIDPrefix="mobile-theme-builder"
+              />
+            </ListSection>
+          ) : null}
 
           <ListSection title={MOBILE_COPY.surfaceSectionTitle}>
             <View style={styles.segment}>

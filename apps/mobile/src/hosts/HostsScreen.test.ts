@@ -39,6 +39,7 @@ const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted((
       setGeneral: vi.fn(),
       permission: "granted" as "granted" | "denied" | "undetermined",
       sampleAppearance: undefined as boolean | undefined,
+      wide: false,
     },
     none: () => null,
     ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
@@ -101,6 +102,7 @@ vi.mock("../session/mobileSessionLifecycle", () => ({
 }));
 vi.mock("../share/mobileShareStaging", () => ({ mobileShareStagingFs: {} }));
 vi.mock("../share/shareStagingStore", () => ({ clearAllStagedShares: async () => undefined }));
+vi.mock("../settings/useWideScreenSettings", () => ({ useWideScreenSettings: () => context.wide }));
 vi.mock("../appearance/AppearanceBackgroundPanel", () => ({
   AppearanceBackgroundPanel: (props: { readonly sample?: boolean }) => {
     context.sampleAppearance = props.sample;
@@ -214,6 +216,7 @@ const system = Platform.OS;
 
 beforeEach(() => {
   context.navigation = undefined;
+  context.wide = false;
   context.registrations = [];
   context.notificationSources = [];
   context.preferences = {};
@@ -332,7 +335,7 @@ it("describes the demo in Settings in the person's words", async () => {
 
   const notice = seen("mobile-hosts-mock-notice")?.textContent ?? "";
   expect(notice).not.toMatch(/listener|host/i);
-  expect(notice).toContain("this phone");
+  expect(notice).toContain("this device");
 });
 
 function demoSession(demo: MobileMockScenario) {
@@ -675,6 +678,49 @@ it("says when a connection is not a direct one", async () => {
   expect(container.textContent).toContain("Ready · Through a relay");
 });
 
+it("keeps wide controls in reach on the cover and prioritizes them when unfolded", async () => {
+  context.session = pairedSession();
+  const onOpenPage = vi.fn();
+  await show("manage", { onOpenPage });
+  expect(seen("mobile-settings-keyboard")).toBeUndefined();
+  await show("manage", { page: { kind: "general" }, onOpenPage });
+  await act(async () => seen("mobile-settings-keyboard")?.click());
+  expect(onOpenPage).toHaveBeenLastCalledWith({ kind: "keyboard" });
+  await show("manage", { page: { kind: "keyboard" } });
+  expect(seen("mobile-shortcut-tab-home")?.textContent).toContain("Overview");
+  expect(seen("mobile-shortcut-toggle-inspector")?.textContent).toContain("Views and panes");
+  await show("manage", { page: { kind: "navigation" } });
+  expect(seen("mobile-phone-hide-settings")).toBeDefined();
+  expect(seen("mobile-sidebar-automatic")).toBeUndefined();
+  await act(async () => seen("mobile-navigation-wide")?.click());
+  expect(seen("mobile-sidebar-automatic")).toBeDefined();
+  context.wide = true;
+  await show("manage", { onOpenPage });
+  expect(seen("mobile-settings-keyboard")).toBeDefined();
+  await show("manage", { page: { kind: "navigation" } });
+  expect(seen("mobile-sidebar-automatic")).toBeDefined();
+  expect(seen("mobile-phone-hide-settings")).toBeDefined();
+  context.wide = false;
+});
+
+it("previews the drag and only saves the new position when the handle is released", async () => {
+  context.session = pairedSession();
+  await show("manage", { page: { kind: "navigation" } });
+  const grip = seen("mobile-phone-drag-threads");
+  expect(grip).toBeDefined();
+  const point = (type: string, y: number) =>
+    act(async () => {
+      grip?.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, clientY: y, buttons: type === "mouseup" ? 0 : 1 }),
+      );
+    });
+  await point("mousedown", 40);
+  await point("mousemove", 140);
+  expect(context.navigation).toBeUndefined();
+  await point("mouseup", 140);
+  expect(context.navigation).toEqual({ phone: ["inbox", "prs", "threads", "settings"] });
+});
+
 it("edits phone tabs independently of the right rail and resets both without losing sidebar width", async () => {
   context.session = pairedSession();
   context.navigation = { sidebarWidth: 420 };
@@ -687,6 +733,7 @@ it("edits phone tabs independently of the right rail and resets both without los
   for (const id of [
     "phone-hide-settings",
     "phone-show-activity",
+    "phone-reorder-activity",
     "phone-up-activity",
     "rail-show-todos",
   ]) {
@@ -956,10 +1003,13 @@ it("finds a setting by a word for what it holds, and says when nothing matches",
 
   for (const [word, destination] of [
     ["font", { kind: "appearance", only: "text" }],
+    ["keyboard", { kind: "keyboard" }],
+    ["width", { kind: "navigation", showWide: true }],
     ["battery", { kind: "general", only: "screen" }],
     ["silence", { kind: "notifications", summary: true }],
   ] as const) {
     await type(word);
+    if (word === "font") expect(seen("mobile-settings-appearance")?.textContent).toContain("100%");
     await act(async () => seen(`mobile-settings-${destination.kind}`)?.click());
     expect(onOpenPage).toHaveBeenLastCalledWith(destination);
   }
@@ -986,6 +1036,7 @@ it("finds a setting by a word for what it holds, and says when nothing matches",
   expect(seen("mobile-general-vibration")).toBeUndefined();
   await show("manage", { page: { kind: "appearance", only: "text" } });
   expect(seen("mobile-text-size-interface")).toBeDefined();
+  expect(seen("title")?.textContent).toBe("Text size");
   expect(seen("appearance")).toBeUndefined();
 });
 
@@ -1027,7 +1078,7 @@ it("opens each computer's notifications from one page, and says when the phone r
 
   context.permission = "denied";
   await show("manage", { page: { kind: "notifications" }, onOpenPage, focusRefreshKey: 1 });
-  expect(seen("mobile-notifications-allow")).toBeDefined();
+  expect(seen("mobile-notifications-allow")?.textContent).toContain("Allow in device settings");
   expect(seen(`mobile-notifications-${laptop.hostId}`)?.textContent).toContain("Blocked");
 });
 
@@ -1066,7 +1117,7 @@ it("diagnoses silent alerts on demand with local hours and only the current pair
   await show("manage", { page });
   expect(transport.authenticatedFetch).not.toHaveBeenCalled();
   await act(async () => seen("mobile-notifications-summary")?.click());
-  expect(seen("mobile-notifications-summary")?.textContent).toContain("Phone permission allowed");
+  expect(seen("mobile-notifications-summary")?.textContent).toContain("Device permission allowed");
   expect(seen("mobile-focus-edit")?.textContent).toContain("Usual alerts");
   expect(seen(`mobile-notifications-${laptop.hostId}`)?.textContent).toContain("Off: Completions");
   const profileId = `mobile-notifications-profile-${laptop.hostId}-${filterId}`;
@@ -1082,13 +1133,15 @@ it("diagnoses silent alerts on demand with local hours and only the current pair
 it("offers the demo a look of its own, and nothing a sample cannot do", async () => {
   context.session = demoSession(createOfflineMobileDemo());
   await show("manage", { onOpenPage: () => undefined });
-  for (const id of ["general", "appearance", "threads", "navigation", "keyboard", "about"])
+  for (const id of ["general", "appearance", "threads", "navigation", "about"])
     expect(seen(`mobile-settings-${id}`)).toBeDefined();
   expect(seen("mobile-settings-notifications")).toBeUndefined();
   expect(seen("mobile-settings-privacy")).toBeUndefined();
 
   await show("manage", { page: { kind: "appearance" } });
   expect(context.sampleAppearance).toBe(true);
+  await show("manage", { page: { kind: "keyboard" } });
+  expect(seen("mobile-shortcut-toggle-inspector")).toBeUndefined();
 });
 
 it("keeps the screen on and stops vibrating as the person chooses", async () => {

@@ -76,6 +76,8 @@ export const phoneAsks = (askedAt: string): ConnectHostStatus["asking"][number] 
     askedAt,
   }) as never;
 
+type LibraryAnswer = Readonly<Record<string, unknown>> | undefined;
+
 /**
  * This computer's host as the window's channel reaches it. `answer` decides
  * what a command leaves behind; the host's own rules have their own tests.
@@ -88,11 +90,11 @@ export function connectHub(options: {
   readonly passkeys?: true;
   readonly account?: () => unknown;
   readonly library?: ReturnType<typeof libraryStatus>;
-  /** What the library answers a command, besides how it stands after. */
+  /** What the library answers a command, now or later, besides how it stands after. */
   readonly libraryAnswer?: (
     command: ConnectLibraryHostCommand,
     library: ConnectLibraryHostStatus,
-  ) => Readonly<Record<string, unknown>> | undefined;
+  ) => LibraryAnswer | Promise<LibraryAnswer>;
 }) {
   let status = options.status;
   let library = options.library;
@@ -133,7 +135,8 @@ export function connectHub(options: {
           if (library === undefined) return { status: 404, body: undefined };
           const command = body as ConnectLibraryHostCommand;
           libraryCommands.push(command);
-          const answer = { status: "ok", library, ...options.libraryAnswer?.(command, library) };
+          const given = await options.libraryAnswer?.(command, library);
+          const answer = { status: "ok", library, ...given };
           library = answer.library;
           return reply(answer);
         }

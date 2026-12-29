@@ -50,7 +50,7 @@ import {
   speechTestSettings,
   uninstallFakeMicrophone,
 } from "../voice/speechTestSupport";
-import type { CheckoutAttachmentClient } from "./CheckoutWorkspace";
+import type { CheckoutAttachmentClient, CheckoutWorkspaceProps } from "./CheckoutWorkspace";
 import type { CheckoutThreadController } from "./useCheckoutThreadController";
 import type { PickerGroup } from "@octant/domain";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./worktreeLaunchContext";
@@ -6096,6 +6096,166 @@ describe("CheckoutWorkspace", () => {
       /\n\.pull-request-offers \{[^}]*background: var\(--octant-card,[^}]*border-radius: var\(--oct-radius-md\);/,
     );
     expect(styles).not.toMatch(/\.pull-request-offers \{[^}]*border:/);
+  });
+
+  it("folds the workers one turn started into one line under that turn, and leaves a lone one its card", async () => {
+    const reply = (turn: string, text: string) => ({
+      id: `${turn}:assistant`,
+      role: "assistant",
+      text,
+      providerInstanceId: providerId,
+      modelId,
+      status: "completed",
+    });
+    const worker = (id: string, title: string, createdAt: string) => ({
+      threadId: id,
+      title,
+      projectId,
+      state: "working" as const,
+      modelLabel: "Sonnet 5.5",
+      createdAt,
+    });
+    const workspace = (...later: ReadonlyArray<ReturnType<typeof reply>>) => (
+      <CheckoutWorkspace
+        controller={controller({
+          conversation: [
+            {
+              id: "one:user",
+              role: "user",
+              text: "Hand out the backlog.",
+              at: "2026-07-27T09:00:00.000Z",
+            },
+            reply("one", "Two workers have it."),
+            ...later,
+            {
+              id: "two:user",
+              role: "user",
+              text: "And the docs.",
+              at: "2026-07-27T10:00:00.000Z",
+            },
+            reply("two", "One more is on it."),
+          ],
+        } as never)}
+        coordinatorWorkers={{
+          rows: [
+            worker("w1", "Fix the parser", "2026-07-27T09:01:00.000Z"),
+            worker("w2", "Fix the lexer", "2026-07-27T09:02:00.000Z"),
+            worker("w3", "Write the docs", "2026-07-27T10:01:00.000Z"),
+          ],
+          onOpenWorker: vi.fn(),
+        }}
+        providerGroups={[providerGroup()]}
+        threadId={threadId}
+      />
+    );
+    const { rerender } = render(workspace());
+    const line = screen.getByRole("button", { name: "2 workers, Working" });
+    const card = screen.getByRole("button", { name: "Worker Write the docs, Working" });
+    const after = (first: HTMLElement, second: HTMLElement) =>
+      first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(after(screen.getByText("Two workers have it."), line)).not.toBe(0);
+    expect(after(line, screen.getByText("And the docs."))).not.toBe(0);
+    expect(after(screen.getByText("One more is on it."), card)).not.toBe(0);
+    expect(screen.queryByRole("button", { name: "Worker Fix the lexer, Working" })).toBeNull();
+    await userEvent.click(line);
+    expect(screen.getByRole("button", { name: "Worker Fix the lexer, Working" })).toBeVisible();
+
+    // The line moves below what the turn says next, and stays open there.
+    rerender(workspace(reply("one:more", "Both are under way.")));
+    expect(
+      after(
+        await screen.findByText("Both are under way."),
+        screen.getByRole("button", { name: "Worker Fix the lexer, Working" }),
+      ),
+    ).not.toBe(0);
+  });
+
+  it("ends a coordinator's transcript with its workers' Auto-fix offers, and only where it may be answered", async () => {
+    const workerThreadId = "10000000-0000-4000-8000-0000000000b1";
+    const line =
+      "acme/store#42 was opened by this thread. Start Auto-fix to watch it and fix failing checks.";
+    const setProjectPullRequestAutoFix = vi.fn(async () => ({ status: "applied" }));
+    const dismissPullRequestOffer = vi.fn(async () => true);
+    const base = controller({
+      conversation: [
+        { id: "turn:user", role: "user", text: "Hand out the backlog." },
+        {
+          id: "turn:assistant",
+          role: "assistant",
+          text: "The worker opened a pull request.",
+          providerInstanceId: providerId,
+          modelId,
+          status: "completed",
+        },
+      ],
+      dismissPullRequestOffer,
+    } as never);
+    const workspace = (over: Partial<CheckoutWorkspaceProps> = {}) => (
+      <CheckoutWorkspace
+        controller={
+          {
+            ...base,
+            client: {
+              ...base.client,
+              queryProjectPullRequestSwitches: vi.fn(async () => ({ autoFix: { status: "off" } })),
+              setProjectPullRequestAutoFix,
+              readFollowUp: vi.fn(async () => ({
+                threadId: workerThreadId,
+                followUpVersion: 1,
+                followUp: {
+                  state: "open",
+                  origin: "automatic",
+                  reason: `Pull request updates\n${line}`,
+                },
+              })),
+            },
+          } as never
+        }
+        coordinatorWorkers={{
+          rows: [
+            {
+              threadId: workerThreadId,
+              title: "Fix the parser",
+              projectId,
+              state: "in-review",
+              modelLabel: "Sonnet 5.5",
+              openPullRequests: [
+                { projectId, repositoryOwner: "acme", repositoryName: "store", number: 42 },
+              ] as never,
+            },
+          ],
+          onOpenWorker: vi.fn(),
+        }}
+        providerGroups={[providerGroup()]}
+        threadId={threadId}
+        {...over}
+      />
+    );
+    const { rerender } = render(workspace());
+    const offers = await screen.findByRole("region", { name: "Workers' pull requests" });
+    expect(offers.closest(".transcript-scroll")).not.toBeNull();
+    // Nothing the person must answer, so it never stands among the cards above the composer.
+    expect(offers.closest(".ask-stack")).toBeNull();
+    expect(
+      screen.getByText("The worker opened a pull request.").compareDocumentPosition(offers) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+
+    rerender(workspace({ pairedDevice: true, actsAsHostPerson: false }));
+    expect(within(offers).queryByRole("button", { name: /^Start Auto-fix/ })).toBeNull();
+    rerender(workspace({ readOnly: true }));
+    expect(screen.queryByRole("region", { name: "Workers' pull requests" })).toBeNull();
+
+    rerender(workspace());
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Start Auto-fix for acme/store#42" }),
+    );
+    expect(setProjectPullRequestAutoFix).toHaveBeenCalledExactlyOnceWith({
+      kind: "enable",
+      target: { projectId, repositoryOwner: "acme", repositoryName: "store", number: 42 },
+      threadId: workerThreadId,
+    });
+    expect(dismissPullRequestOffer).toHaveBeenCalledExactlyOnceWith(workerThreadId, line);
   });
 
   it("shows the host's observed changed-file evidence on the thread plan", async () => {

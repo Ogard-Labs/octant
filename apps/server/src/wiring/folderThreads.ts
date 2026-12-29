@@ -3803,6 +3803,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         waitLimitMs: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadWaitLimitSeconds * 1_000,
+        personMessages: () => liveTurns.personMessages(String(thread.id)),
       });
     };
     if (deps.folderThreadActionsSlot !== undefined)
@@ -4537,7 +4538,11 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         const latest = folderTurnProjection.latestForThread(threadId);
         return latest === undefined
           ? undefined
-          : { id: latest.requestId, failed: folderTurnFailed(latest) };
+          : {
+              id: latest.requestId,
+              failed: folderTurnFailed(latest),
+              stopped: latest.status === "cancelled",
+            };
       },
       resolveWorkingDirectory: resolveBoundThreadWorkingDirectory,
       createThread: async (windowId, creation, executionContext) => {
@@ -4563,6 +4568,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       clock: () => new Date().toISOString(),
       now: () => Date.now(),
       onWorkerNotice: (notice) => workMessageWake.wakeForWorkerNotice(notice),
+      onWorkerStarted: (input) => workMessageWake.workerStarted(input),
+      workerChangeWouldWake: (threadId) => workMessageWake.workerChangeWouldWake(String(threadId)),
     });
     const workCoordinatorSweepTimer = setInterval(() => {
       void workCoordinatorService.sweep().catch((error: unknown) => {
@@ -4598,6 +4605,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       service: threadMessageQueue,
       windowAuthorityStore,
       onMessageSent: closeSecretCards,
+      onPersonWrote: (scope) => liveTurns.personWrote(String(scope.threadId)),
     });
     // A wake-up is read and cancelled where its thread can be opened: a
     // window holding the folder Project, or reaching the checkout Project. A device

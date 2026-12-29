@@ -7,6 +7,7 @@ export interface ToolButtonProps {
   readonly label: string;
   readonly onPress: () => void;
   readonly primary?: boolean;
+  readonly destructive?: boolean;
   readonly tonal?: boolean;
   readonly busy?: boolean;
   readonly disabled?: boolean;
@@ -20,7 +21,11 @@ const android = Platform.OS === "android";
 export function ToolButton(props: ToolButtonProps) {
   const { colors } = useTheme();
   const disabled = props.disabled === true || props.busy === true;
-  const ink = props.primary ? colors.proceedLabel : colors.textPrimary;
+  const ink = props.destructive
+    ? colors.danger
+    : props.primary
+      ? colors.proceedLabel
+      : colors.textPrimary;
   return (
     <Pressable
       accessibilityLabel={props.accessibilityLabel ?? props.label}
@@ -36,11 +41,13 @@ export function ToolButton(props: ToolButtonProps) {
         <View
           style={[
             styles.face,
-            props.primary
-              ? { backgroundColor: colors.proceedFill }
-              : props.tonal
-                ? { backgroundColor: colors.control }
-                : { borderColor: colors.hairlineStrong, borderWidth: StyleSheet.hairlineWidth },
+            props.destructive
+              ? { borderColor: colors.danger, borderWidth: StyleSheet.hairlineWidth }
+              : props.primary
+                ? { backgroundColor: colors.proceedFill }
+                : props.tonal
+                  ? { backgroundColor: colors.control }
+                  : { borderColor: colors.hairlineStrong, borderWidth: StyleSheet.hairlineWidth },
             disabled ? styles.disabled : pressed && !android ? styles.pressed : null,
           ]}
         >

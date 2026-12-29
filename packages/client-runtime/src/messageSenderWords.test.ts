@@ -13,7 +13,7 @@ import {
   messageSenderMeta,
   messageSenderOf,
   messageSenderText,
-  messageSenderThreadId,
+  messageSenderThread,
   messageSenderTitle,
   sameMessageSender,
   sentMessageState,
@@ -50,6 +50,38 @@ describe("who a message is from, in words", () => {
     ],
   ])("%o is %s", (sender, title) => {
     expect(messageSenderTitle(sender, here)).toBe(title);
+  });
+
+  it.each([
+    ["finished", "finished its turn"],
+    ["failed", "stopped with an error"],
+    ["needs-person", "needs you"],
+    ["settled", "was settled"],
+    ["asked", "asked a question"],
+    ["changed-model", "moved to another model"],
+  ] as const)("says which worker woke its coordinator when it %s", (change, words) => {
+    const sender = { kind: "wake", worker: { threadId, change } } as const;
+    const title = `Octant woke this thread · Budget numbers ${words}`;
+    expect(messageSenderTitle(sender, here)).toBe(title);
+    expect(messageSenderFrom(sender, title)).toBe(title);
+    expect(messageSenderFirstWords(sender, "Octant started this turn because")).toBeUndefined();
+  });
+
+  it("counts the other workers that changed, and names one it does not list by its computer", () => {
+    const worker = { threadId, change: "finished" } as const;
+    expect(messageSenderTitle({ kind: "wake", worker: { ...worker, others: 2 } }, here)).toBe(
+      "Octant woke this thread · Budget numbers finished its turn · 2 more",
+    );
+    expect(messageSenderTitle({ kind: "wake", worker }, {})).toBe(
+      "Octant woke this thread · a worker finished its turn",
+    );
+    const linked = { kind: "wake", worker: { ...worker, computer: "MacBook" } } as const;
+    expect(messageSenderTitle(linked, here)).toBe(
+      "Octant woke this thread · Budget numbers on MacBook finished its turn",
+    );
+    expect(messageSenderTitle(linked, {})).toBe(
+      "Octant woke this thread · a worker on MacBook finished its turn",
+    );
   });
 
   it("follows a rename, adds the Project only from another one, and says when the thread is gone", () => {
@@ -202,9 +234,27 @@ describe("who a message is from, in words", () => {
     expect(sameMessageSender(sender, { ...sender, text: "Other words" })).toBe(true);
     expect(sameMessageSender(sender, { ...sender, kind: "worker" })).toBe(false);
     expect(sameMessageSender(sender, { ...sender, confirmedByPerson: true })).toBe(false);
-    expect(messageSenderThreadId(sender)).toBe(threadId);
-    expect(messageSenderThreadId({ kind: "computer", threadId })).toBe(threadId);
-    expect(messageSenderThreadId({ kind: "automation", threadId })).toBeUndefined();
+    expect(messageSenderThread(sender)).toEqual(sender);
+    expect(messageSenderThread({ kind: "computer", threadId, computer: "MacBook" })).toEqual({
+      kind: "computer",
+      threadId,
+    });
+    expect(messageSenderThread({ kind: "automation", threadId }).threadId).toBeUndefined();
+  });
+
+  it("opens the worker a wake is about, and tells one change of it from another", () => {
+    const worker = { threadId, change: "finished" } as const;
+    const wake = { kind: "wake", worker } as const;
+    expect(messageSenderThread(wake)).toEqual({ kind: "worker", threadId });
+    // Another computer's id is looked up among that computer's threads alone.
+    expect(
+      messageSenderThread({ kind: "wake", worker: { ...worker, computer: "MacBook" } }),
+    ).toEqual({ kind: "computer", threadId });
+    expect(sameMessageSender(wake, { kind: "wake", worker: { ...worker } })).toBe(true);
+    expect(sameMessageSender(wake, { kind: "wake", worker: { ...worker, change: "asked" } })).toBe(
+      false,
+    );
+    expect(sameMessageSender(wake, { kind: "wake" })).toBe(false);
   });
 });
 

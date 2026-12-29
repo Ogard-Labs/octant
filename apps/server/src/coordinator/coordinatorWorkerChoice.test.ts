@@ -4,6 +4,7 @@ import {
   decodeWindowId,
   type CheckoutThreadCommand,
   type CheckoutSettings,
+  type MessageSender,
   type ThreadWithCheckout,
   type NativeHarnessSlot,
   type NativeHarnessSlotCandidate,
@@ -115,7 +116,11 @@ function harness(
   ]);
   const executed: Array<{ readonly command: CheckoutThreadCommand; readonly context: unknown }> =
     [];
-  const hostTurns: Array<{ readonly threadId: string; readonly prompt: string }> = [];
+  const hostTurns: Array<{
+    readonly threadId: string;
+    readonly prompt: string;
+    readonly worker?: MessageSender["worker"];
+  }> = [];
   const proposals: Array<{ readonly workerOptions: Record<string, unknown> }> = [];
   const downMarks: string[] = [];
   const moves: Array<{
@@ -131,6 +136,8 @@ function harness(
     slots,
     settings: undefined as CheckoutSettings | undefined,
     latest: new Map<string, string>(),
+    /** What a thread is doing; one with nothing here is idle. */
+    states: new Map<string, "working" | "idle">(),
     /** The admission's answer to the next host turns, when it refuses them. */
     refuseHostTurns: undefined as string | undefined,
   };
@@ -143,7 +150,10 @@ function harness(
     isMarked: (id) => marked.has(id),
     threadActivity: (threadId) => {
       const id = self.latest.get(threadId);
-      return { state: "idle", latestTurn: id === undefined ? undefined : { id, failed: false } };
+      return {
+        state: self.states.get(threadId) ?? "idle",
+        latestTurn: id === undefined ? undefined : { id, failed: false },
+      };
     },
     providerKnown: () => true,
     ...(options.providerModels === undefined ? {} : { providerModels: options.providerModels }),
@@ -172,13 +182,13 @@ function harness(
       }
       throw new Error("unexpected command");
     },
-    startHostTurn: async (threadId, prompt) => {
+    startHostTurn: async (threadId, prompt, { worker }) => {
       if (self.refuseHostTurns !== undefined) {
         hostTurns.push({ threadId: String(threadId), prompt });
         return { status: "refused", message: self.refuseHostTurns };
       }
       turnCount += 1;
-      hostTurns.push({ threadId: String(threadId), prompt });
+      hostTurns.push({ threadId: String(threadId), prompt, worker });
       const operationId = `turn-${String(turnCount)}`;
       self.latest.set(String(threadId), operationId);
       return { status: "started", operationId };
@@ -1074,7 +1084,27 @@ describe("continuing a running worker on its role's fallback", () => {
     expect(context).not.toContain("A title an agent wrote");
     expect(h.marked.size).toBe(0);
     // The notice woke the idle coordinator under the ordinary wake bounds.
-    expect(h.hostTurns.some((turn) => turn.threadId === COORDINATOR)).toBe(true);
+    expect(h.hostTurns.find((turn) => turn.threadId === COORDINATOR)?.worker).toEqual({
+      threadId: WORKER,
+      change: "changed-model",
+    });
+  });
+
+  it("still wakes a coordinator that was working for the new model, while the worker works on", async () => {
+    const h = running(standardRoles);
+    h.states.set(COORDINATOR, "working");
+    await stopNow(h, WORKER, "usage-limit");
+    h.states.set(WORKER, "working");
+    await h.service.sweep();
+    // A wait that ran out says that the worker works, and nothing of its model.
+    h.service.saw(COORDINATOR, `${WORKER}@${PROJECT}`, "working");
+    const woken = () => h.hostTurns.filter((turn) => turn.threadId === COORDINATOR);
+    expect(woken()).toEqual([]);
+    h.states.set(COORDINATOR, "idle");
+    await h.service.sweep();
+    expect(woken().map(({ worker }) => worker)).toEqual([
+      { threadId: WORKER, change: "changed-model" },
+    ]);
   });
 
   it("treats a refused continuing turn as an ordinary refusal: moved, told, and no turn", async () => {

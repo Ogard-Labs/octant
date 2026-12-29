@@ -265,6 +265,16 @@ describe("octant connect", () => {
     expect(paused.stdout).toContain("Selected groups   settle");
   });
 
+  it("says what the account's public links may be, where that is limited", async () => {
+    const links = { most: 100, mostDays: 30 };
+    const status = async (connect: ConnectHostStatus) =>
+      (await run({ action: "status", json: false }, [connect])).stdout;
+    expect(
+      await status({ ...signedIn, signedIn: { ...signedIn.signedIn, links } } as ConnectHostStatus),
+    ).toContain("Public links      Your account may have 100 at once, each for 30 days at most.");
+    expect(await status(signedIn)).not.toContain("Public links");
+  });
+
   it("says what turning reach off leaves, and that nothing connects without remote access", async () => {
     const reach = async (remoteAccess: ConnectHostStatus["remoteAccess"]) =>
       (

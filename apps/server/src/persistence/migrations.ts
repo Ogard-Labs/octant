@@ -3551,6 +3551,12 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 152,
+    name: "accept_the_worker_that_woke_its_coordinator",
+    // Older readers refuse a wake whose sender names a worker.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 153,
     name: "accept_remembered_backgrounds_and_hidden_row_displays",
     // Changes no table. The theme's application background gains `remembered`
     // and a sidebar thread row layout gains `hiddenDisplays`. An older build

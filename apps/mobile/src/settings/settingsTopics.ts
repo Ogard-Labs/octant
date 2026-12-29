@@ -7,6 +7,7 @@ export type HeldSetting = readonly [name: string, words?: string, target?: Searc
 export type SearchTarget =
   | { readonly kind: "general"; readonly only?: "language" | "screen" | "vibration" }
   | { readonly kind: "appearance"; readonly only?: "text" }
+  | { readonly kind: "navigation"; readonly showWide?: true }
   | { readonly kind: "notifications"; readonly summary?: true };
 
 /**
@@ -70,7 +71,7 @@ export const SETTINGS_TOPICS = {
       ],
       [t("Reply detail"), t("thinking tool calls steps answers only failures low medium high")],
       [t("While a turn runs"), t("steer queue send message during turn running next hold")],
-      [t("Activity shows"), t("briefing hide sections finished recent")],
+      [t("Overview shows"), t("activity briefing hide sections finished recent")],
     ],
   },
   voice: {
@@ -84,9 +85,16 @@ export const SETTINGS_TOPICS = {
   navigation: {
     label: t("Navigation"),
     holds: [
-      [t("Phone tabs"), t("bar places activity to-dos inbox pull requests threads hide order")],
-      [t("Right rail"), t("places wide ipad order")],
-      [t("Sidebar"), "width"],
+      [
+        t("Phone tabs"),
+        t("bar places overview activity to-dos inbox pull requests threads hide order"),
+      ],
+      [
+        t("Right rail"),
+        t("places wide ipad rail tablet foldable order"),
+        { kind: "navigation", showWide: true },
+      ],
+      [t("Sidebar"), "width", { kind: "navigation", showWide: true }],
     ],
   },
   keyboard: {

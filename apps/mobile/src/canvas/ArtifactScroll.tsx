@@ -14,8 +14,8 @@ export function ArtifactScroll(props: ComponentProps<typeof ScrollView>) {
   if (!page) return <ScrollView {...props} />;
   return (
     <PageScroll
-      {...props}
       contentInsetAdjustmentBehavior="never"
+      {...props}
       contentContainerStyle={[
         props.contentContainerStyle,
         !stage && { paddingBottom: NEW_BUTTON_CLEARANCE },

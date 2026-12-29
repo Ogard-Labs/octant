@@ -1421,6 +1421,25 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     settled: drawn('[data-setting-id="sync-connect"] [role="switch"]'),
   },
   {
+    id: "settings-sync-connect-room",
+    render: () => <OctantConnectScene state="nearly-full" />,
+    settled: drawn('[data-setting-id="sync-connect-space"] button'),
+  },
+  {
+    id: "settings-sync-connect-room-delete",
+    render: () => <OctantConnectScene state="nearly-full" />,
+    settled: async () => {
+      const opens = '[data-setting-id="sync-connect-space"] button';
+      await drawn(opens)();
+      document.querySelector<HTMLElement>(opens)?.click();
+      await drawn(".connect-room__list button")();
+    },
+  },
+  {
+    id: "octant-connect-room",
+    render: () => <OctantConnectQuestionScene state="nearly-full" />,
+  },
+  {
     id: "settings-usage",
     render: () => (
       <SettingsView

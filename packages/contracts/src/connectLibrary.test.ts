@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  CONNECT_LIBRARY_MAX_ENCLOSED_BYTES,
   CONNECT_LIBRARY_MAX_GONE,
   CONNECT_LIBRARY_MAX_KEY_FILE_BYTES,
+  CONNECT_LIBRARY_MAX_SHOWN,
   CONNECT_LIBRARY_MOST,
+  CONNECT_LIBRARY_PIECE_BYTES,
+  connectLibraryPieceLength,
   decodeConnectLibraryKeyFile,
   decodeConnectLibraryLockedText,
   decodeConnectLibraryStoredKeyFile,
@@ -75,6 +79,25 @@ const note = {
     files: [{ row, number: 1, previous: digest("0"), text: digest("f") }],
   },
 } as unknown as ConnectLibraryLockedText;
+
+const enclosureHead = {
+  format: "octant.library-enclosure/1",
+  row,
+  number: 4,
+  previous: digest("a"),
+  list: { id: digest("b"), entries: 3, last: digest("c") },
+  seen: [],
+};
+const canvasId = "11111111-1111-4111-8111-111111111111";
+const picture = { name: "project-file:shots/before.png", sha256: digest("1"), bytes: 48_213 };
+const shows = {
+  ...enclosureHead,
+  shows: { canvasId, versionId: "22222222-2222-4222-8222-222222222222", things: [picture] },
+};
+const piece = {
+  ...enclosureHead,
+  piece: { canvasId, sha256: digest("1"), bytes: 2 * CONNECT_LIBRARY_PIECE_BYTES + 5, from: 0 },
+};
 
 describe("a key file", () => {
   it("has one text, whatever order its keys were in", () => {
@@ -176,6 +199,46 @@ describe("what a locked file says", () => {
     const member = { kind: "member-joined" };
     for (const other of [head, { ...parsed, entry: member }, { ...head, entry: member }]) {
       expect(() => decodeConnectLibraryLockedText(written(other))).toThrow();
+    }
+  });
+
+  it("says what a version shows by name, digest and size, or which piece of it follows", () => {
+    for (const file of [shows, piece]) {
+      const text = encodeConnectLibraryLockedText(file as never);
+      expect(JSON.parse(text)).toEqual(file);
+      expect(encodeConnectLibraryLockedText(decodeConnectLibraryLockedText(text))).toBe(text);
+    }
+    const written = (value: object) => `${JSON.stringify(value, null, 2)}\n`;
+    const { things: _, ...ofVersion } = shows.shows;
+    const withThings = (things: unknown) => ({ ...shows, shows: { ...ofVersion, things } });
+    for (const other of [
+      withThings([]),
+      withThings([{ ...picture, name: "" }]),
+      withThings([{ ...picture, bytes: 0 }]),
+      withThings([{ ...picture, bytes: CONNECT_LIBRARY_MAX_ENCLOSED_BYTES + 1 }]),
+      withThings([{ ...picture, mediaType: "image/png" }]),
+      withThings(Array.from({ length: CONNECT_LIBRARY_MAX_SHOWN + 1 }, () => picture)),
+      { ...shows, piece: piece.piece },
+      { ...shows, format: "octant.library-file/1" },
+      { ...note, format: "octant.library-enclosure/1" },
+      { ...enclosureHead, shows: { ...shows.shows, canvasId: "../../elsewhere" } },
+    ]) {
+      expect(() => decodeConnectLibraryLockedText(written(other))).toThrow();
+    }
+  });
+
+  it("begins a piece only where one may begin, and says how much follows it", () => {
+    const at = (from: number) => ({ ...piece, piece: { ...piece.piece, from } });
+    const read = (from: number) =>
+      decodeConnectLibraryLockedText(`${JSON.stringify(at(from), null, 2)}\n`);
+    const lengths = [0, 1, 2].map((turn) => {
+      const from = turn * CONNECT_LIBRARY_PIECE_BYTES;
+      expect(() => read(from)).not.toThrow();
+      return connectLibraryPieceLength(at(from).piece);
+    });
+    expect(lengths).toEqual([CONNECT_LIBRARY_PIECE_BYTES, CONNECT_LIBRARY_PIECE_BYTES, 5]);
+    for (const from of [1, -CONNECT_LIBRARY_PIECE_BYTES, 3 * CONNECT_LIBRARY_PIECE_BYTES]) {
+      expect(() => read(from)).toThrow();
     }
   });
 });

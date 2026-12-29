@@ -44,6 +44,10 @@ button.agent-list-row__open:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A coordinator's worker has no time, so its model ends at the row's edge. */
+.agent-list-row__model:has(+ .agent-list-row__latest) {
+  grid-column: 3 / -1;
+}
 .agent-list-row__time {
   min-width: 5ch;
   font-variant-numeric: tabular-nums;

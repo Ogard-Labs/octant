@@ -4023,15 +4023,19 @@ in the stack of cards, and nothing at a thread's foot is a second card.
 
 - **What the thread has in hand** (`.composer-pills`; maintainer decision,
   2026-12-26). Short pills stand side by side over the box, 8px apart, centred, no
-  wider together than `--oct-foot-width`, and wrap: the agents a running turn started
+  wider together than `--oct-foot-width`, and wrap: a coordinator's workers that work
+  or wait for the person, the agents a running turn started
   with how long the first has run, how far down its task list the thread is ("2 of 5"
   with a small track), what an idle thread waits on, and the queue. Each is one button
   that opens its list in a popover above it, under a head that names the list and
   counts it: an agent's row is the Agents tool's own (`AgentListRow`), with the
-  three that finished last under those at work, and opens that agent. **Open in
+  three that finished last under those at work, and opens that agent, and a worker's
+  row is drawn the same with its state's mark. **Open in
   side panel** and **Stop all** stand at the foot; Stop all asks once more in the
   foot itself, with Cancel focused, and never as a dialog over the popover. A pill whose
-  work is over leaves. Nothing here asks, so nothing here is amber or a card.
+  work is over leaves. Nothing is answered here, so nothing here is a card. A pill
+  takes the warning ink and the shield only while an agent or a worker in its list
+  waits for the person, whose answer stands elsewhere.
 - **The queue's pill.** Messages waiting for the thread's next turn are one of those
   pills. It has a clock and how many wait in the strong ink. A held queue says why instead, with a warning triangle and one
   **Resume**, which stays on the pill at every width; a queue the person

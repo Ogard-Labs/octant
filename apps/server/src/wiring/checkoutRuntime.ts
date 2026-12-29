@@ -4357,6 +4357,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                   failed: latestTurn.work.state === "failed",
                   sequence: latestTurn.firstSequence,
                   running: latestTurn.work.state === "running",
+                  stopped: latestTurn.work.state === "interrupted",
                   parked:
                     thread !== undefined &&
                     checkoutTurnParked(persistence, thread, {
@@ -4638,6 +4639,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         isWorkerOfCoordinator: (threadId) => coordinatorService.isWorkerOfCoordinator(threadId),
         start: (input) => coordinatorService.start(input),
         escalate: (input) => coordinatorService.escalate(input),
+        saw: (threadId, reference, state) => coordinatorService.saw(threadId, reference, state),
       };
       const source =
         deps.hostSiblingThreadsSlot === undefined
@@ -4745,6 +4747,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         waitLimitMs: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadWaitLimitSeconds * 1_000,
+        personMessages: () => liveTurns.personMessages(String(thread.id)),
       });
     };
     coordinatorWorkersHolder.read = (threadId) => coordinatorService.workersOf(threadId);

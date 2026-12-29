@@ -412,29 +412,32 @@ them in.
 
 - **Publish.** The Canvas service's committed-version hook - the seam the
   artifact mirror listens on - hands every committed version to artifact sync,
-  whichever surface made it; a deletion is queued through the same service
-  as a tombstone over every version head this host knows. Nothing is
-  queued while sync is off or this host has no replica identity, nor for a
-  Code thread with Plan access, so neither calls the store. Before queuing,
-  the title, every string a block carries, and each source's display name
-  pass the share filter; a version that fails, or exceeds the bundle size
-  bound, is journaled as a refused publish and never queued. A queued
-  entry is journaled first (`replica.artifact-queued@2`) with its kind,
-  artifact origin, parents (the previous local version), and the
-  artifact bundle whose header names the artifact's replica origin - the instance
-  that first published it, since every host calls itself `local` - plus
-  the Project name it is filed under. Drains run oldest first through the
-  membership service's single command line, at the identity's next free
-  slot, after finishing any stopped membership publish; only a member in
-  good standing drains. The entry is built for the slot it is about to
-  take, so a retry at that slot is the same bytes and the same signature,
-  and a publish that landed before the host stopped is found already
-  there. A landed slot is journaled inside that line
-  (`replica.artifact-published@2`), so a membership entry never takes it.
-  A publish that does not land stays queued, in order, across restarts, and
-  is journaled as a receipt once per reason
-  (`replica.artifact-publish-failed@2`); the local version is never
-  unwound. An imported entry is never published again.
+  whichever surface made it; a deletion is queued through the same service as a
+  tombstone over every version head this host knows. Nothing is queued while
+  sync is off or this host has no replica identity, nor for a Code thread with
+  Plan access, so neither calls the store. Before queuing, the title, every
+  string a block carries, and each source's display name pass the share filter;
+  a version that fails, or exceeds the bundle size bound, is journaled as a
+  refused publish and never queued. A queued entry is journaled first
+  (`replica.artifact-queued@2`) with its kind, artifact origin, parents, and the
+  artifact bundle whose header names the artifact's replica origin - the
+  instance that first published it, since every host calls itself `local` - plus
+  the Project name it is filed under. Its parents are the previous local version
+  and those before it, back to the last that sync has or has queued, since one
+  in between may never go out, as one made in Plan. They are all of those where
+  sync has none, as they may go later. Once the artifact was ever deleted they
+  are all of those too, with what sync knows from before the first one here. Of
+  more than 16 they are the nearest 15 and the furthest. Drains run oldest first
+  through the membership service's single command line, at the identity's next
+  free slot, after finishing any stopped membership publish; only a member in
+  good standing drains. The entry is built for the slot it is about to take, so
+  a retry at that slot is the same bytes and the same signature, and a publish
+  that landed before the host stopped is found already there. A landed slot is
+  journaled inside that line (`replica.artifact-published@2`), so a membership
+  entry never takes it. A publish that does not land stays queued, in order,
+  across restarts, and is journaled as a receipt once per reason
+  (`replica.artifact-publish-failed@2`); the local version is never unwound. An
+  imported entry is never published again.
 - **Pull.** On host start, every five minutes, and on the membership pull
   command, the read described above holds membership records and then
   hands each valid artifact entry, in instance and sequence order, to the
@@ -574,8 +577,8 @@ them in.
   `CanvasService.adoptVersion`, which takes the thread, Project, and mode
   from the authorized context and never from the bundle. The version keeps
   its id, so the publish hook, which skips a version the replica already
-  holds, does not publish it again. Each source keeps the origin's replica
-  host id, so a refresh or Open here fails closed rather than resolving
+  holds or has queued, does not publish it again. Each source keeps the origin's
+  replica host id, so a refresh or Open here fails closed rather than resolving
   another computer's references. With nothing compatible the command is
   refused as `no-compatible-thread`, and the library names the mode to start
   a thread in (offering to start one only for Chat, the kind it starts) or
@@ -584,25 +587,53 @@ them in.
   thread before recording ingestion on it, and report a version the share
   filter or size bound kept here as refused rather than published. After each pull the sync service makes, a
   bound Canvas takes in an `ahead` version the same way.
-- **Resolving.** Keep this one publishes a version with the chosen content
-  whose parents are every candidate; Restore publishes one whose parents
-  are the tombstones' parents. Unbound, it is queued directly; bound, it is
-  the thread's next version through `adoptVersion`, with the parents handed
-  to the publish hook just before the commit. Merge needs a thread:
-  unbound, it binds the newest candidate first, then commits a version
-  through `CanvasService.revise` whose blocks are every candidate's
-  (`mergeReplicaArtifactBlocks`: both sides of a block changed differently
-  are kept, and a block naming a source the merged manifest lacks is left
-  out and counted), with every candidate as parents. None of these
-  overwrites a version or removes a tombstone. Keep and Restore of an
-  unbound artifact need sync on and a replica identity (`sync-off`
-  otherwise).
+- **Resolving.** Keep this one publishes a version with the chosen content whose
+  parents are every candidate, the chosen one first. Restore publishes one whose
+  parents are the version it shows, then the tombstones' parents, the last
+  tombstone first, then what came before that version, also what only sync knows
+  from before the first one open here. By those a computer that was away for the
+  rest goes on from what it has. An entry has room for 16 parents
+  (`replicaParentsFor`): with more, the first goes in, then those that no other
+  one was made from. A candidate that has no room stands beside the new version
+  until the person resolves that too, and a deletion of more versions is several
+  tombstones. Unbound, it is queued directly, with a thread id that no thread
+  has, since the version it is made from may name one that is open here; bound,
+  it is the thread's next version through `adoptVersion`, with the parents
+  handed to the publish hook just before the commit. Merge needs a thread:
+  unbound, it binds the newest candidate first, then commits a version through
+  `CanvasService.revise` whose blocks are every candidate's
+  (`mergeReplicaArtifactBlocks`: both sides of a block changed differently are
+  kept, and a block naming a source the merged manifest lacks is left out and
+  counted), with every candidate as parents. None of these overwrites a version
+  or removes a tombstone. Keep and Restore of an unbound artifact need sync on
+  and a replica identity (`sync-off` otherwise).
+- **Withdrawal.** Deleting an artifact from [the library on Octant
+  Connect](connect-artifact-library.md#deleting-one-artifact) journals
+  `replica.artifact-withdrawn@1` with the Canvas, the version that stands here
+  and the ids of the notes that it is about to write. What was queued of it
+  before that, a version, a comment or an answer, does not go out, and a
+  publication of historical versions stops until the person resumes it. That is
+  journaled before the deletion is written down, so a host that stops in between
+  has deleted nothing and sends nothing from before. The deletion covers the
+  version that stood here, sent or not, once one of those notes is there. What
+  is made of it after that is queued as always, and stands beside the deletion.
+  A folder or a bucket has no such action.
+- **Deletions from a note.** What says there that files were deleted is one
+  file, and may name more versions than the 16 parents of a tombstone, of more
+  than one artifact. Each host then makes as many tombstones of it as that
+  takes, all at the slot of that note. Nothing else shares a slot.
 - **Erase.** A thread purge or Project erase also erases artifact sync's
   copies of the Canvases it takes: a queued publish is dropped, and a kept
   entry's event is rewritten to a content-free
   `replica.artifact-slot-erased@2` that keeps its slot settled, so a later
   pull does not import the erased content again. Published slots keep
-  their content-free record. Copies already in the store are not deleted.
+  their content-free record, and a withdrawal goes. Copies already in the store
+  are not deleted. [The library on Octant
+  Connect](connect-artifact-library.md#what-a-computer-keeps) may also have a
+  change that sync never took in, or that was never sent. It journals
+  `replica.artifact-change-erased@1` for each of those before it lets go of it,
+  with its slot and the digest of the file. That settles no slot: a file that was
+  never sent leaves its slot to another.
 - **Publish existing versions.** A local library card's Versions dialog previews
   historical local versions without reading or writing the store. It names the
   exact folder or bucket destination, computer identity, each version's size and
@@ -638,7 +669,11 @@ them in.
   not suffice. A subsequently learned deletion requires a fresh Restore. The
   same rule survives restart, and local purge removes the intent with its batch. Local erase/purge stays local and publishes nothing;
   it also erases queued historical bundles from both journal and live projection.
-- **Remaining limits.** Binding selects an existing compatible thread; it does
+- **Remaining limits.** A folder or a bucket holds the text of a version and not the
+  pictures, videos and fonts that it shows, since [a bundle holds no
+  file](artifact-format.md). They go along through [Octant
+  Connect](connect-artifact-library.md#what-an-artifact-shows) alone. Binding selects an
+  existing compatible thread; it does
   not create one. Keep and Merge resolve version heads only: a tombstone beside
   a revision stays a head, and the artifact stays visible. A pull through the
   membership route rather than the sync service takes `ahead` versions into bound

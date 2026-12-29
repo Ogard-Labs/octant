@@ -13,7 +13,8 @@ import { ChoicePill } from "../ui/ChoicePill";
 import { KeyboardScroll } from "../ui/KeyboardScroll";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
-import { IssueButton, IssueField } from "./issueControls";
+import { ToolButton } from "../ui/ToolButton";
+import { IssueField } from "./issueControls";
 import type { IssueRepository, LinearTeam, LinearWorkspace } from "./issueList";
 import { utf8Bytes, type IssueTracker, type MobileIssueRouteParams } from "./issuePresentation";
 import { ISSUES_COPY } from "./issuesCopy";
@@ -209,7 +210,7 @@ export function CreateIssueSheet(props: {
                 {ISSUES_COPY.descriptionTooLong}
               </Text>
             ) : null}
-            <IssueButton
+            <ToolButton
               busy={busy}
               disabled={!placed || words === "" || bodyTooLong || transport === undefined}
               label={busy ? ISSUES_COPY.sending : ISSUES_COPY.createSend}

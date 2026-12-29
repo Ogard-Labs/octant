@@ -2,7 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
-import { LOCAL_HOST_ID, type ThreadRoute } from "@octant/contracts";
+import { decodeCanvasId, LOCAL_HOST_ID, type ThreadRoute } from "@octant/contracts";
 import { ConnectLibraryService } from "../connect/library/connectLibraryService";
 import { readHostIdentity } from "../persistence/remoteAccessProjection";
 import {
@@ -52,6 +52,8 @@ export type ReplicaDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "artifactLibraryService"
     | "canvasChoiceAnswerService"
     | "canvasCommentService"
+    | "canvasEnclosureCollector"
+    | "canvasEnclosures"
     | "canvasService"
     | "replicaArtifactSync"
     | "resolveCanvasWorkspace"
@@ -67,6 +69,8 @@ export function wireReplica(deps: ReplicaDependencies) {
     artifactLibraryService,
     canvasChoiceAnswerService,
     canvasCommentService,
+    canvasEnclosureCollector,
+    canvasEnclosures,
     canvasService,
     externalContentIngestionStore,
     folderBrowseService,
@@ -188,7 +192,25 @@ export function wireReplica(deps: ReplicaDependencies) {
       },
       countHeld: (input) => artifactSyncService.countHeld(input),
       queueHeld: (input) => artifactSyncService.queueHeld(input),
+      standsHere: (canvasId) =>
+        persistence.canvasProjection.getById(decodeCanvasId(canvasId))?.currentVersion.versionId,
+      withdraw: (canvasId, notes) => artifactSyncService.withdraw(decodeCanvasId(canvasId), notes),
     },
+    enclosures: { store: canvasEnclosures, collector: canvasEnclosureCollector },
+  });
+  replicaArtifactSync.library = connectLibrary;
+  // What was deleted here for good just before Octant stopped, and what that showed. Pictures of
+  // an artifact that nothing here knows may be the only ones, so they stay where that is not sure.
+  void connectLibrary.sweep().then((toCome) => {
+    if (toCome === undefined) return;
+    canvasEnclosures.sweep((canvasId) => {
+      const id = decodeCanvasId(canvasId);
+      return (
+        toCome.has(canvasId) ||
+        persistence.canvasProjection.getById(id) !== undefined ||
+        persistence.replicaArtifactProjection.state().artifact(id) !== undefined
+      );
+    });
   });
   const syncMembership = () =>
     connectLibrary.membership() ?? persistence.replicaMembershipProjection.state();
@@ -499,8 +521,15 @@ export function wireReplica(deps: ReplicaDependencies) {
     view: readReplicaMembershipView,
     connect: () => {
       if (!connectLibrary.isOn) return undefined;
-      const { lookedAt, standing, waiting } = connectLibrary.status();
-      return { standing, waiting, ...(lookedAt === undefined ? {} : { lookedAt }) };
+      const { lookedAt, space, standing, waiting } = connectLibrary.status();
+      return {
+        standing,
+        waiting,
+        ...(lookedAt === undefined ? {} : { lookedAt }),
+        ...(space === undefined
+          ? {}
+          : { space: { bytes: space.bytes, mostBytes: space.mostBytes } }),
+      };
     },
     ...(options.allowedRendererHttpOrigin === undefined
       ? {}

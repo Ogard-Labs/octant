@@ -225,7 +225,7 @@ export function InboxScreen(props: {
             props.onOpenActivity
               ? [
                   {
-                    label: t("Activity across computers"),
+                    label: MOBILE_COPY.overviewTitle,
                     icon: "pulse-outline",
                     onPress: props.onOpenActivity,
                     testID: "mobile-open-activity",
