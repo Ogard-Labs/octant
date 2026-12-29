@@ -9,7 +9,7 @@ import type { XtermAdapterSession } from "./XtermTerminalAdapter";
 const light = resolveTerminalColorProjection({ mode: "light", tokens: DEFAULT_LIGHT_TOKENS });
 const dark = resolveTerminalColorProjection({ mode: "dark", tokens: {} });
 const DIM = "\u001b[2m";
-let session: XtermAdapterSession | undefined;
+const sessions: XtermAdapterSession[] = [];
 
 // The engine is the real one: what is tested is that it draws the ink given to it.
 beforeEach(() => {
@@ -26,8 +26,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  session?.dispose();
-  session = undefined;
+  for (const session of sessions.splice(0)) session.dispose();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.replaceChildren();
@@ -37,17 +36,21 @@ function open(output: string) {
   const host = document.createElement("div");
   document.body.append(host);
   const opened = vi.spyOn(Terminal.prototype, "open");
-  session = mount(host, {
+  const session = mount(host, {
     colors: light,
     interactive: false,
     onData: vi.fn(),
     onResize: vi.fn(),
     output,
   });
-  const terminal = opened.mock.contexts[0];
+  sessions.push(session);
+  const terminal = opened.mock.contexts.at(-1);
   if (!(terminal instanceof Terminal)) throw new Error("Terminal did not open");
-  return { host, terminal };
+  return { host, session, terminal };
 }
+
+/** What a program prints to change one of the terminal's own colours. */
+const setColor = (index: number, color: string) => `\u001b]4;${String(index)};${color}\u0007`;
 
 const hex = (css: string) =>
   `#${(css.match(/\d+/g) ?? [])
@@ -65,14 +68,14 @@ const drawn = (host: HTMLElement, page: string) =>
   });
 
 it("draws dim text in a readable ink where cells are drawn as page elements, and follows a theme switch", async () => {
-  const { host } = open(`${DIM}(14 tests) ${DIM}\u001b[32mpassed\u001b[0m`);
+  const { host, session } = open(`${DIM}(14 tests) ${DIM}\u001b[32mpassed\u001b[0m`);
   const inks = () =>
     [...host.querySelectorAll<HTMLElement>(".xterm-dim")].map((cell) =>
       hex(getComputedStyle(cell).color),
     );
   await vi.waitFor(() => expect(inks()).toHaveLength(2));
   for (const ink of inks()) expect(contrastRatio(ink, "#ffffff")).toBeGreaterThanOrEqual(4.5);
-  session?.setColors?.(dark);
+  session.setColors?.(dark);
   await vi.waitFor(() => {
     expect(inks()).toHaveLength(2);
     for (const ink of inks()) {
@@ -89,7 +92,7 @@ it("keeps the colour of dim text, and reads it against the colour it stands on, 
   // Reverse video, also over a ground of its own, and plain text on a grey as
   // strong as the page's dim ink.
   const standing = ["7", "7;32", "7;38;5;22", "7;38;5;208", "7;44", "7;48;5;102", "48;5;244"];
-  const { host } = open(
+  const { host, session } = open(
     ["38;5;208", "38;5;39", "38;5;245", "38;5;226", ...standing].map(cell).join(""),
   );
   const reads = (page: string) =>
@@ -104,7 +107,7 @@ it("keeps the colour of dim text, and reads it against the colour it stands on, 
       }
     });
   await reads(light.palette.background);
-  session?.setColors?.(dark);
+  session.setColors?.(dark);
   await reads(dark.palette.background);
 });
 
@@ -119,7 +122,7 @@ it("keeps dim text in one colour visible on another where cells are drawn as pag
   // And on a true colour, also without an ink and in reverse video.
   const red = "48;2;200;60;60";
   const onRed = [`37;${red}`, `38;5;250;${red}`, red, "7;38;2;200;60;60"];
-  const { host } = open(
+  const { host, session } = open(
     [...pairs.map(([ink, ground]) => `38;5;${String(ink)};48;5;${String(ground)}`), ...onRed]
       .map((codes) => `\u001b[2;${codes}mx\u001b[0m`)
       .join(""),
@@ -133,14 +136,13 @@ it("keeps dim text in one colour visible on another where cells are drawn as pag
       expect(faint).toEqual([]);
     });
   await stands(light.palette.background);
-  session?.setColors?.(dark);
+  session.setColors?.(dark);
   await stands(dark.palette.background);
 });
 
 it("takes the colours a program has set, and the engine's own again after a theme switch, where cells are drawn as page elements", async () => {
-  const set = (index: number, color: string) => `\u001b]4;${String(index)};${color}\u0007`;
-  const { host } = open(
-    `${set(20, "rgb:b8/b8/b8")}${set(1, "rgb:ab/46/42")}${DIM}\u001b[38;5;20mgrey${DIM}\u001b[31mred\u001b[0m`,
+  const { host, session } = open(
+    `${setColor(20, "rgb:b8/b8/b8")}${setColor(1, "rgb:ab/46/42")}${DIM}\u001b[38;5;20mgrey${DIM}\u001b[31mred\u001b[0m`,
   );
   const inks = (page: string) => drawn(host, page).map(({ ink }) => ink);
   await vi.waitFor(() =>
@@ -148,7 +150,7 @@ it("takes the colours a program has set, and the engine's own again after a them
       ["#b8b8b8", "#ab4642"].map((color) => dimTerminalInk(color, light.palette.background)),
     ),
   );
-  session?.setColors?.(dark);
+  session.setColors?.(dark);
   await vi.waitFor(() =>
     expect(inks(dark.palette.background)).toEqual(
       ["#0000d7", dark.palette.red].map((color) => dimTerminalInk(color, dark.palette.background)),
@@ -156,12 +158,55 @@ it("takes the colours a program has set, and the engine's own again after a them
   );
 });
 
+it("keeps each terminal's own colours in dim text beside one with others, where cells are drawn as page elements", async () => {
+  const red = `${DIM}\u001b[31mred\u001b[0m`;
+  const page = light.palette.background;
+  const first = open(`${setColor(1, "rgb:ab/46/42")}${red}`);
+  const second = open(`${setColor(1, "rgb:00/70/20")}${red}`);
+  const third = open(red);
+  await vi.waitFor(() =>
+    expect(
+      [first, second, third].map(({ host }) => drawn(host, page).map(({ ink }) => ink)),
+    ).toEqual(
+      ["#ab4642", "#007020", light.palette.red].map((color) => [dimTerminalInk(color, page)]),
+    ),
+  );
+});
+
+/** What the engine's GPU renderer asks for the ink of a dim cell, and hands to the atlas it draws letters in. */
+interface DimInkCache {
+  readonly getColor: (bg: number, fg: number) => { readonly css: string };
+}
+const DIM_FLAG = 0x8000000;
+const engineTheme = (terminal: Terminal): EngineTheme =>
+  Reflect.get(terminal, "_core")._themeService;
+interface EngineTheme {
+  readonly colors: { readonly halfContrastCache: DimInkCache };
+  readonly onChangeColors: (listener: () => void) => unknown;
+}
+
+it("answers for a shared atlas in the colours it was made in, after a program has set others in one terminal", async () => {
+  const { session, terminal } = open("");
+  const theme = engineTheme(terminal);
+  const page = light.palette.background;
+  const red = (cache: DimInkCache) => cache.getColor(DIM_FLAG, 0x1000001).css;
+  // The renderer takes the cache when it starts and each time the colours change.
+  const taken = [theme.colors.halfContrastCache];
+  theme.onChangeColors(() => taken.push(theme.colors.halfContrastCache));
+  session.appendOutput?.(setColor(1, "rgb:00/70/20"), "live");
+  await vi.waitFor(() => expect(taken).toHaveLength(2));
+  session.setColors?.(dark);
+  expect(taken.map(red)).toEqual([
+    dimTerminalInk(light.palette.red, page),
+    dimTerminalInk("#007020", page),
+    dimTerminalInk(dark.palette.red, dark.palette.background),
+  ]);
+});
+
 it("answers the GPU renderer with a readable ink for a dim cell, also in reverse video", () => {
   const { terminal } = open("");
-  const cache: unknown = Reflect.get(terminal, "_core")._themeService.colors.halfContrastCache;
-  const ink = (bg: number, fg: number): string =>
-    (cache as { getColor: (bg: number, fg: number) => { css: string } }).getColor(bg, fg).css;
-  const DIM_FLAG = 0x8000000;
+  const cache = engineTheme(terminal).colors.halfContrastCache;
+  const ink = (bg: number, fg: number): string => cache.getColor(bg, fg).css;
   const page = light.palette.background;
   expect(contrastRatio(ink(DIM_FLAG, 0), page)).toBeGreaterThanOrEqual(4.5);
   // Quieter than the ink of normal text.

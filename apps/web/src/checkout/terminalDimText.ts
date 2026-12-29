@@ -1,6 +1,9 @@
 import type { Terminal } from "@xterm/xterm";
 import { dimTerminalInk } from "@octant/theme/terminal-colors";
 
+/** How many terminals have opened here; each takes its number as its name. */
+let opened = 0;
+
 /**
  * The engine draws dim text at half its ink's opacity and has no option for
  * it: on a white page even black ink then stops at 4:1, and the page's own ink
@@ -10,30 +13,49 @@ import { dimTerminalInk } from "@octant/theme/terminal-colors";
  * that outrank the engine's. Where an ink is too weak for its ground, the DOM
  * one writes a stronger one on the cell instead, at half the contrast text
  * needs. It hands that one to the same cache first, which makes it readable.
- * Both take the colours the terminal has now: a program can set its own. Where
- * the engine no longer has these, dim text falls back to the engine's own.
+ * Both take the colours this terminal has now: a program can set its own, and
+ * the terminal beside it keeps the ones it has. Where the engine no longer has
+ * these, dim text falls back to the engine's own.
  */
 export function followReadableDimText(terminal: Terminal): void {
   const theme = (terminal as Terminal & { readonly _core?: EngineCore })._core?._themeService;
   const colors = theme?.colors;
   if (colors === undefined) return;
-  if (colors.halfContrastCache !== undefined) {
-    colors.halfContrastCache.getColor = (bg, fg) => dimCellInk(colors, bg, fg);
-    colors.halfContrastCache.setColor = (bg, fg, lifted) => {
+  // Terminals in the same colours share one atlas of drawn letters, and it goes
+  // on asking the cache of the terminal it was made for. So a cache answers with
+  // the colours of its own time, and new colours come with a new one.
+  const engineCache = colors.halfContrastCache;
+  const answerDimCells = () => {
+    if (engineCache === undefined) return;
+    const now = { ...colors, ansi: [...colors.ansi] };
+    const cache: DimInkCache = Object.create(engineCache);
+    cache.getColor = (bg, fg) => dimCellInk(now, bg, fg);
+    cache.setColor = (bg, fg, lifted) => {
       if (lifted !== null) lifted.css = dimTerminalInk(hexOf(fg >>> 8), hexOf(bg >>> 8));
     };
-  }
+    colors.halfContrastCache = cache;
+  };
+  answerDimCells();
+  // A rule counts on the whole page wherever its stylesheet stands, so the
+  // rules name the terminal they are for.
+  opened += 1;
+  const name = String(opened);
   const style = document.createElement("style");
-  terminal.element?.append(style);
-  style.textContent = dimRules(colors);
+  if (terminal.element !== undefined) {
+    terminal.element.dataset.dimText = name;
+    terminal.element.append(style);
+  }
+  style.textContent = dimRules(colors, name);
   // A shell theme sets its colours one by one, so the rules wait for the last.
+  // The cache cannot: the GPU renderer hears of each change next, and takes it.
   let waiting = false;
   theme?.onChangeColors?.(() => {
+    answerDimCells();
     if (waiting) return;
     waiting = true;
     queueMicrotask(() => {
       waiting = false;
-      style.textContent = dimRules(colors);
+      style.textContent = dimRules(colors, name);
     });
   });
 }
@@ -48,10 +70,12 @@ interface EngineColors {
   readonly foreground: EngineColor;
   readonly background: EngineColor;
   readonly ansi: ReadonlyArray<EngineColor>;
-  readonly halfContrastCache?: {
-    getColor: (bg: number, fg: number) => EngineColor | null | undefined;
-    setColor: (bg: number, fg: number, value: { css: string } | null) => void;
-  };
+  halfContrastCache?: DimInkCache;
+}
+
+interface DimInkCache {
+  getColor: (bg: number, fg: number) => EngineColor | null | undefined;
+  setColor: (bg: number, fg: number, value: { css: string } | null) => void;
 }
 
 interface EngineCore {
@@ -95,12 +119,12 @@ function hexOf(rgb: number): string {
  * no class: those pairs are too many for a rule each, and the engine has
  * already written a stronger ink where one would hardly show.
  */
-function dimRules(colors: EngineColors): string {
+function dimRules(colors: EngineColors, terminal: string): string {
   const page = hexOf(colors.background.rgba >>> 8);
   const ink = hexOf(colors.foreground.rgba >>> 8);
   const palette = colors.ansi.map(({ rgba }) => hexOf(rgba >>> 8));
   const rule = (cell: string, color: string) =>
-    `.xterm .xterm-screen .xterm-rows .xterm-dim${cell} { color: ${color}; }`;
+    `[data-dim-text="${terminal}"] .xterm-screen .xterm-rows .xterm-dim${cell} { color: ${color}; }`;
   const plain = ':not([class*="xterm-fg-"])';
   const reversed = ".xterm-fg-257";
   // Selected text stands on the selection instead, a step from the page.
