@@ -2989,6 +2989,7 @@ html[data-octant-density="compact"]
      and paints the drawer's own opaque ground over the rows passing under it. */
   .project-nav__list {
     overflow-y: visible;
+    mask-image: none;
   }
 
   /* A row reached with the keyboard scrolls clear of the foot over it. */
@@ -3001,6 +3002,8 @@ html[data-octant-density="compact"]
     bottom: 0;
     max-height: 40vh;
     background: var(--octant-sidebar-opaque);
+    /* Its ground is what hides the rows under it, so no edge of it fades. */
+    mask-image: none;
   }
 
   .shell-frame > .workspace-layer {

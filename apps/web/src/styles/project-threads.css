@@ -74,6 +74,18 @@
   margin: var(--oct-space-1) 0 0;
 }
 
+@property --thread-list-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --thread-list-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* The list scrolls on its own above the foot, so no row passes under the foot
    and it needs no ground to hide one. */
 .project-nav__list {
@@ -81,6 +93,65 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+/* A row at an edge the list or its foot goes on past fades there instead of
+   being cut through its letters, and a focused row stands clear of the fade. A
+   scroll timeline drives it, since the rows change too often to be watched. */
+.project-nav__list,
+.sidebar-live-dock {
+  scroll-padding-block: var(--oct-space-6);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--oct-fg) var(--thread-list-fade-top),
+    var(--oct-fg) calc(100% - var(--thread-list-fade-bottom)),
+    transparent
+  );
+  animation:
+    thread-list-fade-top linear both,
+    thread-list-fade-bottom linear both;
+  animation-range:
+    0 var(--oct-space-6),
+    calc(100% - var(--oct-space-6)) 100%;
+  animation-timeline: scroll(self block), scroll(self block);
+}
+
+@keyframes thread-list-fade-top {
+  to {
+    --thread-list-fade-top: var(--oct-space-6);
+  }
+}
+
+@keyframes thread-list-fade-bottom {
+  from {
+    --thread-list-fade-bottom: var(--oct-space-6);
+  }
+
+  to {
+    --thread-list-fade-bottom: 0px;
+  }
+}
+
+/* Without scroll timelines the fades would rest on their end frames, the top
+   faded over a list that has not moved: there neither draws one. */
+@supports not (animation-timeline: scroll()) {
+  .project-nav__list,
+  .sidebar-live-dock {
+    mask-image: none;
+  }
+}
+
+/* Increased contrast keeps every word at full ink. */
+html[data-octant-increased-contrast="true"] :is(.project-nav__list, .sidebar-live-dock) {
+  mask-image: none;
+}
+
+@media (forced-colors: active) {
+  .project-nav__list,
+  .sidebar-live-dock {
+    mask-image: none;
+  }
 }
 
 /* The room before the foot scrolls with the list, which runs to the foot's
