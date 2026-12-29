@@ -2,7 +2,9 @@ import { DEFAULT_THEME_SETTINGS, decodeThemeSemanticOverrideEntry } from "@octan
 import { describe, expect, it } from "vitest";
 import { INCREASED_CONTRAST_TEXT } from "./editorColors";
 import { resolveEffectiveTokens } from "./fallback";
-import { resolveTerminalColorProjection } from "./terminalColors";
+import { contrastRatio } from "./color";
+import { THEME_PRESETS } from "./presets";
+import { dimTerminalInk, resolveTerminalColorProjection } from "./terminalColors";
 
 describe("terminal color projection", () => {
   it("paints the terminal in the page's own ground and ink, with the mode's palette", () => {
@@ -126,5 +128,30 @@ describe("terminal color projection", () => {
 
     expect(projection.palette.background).toBe("#141519");
     expect(projection.palette.red).toBe("#d95778");
+  });
+
+  it("keeps dim text readable and quieter than normal text in every preset", () => {
+    for (const preset of THEME_PRESETS) {
+      for (const mode of preset.supportedModes) {
+        const { palette } = resolveTerminalColorProjection(
+          resolveEffectiveTokens(
+            { ...DEFAULT_THEME_SETTINGS, mode, [`${mode}PresetId`]: preset.id },
+            false,
+          ),
+        );
+        const { background, foreground } = palette;
+        const dim = contrastRatio(dimTerminalInk(foreground, background), background);
+        expect(dim, `${preset.id} ${mode}`).toBeGreaterThanOrEqual(4.5);
+        expect(dim, `${preset.id} ${mode}`).toBeLessThan(
+          contrastRatio(foreground, background) / 1.5,
+        );
+        for (const hue of [palette.red, palette.green, palette.yellow, palette.brightBlack]) {
+          expect(
+            contrastRatio(dimTerminalInk(hue, background), background),
+            `${hue} in ${preset.id} ${mode}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
   });
 });

@@ -99,9 +99,11 @@ export interface ShellDialogHostProps {
   readonly whatsNew: WhatsNewController;
   /** The host's answer to first-run setup; the tour is offered after it is answered. */
   readonly firstRunStatus: FirstRunOnboardingStatus | undefined;
-  /** Settings is open or a thread needs an answer; the tour keeps out of the way. */
+  /** Settings is open; the tour keeps out of the way. */
   readonly tourBlocked: boolean;
   readonly tourOfferBlocked?: boolean;
+  /** Take the tour was chosen while Settings is open: close it, so the tour can show. */
+  readonly onLeaveSettingsForTour?: () => void;
   readonly announcement: string;
   readonly announcementSequence: number;
   readonly projectAnnouncement: string;
@@ -260,6 +262,9 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
         }
         firstRunStatus={props.firstRunStatus}
         {...(props.tourOfferBlocked === undefined ? {} : { offerBlocked: props.tourOfferBlocked })}
+        {...(props.tourBlocked && props.onLeaveSettingsForTour !== undefined
+          ? { onLeaveSettings: props.onLeaveSettingsForTour }
+          : {})}
       />
       <p
         aria-atomic="true"

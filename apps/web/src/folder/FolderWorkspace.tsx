@@ -264,6 +264,7 @@ import { MAX_FOLDER_ATTACHMENT_BYTES, MAX_FOLDER_TURN_ATTACHMENTS } from "@octan
 import { useWorkFileMentions } from "./useWorkFileMentions";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
+  useRequestRereadMs,
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
@@ -2686,11 +2687,13 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   useVisibleRefresh(
     refreshBrowserApprovals,
     browserApprovalRevision,
-    browserApprovalRevision === undefined
-      ? turnRunning
-        ? 500
-        : 5_000
-      : THREAD_ACTIVITY_RECOVERY_MS,
+    useRequestRereadMs(
+      browserApprovalRevision === undefined
+        ? turnRunning
+          ? 500
+          : 5_000
+        : THREAD_ACTIVITY_RECOVERY_MS,
+    ),
   );
 
   const pendingBrowserApproval = browserApprovals[0];
@@ -4378,7 +4381,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                     paired={props.pairedThreadSecrets}
                   />
                   {(imageClient === undefined || props.imageGenerationProfiles === undefined) &&
-                  props.browserAutomationClient === undefined ? null : (
+                  props.browserAutomationClient?.listCaptures === undefined ? null : (
                     <div className="folder-workspace__transcript-trail">
                       {imageClient === undefined ||
                       props.imageGenerationProfiles === undefined ? null : (

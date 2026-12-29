@@ -141,6 +141,30 @@ describe("ProjectDesignSystemSection", () => {
     expect(onChoose).toHaveBeenLastCalledWith(null);
   });
 
+  it("does not say threads follow a design system while design systems are off", async () => {
+    const off = client({
+      listDesignSystems: vi.fn(async () => ({
+        systems: [{ folder: root, path: "DESIGN.md", name: "Acme", tokenCount: 2, primary: false }],
+        truncated: false,
+        choice: { kind: "none" as const },
+      })),
+      readDesignSystem: vi.fn(async () => {
+        const read = document("# Acme\n", "r1");
+        return {
+          ...read,
+          reading: { ...read.reading, frontMatter: "absent" as const, tokens: [] },
+        };
+      }),
+    });
+    render(<ProjectDesignSystemSection client={off} onChoose={vi.fn()} project={project} />);
+    expect(await screen.findByText(/^Design systems are off for this Project\./)).toBeVisible();
+    expect(
+      screen.getByText(/Unless you turn design systems off here, threads follow it/),
+    ).toBeVisible();
+    // The open file is not followed either, so its note speaks of the file alone.
+    expect(await screen.findByText(/^This file has only text, no tokens\. Add /)).toBeVisible();
+  });
+
   it("saves an edit over the revision it was opened at", async () => {
     const fake = client();
     render(<ProjectDesignSystemSection client={fake} project={project} />);

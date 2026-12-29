@@ -550,16 +550,17 @@
    columns of their own, so a list reads down its right side. The line keeps a
    slot at its end for the Details chevron whether the row has details or not. */
 .project-overview[data-project-type] .code-project-thread__row {
-  min-height: 44px;
+  min-height: calc(44px + var(--oct-list-row-step, 0px));
   gap: var(--oct-space-3);
   padding-inline-end: var(--oct-space-8);
 }
 
 /* The title is a button with a 1px edge of its own; its text stands on the
    column's edge with the labels above and below. The row below takes the
-   hover wash, so the title's own pill reads no fill. */
+   hover wash, so the title's own pill reads no fill. It is as tall as its row. */
 .project-overview[data-project-type] .code-project-thread__title {
   --oct-fill-4: transparent;
+  align-self: stretch;
   margin-inline-start: -1px;
 }
 
@@ -601,7 +602,7 @@
    others do. */
 .project-overview[data-project-type] .code-project-thread__pin {
   position: absolute;
-  top: 8px;
+  top: var(--oct-list-row-pad, var(--oct-space-2));
   right: var(--oct-space-8);
   width: 28px;
   height: 28px;
@@ -649,7 +650,7 @@
    so its mark stands under the chevrons of the setting rows below. */
 .project-overview[data-project-type] .code-project-thread__more > summary {
   position: absolute;
-  top: 8px;
+  top: var(--oct-list-row-pad, var(--oct-space-2));
   right: -6px;
   display: inline-flex;
   width: 28px;
@@ -705,7 +706,7 @@
   .project-overview[data-project-type] .code-project-thread__row {
     flex-wrap: wrap;
     row-gap: 2px;
-    padding-block: var(--oct-space-2);
+    padding-block: var(--oct-list-row-pad, var(--oct-space-2));
   }
 
   .project-overview[data-project-type] .code-project-thread__title {
@@ -719,7 +720,7 @@
   /* Pin follows the age down to the second line, where it takes its place.
      Left on the first it covered the end of a long title. */
   .project-overview[data-project-type] .code-project-thread__pin {
-    top: 30px;
+    top: calc(22px + var(--oct-list-row-pad, var(--oct-space-2)));
   }
 
   /* On the second line a tag is as tall as the line, so a row with one is no
@@ -752,7 +753,7 @@
 /* An empty list is one row: the words, and New thread at its end. */
 .code-project-overview__empty {
   display: flex;
-  min-height: 44px;
+  min-height: calc(44px + var(--oct-list-row-step, 0px));
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
@@ -771,9 +772,9 @@
 }
 
 .project-overview[data-project-type] .project-overview-inspector__row {
-  min-height: 44px;
+  min-height: calc(var(--oct-settings-section-row-h, 52px) - var(--oct-space-2));
   gap: var(--oct-space-6);
-  padding-block: var(--oct-space-3);
+  padding-block: var(--oct-settings-row-pad, var(--oct-space-3));
 }
 
 .project-overview[data-project-type] .project-overview-inspector__row > div {

@@ -29,7 +29,7 @@ const DISCONNECTED = { status: "unavailable", reason: "disconnected" } as const;
 const SIGNED_OUT = { status: "unavailable", reason: "signed-out" } as const;
 
 export const GITHUB_LOGIN_UNAVAILABLE =
-  "This Project’s GitHub login is signed out or unavailable. Sign in again with gh or choose another login in More settings.";
+  "This Project’s GitHub login is signed out or unavailable. Sign in again with gh, or choose another login on the Project’s page.";
 
 export function sameGithubProfile(
   left: GithubProfileRef | undefined,

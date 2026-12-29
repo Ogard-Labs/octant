@@ -200,7 +200,7 @@ const DOCUMENTS: CloudDocuments = {
       label: "Google Drive",
       account: "ada@example.com",
       service: "files",
-      route: "Your client",
+      route: "Personal",
       access: "read-write",
       canOpenLink: true,
     },

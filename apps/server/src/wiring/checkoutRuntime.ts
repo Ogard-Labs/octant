@@ -1013,10 +1013,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     const linkedIssueTurnStarts: { current?: (threadId: string) => void } = {};
     const linkedIssuePullRequestsCreated: { current?: (threadId: string) => void } = {};
     const pullRequestsOpened: { current?: CodeOperationRuntimeOptions["onPullRequestOpened"] } = {};
-    // What a turn's Linear and GitHub tools need to update the thread's linked
-    // issues; the Project's choice and the links are read again at each write.
-    // Offered only to a turn whose thread has a linked issue: on any other
-    // every write would be refused, so the tools stay read-only there.
+    // What a turn's Linear and GitHub tools need to write issues; the
+    // Project's choice and the links are read again at each write. Offered to
+    // every turn, since an agent may create an issue and change one that is
+    // not linked to its thread.
     const agentIssueUpdates = (
       input: CodeTrackerToolInput,
     ): { readonly issueUpdates?: LinkedIssueUpdatePort } => {

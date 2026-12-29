@@ -113,17 +113,16 @@ export function resolveAutomationAuthorityLiveFacts(
   const authorityDigestMatches = snapshot.authorityProfile.effectiveAuthorityDigest.length > 0;
 
   const author = input.definition.updatedBy ?? input.definition.createdBy;
-  const definitionAuthorAuthorized =
+  const authorAuthorized =
     author?.kind === "remote-device" && deps.isAuthorDeviceAuthorized !== undefined
       ? deps.isAuthorDeviceAuthorized(author)
       : true;
   const armedBy =
     input.run.occurrence?.kind === "thread-finished" ? input.run.occurrence.armedBy : undefined;
-  const armedByAuthorized =
+  const waitAuthorAuthorized =
     armedBy?.kind === "remote-device" && deps.isAuthorDeviceAuthorized !== undefined
       ? deps.isAuthorDeviceAuthorized(armedBy)
       : true;
-  const authorAuthorized = definitionAuthorAuthorized && armedByAuthorized;
 
   return buildAutomationAuthorityFactsFromHost({
     hostId: deps.hostId,
@@ -136,6 +135,7 @@ export function resolveAutomationAuthorityLiveFacts(
     executionProfileMatches,
     authorityDigestMatches,
     authorAuthorized,
+    waitAuthorAuthorized,
     ...(server === undefined
       ? { codeBindingMatches, workBindingMatches }
       : {

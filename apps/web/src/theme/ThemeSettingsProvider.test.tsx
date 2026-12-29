@@ -558,6 +558,50 @@ describe("ThemeSettingsProvider", () => {
     expect(root.dataset.octantTimestampFormat).toBeUndefined();
   });
 
+  it("keeps the first thread in view in the sidebar where it stood when Density changes", () => {
+    const draw = (density: "compact" | "comfortable" | "spacious") => (
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, density }}>
+        <div className="project-nav__list">
+          {Array.from({ length: 20 }, (_, index) => (
+            <div className="sidebar-navigation__thread-row" key={index} />
+          ))}
+        </div>
+      </ThemeSettingsProvider>
+    );
+    const { container, rerender } = render(draw("comfortable"));
+    const list = container.querySelector(".project-nav__list")!;
+    // Laid out by the density on the page, as the stylesheets do.
+    const rowHeights: Readonly<Record<string, number>> = {
+      compact: 56,
+      comfortable: 64,
+      spacious: 72,
+    };
+    const rowHeight = () => rowHeights[document.documentElement.dataset.octantDensity ?? ""] ?? NaN;
+    list.getBoundingClientRect = () => new DOMRect(0, 100, 240, 300);
+    [...list.children].forEach((row, index) => {
+      row.getBoundingClientRect = () =>
+        new DOMRect(0, 100 - list.scrollTop + index * rowHeight(), 240, rowHeight());
+    });
+
+    // The sixth thread is the first in view, with 10px of it out of sight.
+    list.scrollTop = 5 * 64 + 10;
+    rerender(draw("spacious"));
+    expect(list.scrollTop).toBe(5 * 72 + 10);
+    rerender(draw("compact"));
+    expect(list.scrollTop).toBe(5 * 56 + 10);
+    rerender(draw("comfortable"));
+    expect(list.scrollTop).toBe(5 * 64 + 10);
+
+    // A list at its top stays at its top, and a long one keeps its place by itself.
+    list.scrollTop = 0;
+    rerender(draw("spacious"));
+    expect(list.scrollTop).toBe(0);
+    list.classList.add("project-threads__virtual-list");
+    list.scrollTop = 370;
+    rerender(draw("comfortable"));
+    expect(list.scrollTop).toBe(370);
+  });
+
   it("publishes accessibility state on the data-octant-* attributes the stylesheets read", () => {
     const result = render(
       <ThemeSettingsProvider

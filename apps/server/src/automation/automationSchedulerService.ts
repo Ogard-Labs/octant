@@ -884,7 +884,7 @@ export class AutomationSchedulerService {
             failure: {
               reason: "recovery-failed",
               message:
-                "The file re-arm review was superseded before admission completed. No task was sent. Review the current input again.",
+                "The automation changed before this run could start, so no task was sent. Review its files again.",
             },
             updatedAt: out.now,
           });

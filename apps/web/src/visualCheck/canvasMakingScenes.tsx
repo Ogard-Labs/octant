@@ -273,6 +273,14 @@ const NOTHING_MADE: ArtifactLibraryListing = {
 const GALLERY: ArtifactLibraryListing = {
   ...ARTIFACT_LISTING,
   entries: ARTIFACT_LISTING.entries.map((entry) => {
+    if (entry.title === "Checkout flow") {
+      return {
+        ...entry,
+        kind: "prototype",
+        title: "Cart prototype (phone size)",
+        preview: { format: "svg", markup: ARTIFACT_PREVIEWS.phone },
+      };
+    }
     const markup =
       entry.title === "Launch plan"
         ? ARTIFACT_PREVIEWS.chart

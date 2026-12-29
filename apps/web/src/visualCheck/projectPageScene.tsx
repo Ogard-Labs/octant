@@ -19,7 +19,7 @@ const PROJECT_CLIENT = codeProjectClient();
 export function ProjectPageScene(
   props: Pick<
     ComponentProps<typeof ProjectOverview>,
-    "modelRoles" | "providerSnapshot" | "reviewFlowsSettings"
+    "modelRoles" | "providerSnapshot" | "pullRequestReviewClient" | "reviewFlowsSettings"
   >,
 ) {
   if (CODE_PROJECT.type !== THREAD_ROUTE.checkout) return null;
@@ -30,6 +30,7 @@ export function ProjectPageScene(
         <CodeOverview
           controller={PROJECT_PAGE_CONTROLLER}
           onNewThread={noop}
+          onOpenModelRoles={noop}
           onOpenThread={noop}
           projectId={CODE_PROJECT.id}
           projectName={CODE_PROJECT.name}
@@ -43,6 +44,7 @@ export function ProjectPageScene(
       onArchive={noop}
       onAutoReviewerChange={accepted}
       onBrandKitChange={accepted}
+      onCodeIssueUpdatesChange={accepted}
       onColorChange={accepted}
       onCrossProjectThreadReadsChange={accepted}
       onNewThread={noop}

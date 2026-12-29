@@ -11,6 +11,7 @@ import {
 import { ProcessAuthorityClock } from "../processAuthorityClock";
 import { BrowserSessionGrants, type CurrentBrowserSessionTarget } from "./browserSessionGrants";
 import { decodePersistentBrowserOwnerStatus } from "@octant/contracts/persistent-browser-owner";
+import { decodeTerminalBrowserGrantId } from "@octant/contracts/terminal-browser-grants";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const otherWindow = decodeWindowId("10000000-0000-4000-8000-000000000002");
@@ -130,6 +131,38 @@ describe("explicit Browser session permissions", () => {
       f.service.invalidateExecutionOwners(replacement.ownerId);
       expect(f.service.executionFor(persistent.grantId)).toBeUndefined();
       expect(f.onRevoked).toHaveBeenCalledWith(persistent.grantId);
+    } finally {
+      f.service.close();
+    }
+  });
+  it("reviews a terminal's permission as needing its window while the background Browser is ready", async () => {
+    const f = fixture();
+    const grantee = {
+      kind: "terminal" as const,
+      grantId: decodeTerminalBrowserGrantId("70000000-0000-4000-8000-000000000001"),
+    };
+    const terminal: BrowserSessionTarget = { ...target, grantee };
+    f.setCurrent({ target: terminal, revision: "terminal-1" });
+    f.setNativeOwner(
+      decodePersistentBrowserOwnerStatus({
+        status: "ready",
+        ownerId: "a0000000-0000-4000-8000-000000000001",
+      }),
+    );
+    try {
+      const review = await f.service.execute(windowId, { ...command, grantee });
+      if (review.kind !== "browser-session-review") throw Error(JSON.stringify(review));
+      expect(review.grant.continuesWithoutWindow).toBeUndefined();
+
+      const { grantId } = review.grant;
+      expect(
+        await f.service.execute(windowId, { kind: "grant", reviewId: review.reviewId }),
+      ).toMatchObject({ kind: "browser-session-granted" });
+      expect(f.service.executionFor(grantId)).toBeUndefined();
+      expect(f.service.ownerWindowFor(grantId)).toBe(windowId);
+      // It never leaned on the background Browser, so turning that off leaves it.
+      f.service.invalidateExecutionOwners(undefined);
+      expect(f.service.isCurrent(grantId, terminal, command.profile, command.origins)).toBe(true);
     } finally {
       f.service.close();
     }

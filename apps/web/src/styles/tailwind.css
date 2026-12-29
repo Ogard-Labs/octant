@@ -13,6 +13,12 @@
    something says light. */
 @custom-variant dark (&:is(html:not([data-octant-theme-mode="light"]) *));
 
+/* A control that cannot be used now. A button that keeps the keyboard's place,
+   or says why it is held, is `aria-disabled` and never matches `:disabled`, so
+   it was drawn as ready. Declared here it comes after hover and active, and
+   wins over both. */
+@custom-variant held (&:is(:disabled, [aria-disabled="true"]));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

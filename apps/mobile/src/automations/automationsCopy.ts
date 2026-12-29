@@ -128,11 +128,10 @@ export const AUTOMATIONS_COPY = {
     runConfirmed: t("Run confirmed."),
     runCancelled: t("Run cancellation requested."),
     retried: t("Retry requested as a new run."),
-    waitStarted: t("Missed finish wait started."),
     waitCancelled: t("Thread wait cancelled."),
-    inputSkipped: t("Input skipped and automation re-armed."),
-    inputRan: t("Reviewed input admitted once; automation re-armed."),
-    eventsSkipped: t("Held events skipped. The automation is ready again with a fresh baseline."),
+    inputSkipped: t("The files were skipped and the automation is on again."),
+    inputRan: t("The files started one run."),
+    eventsSkipped: t("The events that waited were skipped and the automation is on again."),
     activityRaised: t("Activity history raised."),
     activityCleared: t("Activity history cleared."),
   },
@@ -156,7 +155,7 @@ export const AUTOMATIONS_COPY = {
   startsLeft: (count: number) => t`${String(count)} automatic starts remaining`,
   fileReasons: {
     "activity-history-limit": t(
-      "This automation started more runs than its activity history holds, so it cannot tell when its input is quiet. Finish its Project threads and cleanup, then clear its activity history; it watches again after one quiet check.",
+      "This automation started more runs than its activity history holds, so it cannot tell when its input is quiet. Finish its Project threads and cleanup, then clear its activity history.",
     ),
     "source-limit": t(
       "Choose a smaller folder or narrower filters: at most 4,096 entries, 256 matching files, 16 MiB per file and 64 MiB total can be observed.",
@@ -175,8 +174,8 @@ export const AUTOMATIONS_COPY = {
     ),
   },
   fileGap: t("Octant missed some changes. Only changed files that still exist can be recovered."),
-  heldRunNow: t("Run now starts a separate thread. It does not clear or re-arm this held input."),
-  review: t("Review and re-arm"),
+  heldRunNow: t("Run now starts a separate thread. The held files still wait for your review."),
+  review: t("Review and turn on again"),
   reviewFiles: t("Review file input"),
   reviewFilesOrigin: t(
     "These changes may be outside arrivals or automation output; Octant cannot identify their writer.",
@@ -185,21 +184,30 @@ export const AUTOMATIONS_COPY = {
     t`Run once starts one new thread with the confirmed settings. Skip records these files as the new baseline without a run. Either starts a new allowance of ${String(starts)} automatic runs.`,
   reviewFilesCount: (count: number) => t`${String(count)} changed surviving files in this review`,
   reviewFilesMore: (count: number) => t`${String(count)} more files are retained in the batch.`,
-  reviewFilesNone: t("No changed files remain. Choose Skip to re-arm without a run."),
+  reviewFilesNone: t("No changed files remain. Choose Skip to turn it on again without a run."),
   reviewChanged: t(
     "This input review changed. Close it and review the current batch before choosing.",
   ),
-  skipInput: t("Skip these changes and re-arm"),
-  runInput: t("Run once and re-arm"),
+  skipInput: t("Skip these changes and turn on"),
+  runInput: t("Run once and turn on"),
   activityHistory: t("Activity history"),
   activityHeld: (runs: number, limit: number) =>
     t`${String(runs)} of ${String(limit)} runs held since the input was last quiet`,
   activityLimit: (maximum: number) => t`Runs to hold (up to ${String(maximum)})`,
   raiseLimit: t("Raise limit"),
   clearHistory: t("Clear history"),
-  clearHistoryNote: t(
-    "Clear only once this automation's runs and their cleanup are finished; it then watches again after one quiet check.",
-  ),
+  // What follows a clear, by where the automation stands.
+  clearHistoryNotes: {
+    watches: t(
+      "Clear only once this automation's runs and their cleanup are finished. It then watches again after one quiet check, and files that came meanwhile wait for your review.",
+    ),
+    "needs-review": t(
+      "Clear only once this automation's runs and their cleanup are finished. It still waits for your review.",
+    ),
+    paused: t(
+      "Clear only once this automation's runs and their cleanup are finished. Octant looks at the folder again when you resume the automation.",
+    ),
+  },
 
   // Event input
   eventInput: t("Event input"),
@@ -209,7 +217,7 @@ export const AUTOMATIONS_COPY = {
     watching: t("watching"),
     held: t("held for your review"),
     unavailable: t("unavailable"),
-    "needs-rearm": t("stopped until you re-arm it"),
+    "needs-rearm": t("stopped until you turn it on again"),
   } satisfies Record<AutomationEventSourceCheckpoint["phase"], string>,
   eventPaused: t("paused"),
   eventState: (source: string, phase: string) => `${source}: ${phase}`,
@@ -218,12 +226,12 @@ export const AUTOMATIONS_COPY = {
     t`Stops after ${String(limit)} runs, with ${String(left)} left.`,
   eventsNotRun: (count: number) =>
     count === 1
-      ? t`${String(count)} event did not start a run since this automation was armed, because they did not match it.`
-      : t`${String(count)} events did not start a run since this automation was armed, because they did not match it.`,
+      ? t`${String(count)} event did not start a run since this automation was set up or last reviewed, because it did not match.`
+      : t`${String(count)} events did not start a run since this automation was set up or last reviewed, because they did not match it.`,
   deliveriesNotRun: (count: number) =>
     count === 1
-      ? t`${String(count)} delivery did not start a run since this automation was armed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`
-      : t`${String(count)} deliveries did not start a run since this automation was armed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`,
+      ? t`${String(count)} delivery did not start a run since this automation was set up or last reviewed: it did not match the conditions, was too old, repeated an earlier one, or folded into a later one.`
+      : t`${String(count)} deliveries did not start a run since this automation was set up or last reviewed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`,
   eventReasons: {
     "busy-input": t("Events arrived during automation activity and need review."),
     "activity-history-limit": t(
@@ -231,20 +239,23 @@ export const AUTOMATIONS_COPY = {
     ),
     "routine-output": t("Events may come from automation output and need review."),
     "automatic-start-limit": t(
-      "It has started as many runs as you allowed. Re-arm it to start the count again.",
+      "It has started as many runs as you allowed. Turn it on again to start a new count.",
     ),
     "source-limit": t(
-      "Octant could not see everything from this source. Narrow it, or review and re-arm.",
+      "Octant could not see everything from this source. Narrow it, or review it and turn it on again.",
     ),
     "events-lost": t(
-      "Octant stopped before it recorded events it had seen, so they will not run. Review the source, then re-arm.",
+      "Octant stopped before it recorded events it had seen, so they will not run. Review the source, then turn it on again.",
     ),
     "source-changed": t(
       "The source changed. Check its connection, and make a new automation for a different account or source.",
     ),
   } as Readonly<Record<string, string>>,
+  eventLimitPaused: t(
+    "It has started as many runs as you allowed. Resume it, then choose Review and turn on again.",
+  ),
   eventGitLabChanged: t(
-    "The GitLab account or repository changed. Check the Project and its connection before you re-arm.",
+    "The GitLab account or repository changed. Check the Project and its connection before you turn it on again.",
   ),
   eventUnavailable: t("The source is unavailable. Its place and allowance are kept."),
   eventGap: t(
@@ -252,9 +263,9 @@ export const AUTOMATIONS_COPY = {
   ),
   reviewEvents: t("Review event input"),
   reviewEventsBody: t(
-    "Finish and review existing threads and their output. Re-arming skips all held events, establishes a new baseline and restores the automatic allowance. It starts no thread for existing events.",
+    "Finish and review the threads it has started first. Turning it on again skips the events that wait, starts a new count of runs and starts nothing for what is already at the source.",
   ),
-  rearmEvents: t("Re-arm and skip held events"),
+  rearmEvents: t("Turn on and skip the events that wait"),
 
   // Making and changing one
   describe: t("Describe with Octant"),
@@ -339,11 +350,23 @@ export const AUTOMATIONS_COPY = {
     "Octant has to be running on the computer. The first check only notes what is there and starts nothing.",
   ),
   noLimit: t("No limit"),
-  stopAfterNote: t("Leave it empty for no limit. Re-arming starts the count again."),
+  stopAfterNote: t(
+    "Leave it empty for no limit. Once the automation has stopped, turning it on again starts a new count.",
+  ),
   pendingLimit: t("Hold for review after this many events"),
   pendingNote: t(
-    "Events that arrive during a run, or that a run may have caused, always wait for you. Re-arming skips the ones that wait.",
+    "Events that Octant finds while a run is active wait until you have looked at them. Turning the automation on again skips the ones that wait.",
   ),
+  // What a run opens at the source it watches is found there like anybody else's.
+  ownItemNotes: {
+    issue: t("An issue the automation opens itself can start its next run."),
+    "pull-request": t(
+      "A pull request the automation opens itself can start its next run, unless you hold its own pull requests above.",
+    ),
+    "merge-request": t(
+      "A merge request the automation opens itself can start its next run, unless you hold its own merge requests above.",
+    ),
+  },
   requiredField: (label: string) => t`${label} (required)`,
   suggestionsFor: (label: string) => t`${label}: known values`,
   choose: t("Choose"),

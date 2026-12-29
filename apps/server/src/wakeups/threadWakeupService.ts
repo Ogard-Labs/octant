@@ -461,7 +461,7 @@ export class ThreadWakeupService {
     const prompt = request.prompt.trim();
     const unavailable = {
       status: "refused",
-      reason: "This thread can no longer arm this pull-request watch.",
+      reason: "This thread can no longer wait for this pull request.",
     } as const;
     const lifetime = this.#lifetime;
     const current = () =>

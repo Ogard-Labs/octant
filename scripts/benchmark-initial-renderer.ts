@@ -42,6 +42,9 @@ export const KEPT_OFF_FIRST_LOAD: ReadonlyArray<string> = [
   "packages/contracts/src/automation.ts",
   // The thread list needs observation IDs. Only the detail view needs the controls.
   "apps/web/src/agents/ObservedChildActivity.tsx",
+  // Home's outline needs the page's columns. Only the page has words for a background to keep
+  // clear of, and it brings the long mask that does so.
+  "apps/web/src/home/homeGround.ts",
 ];
 
 /** The kept-off modules among the ids of modules that render code in the first load. */

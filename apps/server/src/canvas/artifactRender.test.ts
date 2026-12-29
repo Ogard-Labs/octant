@@ -7,6 +7,8 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   chartExampleBlocks,
+  heatmapExampleBlocks,
+  loginSequenceBlock,
   notificationStatesExampleBlock,
   onboardingWorkshopWhiteboardExample,
   opsDashboardExampleBlocks,
@@ -175,13 +177,58 @@ describe("drawing a preview of an artifact", () => {
   });
 
   it("never lets artifact text become markup", () => {
-    const markup = renderArtifactThumbnail(
-      definition([], '</svg><script>alert(1)</script><svg foo="'),
-    );
+    const hostile = '</svg><script>alert(1)</script><svg foo="';
+    const heading = decodeCanvasBlock({
+      blockId: "heading-1",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "heading",
+      level: 1,
+      text: hostile,
+    });
 
-    expect(markup).not.toMatch(/<\s*script/i);
-    expect(markup).toContain("&lt;script&gt;");
-    expect(markup.match(/<svg/g)).toHaveLength(1);
+    for (const markup of [
+      renderArtifactThumbnail(definition([heading])),
+      renderArtifactSidecarSvg(definition([], hostile)),
+    ]) {
+      expect(markup).not.toMatch(/<\s*script/i);
+      expect(markup).toContain("&lt;script&gt;");
+      expect(markup.match(/<svg/g)).toHaveLength(1);
+    }
+  });
+
+  it("fills the card with a lone phone screen, in the middle", () => {
+    const phone = decodeCanvasBlock({
+      ...settingsScreenExampleBlock(),
+      device: "phone",
+    });
+    const markup = renderArtifactThumbnail(definition([phone]));
+    const [, dx, dy, scale] =
+      /translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/.exec(markup)?.map(Number) ?? [];
+    const [, x, y, width, height] =
+      /<rect data-mockup-frame[^>]* x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/
+        .exec(markup)
+        ?.map(Number) ?? [];
+    const at = (offset = NaN, value = NaN) => offset + value * (scale ?? NaN);
+
+    // The card is 320 by 200 with a margin of 12.
+    expect(at(0, height)).toBeGreaterThan(150);
+    expect(at(dy, y)).toBeGreaterThanOrEqual(12);
+    expect(at(dy, (y ?? NaN) + (height ?? NaN))).toBeLessThanOrEqual(188);
+    expect(Math.abs(at(dx, (x ?? NaN) + (width ?? NaN) / 2) - 160)).toBeLessThan(2);
+  });
+
+  it("leaves the title to the card and draws nothing for an artifact with nothing to draw", () => {
+    expect(renderArtifactThumbnail(definition([chart], "Launch plan"))).not.toContain(
+      "Launch plan",
+    );
+    expect(renderArtifactThumbnail(definition([], "Launch plan"))).toBe("");
+  });
+
+  it("draws fewer rows of a picture that would be too large, rather than none", () => {
+    const markup = renderArtifactThumbnail(definition(opsDashboardExampleBlocks()));
+
+    expect(markup).toContain(">Requests p…<");
+    expect(markup.length).toBeLessThanOrEqual(4_096);
   });
 
   it("produces a preview the contract will accept", () => {
@@ -684,12 +731,12 @@ describe("drawing a preview of an artifact", () => {
     expect(thumbnail).toContain("<circle");
     expect(thumbnail).not.toContain("openstreetmap");
     expect(thumbnail).not.toContain("https://");
-    // Every projected pin stays inside the 56px map box (y=38..94).
+    // Every projected pin stays inside the 56px map box the card then grows.
     const circleYs = [...thumbnail.matchAll(/<circle[^>]*\scy="(\d+)"/g)].map((m) => Number(m[1]));
     expect(circleYs.length).toBe(2);
     for (const cy of circleYs) {
-      expect(cy).toBeGreaterThanOrEqual(38);
-      expect(cy).toBeLessThanOrEqual(94);
+      expect(cy).toBeGreaterThanOrEqual(0);
+      expect(cy).toBeLessThanOrEqual(56);
     }
   });
 
@@ -699,5 +746,305 @@ describe("drawing a preview of an artifact", () => {
     expect([...thumbnail.matchAll(/<line /g)]).toHaveLength(4);
     expect(thumbnail).not.toContain("Nobody finds the import button");
     expect(thumbnail).not.toContain("https://");
+  });
+});
+
+/** What a card draws of one block, in the card's own pixels. */
+function drawnOn(markup: string) {
+  const [dx = 0, dy = 0, zoom = 1] = (
+    /translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/.exec(markup) ?? []
+  )
+    .slice(1)
+    .map(Number);
+  const words = [
+    ...markup.matchAll(
+      /<text x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"[^>]*?(?: text-anchor="(\w+)"(?: dominant-baseline="middle")?)?>([^<]*)</g,
+    ),
+  ].map(([, x, y, size, anchor, said = ""]) => {
+    // A letter of the interface face is a little over half as wide as it is high.
+    const width = said.length * Number(size) * 0.55;
+    const left = Number(x) - (anchor === "middle" ? width / 2 : anchor === "end" ? width : 0);
+    return {
+      said,
+      at: dx + Number(x) * zoom,
+      y: dy + Number(y) * zoom,
+      size: Number(size) * zoom,
+      left: dx + left * zoom,
+      right: dx + (left + width) * zoom,
+    };
+  });
+  const lines = [
+    ...markup.matchAll(/<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/g),
+  ].map(([, x1, y1, x2, y2]) => ({
+    x1: dx + Number(x1) * zoom,
+    y1: dy + Number(y1) * zoom,
+    x2: dx + Number(x2) * zoom,
+    y2: dy + Number(y2) * zoom,
+  }));
+  const boxes = [
+    ...markup.matchAll(/<rect data-node-id="[^"]*" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/g),
+  ].map(([, x, width]) => ({
+    left: dx + Number(x) * zoom,
+    right: dx + (Number(x) + Number(width)) * zoom,
+  }));
+  return { words, lines, boxes };
+}
+
+const LONG_NAMES = [
+  "Customer support agent",
+  "Payment gateway service",
+  "Fraud screening queue",
+  "Ledger reconciliation",
+  "Notification dispatcher",
+];
+
+function longSequence(actors: number) {
+  const last = Math.min(actors, 4) - 1;
+  return decodeCanvasBlock({
+    blockId: "long-sequence",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "sequence",
+    participants: LONG_NAMES.slice(0, actors).map((label, index) => ({
+      participantId: `actor-${String(index)}`,
+      label,
+    })),
+    messages: [
+      [0, 1, "Submit the signed credentials"],
+      [last - 1, last, "Validate the payment request"],
+      [last, 0, "Return a signed session to the person"],
+    ].map(([from, to, label], index) => ({
+      messageId: `message-${String(index)}`,
+      from: `actor-${String(from)}`,
+      to: `actor-${String(to)}`,
+      label,
+    })),
+  });
+}
+
+describe("keeping the words in a card's picture clear of each other", () => {
+  const long = (kind: string, fields: object) =>
+    decodeCanvasBlock({ blockId: kind, schemaVersion: CANVAS_SCHEMA_VERSION, kind, ...fields });
+  const wordy: ReadonlyArray<readonly [string, CanvasBlock]> = [
+    ...[2, 3, 4, 5].map(
+      (actors) => [`a sequence of ${String(actors)} actors`, longSequence(actors)] as const,
+    ),
+    [
+      "a state machine",
+      long("state", {
+        states: LONG_NAMES.slice(0, 4).map((label, index) => ({ stateId: `s${index}`, label })),
+        transitions: [],
+      }),
+    ],
+    [
+      "a data model",
+      long("er", {
+        entities: LONG_NAMES.slice(0, 3).map((label, index) => ({
+          entityId: `e${index}`,
+          label,
+          attributes: [{ attributeId: `a${index}`, name: "id", type: "text" }],
+        })),
+        relationships: [],
+      }),
+    ],
+    [
+      "a comparison",
+      long("comparison-matrix", {
+        options: LONG_NAMES.map((label, index) => ({ optionId: `o${index}`, label })),
+        criteria: [{ criterionId: "c0", label: "Works through a long outage" }],
+        cells: [],
+      }),
+    ],
+    [
+      "a bar list",
+      long("bar-list", {
+        valueLabel: "Edits",
+        rows: LONG_NAMES.map((label, index) => ({ label, value: 1_234_567 + index })),
+      }),
+    ],
+  ];
+
+  it.each(wordy)("draws no words of %s over others, or past the card", (_kind, block) => {
+    const { words } = drawnOn(renderArtifactThumbnail(definition([block])));
+
+    expect(words.length).toBeGreaterThan(2);
+    for (const [index, one] of words.entries()) {
+      expect(one.left, one.said).toBeGreaterThanOrEqual(0);
+      expect(one.right, one.said).toBeLessThanOrEqual(320);
+      for (const other of words.slice(index + 1)) {
+        if (Math.abs(one.y - other.y) >= one.size) continue;
+        const gap = Math.max(one.left, other.left) - Math.min(one.right, other.right);
+        expect(gap, `${one.said} beside ${other.said}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("stands each actor over its lifeline and each message between the two it joins", () => {
+    const { words, lines } = drawnOn(renderArtifactThumbnail(definition([loginSequenceBlock()])));
+    const lifelines = lines.filter((line) => line.x1 === line.x2).map((line) => line.x1);
+    const at = (said: string) => words.find((drawn) => drawn.said === said)?.at;
+
+    expect(lifelines).toHaveLength(3);
+    expect(["Person", "Browser", "Auth"].map(at)).toEqual(lifelines);
+    // The whole message is read, in the middle of its line but for a rounding.
+    const submit = lines.find((line) => line.y1 === line.y2);
+    const middle = ((submit?.x1 ?? 0) + (submit?.x2 ?? 0)) / 2;
+    expect(Math.abs((at("Submit credentials") ?? 0) - middle)).toBeLessThan(1);
+  });
+
+  it("leaves out a message to an actor the picture does not draw", () => {
+    const block = {
+      ...(longSequence(5) as unknown as { readonly messages: ReadonlyArray<object> }),
+      messages: [
+        { messageId: "drawn", from: "actor-0", to: "actor-1", label: "Open" },
+        { messageId: "past", from: "actor-3", to: "actor-4", label: "Send mail" },
+      ],
+    } as unknown as CanvasBlock;
+    const markup = renderArtifactThumbnail(definition([block]));
+
+    expect(markup).toContain(">Open<");
+    expect(markup).not.toContain("Send mail");
+    expect(markup).not.toContain("Notification");
+  });
+
+  it("gives a lane's name room before the line beside it", () => {
+    const { words, lines } = drawnOn(renderArtifactThumbnail(definition([supportFlowBlock()])));
+    const name = words.find((drawn) => drawn.said === "Engineering");
+    const divider = lines[0]?.x1 ?? 0;
+
+    expect(name).toBeDefined();
+    expect(divider - (name?.right ?? divider)).toBeGreaterThan(5);
+  });
+
+  const diagram = (nodes: ReadonlyArray<object>, fields: object = {}) =>
+    drawnOn(
+      renderArtifactThumbnail(
+        definition([
+          long("diagram", {
+            flow: "right",
+            nodes: nodes.map((node, index) => ({ nodeId: `n${index}`, ...node })),
+            edges: [],
+            ...fields,
+          }),
+        ]),
+      ),
+    );
+
+  it.each([1, 2])("cuts long names to their boxes in a diagram of %i, and no others", (count) => {
+    const long = ["Reconcile the warehouse ledger", "Announce the numbers to everyone"];
+    const { words, boxes } = diagram(long.slice(0, count).map((label) => ({ label })));
+    expect(boxes).toHaveLength(count);
+    for (const [index, box] of boxes.entries()) {
+      expect(words[index]?.said).toMatch(/\w…$/);
+      expect(words[index]?.left).toBeGreaterThan(box.left);
+      expect(words[index]?.right).toBeLessThan(box.right);
+    }
+
+    const whole = ["Sign-in service", "Validate the signature"].slice(0, count);
+    const fits = diagram(whole.map((label) => ({ label })));
+    expect(fits.words.map((drawn) => drawn.said)).toEqual(whole);
+  });
+
+  it("cuts a diagram's name sooner beside an icon and in a diamond, and a group's to its frame", () => {
+    const label = "Reconcile the warehouse ledger with the payments of the last quarter";
+    const letters = (node: object) => diagram([{ label, ...node }]).words[0]?.said.length ?? 0;
+    expect(letters({ icon: "database" })).toBeLessThan(letters({}));
+    expect(letters({ role: "decision" })).toBeLessThan(letters({}));
+
+    const [group, inside] = diagram([{ label: "Ledger" }], {
+      groups: [{ groupId: "group", label, nodeIds: ["n0"] }],
+    }).words;
+    expect(group?.said).toMatch(/^Reconcile .*…$/);
+    expect(inside?.said).toBe("Ledger");
+  });
+
+  it.each([
+    ["Arabic", "مرحبا ".repeat(16), "…\u200f"],
+    ["Hebrew, cut in a number", `שלום ${"2026-".repeat(20)}`, "…\u200f"],
+    ["Latin, then Arabic", `Sign-in ${"مرحبا ".repeat(16)}`, "…\u200f"],
+    ["Arabic, then Latin", `مرحبا ${"Sign-in ".repeat(12)}`, "…"],
+    ["Latin", "Sign-in ".repeat(12), "…"],
+  ])("stands the dots of cut words where they were cut: %s", (_script, words, dots) => {
+    const label = words.trim();
+    const card = renderArtifactThumbnail(
+      definition([long("status", { label, value: label, tone: "success" })]),
+    );
+    const node = { nodeId: "n", label: "Ledger", detail: label };
+    const page = renderArtifactSidecarSvg(
+      definition([long("diagram", { nodes: [node], edges: [] })], label),
+    );
+
+    const ends = [card, page].flatMap((markup) => [...markup.matchAll(/…[^<]*/g)].map(String));
+    expect(ends).toEqual([dots, dots, dots, dots]);
+    expect(() => libraryEntryWithPreview(card)).not.toThrow();
+  });
+
+  it("gives the mark after the dots of right-to-left words no room of its own", () => {
+    // The host takes these letters to be equally wide.
+    const picture = (letter: string) => {
+      const label = letter.repeat(60);
+      const people = [0, 1, 2].map((index) => ({ participantId: `p${index}`, label }));
+      const messages = [{ messageId: "m", from: "p0", to: "p2", label }];
+      return renderArtifactThumbnail(
+        definition([long("sequence", { participants: people, messages })]),
+      );
+    };
+    const hebrew = picture("ש");
+    expect(hebrew).toContain("…\u200f<");
+    expect(hebrew.replaceAll("…\u200f", "…").replaceAll("ש", "ж")).toBe(picture("ж"));
+  });
+
+  it("cuts a long heading to the card on a page of text alone", () => {
+    const { words } = drawnOn(
+      renderArtifactThumbnail(
+        definition([
+          long("heading", { level: 1, text: "Quarterly review of the platform migration plan" }),
+          long("rich-text", { text: "A few words." }),
+        ]),
+      ),
+    );
+
+    expect(words[0]?.said).toMatch(/^Quarterly review .*…$/);
+    expect(words[0]?.right).toBeLessThan(320);
+  });
+
+  it("sets a long number smaller before it cuts it, and never over its line", () => {
+    const metric = (value: string) =>
+      renderArtifactThumbnail(
+        definition([long("metric", { label: "Revenue", value, sparkline: [1, 4, 2, 6] })]),
+      );
+
+    expect(metric("1,840")).toContain("<polyline");
+    const whole = metric("1,284,900,120 kr");
+    expect(whole).toContain(">1,284,900,120 kr<");
+    expect(whole).not.toContain("<polyline");
+    const smaller = metric("1,284,900,120 kr this month");
+    expect(smaller).toContain('font-size="10"');
+    expect(smaller).toContain(">1,284,900,120 kr this month<");
+  });
+
+  it("stands a calendar in the middle of the card, its days square and evenly apart", () => {
+    const calendar = heatmapExampleBlocks().find((block) => block.layout === "calendar");
+    if (calendar === undefined) throw new Error("The calendar example is missing.");
+    const markup = renderArtifactThumbnail(definition([calendar]));
+    const [dx = 0, , zoom = 1] = (
+      /translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/.exec(markup) ?? []
+    )
+      .slice(1)
+      .map(Number);
+    const days = [
+      ...markup.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g),
+    ].map((match) => match.slice(1).map(Number) as [number, number, number, number]);
+    const steps = (values: ReadonlyArray<number>) => {
+      const places = [...new Set(values)].sort((a, b) => a - b);
+      return [...new Set(places.slice(1).map((place, index) => place - (places[index] ?? 0)))];
+    };
+    const left = Math.min(...days.map(([x]) => x));
+    const right = Math.max(...days.map(([x, , width]) => x + width));
+
+    expect(days.length).toBeGreaterThan(7);
+    expect(days.every(([, , width, height]) => width === height)).toBe(true);
+    expect(steps(days.map(([x]) => x))).toHaveLength(1);
+    expect(steps(days.map(([, y]) => y))).toEqual(steps(days.map(([x]) => x)));
+    expect(Math.abs(dx + ((left + right) / 2) * zoom - 160)).toBeLessThan(4);
   });
 });

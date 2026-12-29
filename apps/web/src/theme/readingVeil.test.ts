@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { AppBackgroundScene } from "@octant/contracts/theme";
 import { ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
 import type { ResolvedAppBackground } from "@octant/domain";
@@ -66,7 +68,9 @@ const reads = ({ page: under, ink }: ReadingPage, tone: number, veil: number): n
 describe("the veil a thread, a page and Settings are read on", () => {
   it.each(PICTURES)("knows how bright the built-in picture $id is", ({ still, light }) => {
     expect(builtinTones(still), still).toBeDefined();
-    if (light !== null) expect(builtinTones(light), light).toBeDefined();
+    if (light === null) return;
+    expect(builtinTones(light), light).toBeDefined();
+    expect(existsSync(join(process.cwd(), "public", light)), light).toBe(true);
   });
 
   it.each(PICTURES)(

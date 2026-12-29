@@ -859,7 +859,7 @@ describe("on-device transcription", () => {
     }
   });
 
-  it("names Voice settings when the model is not on this Mac", async () => {
+  it("names the page that downloads the model when it is not on this Mac", async () => {
     const { handler } = setup({
       settings: local,
       engine: {
@@ -873,7 +873,7 @@ describe("on-device transcription", () => {
     expect(response?.status).toBe(412);
     expect(decodeSpeechFailureResponse(await response?.json())).toEqual({
       error:
-        "Apple's speech model for this language is not on this Mac. Download it in Voice settings.",
+        "Apple's speech model for this language is not on this Mac. Download it in Settings › Voice, images & video.",
       category: "unavailable",
       settingsTarget: { section: "voice", setting: "transcription" },
     });

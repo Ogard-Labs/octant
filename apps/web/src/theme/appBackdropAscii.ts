@@ -15,6 +15,8 @@ import {
   columnShare,
   readContentColumns,
   readSidebarColumns,
+  stageOver,
+  watchScreenOver,
   type ContentColumn,
 } from "./appBackdropColumn";
 import type { AppBackgroundCharacterPattern } from "@octant/contracts/theme";
@@ -289,7 +291,7 @@ interface Surface {
   readonly layer: HTMLCanvasElement;
   readonly mask: HTMLCanvasElement;
   readonly maskImage: ImageData;
-  /** The content column's dimming per cell, which only the size changes. */
+  /** The content column's dimming per cell, worked out when the field is built. */
   readonly shares: Float32Array;
   ink: string;
 }
@@ -301,6 +303,7 @@ function createSurface(
   ink: string,
   contentColumn: ReadonlyArray<ContentColumn>,
   characters: ReadonlyArray<string>,
+  before: Surface | undefined,
 ): Surface | undefined {
   const columns = Math.max(1, Math.ceil(width / CELL_WIDTH));
   const rows = Math.max(1, Math.ceil(height / CELL_HEIGHT));
@@ -315,7 +318,13 @@ function createSurface(
   mask.height = rows;
   const maskContext = mask.getContext("2d");
   if (maskContext === null) return undefined;
-  const glyphs = new Uint8Array(columns * rows);
+  // Built again at the same size, only the calm has moved, so every character stays.
+  const glyphs =
+    before?.columns === columns && before.rows === rows
+      ? before.glyphs
+      : Uint8Array.from({ length: columns * rows }, () =>
+          Math.floor(Math.random() * characters.length),
+        );
   const shares = new Float32Array(columns * rows);
   const floor = columnFloor(isDarkPage(parseColor(ink) ?? [255, 255, 255]));
   // The column's text and cards run the field's full height, so every row is
@@ -323,7 +332,6 @@ function createSurface(
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
       const index = row * columns + column;
-      glyphs[index] = Math.floor(Math.random() * characters.length);
       shares[index] = columnShare((column + 0.5) * CELL_WIDTH, contentColumn, floor);
     }
   }
@@ -452,6 +460,7 @@ export function runAsciiField(
       readInk(),
       [...readContentColumns(canvas, rect.width), ...readSidebarColumns(canvas)],
       characters,
+      surface,
     );
     if (surface !== undefined) paintLayer(surface, surface.layer, surface.ink);
     fieldAlpha = new Float32Array(surface === undefined ? 0 : surface.columns * surface.rows);
@@ -733,7 +742,10 @@ export function runAsciiField(
   const resizeObserver =
     typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(resize);
   resizeObserver?.observe(canvas);
+  const stage = stageOver(canvas);
+  if (stage !== null) resizeObserver?.observe(stage);
   const stopPixelRatio = watchDisplayPixelRatio(resize);
+  const stopScreenOver = watchScreenOver(canvas, resize);
 
   // In Still mode no animation timer polls ink, so a light/dark theme switch
   // must redraw immediately rather than leaving characters in the old ink.
@@ -784,6 +796,7 @@ export function runAsciiField(
     resizeObserver?.disconnect();
     themeObserver?.disconnect();
     stopPixelRatio();
+    stopScreenOver();
     delete canvas.dataset["ready"];
   };
   return Object.assign(stop, { redraw });

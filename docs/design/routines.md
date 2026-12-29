@@ -168,7 +168,17 @@ host that could miss the handoff evidence.
   Resume never drops held input or resets the budget. An intentional pause of
   a watching source requires a new settled baseline on ordinary Resume rather
   than applying offline catch-up to paused-period changes; existing held or
-  unknown activity remains held. A review that loses its
+  unknown activity remains held. The same goes for a pause Octant makes itself,
+  and for a folder that could not be read, or held too much, at the pause or at
+  the first look after Resume (2026-12-28).
+  A paused routine says that it is paused and
+  offers Resume, whatever waits. Resume turns it on and keeps all of it: the
+  folder is looked at again, a change made in the pause joins the held batch,
+  and the page offers the review as for a routine that was never paused. Only
+  one whose journal records no input folder is refused, and it is sent to an
+  edit, which records the folder. The first look after a review goes on from
+  what the review read, so a file that arrives right after it still counts
+  (2026-12-28). A review that loses its
   response remains unconfirmed: refresh details and run history before another
   explicit decision; the client never resends it automatically. Input paths are
   delivered as bounded framed external data through the ordinary Work context
@@ -452,9 +462,15 @@ host that could miss the handoff evidence.
   re-arm; when the history is full, finish and review tasks and children,
   then clear it. A clear is refused while any run it holds, or the routine's
   current run, is active, and returns the input to arming, so it needs one
-  quiet check before an arrival counts again; a held batch stays held. Code completion is observed from the
+  quiet check before an arrival counts again; a held batch stays held, a
+  routine out of automatic starts stops for its review at that check, and the
+  review that an edit, another folder or another Project access asks for stays
+  due, also behind a full history (2026-12-28). Code completion is observed from the
   exact recorded operation, session, prompt, checkout and provider, never from
   the thread's latest unrelated turn. Pause, restart, quiet time and ordinary Save reset no budget.
+  Re-arm is this document's word. The computer, the phone and the host's own answers say
+  that a stopped automation is turned on again, and the button reads **Review and turn on
+  again** (2026-12-28).
   Explicit Review/Re-arm requires current source and Project authority from a
   local window or a device the host's own person paired,
   no active run, and the displayed definition version. It skips held events,
@@ -766,7 +782,7 @@ host that could miss the handoff evidence.
   turn whose level cannot be read also waits on the card, since the routine
   would store no level and follow whatever level its thread is raised to. The host
   setting **Confirm automations an agent repeats in its own thread**
-  (`agentInThreadRoutinesWaitForCard`, off by default, Settings › Limits)
+  (`agentInThreadRoutinesWaitForCard`, off by default, Settings › Orchestration)
   makes it wait on the card at every level for a person who wants one. A turn
   the host runs is still refused (`automation-recursion`). No hard line needs
   naming for the card, since outside Strict only the person's own setting
@@ -776,7 +792,7 @@ host that could miss the handoff evidence.
   (maintainer decision, 2026-11-12): it takes the same path a routine the
   person asked for takes and is created active, with approval-gated
   authority of its own, and shown in the thread by the receipt below. The
-  setting **Start agent-created routines active at Full access** is on by
+  setting **Start agent-created automations active at Full access** is on by
   default (maintainer decision, 2026-11-25); off, the routine is created
   paused in its first journaled event and runs only after the person enables
   it ([Octant's own limits become settings](approvals.md#approval-policies); built). Below Full
@@ -1200,7 +1216,7 @@ host that could miss the handoff evidence.
   days), transitions to `unavailable` if the watched thread cannot be checked,
   and holds finishes noticed past the lateness limit
   (`followUpLatenessLimitHours`, 24 hours default) as `missed` for the person to
-  choose **Run now** (`run-missed-finish-wait`) or **Cancel**
+  choose **Run now** (`run-missed-finish-wait`) or **Cancel wait**
   (`cancel-finish-wait`). What a `thread-finished` trigger waits for is fixed
   when it is armed: the computer's and the phone's editors show it without
   fields, and an edit to the rest of the routine sends it back unchanged.

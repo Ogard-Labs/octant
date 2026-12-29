@@ -3,7 +3,7 @@ import type { SettingsScope, SettingsSectionEntry } from "./registry";
 export interface SettingsPageScopeEntry {
   /** What the page's settings apply to, or what most of them do. */
   readonly scope: SettingsScope;
-  /** One line for under the title, naming what differs; a page of one place has none. */
+  /** One line for the page's foot, naming what differs; a page of one place has none. */
   readonly line?: string;
 }
 
@@ -27,10 +27,12 @@ const SAYS_ITSELF: ReadonlySet<string> = new Set([
 
 /**
  * Rows drawn only in some windows, or once something else is set up: a second
- * ready image or video profile, the desktop app, linked computers. The page
- * cannot name them, since most people would look for a row that is not there.
+ * ready image or video profile, the desktop app, linked computers, a worktree
+ * that cleanup removed. The page cannot name them, since most people would
+ * look for a row that is not there.
  */
 const NOT_ALWAYS_DRAWN: ReadonlySet<string> = new Set([
+  "cleaned-up-worktrees",
   "desktop-local-environment",
   "image-profile-full-access",
   "placement-enabled",
@@ -77,7 +79,7 @@ function namesOf(rows: SettingsSectionEntry["settings"]): ReadonlyArray<string> 
 /**
  * What a page's settings apply to, read from its rows: with several
  * computers, a choice belongs either to this app or to the computer. The page
- * says it once, under its title, and only where its rows differ.
+ * says it once, at its foot, and only where its rows differ.
  */
 export function settingsPageScope(section: SettingsSectionEntry): SettingsPageScopeEntry {
   const rows = (scope: keyof typeof WHERE) =>

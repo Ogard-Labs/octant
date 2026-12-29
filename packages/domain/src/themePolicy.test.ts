@@ -472,11 +472,12 @@ describe("application background policy", () => {
       appBackground: { ...waving.appBackground, effect: "ascii" as const, effectCell: 3 },
     };
     expect(resolveAppBackground(ascii).backgroundAnimated).toBe(false);
-    expect(resolveAppBackground(ascii).effect).toEqual({ kind: "ascii", cell: 10, levels: 8 });
+    expect(resolveAppBackground(ascii).effect).toEqual({ kind: "ascii", cell: 14, levels: 8 });
+    // The pixel field has no characters, so it keeps the size its cells were given.
     expect(
       resolveAppBackground({ ...ascii, appBackground: { ...ascii.appBackground, kind: "pixels" } })
-        .effect.kind,
-    ).toBe("dither");
+        .effect,
+    ).toEqual({ kind: "dither", cell: 3, levels: 8 });
   });
 
   it("holds the character field still when a person chose Still", () => {

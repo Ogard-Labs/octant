@@ -126,14 +126,19 @@ export interface ProviderOwnMemorySettingProps {
 export function ProviderOwnMemorySetting(props: ProviderOwnMemorySettingProps) {
   const name = keyProviderLabel(props.instance.driverKind);
   const settingId = `provider-${props.instance.id}-own-memory`;
+  const claude = props.instance.driverKind === "claude";
   return (
     <SettingRow
-      description={`${name} keeps and uses its own memory in threads with folder access on this account.`}
+      description={
+        claude
+          ? `Lets ${name} keep its own memory in this account’s threads with folder access.`
+          : `Lets ${name} keep its own memory from this account’s threads and text conversations.`
+      }
       more={
         <>
           On by default. {name} decides what it remembers and carries it across Projects; Octant
           does not show, journal, or clear it.{" "}
-          {props.instance.driverKind === "claude"
+          {claude
             ? "In text conversations or with Plan access, it can read its memory but cannot change it."
             : "Under Strict, memory stays off in text conversations and with Plan access because it writes in the background."}{" "}
           Octant’s Project memory and its memory of you work with this off. This switch does not

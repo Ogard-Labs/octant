@@ -126,6 +126,53 @@ describe("designating a planner thread", () => {
       decideCodePlannerUndesignation({ project: codeProject, currentDesignation: undefined }),
     ).toMatchObject({ status: "refused", reason: "no-planner-designated" });
   });
+
+  // The Project page shows a refusal as it stands, beside Use this thread and
+  // Stop using it, where a person never met the word designate.
+  it("says every refusal without the word designate", () => {
+    const designate = (input: Partial<Parameters<typeof decideCodePlannerDesignation>[0]>) =>
+      decideCodePlannerDesignation({
+        project: codeProject,
+        thread,
+        currentDesignation: undefined,
+        ...input,
+      });
+    const facts = { startedByCoordinator: false, threadIsCoordinator: false, otherCoordinators: 4 };
+    const refusals = [
+      designate({ project: undefined }),
+      designate({ project: { ...codeProject, type: "work" } }),
+      designate({ project: { ...codeProject, lifecycle: "archived" } }),
+      designate({ thread: undefined }),
+      designate({ thread: { ...thread, projectId: otherProjectId } }),
+      designate({ thread: { ...thread, lifecycle: "archived" } }),
+      designate({ currentDesignation: designated }),
+      designate({ coordinatorFacts: { ...facts, startedByCoordinator: true } }),
+      designate({ coordinatorFacts: facts }),
+      decideCodePlannerUndesignation({ project: codeProject, currentDesignation: undefined }),
+      decideCodePlannerBoardAccess({ thread, designation: undefined }),
+      decideCodePlannerBoardAccess({
+        thread: { ...thread, id: otherThreadId },
+        designation: designated,
+      }),
+    ];
+    for (const refused of refusals) {
+      expect(refused).toMatchObject({
+        status: "refused",
+        message: expect.not.stringMatching(/designat/i),
+      });
+    }
+    expect(designate({ currentDesignation: designated })).toMatchObject({
+      message: "This Project already has a thread that surveys its board. Stop using it first.",
+    });
+    expect(designate({ coordinatorFacts: facts })).toMatchObject({
+      message:
+        "A Project may have at most 4 coordinators, the number set in Settings. The thread that surveys the board counts as one.",
+    });
+    expect(designate({ coordinatorFacts: { ...facts, coordinatorLimit: 1 } })).toMatchObject({
+      message:
+        "A Project may have at most 1 coordinator, the number set in Settings. The thread that surveys the board counts as one.",
+    });
+  });
 });
 
 describe("reading the board as the planner", () => {

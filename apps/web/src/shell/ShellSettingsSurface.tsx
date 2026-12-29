@@ -144,6 +144,8 @@ export interface ShellSettingsSurfaceProps {
   readonly hostFederationTransports?: HostFederationTransports;
   readonly hostBridge?: OctantHostBridge;
   readonly githubClient: GithubClient;
+  readonly githubIssuesReadAvailable?: boolean;
+  readonly linearIssuesRead?: boolean;
   readonly gitlabClient?: GitlabClient;
   readonly integrationClient?: IntegrationClient;
   readonly linearProjects?: ReadonlyArray<ProjectSummary>;

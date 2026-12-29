@@ -4175,12 +4175,17 @@ function LaunchedShell(
     machineChanges.navigation[THREAD_ROUTE.folder] +
     machineChanges.navigation[THREAD_ROUTE.checkout] +
     machineChanges.toolApprovals;
+  // The threads on the Zen desk are in the window's reach while the desk is in
+  // front. Closing it is drawn before the host has taken it, so a read sent
+  // then can still list them: the list is read once more when it has.
+  const deskThreadsKey = zen.active ? [...zenPinnedThreadIds(zen.space)].sort().join("\0") : "";
   const decisionRead = usePendingRequestRead(
     pendingRequestClient,
     {
       feedRevision: decisionRevision,
       settings: pendingRequestSettingsKey,
       workspace: pendingRequestWorkspaceKey,
+      desk: `${zen.takenByHost}\0${deskThreadsKey}`,
     },
     "window",
   );
@@ -5722,7 +5727,8 @@ function LaunchedShell(
     windowCapability: props.projectWindowCapability,
   });
   // The surfaces a Zen card may open. Each card builds its own controller from
-  // its own source context; these are only the connections it does that over.
+  // its own source context; these are only the connections it does that over,
+  // and those a thread's requests are answered over.
   const zenLiveThreadClients = useMemo<ZenLiveThreadClients>(
     () => ({
       folderlessThreadClient,
@@ -5738,6 +5744,14 @@ function LaunchedShell(
       workRequestClient,
       folderThreadClient,
       folderTurnClient,
+      agentRunClient,
+      automationClient: launchedClients.automationClient,
+      browserAutomationClient,
+      extensionClient,
+      ...(imageGenerationProfiles === undefined ? {} : { imageGenerationProfiles }),
+      memoryProposalClient: projectController.client,
+      nativeHarnessClient: launchedClients.nativeHarnessClient,
+      serviceOfferClient: launchedClients.serviceOfferClient,
     }),
     [
       folderlessThreadClient,
@@ -5751,6 +5765,12 @@ function LaunchedShell(
       workRequestClient,
       folderThreadClient,
       folderTurnClient,
+      agentRunClient,
+      launchedClients,
+      browserAutomationClient,
+      extensionClient,
+      imageGenerationProfiles,
+      projectController.client,
     ],
   );
 
@@ -12973,6 +12993,8 @@ function LaunchedShell(
           controller={controller}
           discoveryController={discoveryController}
           githubClient={githubClient}
+          githubIssuesReadAvailable={githubIssuesReadAvailable}
+          linearIssuesRead={linearIssuesRead}
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           {...(hostFederationLifecycle === undefined ? {} : { hostFederationLifecycle })}
           {...(hostFederationTransports === undefined ? {} : { hostFederationTransports })}
@@ -13018,8 +13040,10 @@ function LaunchedShell(
       onOpenThread={openCommandThread}
       serverUrl={props.launch.serverUrl}
       theme={themeController.draft}
+      waitingThreadAsks={navigationModel.needsPersonByThreadId}
       windowCapability={props.projectWindowCapability}
       workspace={controller.workspace}
+      {...(sidebarPendingRequests === undefined ? {} : { windowRequests: sidebarPendingRequests })}
       zen={zen}
       zenLiveThreadClients={zenLiveThreadClients}
       {...(zenWorkProviderTerminal === undefined
@@ -13667,6 +13691,11 @@ function LaunchedShell(
             firstRunStatus={controller.settings?.firstRunOnboarding}
             tourBlocked={controller.settingsOpen}
             tourOfferBlocked={inboxCount > 0}
+            onLeaveSettingsForTour={() => {
+              // The tour shows the workspace, so Zen or Usage under Settings does not come back.
+              settingsReturn.current = undefined;
+              controller.closeSettings();
+            }}
             mode={projectCreateMode ?? controller.workspace.activeMode}
             onCloseCreate={() => {
               setCreateOpen(false);

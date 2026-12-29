@@ -15,6 +15,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { closeGuidedTour, markGuidedTourSeen } from "./guidedTourState";
 import {
   ANSWER_SURFACES,
+  overlaps,
   placeTourCard,
   resolveSteps,
   surfaceShowing,
@@ -64,9 +65,15 @@ const TEXT_TO_LEAVE_READABLE = [
   NOTICE,
 ];
 
-function textToLeaveReadable(target: HTMLElement): ReadonlyArray<TourPlacementRect> {
+/** Every card that waits for the person's answer; the tour's card never covers one. */
+const ASK = "[data-ask-kind]";
+
+function rectsOf(
+  selectors: ReadonlyArray<string>,
+  target: HTMLElement,
+): ReadonlyArray<TourPlacementRect> {
   const rects: TourPlacementRect[] = [];
-  for (const selector of TEXT_TO_LEAVE_READABLE) {
+  for (const selector of selectors) {
     for (const element of document.querySelectorAll<HTMLElement>(selector)) {
       if (element === target || element.contains(target)) continue;
       const rect = element.getBoundingClientRect();
@@ -78,9 +85,9 @@ function textToLeaveReadable(target: HTMLElement): ReadonlyArray<TourPlacementRe
   return rects;
 }
 
-/** Where the notices stand now, so the card is placed again when one comes or goes. */
-function noticesShown(): string {
-  return [...document.querySelectorAll<HTMLElement>(NOTICE)]
+/** Where the notices and asks stand now, so the card is placed again when one comes, grows or goes. */
+function interruptionsShown(): string {
+  return [...document.querySelectorAll<HTMLElement>(`${NOTICE}, ${ASK}`)]
     .map((element) => {
       const { top, width, height } = element.getBoundingClientRect();
       return `${String(top)},${String(width)},${String(height)}`;
@@ -96,7 +103,7 @@ export function GuidedTourSurface() {
   const [steps, setSteps] = useState(resolveSteps);
   const [from, setFrom] = useState(0);
   const [rect, setRect] = useState<DOMRect>();
-  const [notices, setNotices] = useState("");
+  const [interruptions, setInterruptions] = useState("");
   const [placement, setPlacement] = useState<{ left: number; top: number }>();
 
   const active = steps.find((entry) => entry.order >= from) ?? steps[steps.length - 1];
@@ -128,7 +135,7 @@ export function GuidedTourSurface() {
       frame = 0;
       const resolved = resolveSteps();
       setSteps((current) => (sameSteps(current, resolved) ? current : resolved));
-      setNotices(noticesShown());
+      setInterruptions(interruptionsShown());
       const current =
         resolved.find((entry) => entry.order >= from) ?? resolved[resolved.length - 1];
       const measured = current?.element.getBoundingClientRect();
@@ -193,18 +200,30 @@ export function GuidedTourSurface() {
   useLayoutEffect(() => {
     const element = card.current;
     if (element === null || active === undefined || rect === undefined) return;
-    const spot = placeTourCard(
-      rect,
-      { width: element.offsetWidth, height: element.offsetHeight },
-      { width: window.innerWidth, height: window.innerHeight },
-      active.step.sides,
-      active.step.align,
-      textToLeaveReadable(active.element),
-    );
+    const asks = rectsOf([ASK], active.element);
+    const place = () => {
+      const size = { width: element.offsetWidth, height: element.offsetHeight };
+      const at = placeTourCard(
+        rect,
+        size,
+        { width: window.innerWidth, height: window.innerHeight },
+        active.step.sides,
+        active.step.align,
+        rectsOf(TEXT_TO_LEAVE_READABLE, active.element),
+        asks,
+      );
+      return { at, clear: asks.every((ask) => !overlaps({ ...at, ...size }, ask)) };
+    };
+    // A low window with a tall request has no room for both, so the card gives
+    // up its picture there and keeps its words.
+    element.removeAttribute("data-without-picture");
+    const whole = place();
+    if (!whole.clear) element.setAttribute("data-without-picture", "");
+    const spot = whole.clear ? whole.at : place().at;
     setPlacement((before) =>
       before !== undefined && before.left === spot.left && before.top === spot.top ? before : spot,
     );
-  }, [active, rect, notices]);
+  }, [active, rect, interruptions]);
 
   // Escape closes and the arrows move, wherever focus is, unless a surface the
   // person opened beside the tour (a menu) or a field owns the key.

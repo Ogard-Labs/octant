@@ -2,6 +2,7 @@ import { columnLettersToIndex } from "@octant/domain";
 import { memo } from "react";
 import { useFileDisplay } from "../privacy/displayMask";
 import { SheetRangeGrid } from "../preview/WorkbookViewer";
+import { scrollFadeInlineRef } from "../ui/scrollFade";
 
 // The Sheets adapter pads blank cells and refuses embedded tabs and line breaks.
 // A missing separator can shift every later address. Never guess at the shape.
@@ -28,6 +29,8 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
   readonly anchor: string;
   /** What the range is on this page, such as the current version beside an edit. */
   readonly title: string;
+  /** What the table is for: whether, and where, the range can be edited. */
+  readonly reading: string;
   readonly text: string;
 }) {
   const display = useFileDisplay();
@@ -40,7 +43,8 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
           The range may be incomplete. Showing the available text without cell addresses.
         </p>
         <pre
-          className="cloud-document-text document-text-well"
+          className="cloud-document-text cloud-document-cells document-text-well scroll-fade scroll-fade--inline"
+          ref={scrollFadeInlineRef}
           role="region"
           aria-label="Available range text"
           tabIndex={0}
@@ -52,7 +56,9 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
   }
   return (
     <>
-      <h3 className="oct-meta">{props.title} · Read only. Formulas are not calculated.</h3>
+      <h3 className="oct-meta">
+        {props.title} · {props.reading} Formulas are not calculated.
+      </h3>
       <SheetRangeGrid key={props.anchor} name={props.anchor} {...range} />
     </>
   );

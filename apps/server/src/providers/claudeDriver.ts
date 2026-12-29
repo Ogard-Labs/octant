@@ -4431,13 +4431,13 @@ function makeConnection(
       if (observed.readiness === "unauthenticated") {
         throw failure(
           "unauthenticated",
-          "Claude is not signed in. Open Settings, then Providers, sign in to this account and try again.",
+          "Claude is not signed in. Open Settings › Providers & Models, sign in to this account and try again.",
         );
       }
       if (observed.readiness !== "ready") {
         throw failure(
           "unavailable",
-          "Octant could not check this Claude account. Open Settings, then Providers, check the account and try again.",
+          "Octant could not check this Claude account. Open Settings › Providers & Models, check the account and try again.",
         );
       }
       const selectedModel = observed.models.find((model) => model.id === input.modelId);
@@ -4690,7 +4690,7 @@ function makeConnection(
             throw failure(
               "unauthenticated",
               confined
-                ? "Claude could not read this account's sign-in inside the Plan sandbox. Sign in with the account's command in Settings › Providers, then try again."
+                ? "Claude could not read this account's sign-in inside the Plan sandbox. Sign in with the account's command in Settings › Providers & Models, then try again."
                 : "Claude authentication is required.",
             );
           }

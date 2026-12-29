@@ -29,6 +29,36 @@ function versionedClient() {
   return { client, seen };
 }
 
+/** A host that refuses some themes as invalid, and saves and lists every other one. */
+function refusingClient(
+  refuses: (settings: ThemeSettings) => boolean,
+  saved: ThemeSettings = DEFAULT_THEME_SETTINGS,
+) {
+  const sent: Array<ThemeSettings> = [];
+  let version = 1;
+  const client = {
+    bootstrap: async () => ({ settings: saved, version }),
+    execute: async (command: { settings: ThemeSettings }) => {
+      sent.push(command.settings);
+      if (refuses(command.settings))
+        throw new ThemeClientFailure({ category: "invalid", message: "Theme command is invalid." });
+      version += 1;
+      return { settings: command.settings, version };
+    },
+  } as unknown as ThemeClient;
+  return { client, sent };
+}
+
+/** Flowing as a person left it, and with what the ground before it was left with. */
+const flowing: ThemeSettings["appBackground"] = {
+  ...DEFAULT_THEME_SETTINGS.appBackground,
+  kind: "flowing",
+};
+const flowingAfterPixels: ThemeSettings["appBackground"] = {
+  ...flowing,
+  remembered: { pixels: { print: { effectCell: 6, effectTones: 5, motion: "wave" } } },
+};
+
 function mount(client: ThemeClient) {
   return renderHook(() =>
     useThemeController({ client, serverUrl: "http://127.0.0.1:0", windowCapability: "test" }),
@@ -187,6 +217,74 @@ describe("useThemeController", () => {
 
     await waitFor(() => expect(view.result.current.draft?.mode).toBe("system"));
     expect(view.result.current.error).toBe("Appearance changed elsewhere.");
+  });
+
+  it("saves a background on an older host, which refuses what the grounds before it were left with", async () => {
+    const remembers = (settings: ThemeSettings) => settings.appBackground.remembered !== undefined;
+    const { client, sent } = refusingClient(remembers);
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+
+    await act(async () => {
+      expect(await view.result.current.applyPatch({ appBackground: flowingAfterPixels })).toBe(
+        true,
+      );
+    });
+    expect(view.result.current.settings?.appBackground).toEqual(flowing);
+    expect(view.result.current.draft).toEqual(view.result.current.settings);
+    expect(view.result.current.error).toBeUndefined();
+    expect(view.result.current.status).toBe("ready");
+
+    // The host is known now: the next one goes out once, without the field.
+    await act(async () => {
+      const next = { mode: "dark", appBackground: flowingAfterPixels } as const;
+      expect(await view.result.current.applyPatch(next)).toBe(true);
+    });
+    expect(sent.map(remembers)).toEqual([true, false, false]);
+    expect(view.result.current.settings).toMatchObject({ mode: "dark", appBackground: flowing });
+  });
+
+  it("puts a choice back that is refused without that too, so the next one is saved", async () => {
+    const saved = { ...DEFAULT_THEME_SETTINGS, appBackground: flowingAfterPixels };
+    const { client, sent } = refusingClient(({ density }) => density === "compact", saved);
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+
+    await act(async () => {
+      expect(await view.result.current.applyPatch({ density: "compact" })).toBe(false);
+    });
+    expect(sent).toHaveLength(2);
+    expect(view.result.current.draft).toEqual(saved);
+    expect(view.result.current.error).toBe("Theme command is invalid.");
+
+    await act(async () => {
+      expect(await view.result.current.applyPatch({ mode: "dark" })).toBe(true);
+    });
+    // This host reads the field, so one refusal does not cost the person theirs.
+    expect(view.result.current.settings).toEqual({ ...saved, mode: "dark" });
+    expect(sent).toHaveLength(3);
+  });
+
+  it("asks once, and keeps the choice on the page, when the host cannot be reached", async () => {
+    let asked = 0;
+    const client = {
+      bootstrap: async () => ({ settings: DEFAULT_THEME_SETTINGS, version: 1 }),
+      execute: async () => {
+        asked += 1;
+        throw new ThemeClientFailure({ category: "unavailable", message: "Not reachable." });
+      },
+    } as unknown as ThemeClient;
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+
+    await act(async () => {
+      expect(await view.result.current.applyPatch({ appBackground: flowingAfterPixels })).toBe(
+        false,
+      );
+    });
+    expect(asked).toBe(1);
+    expect(view.result.current.draft?.appBackground).toEqual(flowingAfterPixels);
+    expect(view.result.current.error).toBe("Not reachable.");
   });
 
   it("saves the value pressed, not the draft as it stood before the press", async () => {

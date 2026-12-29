@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import { ThreadSnoozeHost, ThreadSnoozeProvider } from "./ThreadSnooze";
 import { sidebarThreadsWithWorkers } from "../checkout/coordinatorWorkerListing";
@@ -6,6 +8,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { decodeProjectId, type ThreadBoardPullRequestSummaries } from "@octant/contracts";
 import {
+  DEFAULT_SIDEBAR_ROW_LAYOUTS,
   DEFAULT_SIDEBAR_ROW_PROPERTIES,
   type SidebarRowPropertyVisibility,
 } from "@octant/contracts/shell";
@@ -18,7 +21,10 @@ import {
 import { notePointer } from "./pointerRest";
 import { ServerCodeProjectsContext } from "./serverProjectEntries";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
-import { SidebarRowPropertiesContext } from "../shell/sidebarRowProperties";
+import {
+  SidebarRowLayoutContext,
+  SidebarRowPropertiesContext,
+} from "../shell/sidebarRowProperties";
 import { threadRest } from "../shell/shellModeRouting";
 import {
   SidebarThreadDragContext,
@@ -2461,6 +2467,37 @@ describe("completing and snoozing from a thread row", () => {
     expect(screen.queryByRole("button", { name: "Settle thread" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Un-settle thread" }));
     expect(onReopenThread).toHaveBeenCalledWith("thread-one");
+  });
+
+  // Nothing hovers under a finger, so there the row's actions always show, and
+  // "Settle" stood over every row's state and time.
+  it("leaves only the overflow menu at a row's end in a narrow window and under a finger", ({
+    onTestFinished,
+  }) => {
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/shell.css"), "utf8");
+    const narrow = "@media (pointer: coarse), (max-width: 560px) {";
+    expect(styles).toContain(narrow);
+    const sheet = document.createElement("style");
+    // The test DOM has no width and no pointer to match, so the block holds as it stands.
+    sheet.textContent = styles.replaceAll(narrow, "@media all {");
+    document.head.append(sheet);
+    onTestFinished(() => sheet.remove());
+    render(
+      <SidebarRowLayoutContext.Provider value={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}>
+        <ProjectThreadRows
+          actions={{ onCompleteThread: vi.fn(), onPinThread: vi.fn() }}
+          onSelectThread={vi.fn()}
+          threads={[thread]}
+        />
+      </SidebarRowLayoutContext.Provider>,
+    );
+    // The list's row opens on a quiet line, so its "Settle" has its word.
+    expect(screen.getByLabelText("Settle thread")).toHaveAttribute("data-worded");
+    const actions = screen.getByRole("button", { name: "Thread actions" }).parentElement;
+    const shown = [...(actions?.querySelectorAll("button") ?? [])].filter(
+      (button) => getComputedStyle(button).display !== "none",
+    );
+    expect(shown.map((button) => button.getAttribute("aria-label"))).toEqual(["Thread actions"]);
   });
 
   it("returns to the same thread's snooze choices without losing a custom time or submitting it", async () => {

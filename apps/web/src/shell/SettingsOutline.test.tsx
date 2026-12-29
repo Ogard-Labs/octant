@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SettingsOutlineEntry } from "../settings/primitives";
 import { SettingsOutline } from "./SettingsOutline";
 
@@ -41,5 +41,62 @@ describe("SettingsOutline", () => {
   it("draws no links on a tall page with fewer than four sections", () => {
     page({ sections: 3, page: 1800, window: 900 });
     expect(screen.queryByRole("navigation", { name: "On this page" })).not.toBeInTheDocument();
+  });
+
+  describe("the section it marks", () => {
+    /** A 900px window over a 1200px page, whose last three sections can never reach the top. */
+    function scrollingPage() {
+      vi.stubGlobal("requestAnimationFrame", undefined);
+      const root = document.createElement("main");
+      Object.defineProperty(root, "scrollHeight", { value: 1200 });
+      Object.defineProperty(root, "clientHeight", { value: 900 });
+      const entries = [100, 350, 600, 800, 1000].map((top, index) => {
+        const element = document.createElement("section");
+        const box = () => ({ top: top - root.scrollTop }) as DOMRect;
+        element.getBoundingClientRect = box;
+        element.getClientRects = () => [box()] as unknown as DOMRectList;
+        element.scrollIntoView = () => {
+          root.scrollTop = Math.min(top, 300);
+        };
+        return {
+          id: `section-${String(index + 1)}`,
+          title: `Section ${String(index + 1)}`,
+          element,
+        };
+      });
+      render(<SettingsOutline entries={entries} scrollRoot={{ current: root }} />);
+      return {
+        scrollTo(position: number) {
+          root.scrollTop = position;
+          fireEvent.scroll(root);
+        },
+        scrolled: () => fireEvent.scroll(root),
+        marked: () =>
+          screen.getAllByRole("link", { current: "location" }).map((a) => a.textContent),
+      };
+    }
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("reaches every section by the bottom of the page, the last one there", () => {
+      const settings = scrollingPage();
+      expect(settings.marked()).toEqual(["Section 1"]);
+      const seen = new Set<string | null>();
+      for (let position = 0; position <= 300; position += 5) {
+        settings.scrollTo(position);
+        for (const title of settings.marked()) seen.add(title);
+      }
+      expect([...seen]).toEqual(["Section 1", "Section 2", "Section 3", "Section 4", "Section 5"]);
+      expect(settings.marked()).toEqual(["Section 5"]);
+    });
+
+    it("marks the section a link led to until the page is scrolled on", () => {
+      const settings = scrollingPage();
+      fireEvent.click(screen.getByRole("link", { name: "Section 3" }));
+      settings.scrolled();
+      expect(settings.marked()).toEqual(["Section 3"]);
+      settings.scrollTo(100);
+      expect(settings.marked()).toEqual(["Section 1"]);
+    });
   });
 });

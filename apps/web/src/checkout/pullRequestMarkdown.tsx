@@ -1,3 +1,4 @@
+import { MARKDOWN_TARGET } from "@octant/domain/markdown-words";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Markdown } from "../markdown/Markdown";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
@@ -476,6 +477,8 @@ export function detectReviewFindingCallout(body: string): ReviewFindingCallout |
   return undefined;
 }
 
+const MARKDOWN_LINK = new RegExp(String.raw`!?\[([^\]]*)\]${MARKDOWN_TARGET}`, "g");
+
 /** First non-empty plain-text line of a markdown body, for collapsed comment previews. */
 export function firstPlainLine(body: string): string {
   const cleaned = cleanPullRequestMarkdownProse(body);
@@ -484,7 +487,7 @@ export function firstPlainLine(body: string): string {
       .replace(/^#+\s*/, "")
       .replace(/^[-*+>\s]+/, "")
       .replace(/[*_`~]/g, "")
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(MARKDOWN_LINK, "$1")
       .replace(/<[^>]+>/g, " ")
       .replace(/\s+/g, " ")
       .trim();

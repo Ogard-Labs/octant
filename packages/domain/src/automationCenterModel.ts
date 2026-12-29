@@ -272,13 +272,16 @@ const authorityCapabilityKeys = [
   "subagents",
 ] as const;
 
+/**
+ * The level and what the runs may use. How long an approval lasts is left out:
+ * the run's own thread, the computer's setting and the provider decide it, and
+ * the receipt's `permissionPersistence` knows none of them.
+ */
 export function automationAuthoritySummary(profile: AutomationAuthorityProfileReceipt): string {
   const effective = profile.effective;
   const capabilities = authorityCapabilityKeys.filter((key) => effective[key]);
   const capabilityText = capabilities.length === 0 ? "no capabilities" : capabilities.join(", ");
-  const persistence =
-    effective.permissionPersistence === "current-session" ? "this session only" : "Project default";
-  return `${accessLevelReceiptName(effective.executionPolicy)} · ${capabilityText} · ${persistence}`;
+  return `${accessLevelReceiptName(effective.executionPolicy)} · ${capabilityText}`;
 }
 
 // ── Ordinary-thread navigation targets ──────────────────────────────────────

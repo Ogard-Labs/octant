@@ -33,3 +33,18 @@ export function helperModelRolesSetUp(
     (slot) => !MODEL_ROLES_NOT_FOR_HELPERS.includes(slot.id) && slot.candidates.length > 0,
   );
 }
+
+/**
+ * Whether Builder holds a model in Settings. Every empty worker role falls
+ * back to Builder, so without one the host picks no worker's model from the
+ * roles and starts no automatic worker review. It answers for Settings' roles
+ * as `workerRolesConfigured` does for the lists in force, apart from it since
+ * the window asks at start-up.
+ */
+export function builderRoleSetUp(
+  configuration: Pick<NativeHarnessRoutingConfiguration, "slots">,
+): boolean {
+  return configuration.slots.some(
+    (slot) => slot.id === NATIVE_HARNESS_BUILT_IN_SLOTS.default && slot.candidates.length > 0,
+  );
+}

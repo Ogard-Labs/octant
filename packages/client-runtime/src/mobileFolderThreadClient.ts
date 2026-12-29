@@ -1172,7 +1172,7 @@ export async function designateMobileWorkCoordinator(
       contentType: "application/json",
     }),
     decodeHostAnswer(WorkCoordinatorCommandOutcomeSchema),
-    "Could not update the coordinator on the host.",
+    "Could not update the coordinator on the computer.",
   );
 }
 

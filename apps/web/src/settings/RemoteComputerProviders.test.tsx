@@ -402,7 +402,9 @@ describe("SettingsView provider computer switching", () => {
       expect(screen.getByRole("option", { name: "Computer 1 (connecting)" })).toBeVisible();
       await user.click(screen.getByRole("option", { name: "Computer 2 (offline)" }));
       expect(await screen.findByText("Computer 2 is offline")).toBeVisible();
-      expect(screen.getByText("Providers and model endpoints on Computer 2.")).toBeVisible();
+      expect(
+        screen.getByText("The AI services on Computer 2, and the models each offers."),
+      ).toBeVisible();
       expect(screen.getByText("Viewing and changing providers on Computer 2.")).toBeVisible();
       const renamed = { ...second, displayName: "Hazel" };
       view.rerender(pane(true, [renamed, first]));
@@ -411,7 +413,9 @@ describe("SettingsView provider computer switching", () => {
       await user.click(screen.getByRole("button", { name: "Reconnect" }));
       expect(reconnect).toHaveBeenCalledTimes(1);
       view.rerender(pane(false, [renamed, first]));
-      expect(screen.getByText("Providers and model endpoints on Hazel.")).toBeVisible();
+      expect(
+        screen.getByText("The AI services on Hazel, and the models each offers."),
+      ).toBeVisible();
       expect(screen.getByText("Hazel is offline")).toBeVisible();
     } finally {
       bridge.disconnect();

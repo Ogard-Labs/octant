@@ -719,9 +719,9 @@ export function codeProjectAgentsMayComment(
 }
 
 /**
- * Whether a Code agent below Full access updates its thread's linked issues
- * with no card. Absence reads as on, for the same reason as the comment
- * switch; only a stored `false` turns it off.
+ * Whether an agent below Full access creates and updates issues with no
+ * card, linked to its thread or not. Absence reads as on, for the same reason
+ * as the comment switch; only a stored `false` turns it off.
  */
 export function codeProjectAgentsMayUpdateIssues(
   project:
@@ -766,10 +766,10 @@ export function changeCodeProjectAgentPullRequestComments(
 }
 
 /**
- * Change either of a checkout Project's two linked-issue choices: whether the host
- * keeps the issues linked to its threads current, and whether agents below
- * Full access update those issues without asking. Absence reads as off for
- * the first and on for the second (see {@link codeProjectAgentsMayUpdateIssues}).
+ * Change either of a checkout Project's two issue choices: whether the host keeps
+ * the issues linked to its threads current, and whether agents below Full
+ * access create and update issues without asking. Absence reads as off for the
+ * first and on for the second (see {@link codeProjectAgentsMayUpdateIssues}).
  * Rejects a non-Code Project, a command naming neither, and a no-op change.
  */
 export function changeCodeProjectIssueUpdates(
@@ -781,7 +781,7 @@ export function changeCodeProjectIssueUpdates(
   updatedAt: UtcTimestamp,
 ): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
-    reject("binding-not-allowed", "This Project does not support linked issues");
+    reject("binding-not-allowed", "This Project has no issue settings");
   }
   const keep = change.keepLinkedIssuesCurrent ?? project.keepLinkedIssuesCurrent ?? false;
   const agents = change.agentsMayUpdateIssues ?? project.agentsMayUpdateIssues ?? true;
@@ -789,7 +789,7 @@ export function changeCodeProjectIssueUpdates(
     keep === (project.keepLinkedIssuesCurrent ?? false) &&
     agents === (project.agentsMayUpdateIssues ?? true)
   ) {
-    reject("invalid-lifecycle", "Project linked-issue settings are already selected");
+    reject("invalid-lifecycle", "Project issue settings are already selected");
   }
   return {
     ...project,

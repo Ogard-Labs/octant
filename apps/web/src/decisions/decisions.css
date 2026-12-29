@@ -241,8 +241,16 @@
 }
 
 .decision-clear,
-.decision-source {
+.decision-end {
   margin-inline-start: auto;
+}
+
+/* What is done with the card itself stands at the foot's end and takes a second
+   line together, so its menu is never left there alone. */
+.decision-end {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 /* Keep the keyboard order across each row, including when a label wraps. */
@@ -253,24 +261,14 @@
   }
 }
 
-/* Keep the primary action and summary named even in a narrow thread panel. */
+/* Every action keeps its word in a narrow panel. The icons beside the words are
+   what gives way, and a foot that is still too long takes a second line. */
 @container inbox-cards (max-width: 560px) {
-  .decisions-view__card .decision-tool {
-    min-width: 28px;
+  .decisions-view__card :is(.decision-tool, .decision-snooze, .decision-discard) {
     padding-inline: var(--oct-space-1);
   }
 
-  .decisions-view__card .decision-tool > span {
-    display: none;
-  }
-}
-
-@container inbox-cards (max-width: 390px) {
-  .decisions-view__card :is(.decision-snooze, .decision-discard) {
-    padding-inline: var(--oct-space-1);
-  }
-
-  .decisions-view__card :is(.decision-snooze, .decision-discard) > svg {
+  .decisions-view__card :is(.decision-tool, .decision-snooze, .decision-discard) > svg {
     display: none;
   }
 }

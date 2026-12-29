@@ -285,7 +285,7 @@ describe("ThreadDialogueService", () => {
       isError: true,
       result: {
         status: "failed",
-        message: "This turn reached its limit of 3 thread messages, set in Settings.",
+        message: "This turn reached its limit of 3 questions to other threads, set in Settings.",
       },
     });
 
@@ -318,7 +318,7 @@ describe("ThreadDialogueService", () => {
       isError: true,
       result: {
         status: "failed",
-        message: "This turn reached its limit of 5 thread messages, set in Settings.",
+        message: "This turn reached its limit of 5 questions to other threads, set in Settings.",
       },
     });
   });
