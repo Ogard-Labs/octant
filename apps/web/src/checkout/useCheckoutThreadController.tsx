@@ -3058,7 +3058,6 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         readonly stopId?: string;
         readonly waitingSince?: string;
         readonly waitingForCoordinator?: true;
-        readonly coordinatorProgress?: CoordinatorProgressLine;
         readonly runningTerminalCount?: number;
         readonly runningSubagentCount?: number;
         readonly coordinatorProgress?: CoordinatorProgressLine;

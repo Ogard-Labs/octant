@@ -1871,7 +1871,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       const recorded = opKey === undefined ? undefined : props.controller.turnActivity.get(opKey);
       const hasFailure =
         turnAssistant?.status === "failed" ||
-        turnAssistant?.error !== undefined ||
         (recorded?.rows.some((r) => r.kind === "tool" && r.state === "failed") ?? false);
       const hasPendingRequest =
         turnAssistant?.status === "waiting" ||
@@ -1882,7 +1881,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       const hasDeliverable =
         (canvasPlacement.byRow.get(m.id)?.length ?? 0) > 0 ||
         (canvasPlacement.beforeReply.get(m.id)?.length ?? 0) > 0 ||
-        (recorded?.rows.some((r) => r.kind === "published" || r.kind === "routine") ?? false) ||
+        (recorded?.rows.some(
+          (r) => r.kind === "tool" && (r.published !== undefined || r.routine !== undefined),
+        ) ??
+          false) ||
         (workerGroups?.afterRow(m.id) !== null && workerGroups?.afterRow(m.id) !== undefined);
       return classifyCoordinatorTurnVisibility({
         level: replyDetailLevel,
@@ -3036,10 +3038,15 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     entry.kind === "item" && opensCheckoutTurn(entry.item)
                   }
                   outlinePreview={(
-                    entry: CoordinatorTranscriptEntry<CheckoutConversationMessage>,
-                  ) =>
-                    entry.kind === "item" ? outlinePreview(entry.item) : { label: entry.label }
-                  }
+                    entries: ReadonlyArray<CoordinatorTranscriptEntry<CheckoutConversationMessage>>,
+                    index: number,
+                  ) => {
+                    const entry = entries[index];
+                    if (entry?.kind === "item") {
+                      return outlinePreview(messages, messageIndexById.get(entry.item.id) ?? 0);
+                    }
+                    return { prompt: entry?.label ?? "" };
+                  }}
                   loadResultRow={() => {
                     if (earlierConversation === "idle") loadEarlierConversation();
                     return earlierConversation === "idle" || earlierConversation === "loading";
@@ -3584,14 +3591,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                         hasPendingWork:
                                           busy ||
                                           heldOn !== undefined ||
-                                          turnTasks.some((t) => t.status !== "completed"),
+                                          turnTasks.some((t) => t.state !== "completed"),
                                         hasDeliverables:
                                           (canvasPlacement.byRow.get(message.id)?.length ?? 0) >
                                             0 ||
                                           (canvasPlacement.beforeReply.get(message.id)?.length ??
                                             0) > 0 ||
                                           (activity?.rows.some(
-                                            (r) => r.kind === "published" || r.kind === "routine",
+                                            (r) =>
+                                              r.kind === "tool" &&
+                                              (r.published !== undefined ||
+                                                r.routine !== undefined),
                                           ) ??
                                             false),
                                       });

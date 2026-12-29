@@ -229,9 +229,11 @@ export function CoordinatorWorkerAsksBar(props: {
               <>
                 <CodeApprovalCards
                   actsAsHostPerson={props.actsAsHostPerson === true}
-                  authenticator={props.authenticator}
+                  {...(props.authenticator === undefined
+                    ? {}
+                    : { authenticator: props.authenticator })}
                   key={`coord-approvals:${worker.hostId}:${worker.threadId}`}
-                  onSettled={props.onAnswered}
+                  {...(props.onAnswered === undefined ? {} : { onSettled: props.onAnswered })}
                   threadId={worker.threadId}
                   transport={props.transport}
                   watchingOnly={props.watchingOnly === true}
@@ -239,7 +241,7 @@ export function CoordinatorWorkerAsksBar(props: {
                 <PendingQuestionCards
                   key={`coord-questions:${worker.hostId}:${worker.threadId}`}
                   mode={THREAD_ROUTE.checkout}
-                  onSettled={props.onAnswered}
+                  {...(props.onAnswered === undefined ? {} : { onSettled: props.onAnswered })}
                   threadId={worker.threadId}
                   transport={props.transport}
                   watchingOnly={props.watchingOnly === true}
@@ -249,9 +251,11 @@ export function CoordinatorWorkerAsksBar(props: {
               worker.projectId !== undefined &&
               props.transport !== undefined ? (
               <WorkRequestCards
-                authenticator={props.authenticator}
+                {...(props.authenticator === undefined
+                  ? {}
+                  : { authenticator: props.authenticator })}
                 key={`coord-work-requests:${worker.hostId}:${worker.threadId}`}
-                onSettled={props.onAnswered}
+                {...(props.onAnswered === undefined ? {} : { onSettled: props.onAnswered })}
                 projectId={worker.projectId}
                 threadId={worker.threadId}
                 transport={props.transport}

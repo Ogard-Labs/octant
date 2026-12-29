@@ -3903,9 +3903,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 outlineMarks={(entry: CoordinatorTranscriptEntry<FolderTranscriptRow>) =>
                   entry.kind === "item" && opensFolderTurn(entry.item)
                 }
-                outlinePreview={(entry: CoordinatorTranscriptEntry<FolderTranscriptRow>) =>
-                  entry.kind === "item" ? outlinePreview(entry.item) : { label: entry.label }
-                }
+                outlinePreview={(
+                  entries: ReadonlyArray<CoordinatorTranscriptEntry<FolderTranscriptRow>>,
+                  index: number,
+                ) => {
+                  const entry = entries[index];
+                  if (entry?.kind === "item") {
+                    const originalIndex = transcriptRows.indexOf(entry.item);
+                    return outlinePreview(transcriptRows, originalIndex < 0 ? 0 : originalIndex);
+                  }
+                  return { prompt: entry?.label ?? "" };
+                }}
                 loadResultRow={() => {
                   if (!firstPageSettled) return true;
                   if (!loaded.hasEarlier || earlierState === "failed") return false;

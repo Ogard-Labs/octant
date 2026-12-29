@@ -1001,7 +1001,7 @@ export class FolderThreadService {
             isCoordinator: true,
             sender: latestTurn.sender,
             failed: runtimeRow.latestTurnFailed === true,
-            hasPendingRequest: runtimeRow.awaitingInput === true,
+            hasPendingRequest: false,
           })
         ) {
           mutableRuntime.routineBackgroundOnly = true;

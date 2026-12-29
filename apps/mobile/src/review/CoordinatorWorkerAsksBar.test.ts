@@ -128,6 +128,7 @@ describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
       container.querySelector(`[data-testid="mobile-coordinator-worker-row-${WORKER_2_ID}"]`),
     ).not.toBeNull();
 
+    const { waitingAsk: _resolvedAsk, ...worker2Working } = worker2;
     act(() =>
       root.render(
         createElement(
@@ -135,7 +136,7 @@ describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
           null,
           createElement(CoordinatorWorkerAsksBar, {
             selected: coordinatorRow,
-            rows: [coordinatorRow, worker1, { ...worker2, live: "working", waitingAsk: undefined }],
+            rows: [coordinatorRow, worker1, { ...worker2Working, live: "working" }],
             onOpenThread,
           }),
         ),

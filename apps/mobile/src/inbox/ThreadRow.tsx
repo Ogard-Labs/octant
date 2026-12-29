@@ -230,7 +230,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const progressLine = useMemo(() => {
     if (row.coordinator !== true || row.coordinatorProgress === undefined) return undefined;
     const masked = formatScreenshotSafeLabel(row.coordinatorProgress.text);
-    const age = shortAge(row.coordinatorProgress.updatedAt, now);
+    const age = shortAge(row.coordinatorProgress.updatedAt, now.getTime());
     return age === "" ? masked : `${masked} · ${age}`;
   }, [now, row.coordinator, row.coordinatorProgress]);
   const computer = hidden?.includes("computer")

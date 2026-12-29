@@ -8586,9 +8586,12 @@ function LaunchedShell(
       writeSidebarCoordinatorVisibility(next.visibility, globalThis.localStorage);
     },
     setShowWorkersInSidebar: (sidebar) => {
-      const current =
-        checkoutThreadController.bootstrap?.settings.coordinatorWorkerListing ?? WORKERS_UNLISTED;
+      const existing = checkoutThreadController.bootstrap?.settings;
+      if (existing === undefined) return;
+      const current = existing.coordinatorWorkerListing ?? WORKERS_UNLISTED;
       void checkoutThreadController.updateSettings({
+        defaultExecutionPolicy: existing.defaultExecutionPolicy,
+        defaultPermissionPersistence: existing.defaultPermissionPersistence,
         coordinatorWorkerListing: { ...current, sidebar },
       });
     },

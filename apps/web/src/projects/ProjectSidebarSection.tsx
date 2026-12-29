@@ -1783,7 +1783,7 @@ function AddButton(props: { readonly label: string; readonly onAdd: () => void }
 
 function ProjectProgressSummary(props: { readonly progress: CoordinatorProgressLine }) {
   const shows = useSidebarRowProperties();
-  const rowLayout = useSidebarRowLayout("projects");
+  const rowLayout = useSidebarRowLayout();
   const now = useMinuteClock();
   const showsStatus =
     rowLayout === undefined ? shows.status : sidebarRowLayoutHasField(rowLayout, "time-and-status");

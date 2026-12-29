@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { MobileThreadDetail } from "@octant/contracts";
+import { decodeUtcTimestamp, type MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow, MobileThreadRestResult } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
@@ -631,7 +631,7 @@ it("leaves Finished to the heading over it, and still says it to a screen reader
 it("shows a timestamped host-derived progress line on coordinator rows only", async () => {
   const progress = {
     text: "Installer review is waiting on checks",
-    updatedAt: "2026-12-17T09:58:00.000Z",
+    updatedAt: decodeUtcTimestamp("2026-12-17T09:58:00.000Z"),
     kind: "waiting" as const,
   };
   const host = await draw(

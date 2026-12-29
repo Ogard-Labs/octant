@@ -49,9 +49,9 @@ export function CoordinatorQuietActivityGroup(props: {
           aria-hidden="true"
           className="coordinator-quiet-group__chevron"
           data-open={open ? "true" : "false"}
-          size={14}
+          size={12}
         />
-        {props.runningCount > 0 ? <OctantSpinner aria-hidden="true" size={14} /> : null}
+        {props.runningCount > 0 ? <OctantSpinner aria-hidden="true" size={16} /> : null}
         <span className="coordinator-quiet-group__label">{props.label}</span>
       </OctantButton>
       {open ? (
