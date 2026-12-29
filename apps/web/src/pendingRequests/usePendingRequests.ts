@@ -41,9 +41,10 @@ export interface PendingRequestFreshness {
   readonly workspace: unknown;
   /**
    * The threads on the Zen desk in front, which this window answers for too. A
-   * change reads the list again and clears nothing: what the window could
-   * answer before it still can, and an answer half written in the Inbox stands
-   * in a row that clearing would take away.
+   * change reads the list again and clears nothing, because an answer half
+   * written in the Inbox stands in a row that clearing would take away. What
+   * the window no longer reaches stays until that read lands, and the host
+   * checks each answer.
    */
   readonly desk?: unknown;
 }

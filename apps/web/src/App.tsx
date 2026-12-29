@@ -4176,7 +4176,8 @@ function LaunchedShell(
     machineChanges.navigation[THREAD_ROUTE.checkout] +
     machineChanges.toolApprovals;
   // The threads on the Zen desk are in the window's reach while the desk is in
-  // front, which the host has taken by the time it is drawn.
+  // front. Closing it is drawn before the host has taken it, so a read sent
+  // then can still list them: the list is read once more when it has.
   const deskThreadsKey = zen.active ? [...zenPinnedThreadIds(zen.space)].sort().join("\0") : "";
   const decisionRead = usePendingRequestRead(
     pendingRequestClient,
@@ -4184,7 +4185,7 @@ function LaunchedShell(
       feedRevision: decisionRevision,
       settings: pendingRequestSettingsKey,
       workspace: pendingRequestWorkspaceKey,
-      desk: deskThreadsKey,
+      desk: `${zen.takenByHost}\0${deskThreadsKey}`,
     },
     "window",
   );

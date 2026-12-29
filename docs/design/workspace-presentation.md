@@ -2709,12 +2709,14 @@ device did. A paired device gains nothing.
 
 A card reads its requests as it opens and when something changes, which is a
 notice from the host or another reading of the window's list of what waits.
-Several cards are live at once, so beside that it reads them only every 30 seconds,
-as a thread at rest does. That brings back what a failed read left out, and shows
-the question of a text conversation's subagent, which comes without a notice. A
-folder thread's card is given no notice of its own requests and reads them every
-second. A coordinator's rows for its workers, its proposals to start workers, and a
-request to move a thread or to link a computer stay in the thread's own pane.
+Several cards are live at once, so beside that it reads them only every 30
+seconds, as a thread at rest does. That brings back what a failed read left out,
+and shows the question of a text conversation's subagent, which comes without a
+notice. A folder thread's card is given no notice of its own requests and reads
+them every second. What a coordinator's worker asked its person is in the window's
+list alone, so when a reading of that list fails it waits for the next change. A
+coordinator's rows for its workers, its proposals to start workers, and a request
+to move a thread or to link a computer stay in the thread's own pane.
 
 A card is a reading of one thread. A card that is not streaming reads its
 computer, mode and Project, and why it is paused; its head has said the rest. It

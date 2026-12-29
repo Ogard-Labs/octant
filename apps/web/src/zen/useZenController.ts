@@ -25,7 +25,7 @@ import type { CanvasId } from "@octant/contracts/canvas";
 import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { NavigatorAssistantState } from "../navigator/useNavigatorAssistant";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 
@@ -227,6 +227,9 @@ export function useZenController(options: UseZenControllerOptions) {
   const showsDesk = useRef(false);
   // False while the host may still count the desk as in front of this window.
   const deskClosedOnHost = useRef(false);
+  // Closing the desk and removing a card are drawn before the host has them.
+  // This moves when it does, for what is asked of the host about the desk.
+  const [takenByHost, hostTookDesk] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {
     presentationSpace.current = space;
@@ -323,6 +326,7 @@ export function useZenController(options: UseZenControllerOptions) {
         });
         if ("result" in result && result.result === "mutation" && mounted.current) {
           deskClosedOnHost.current = !result.space.active;
+          hostTookDesk();
           // Reordered or late responses must not overwrite a newer optimistic/server state.
           if (result.space.version >= optimistic.version) {
             const accepted = exitGate ? keepExit(result.space) : result.space;
@@ -741,6 +745,7 @@ export function useZenController(options: UseZenControllerOptions) {
           if ("result" in result && result.result === "mutation" && mounted.current) {
             setSpace(result.space);
             presentationSpace.current = result.space;
+            hostTookDesk();
           }
         } catch (error) {
           if (!mounted.current) return;
@@ -1816,6 +1821,7 @@ export function useZenController(options: UseZenControllerOptions) {
             return;
           }
           deskClosedOnHost.current = true;
+          hostTookDesk();
           if (space !== null && presentationSpace.current !== null) {
             setSpace(space);
             presentationSpace.current = space;
@@ -1835,6 +1841,7 @@ export function useZenController(options: UseZenControllerOptions) {
     enabled,
     active: active && enabled,
     space,
+    takenByHost,
     pinTerminal,
     pinProjectTerminal,
     dockResearch,
