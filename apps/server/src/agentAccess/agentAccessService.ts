@@ -50,12 +50,14 @@ import { canonicalDeviceKeyFacts } from "../remote/deviceKeyFacts";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { Journal } from "../persistence/journal";
 import {
+  countAgentMutationChargedTurnsSince,
   readAgentGrantRecord,
   readAgentGrants,
   readAgentThread,
   readAgentThreadAttributions,
   readAgentTurnAttributions,
   readAgentThreads,
+  readPendingAgentMutationThreadIds,
   type AgentThreadRecord,
 } from "../persistence/agentAccessProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -186,6 +188,10 @@ export class AgentAccessService {
   readonly #randomBytes: (size: number) => Uint8Array;
   /** Turn starts admitted but not yet started, per grant. */
   readonly #turnStarts = new Map<string, number>();
+  /** Per-grant FIFO queue serializing running-turn admission across keyed and unkeyed requests. */
+  readonly #admissionQueues = new Map<string, Promise<void>>();
+  /** Monotonic per-grant counter bumped whenever a pending hold or receipt transitions. */
+  readonly #admissionEpochs = new Map<string, number>();
   /** Threads each grant's agent ran turns on, for its running-turn limit. */
   readonly #turnThreads = new Map<string, Map<string, AgentGrantMode>>();
   readonly #tickets = new Map<string, Ticket>();
@@ -585,15 +591,65 @@ export class AgentAccessService {
     };
   }
 
-  /** Counts one turn against the grant's daily limit, or refuses it. */
+  /** Counts one non-idempotent turn against the grant's rolling 24-hour limit, or refuses it. */
   takeTurn(grantId: string): boolean {
     const grant = this.read(grantId);
     if (!isActive(grant)) return false;
     const now = this.#now();
     const turns = recent(this.#turns, grantId, now, DAY_MS);
-    if (turns.length >= grant.scope.limits.turnsPerDay) return false;
+    const durableCharged = countAgentMutationChargedTurnsSince(
+      this.#options.connection,
+      `grant:${grantId}`,
+      iso(now - DAY_MS),
+    );
+    if (turns.length + durableCharged >= grant.scope.limits.turnsPerDay) return false;
     turns.push(now);
     return true;
+  }
+
+  /** Non-idempotent turns counted in memory for this grant during the rolling 24-hour window. */
+  nonIdempotentTurnsCount(grantId: string): number {
+    return recent(this.#turns, grantId, this.#now(), DAY_MS).length;
+  }
+
+  /** Non-idempotent turn starts currently held in memory for this grant. */
+  nonIdempotentTurnStarts(grantId: string): number {
+    return this.#turnStarts.get(grantId) ?? 0;
+  }
+
+  /** Active durable pending mutation receipt thread IDs currently reserved for this grant. */
+  pendingMutationThreadIds(grantId: string): ReadonlyArray<string> {
+    return readPendingAgentMutationThreadIds(this.#options.connection, `grant:${grantId}`);
+  }
+
+  /** Monotonic per-grant admission transition counter used to detect stale live-running scans. */
+  turnAdmissionEpoch(grantId: string): number {
+    return this.#admissionEpochs.get(grantId) ?? 0;
+  }
+
+  /** Marks that a pending reservation or in-memory turn start transitioned for this grant. */
+  markTurnAdmissionChanged(grantId: string): void {
+    this.#admissionEpochs.set(grantId, (this.#admissionEpochs.get(grantId) ?? 0) + 1);
+  }
+
+  /**
+   * Serializes running-turn admission (live running scan + reservation check)
+   * per grant so keyed and unkeyed requests share one atomic admission gate.
+   */
+  async serializeTurnAdmission<T>(grantId: string, work: () => Promise<T> | T): Promise<T> {
+    const prior = this.#admissionQueues.get(grantId) ?? Promise.resolve();
+    const current = Promise.withResolvers<void>();
+    const tail = prior.then(() => current.promise);
+    this.#admissionQueues.set(grantId, tail);
+    await prior;
+    try {
+      return await work();
+    } finally {
+      current.resolve();
+      if (this.#admissionQueues.get(grantId) === tail) {
+        this.#admissionQueues.delete(grantId);
+      }
+    }
   }
 
   /** Journals that an agent started a thread, so it is its own from then on. */
@@ -662,6 +718,7 @@ export class AgentAccessService {
         const left = (this.#turnStarts.get(grantId) ?? 1) - 1;
         if (left <= 0) this.#turnStarts.delete(grantId);
         else this.#turnStarts.set(grantId, left);
+        this.markTurnAdmissionChanged(grantId);
       },
     };
   }
@@ -669,18 +726,25 @@ export class AgentAccessService {
   /**
    * Notes a thread the agent ran a turn on, so the running-turn limit reads it
    * even when the agent did not start the thread (a Project thread the person
-   * made). Kept in memory, newest last, at most twenty per grant.
+   * made). Kept in memory, newest last, until observed inactive so a long-running
+   * thread is never evicted from admission accounting.
    */
   noteTurnThread(grantId: string, threadId: string, mode: AgentGrantMode): void {
     const threads = this.#turnThreads.get(grantId) ?? new Map<string, AgentGrantMode>();
     threads.delete(threadId);
     threads.set(threadId, mode);
-    while (threads.size > 20) {
-      const oldest = threads.keys().next().value;
-      if (oldest === undefined) break;
-      threads.delete(oldest);
-    }
     this.#turnThreads.set(grantId, threads);
+  }
+
+  /**
+   * Removes a thread from in-memory non-owned active-turn tracking once an
+   * authoritative status read confirms it is no longer running or no longer exists.
+   */
+  forgetTurnThread(grantId: string, threadId: string): void {
+    const threads = this.#turnThreads.get(grantId);
+    if (threads === undefined) return;
+    threads.delete(threadId);
+    if (threads.size === 0) this.#turnThreads.delete(grantId);
   }
 
   turnThreadsOf(
@@ -1173,7 +1237,13 @@ export class AgentAccessService {
         ? {}
         : { lastSourceClass: stored.last_source_class }),
       threadsStarted: this.threadsOf(grantId).length,
-      turnsToday: recent(this.#turns, grantId, this.#now(), DAY_MS).length,
+      turnsToday:
+        recent(this.#turns, grantId, now, DAY_MS).length +
+        countAgentMutationChargedTurnsSince(
+          this.#options.connection,
+          `grant:${grantId}`,
+          iso(now - DAY_MS),
+        ),
       signIns: this.#oauthRows(grantId).map((row): AgentOAuthSignIn => ({
         connectionId: decodeConnectionId(row.connection_id),
         clientName: row.client_name,

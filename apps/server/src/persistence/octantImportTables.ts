@@ -48,6 +48,9 @@ export const EXCLUDED_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   // both control one link. The person's Public links setting still comes over.
   "canvas-public-share",
   "canvas-public-share-revocation",
+  // Durable caller retry receipts belong to the host that accepted or held the
+  // in-flight mutation; imported threads never carry another host's retry state.
+  "agent-mutation-receipt",
 ]);
 
 /**

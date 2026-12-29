@@ -78,6 +78,7 @@ export function refusalCategoryFromResponse(response: {
     if (error === "rate-limited") return "rate-limited";
     if (error === "unauthorized" || error === "forbidden") return "forbidden";
     if (error === "not-found") return "not-found";
+    if (error === "conflict") return "conflict";
     if (error === "unavailable") return "unavailable";
   }
   if (response.status === 401 || response.status === 403) return "forbidden";
@@ -146,6 +147,11 @@ export async function readAgentSession(
     : decodeHostAnswer(NativeHarnessSessionView)(view);
 }
 
+export function isPreDispatchRefusal(response: { readonly body: unknown }): boolean {
+  if (typeof response.body !== "object" || response.body === null) return false;
+  return (response.body as Readonly<Record<string, unknown>>)["preDispatchRefusal"] === true;
+}
+
 export async function sendAgentPrompt(
   session: OpenedLocalControlSession,
   thread: FolderlessThreadView,
@@ -153,8 +159,10 @@ export async function sendAgentPrompt(
   extras: {
     readonly attachmentIds?: ReadonlyArray<string>;
     readonly threadMentionIds?: ReadonlyArray<string>;
+    readonly plannedTurnId?: string;
   } = {},
-): Promise<HostRefusal | { readonly kind: "sent" }> {
+): Promise<HostRefusal | { readonly kind: "sent"; readonly confirmedCorrelationId?: string }> {
+  const submissionId = extras.plannedTurnId ?? randomUUID();
   const sent = await session.send({
     path: THREAD_COMMAND_PATH.text,
     method: "POST",
@@ -163,7 +171,7 @@ export async function sendAgentPrompt(
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       prompt,
-      submissionId: randomUUID(),
+      submissionId,
       ...(extras.attachmentIds === undefined || extras.attachmentIds.length === 0
         ? {}
         : { attachmentIds: extras.attachmentIds }),
@@ -173,7 +181,24 @@ export async function sendAgentPrompt(
     },
   });
   if (sent.status !== 200) {
+    if (
+      extras.plannedTurnId !== undefined &&
+      !isPreDispatchRefusal(sent) &&
+      (sent.status === 0 || sent.status >= 500)
+    ) {
+      return hostRefusalFromResponse(sent, "The host refused the turn.", "unconfirmed");
+    }
     return hostRefusalFromResponse(sent, "The host refused the turn.");
+  }
+  if (typeof sent.body === "object" && sent.body !== null) {
+    const answer = sent.body as Readonly<Record<string, unknown>>;
+    const createdTurn =
+      typeof answer["turn"] === "object" && answer["turn"] !== null
+        ? (answer["turn"] as Readonly<Record<string, unknown>>)
+        : undefined;
+    if (answer["kind"] === "turn-created" && createdTurn?.["submissionId"] === submissionId) {
+      return { kind: "sent", confirmedCorrelationId: submissionId };
+    }
   }
   return { kind: "sent" };
 }

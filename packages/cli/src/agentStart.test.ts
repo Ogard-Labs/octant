@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { sendAgentPrompt } from "./agentHost";
 import * as agentThreads from "./agentThread";
 import type { AgentThreadSnapshot } from "./agentThread";
 import {
@@ -11,6 +12,7 @@ import {
   listWaitingRequests,
   octantThreadDeepLink,
   readAgentThreadState,
+  startAgentTurn,
 } from "./agentStart";
 import type { LocalControlRequest, OpenedLocalControlSession } from "./localControl";
 
@@ -1315,5 +1317,255 @@ describe("recent threads in the terminal", () => {
     expect(waitingByThread.get(secretChatId)?.answerableHere).toBe(false);
     expect(waitingByThread.get(ordinaryChatId)?.answerableHere).toBe(true);
     expect(answerRefusal).toMatchObject({ kind: "refused", category: "forbidden" });
+  });
+
+  it("forwards caller-planned turn correlation IDs through startAgentTurn", async () => {
+    const plannedTurnId = "11111111-1111-4111-8111-111111111111";
+    let observedPlannedTurnId: string | undefined;
+    let listed = false;
+    const port: agentThreads.AgentThreadPort = {
+      mode: "code",
+      threadId,
+      read: async () => ({
+        id: threadId,
+        mode: "code",
+        title: "Planned turn",
+        providerInstanceId: "provider",
+        modelId: "model",
+        version: 1,
+        workItems: [],
+        turns: listed
+          ? [
+              {
+                id: plannedTurnId,
+                at: "2026-11-16T12:00:00.000Z",
+                prompt: "Go",
+                reply: "",
+                replyAt: "2026-11-16T12:00:00.000Z",
+                outcome: "streaming",
+              },
+            ]
+          : [],
+      }),
+      send: async (_prompt, extras) => {
+        observedPlannedTurnId = extras?.plannedTurnId;
+        listed = true;
+        return { kind: "sent" };
+      },
+      interrupt: async () => ({ kind: "nothing-running" }),
+    };
+
+    const started = await startAgentTurn(port, "Go", {
+      pollIntervalMs: 1,
+      plannedTurnId,
+    });
+    expect(observedPlannedTurnId).toBe(plannedTurnId);
+    expect(started).toMatchObject({ kind: "started", turnId: plannedTurnId });
+  });
+
+  it("does not accept another concurrent request's turn when a held idempotent send is refused", async () => {
+    const plannedTurnId = "11111111-1111-4111-8111-111111111111";
+    const otherTurnId = "22222222-2222-4222-8222-222222222222";
+    const sendGate = Promise.withResolvers<{
+      readonly kind: "refused";
+      readonly category: "conflict";
+      readonly message: string;
+    }>();
+    const otherTurnObserved = Promise.withResolvers<void>();
+    let reads = 0;
+
+    const port: agentThreads.AgentThreadPort = {
+      mode: "code",
+      threadId,
+      read: async () => {
+        reads += 1;
+        if (reads >= 2) otherTurnObserved.resolve();
+        return {
+          id: threadId,
+          mode: "code",
+          title: "Concurrent race",
+          providerInstanceId: "provider",
+          modelId: "model",
+          version: 1,
+          workItems: [],
+          turns:
+            reads >= 2
+              ? [
+                  {
+                    id: otherTurnId,
+                    at: "2026-11-16T12:00:00.000Z",
+                    prompt: "Someone else's turn",
+                    reply: "",
+                    replyAt: "2026-11-16T12:00:00.000Z",
+                    outcome: "streaming",
+                  },
+                ]
+              : [],
+        };
+      },
+      send: async () => await sendGate.promise,
+      interrupt: async () => ({ kind: "nothing-running" }),
+    };
+
+    const starting = startAgentTurn(port, "My prompt", {
+      pollIntervalMs: 1,
+      plannedTurnId,
+    });
+    await otherTurnObserved.promise;
+    sendGate.resolve({
+      kind: "refused",
+      category: "conflict",
+      message: "Thread already has a turn running.",
+    });
+
+    const result = await starting;
+    expect(result).toEqual({
+      kind: "refused",
+      category: "conflict",
+      message: "Thread already has a turn running.",
+    });
+  });
+
+  it("matches Chat turns by submissionId rather than displayed server turn ID", async () => {
+    const plannedSubmissionId = "33333333-3333-4333-8333-333333333333";
+    const otherSubmissionId = "44444444-4444-4444-8444-444444444444";
+    const serverTurnId = "55555555-5555-4555-8555-555555555555";
+    const sendGate = Promise.withResolvers<{
+      readonly kind: "sent";
+      readonly confirmedCorrelationId: string;
+    }>();
+    let reads = 0;
+
+    const port: agentThreads.AgentThreadPort = {
+      mode: "chat",
+      threadId,
+      read: async () => {
+        reads += 1;
+        if (reads === 1) {
+          return {
+            id: threadId,
+            mode: "chat",
+            title: "Chat submission match",
+            providerInstanceId: "provider",
+            modelId: "model",
+            version: 1,
+            workItems: [],
+            turns: [],
+          };
+        }
+        if (reads === 2) {
+          return {
+            id: threadId,
+            mode: "chat",
+            title: "Chat submission match",
+            providerInstanceId: "provider",
+            modelId: "model",
+            version: 2,
+            workItems: [],
+            turns: [
+              {
+                id: "66666666-6666-4666-8666-666666666666",
+                submissionId: otherSubmissionId,
+                at: "2026-11-16T12:00:00.000Z",
+                prompt: "Other",
+                reply: "",
+                replyAt: "2026-11-16T12:00:00.000Z",
+                outcome: "streaming",
+              },
+            ],
+          };
+        }
+        return {
+          id: threadId,
+          mode: "chat",
+          title: "Chat submission match",
+          providerInstanceId: "provider",
+          modelId: "model",
+          version: 3,
+          workItems: [],
+          turns: [
+            {
+              id: "66666666-6666-4666-8666-666666666666",
+              submissionId: otherSubmissionId,
+              at: "2026-11-16T12:00:00.000Z",
+              prompt: "Other",
+              reply: "",
+              replyAt: "2026-11-16T12:00:00.000Z",
+              outcome: "completed",
+            },
+            {
+              id: serverTurnId,
+              submissionId: plannedSubmissionId,
+              at: "2026-11-16T12:00:01.000Z",
+              prompt: "Mine",
+              reply: "",
+              replyAt: "2026-11-16T12:00:01.000Z",
+              outcome: "streaming",
+            },
+          ],
+        };
+      },
+      send: async () => await sendGate.promise,
+      interrupt: async () => ({ kind: "nothing-running" }),
+    };
+
+    const result = await startAgentTurn(port, "Mine", {
+      pollIntervalMs: 1,
+      plannedTurnId: plannedSubmissionId,
+    });
+    sendGate.resolve({ kind: "sent", confirmedCorrelationId: plannedSubmissionId });
+
+    expect(result).toMatchObject({ kind: "started", turnId: serverTurnId });
+  });
+
+  it("preserves unavailable on unkeyed Chat 503 while classifying keyed 503 as unconfirmed and pre-dispatch refusals as unavailable", async () => {
+    const view = {
+      thread: { id: threadId, version: 1 },
+    } as unknown as Parameters<typeof sendAgentPrompt>[1];
+
+    const session503: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      close: async () => undefined,
+      send: async () => ({ status: 503, body: { message: "Upstream busy" } }),
+    };
+    const unkeyed = await sendAgentPrompt(session503, view, "Hello");
+    expect(unkeyed).toEqual({
+      kind: "refused",
+      category: "unavailable",
+      message: "Upstream busy",
+    });
+
+    const keyed = await sendAgentPrompt(session503, view, "Hello", {
+      plannedTurnId: "11111111-1111-4111-8111-111111111111",
+    });
+    expect(keyed).toEqual({
+      kind: "refused",
+      category: "unconfirmed",
+      message: "Upstream busy",
+    });
+
+    const sessionPreDispatch: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      close: async () => undefined,
+      send: async () => ({
+        status: 503,
+        body: {
+          category: "unavailable",
+          refusalCode: "outside-content-mark-failed",
+          preDispatchRefusal: true,
+          message: "Octant could not mark that thread for outside content; nothing was sent.",
+        },
+      }),
+    };
+    const preDispatch = await sendAgentPrompt(sessionPreDispatch, view, "Hello", {
+      plannedTurnId: "11111111-1111-4111-8111-111111111111",
+    });
+    expect(preDispatch).toEqual({
+      kind: "refused",
+      category: "unavailable",
+      message: "Octant could not mark that thread for outside content; nothing was sent.",
+    });
   });
 });

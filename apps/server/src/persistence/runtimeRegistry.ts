@@ -596,12 +596,15 @@ import { PushDeliveryRecentProjection } from "./pushDeliveryRecentProjection";
 import { AgentAccessProjection } from "./agentAccessProjection";
 import {
   AGENT_ACCESS_EVENT_NAMES,
+  AGENT_MUTATION_RECEIPT_EVENT_NAMES,
   AgentDirectKeyRotatedV1,
   AgentGrantChangedV1,
   AgentGrantCreatedV1,
   AgentGrantRevokedV1,
   AgentKeyEnrolledV1,
   AgentKeyRemovedV1,
+  AgentMutationClaimedV1,
+  AgentMutationSettledV1,
   AgentOAuthConnectedV1,
   AgentOAuthDisconnectedV1,
   AgentThreadStartedV1,
@@ -1251,6 +1254,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(AGENT_ACCESS_EVENT_NAMES.turnSent, 1, AgentTurnSentV1)
     .register(AGENT_ACCESS_EVENT_NAMES.oauthConnected, 1, AgentOAuthConnectedV1)
     .register(AGENT_ACCESS_EVENT_NAMES.oauthDisconnected, 1, AgentOAuthDisconnectedV1)
+    .register(AGENT_MUTATION_RECEIPT_EVENT_NAMES.claimed, 1, AgentMutationClaimedV1)
+    .register(AGENT_MUTATION_RECEIPT_EVENT_NAMES.settled, 1, AgentMutationSettledV1)
     .register(REMOTE_SERVER_GRANT_OPENED, 1, RemoteServerGrantOpenedPayload)
     .register(REMOTE_SERVER_GRANT_CLOSED, 1, RemoteServerGrantClosedPayload)
     .register(REMOTE_PORT_FORWARD_OPENED, 1, RemotePortForwardOpenedPayload)

@@ -324,14 +324,17 @@ describe("agent grants", () => {
     expect(service.holdTurnStart("g").startingAlready).toBe(0);
   });
 
-  it("remembers the newest threads an agent ran turns on, at most twenty", () => {
+  it("retains every tracked turn thread beyond twenty until explicitly forgotten once inactive", () => {
     const { service } = harness();
     for (let index = 0; index < 22; index += 1) service.noteTurnThread("g", `t-${index}`, "code");
     service.noteTurnThread("g", "t-5", "work");
     const threads = service.turnThreadsOf("g");
-    expect(threads).toHaveLength(20);
+    expect(threads).toHaveLength(22);
     expect(threads.at(-1)).toEqual({ threadId: "t-5", mode: "work" });
-    expect(threads.some((thread) => thread.threadId === "t-0")).toBe(false);
+    expect(threads.some((thread) => thread.threadId === "t-0")).toBe(true);
+    service.forgetTurnThread("g", "t-0");
+    expect(service.turnThreadsOf("g")).toHaveLength(21);
+    expect(service.turnThreadsOf("g").some((thread) => thread.threadId === "t-0")).toBe(false);
   });
 
   it("refuses a grant for a Project that is not there, and one without the Project's mode", () => {
@@ -624,10 +627,28 @@ describe("the agent endpoint for an MCP client on this computer", () => {
       ),
       { sourceClass: "loopback" },
     );
-    expect(await unticked?.json()).toEqual({
+    expect(await unticked?.json()).toMatchObject({
       jsonrpc: "2.0",
       id: 7,
-      error: { code: -32602, message: "Unknown tool: start_work" },
+      result: {
+        isError: true,
+        structuredContent: {
+          error: { category: "forbidden" },
+        },
+      },
+    });
+    const unknownTool = await routes(
+      loopbackCall(
+        { grantId: readOnly, fingerprint: reader.fingerprint, privateKey: reader.pair.privateKey },
+        clock.now,
+        { id: 8, method: "tools/call", params: { name: "not_a_real_tool", arguments: {} } },
+      ),
+      { sourceClass: "loopback" },
+    );
+    expect(await unknownTool?.json()).toEqual({
+      jsonrpc: "2.0",
+      id: 8,
+      error: { code: -32602, message: "Unknown tool: not_a_real_tool" },
     });
     expect(dispatched).toEqual([]);
   });
@@ -1110,7 +1131,7 @@ describe("the agent endpoint for an MCP client on this computer", () => {
       }),
     ]);
 
-    // 4. Write, question-answer, and Project-binding tools are refused.
+    // 4. Write, question-answer, and Project-binding tools are refused with structured forbidden.
     for (const forbiddenTool of ["start_work", "send_message", "answer_question", "add_project"]) {
       const denied = (await (
         await callLoopback({
@@ -1119,8 +1140,14 @@ describe("the agent endpoint for an MCP client on this computer", () => {
           method: "tools/call",
           params: { name: forbiddenTool, arguments: {} },
         })
-      )?.json()) as { error?: { code: number } };
-      expect(denied.error?.code).toBe(-32602);
+      )?.json()) as {
+        result?: {
+          isError?: boolean;
+          structuredContent?: { error?: { category?: string } };
+        };
+      };
+      expect(denied.result?.isError).toBe(true);
+      expect(denied.result?.structuredContent?.error?.category).toBe("forbidden");
     }
 
     // 5. Revoking the grant immediately terminates both tool and event access.

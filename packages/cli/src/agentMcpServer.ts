@@ -1,14 +1,40 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { THREAD_ROUTE, THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
-import { isAbsolute } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import {
+  AGENT_IDEMPOTENCY_KEY_MAX_LENGTH,
+  AGENT_IDEMPOTENCY_KEY_MIN_LENGTH,
+  AGENT_IDEMPOTENCY_KEY_PATTERN,
+  AGENT_LOCAL_MUTATION_RECEIPTS_ROUTE,
   AGENT_THREAD_SUMMARY_STATUSES,
   MAX_AGENT_THREAD_LIST_CURSOR_LENGTH,
+  decodeAgentLocalMutationReceiptResult,
   type AgentMcpErrorCategory,
+  type AgentMutationOutcome,
+  type AgentMutationReceipt,
+  type AgentMutationRefusalCode,
+  type AgentMutationTool,
   type PermissionMode,
+  type ProjectSummary,
 } from "@octant/contracts";
-import type { HostRefusal } from "./agentHost";
+import {
+  canonicalMutationJson,
+  classifyAgentMutationRefusal,
+  renderAgentMutationRefusal,
+} from "@octant/domain";
+import {
+  listAgentModels,
+  refusalMessage,
+  type AgentModelChoice,
+  type HostRefusal,
+} from "./agentHost";
+import {
+  readHostCheckoutSettings,
+  readHostFolderSettings,
+  readHostFolderlessSettings,
+} from "./hostSettings";
 import {
   answerAgentQuestion,
   archiveAgentThread,
@@ -34,6 +60,7 @@ import {
   agentThreadPort,
   createAgentThread,
   openAgentThreadById,
+  pickAgentModel,
   projectHolding,
 } from "./agentThread";
 import type { LocalControlSession, OpenedLocalControlSession } from "./localControl";
@@ -128,6 +155,17 @@ const WAIT_PROPERTIES = {
     minimum: 1,
     maximum: MAX_WAIT_SECONDS,
     description: `How long \`wait\` waits, in seconds (default ${DEFAULT_WAIT_SECONDS}). The turn keeps running after that.`,
+  },
+} as const;
+
+const IDEMPOTENCY_KEY_PROPERTY = {
+  idempotencyKey: {
+    type: "string",
+    minLength: AGENT_IDEMPOTENCY_KEY_MIN_LENGTH,
+    maxLength: AGENT_IDEMPOTENCY_KEY_MAX_LENGTH,
+    pattern: "^[!-~]{8,128}$",
+    description:
+      "Optional caller-generated retry key (8-128 printable ASCII characters, no whitespace) so retrying after a lost reply, timeout, or host restart never creates a duplicate thread or starts a second turn.",
   },
 } as const;
 
@@ -254,6 +292,7 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
           description:
             "The initial access level for a thread with a folder. Omit to use Octant’s default. Full access is only turned on by the person in Octant.",
         },
+        ...IDEMPOTENCY_KEY_PROPERTY,
         ...WAIT_PROPERTIES,
       },
       required: ["prompt"],
@@ -270,6 +309,7 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       properties: {
         threadId: { type: "string" },
         prompt: { type: "string" },
+        ...IDEMPOTENCY_KEY_PROPERTY,
         ...WAIT_PROPERTIES,
       },
       required: ["threadId", "prompt"],
@@ -590,8 +630,75 @@ export interface ToolAnswer {
   readonly errorCategory?: AgentMcpErrorCategory;
   /** Related thread id when a failure leaves an operation unconfirmed or scoped to a thread. */
   readonly errorThreadId?: string;
+  /** True when the caller's grant was revoked during replay/recovery (HTTP 401). */
+  readonly unauthorized?: true;
   /** A send still running under this call's session; the session closes after it. */
   readonly keepOpenUntil?: Promise<void>;
+}
+
+export interface AgentMutationReceiptClaimRequest {
+  readonly toolName: AgentMutationTool;
+  readonly keyDigest: string;
+  readonly payloadDigest: string;
+  readonly threadId: string;
+  readonly plannedTurnId: string;
+  readonly mode: ThreadRoute;
+  readonly projectId?: string;
+  readonly canonicalFolderRootDigest?: string;
+  readonly plannedProjectId?: string;
+  readonly liveRunningThreadIds?: ReadonlyArray<string>;
+}
+
+export type AgentMutationReceiptClaimResult =
+  | { readonly kind: "claimed"; readonly receipt: AgentMutationReceipt }
+  | { readonly kind: "existing"; readonly receipt: AgentMutationReceipt }
+  | {
+      readonly kind: "refused";
+      readonly category: AgentMcpErrorCategory;
+      readonly refusalCode: AgentMutationRefusalCode;
+      readonly message: string;
+    };
+
+export interface AgentMutationReceiptSettleRequest {
+  readonly toolName: AgentMutationTool;
+  readonly keyDigest: string;
+  readonly outcome: AgentMutationOutcome;
+  readonly threadId: string;
+  readonly mode: ThreadRoute;
+  readonly turnId?: string;
+  readonly createdProjectId?: string;
+  readonly errorCategory?: AgentMcpErrorCategory;
+  readonly refusalCode?: AgentMutationRefusalCode;
+  readonly budgetRefunded?: true;
+}
+
+/**
+ * Host-backed durable retry-key ledger for `start_work` and `send_message`.
+ * Granted HTTP/bridge callers use the in-process `AgentMutationReceiptService`;
+ * local `octant agent mcp` callers use the loopback desktop-secret route bound
+ * strictly to `local-cli`.
+ */
+export interface AgentMutationReceiptPort {
+  readonly peek?: (
+    toolName: AgentMutationTool,
+    keyDigest: string,
+  ) => Promise<AgentMutationReceipt | undefined>;
+  readonly claim: (
+    input: AgentMutationReceiptClaimRequest,
+  ) => Promise<AgentMutationReceiptClaimResult>;
+  readonly settle: (
+    input: AgentMutationReceiptSettleRequest,
+  ) => Promise<AgentMutationReceipt | undefined>;
+  readonly resolvePending: (input: {
+    readonly toolName: AgentMutationTool;
+    readonly keyDigest: string;
+    readonly signal?: AbortSignal;
+  }) => Promise<AgentMutationReceipt | undefined>;
+  readonly trackInFlight?: <T>(
+    toolName: AgentMutationTool,
+    keyDigest: string,
+    work: () => Promise<T>,
+  ) => Promise<T>;
 }
 
 /**
@@ -604,6 +711,39 @@ export interface AgentToolPolicy {
   readonly tools: ReadonlySet<string>;
   readonly projectAllowed: (projectId: string) => boolean;
   readonly threadAllowed: (threadId: string) => boolean;
+  /** Whether a model id is allowed by this grant. */
+  readonly modelAllowed?: (modelId: string) => boolean;
+  /** Provider-level outside-agent refusal for a resolved provider instance, if any. */
+  readonly outsideAgentProviderRefusal?: (providerInstanceId: string) => string | undefined;
+  /** Pre-flight standing check on an existing thread before claiming or spending budget. */
+  readonly checkThreadForSend?: (threadId: string) =>
+    | { readonly allowed: true }
+    | {
+        readonly allowed: false;
+        readonly category: AgentMcpErrorCategory;
+        readonly message: string;
+      };
+  /** Recheck current grant standing before returning ANY stored or recovered receipt. */
+  readonly recheckReceiptAccess?: (
+    receipt: Pick<AgentMutationReceipt, "toolName" | "mode" | "projectId" | "threadId" | "outcome">,
+  ) => "allowed" | "forbidden" | "revoked";
+  /** Reads live running thread IDs for atomic grant runningTurns checks. */
+  readonly liveRunningThreadIds?: (
+    session: OpenedLocalControlSession,
+  ) => Promise<
+    | { readonly kind: "ok"; readonly threadIds: ReadonlyArray<string> }
+    | { readonly kind: "unavailable"; readonly message: string }
+  >;
+  /**
+   * Serializes live running-thread scanning and durable claim admission under
+   * the same per-grant admission lock as `beforeTurn`.
+   */
+  readonly admitMutationClaim?: (
+    session: OpenedLocalControlSession,
+    claim: (
+      liveRunningThreadIds: ReadonlyArray<string>,
+    ) => Promise<AgentMutationReceiptClaimResult>,
+  ) => Promise<AgentMutationReceiptClaimResult>;
   /** Stable caller identity for binding continuation cursors to this grant. */
   readonly callerId?: string;
   /** Modes this grant permits; narrows advertised schemas and summary reads. */
@@ -636,6 +776,12 @@ export interface AgentToolCallOptions {
   readonly signal: AbortSignal;
   readonly pollIntervalMs?: number;
   readonly policy?: AgentToolPolicy;
+  /** Host durable mutation receipt port for `idempotencyKey` retries. */
+  readonly mutationReceipts?: AgentMutationReceiptPort;
+  /** Signaled once authorization and coalescing pass and a `wait: true` call may stream SSE keepalives. */
+  readonly onReadyToStream?: () => void;
+  /** Shared in-process coalescing map for local stdio `octant agent mcp` concurrent retries. */
+  readonly localInFlight?: Map<string, Promise<AgentMutationReceipt | undefined>>;
   /** Secret key for authenticating continuation cursors; defaults to a per-process key. */
   readonly cursorKey?: Uint8Array;
   /**
@@ -759,6 +905,7 @@ export async function runAgentMcpServer(ports: AgentMcpPorts): Promise<number> {
   };
   const serving = { ...ports, openSession };
   const running = new Map<string, AbortController>();
+  const localInFlight = new Map<string, Promise<AgentMutationReceipt | undefined>>();
   const inFlight = new Set<Promise<void>>();
   const write = (message: JsonObject) => ports.stdout.write(`${JSON.stringify(message)}\n`);
   for await (const message of messagesFrom(ports.input)) {
@@ -785,7 +932,7 @@ export async function runAgentMcpServer(ports: AgentMcpPorts): Promise<number> {
     } else if (method === "tools/call") {
       const controller = new AbortController();
       running.set(idKey(id), controller);
-      const call = answerToolCall(id, params, serving, controller.signal)
+      const call = answerToolCall(id, params, serving, controller.signal, localInFlight)
         .then((answer) => {
           write(answer);
         })
@@ -822,6 +969,7 @@ async function answerToolCall(
   params: JsonObject | undefined,
   ports: AgentMcpPorts,
   signal: AbortSignal,
+  localInFlight: Map<string, Promise<AgentMutationReceipt | undefined>>,
 ): Promise<JsonObject> {
   const name = params?.["name"];
   const args = asObject(params?.["arguments"]) ?? {};
@@ -831,6 +979,7 @@ async function answerToolCall(
   const answer = await callAgentTool(name, args, {
     openSession: ports.openSession,
     signal,
+    localInFlight,
     includeLocalDeepLinks: true,
     ...(ports.pollIntervalMs === undefined ? {} : { pollIntervalMs: ports.pollIntervalMs }),
   }).catch((error: unknown): ToolAnswer => ({
@@ -851,6 +1000,18 @@ export async function callAgentTool(
   args: JsonObject,
   options: AgentToolCallOptions,
 ): Promise<ToolAnswer> {
+  if (
+    options.policy !== undefined &&
+    AGENT_MCP_TOOLS.some((tool) => tool["name"] === name) &&
+    !options.policy.tools.has(grantToolFor(name))
+  ) {
+    return errorAnswer(
+      "forbidden",
+      name === "add_project"
+        ? "Adding a Project stays with the person, at the host."
+        : `This agent's grant does not include ${grantToolFor(name)}.`,
+    );
+  }
   const parsed = parseToolArguments(
     name,
     args,
@@ -892,6 +1053,7 @@ type ToolCall =
       readonly title?: string;
       readonly model?: string;
       readonly access?: PermissionMode;
+      readonly idempotencyKey?: string;
       readonly wait: boolean;
       readonly timeoutSeconds: number;
     }
@@ -899,6 +1061,7 @@ type ToolCall =
       readonly tool: "send_message";
       readonly threadId: string;
       readonly prompt: string;
+      readonly idempotencyKey?: string;
       readonly wait: boolean;
       readonly timeoutSeconds: number;
     }
@@ -997,6 +1160,16 @@ export function parseToolArguments(
     }
     return value;
   };
+  const idempotencyKey = (): string | undefined => {
+    const value = args["idempotencyKey"];
+    if (value === undefined) return undefined;
+    if (typeof value !== "string" || !AGENT_IDEMPOTENCY_KEY_PATTERN.test(value)) {
+      throw new InvalidArgument(
+        `\`idempotencyKey\` must be ${AGENT_IDEMPOTENCY_KEY_MIN_LENGTH} to ${AGENT_IDEMPOTENCY_KEY_MAX_LENGTH} printable ASCII characters with no whitespace.`,
+      );
+    }
+    return value;
+  };
   const optional = <K extends string, V>(key: K, value: V | undefined) =>
     (value === undefined ? {} : { [key]: value }) as { readonly [P in K]?: V };
   try {
@@ -1031,6 +1204,7 @@ export function parseToolArguments(
                 fullAccess === "in-grant" ? ACCESS_LEVELS_WITH_FULL_ACCESS : ACCESS_LEVELS,
               ),
             ),
+            ...optional("idempotencyKey", idempotencyKey()),
             wait: flag("wait"),
             timeoutSeconds: integer("timeoutSeconds", DEFAULT_WAIT_SECONDS, MAX_WAIT_SECONDS),
           },
@@ -1043,6 +1217,7 @@ export function parseToolArguments(
             tool: "send_message",
             threadId: required("threadId"),
             prompt: required("prompt"),
+            ...optional("idempotencyKey", idempotencyKey()),
             wait: flag("wait"),
             timeoutSeconds: integer("timeoutSeconds", DEFAULT_WAIT_SECONDS, MAX_WAIT_SECONDS),
           },
@@ -1147,8 +1322,32 @@ async function runTool(
   }
   switch (call.tool) {
     case "start_work":
+      if (call.idempotencyKey !== undefined) {
+        return await startWorkIdempotent(
+          call,
+          session,
+          poll,
+          signal,
+          policy,
+          resolveMutationReceiptPort(session, options),
+          includeLocalDeepLinks,
+          options.onReadyToStream,
+        );
+      }
       return await startWork(call, session, poll, signal, policy, includeLocalDeepLinks);
     case "send_message": {
+      if (call.idempotencyKey !== undefined) {
+        return await sendMessageIdempotent(
+          call,
+          session,
+          poll,
+          signal,
+          policy,
+          resolveMutationReceiptPort(session, options),
+          includeLocalDeepLinks,
+          options.onReadyToStream,
+        );
+      }
       const opened = await openAgentThreadById(session, call.threadId);
       if (opened.kind === "refused") return refused(opened);
       const thread = {
@@ -1372,6 +1571,7 @@ async function startWork(
 ): Promise<ToolAnswer> {
   let mode = call.mode;
   let addedProject: string | undefined;
+  let resolvedProjectId: string | undefined;
   if (policy !== undefined) {
     if (call.addProject) {
       return errorAnswer("forbidden", "Adding a Project stays with the person, at the host.");
@@ -1391,6 +1591,7 @@ async function startWork(
           "That Project is not in this agent's grant. list_projects shows the ones it may use.",
         );
       }
+      resolvedProjectId = String(named.id);
     }
   }
   if (mode !== THREAD_ROUTE.text && call.folder !== undefined) {
@@ -1408,11 +1609,14 @@ async function startWork(
       const added = await addProject(session, { path: call.folder, projectType: wantedType });
       if (added.kind === "refused") return refused(added);
       addedProject = added.name;
+      resolvedProjectId = added.projectId;
     } else if (mode !== "auto" && holding.type !== mode) {
       return errorAnswer(
         "invalid-argument",
         `"${holding.name}" does not support mode "${mode}". Use "auto" to follow the Project.`,
       );
+    } else {
+      resolvedProjectId = String(holding.id);
     }
   }
   if (mode !== THREAD_ROUTE.text && call.folder === undefined && call.project === undefined) {
@@ -1429,37 +1633,43 @@ async function startWork(
   if (admission?.kind === "refused") {
     return errorAnswer(admission.category ?? "rate-limited", admission.message);
   }
-  const created = await createAgentThread(session, {
-    mode,
-    title: call.title ?? titleFromPrompt(call.prompt),
-    projectName: call.project,
-    cwd: call.folder,
-    model: call.model,
-    access: call.access ?? (mode === THREAD_ROUTE.text ? undefined : policy?.defaultAccess),
-    // A grant cannot remember a level on a Project; its Full access is the thread's.
-    ...(policy === undefined ? {} : { fullAccessScope: "thread" as const }),
-  });
-  if (created.kind === "refused") {
-    admission?.release();
-    return refused(created);
+  let handedOff = false;
+  try {
+    const created = await createAgentThread(session, {
+      mode,
+      title: call.title ?? titleFromPrompt(call.prompt),
+      ...(resolvedProjectId === undefined ? {} : { projectId: resolvedProjectId }),
+      projectName: call.project,
+      cwd: call.folder,
+      model: call.model,
+      access: call.access ?? (mode === THREAD_ROUTE.text ? undefined : policy?.defaultAccess),
+      // A grant cannot remember a level on a Project; its Full access is the thread's.
+      ...(policy === undefined ? {} : { fullAccessScope: "thread" as const }),
+    });
+    if (created.kind === "refused") {
+      return refused(created);
+    }
+    const thread = {
+      threadId: created.threadId,
+      mode: created.mode,
+      ...(created.projectName === undefined ? {} : { projectName: created.projectName }),
+    };
+    handedOff = true;
+    const answer = await sendAndFollow(
+      session,
+      thread,
+      call.prompt,
+      call,
+      poll,
+      signal,
+      admission,
+      includeLocalDeepLinks,
+    );
+    if (addedProject === undefined || typeof answer.value === "string") return answer;
+    return { ...answer, value: { ...answer.value, addedProject } };
+  } finally {
+    if (!handedOff) admission?.release();
   }
-  const thread = {
-    threadId: created.threadId,
-    mode: created.mode,
-    ...(created.projectName === undefined ? {} : { projectName: created.projectName }),
-  };
-  const answer = await sendAndFollow(
-    session,
-    thread,
-    call.prompt,
-    call,
-    poll,
-    signal,
-    admission,
-    includeLocalDeepLinks,
-  );
-  if (addedProject === undefined || typeof answer.value === "string") return answer;
-  return { ...answer, value: { ...answer.value, addedProject } };
 }
 
 async function sendAndFollow(
@@ -1640,4 +1850,1071 @@ function refused(refusal: HostRefusal): ToolAnswer {
 
 function idKey(id: JsonRpcId): string {
   return `${typeof id}:${String(id)}`;
+}
+
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function resolveMutationReceiptPort(
+  session: OpenedLocalControlSession,
+  options: AgentToolCallOptions,
+): AgentMutationReceiptPort | undefined {
+  if (options.mutationReceipts !== undefined) return options.mutationReceipts;
+  if (options.policy !== undefined) return undefined;
+  return createLocalControlMutationReceiptPort(session, options.localInFlight);
+}
+
+function createLocalControlMutationReceiptPort(
+  session: OpenedLocalControlSession,
+  inFlight: Map<string, Promise<AgentMutationReceipt | undefined>> | undefined,
+): AgentMutationReceiptPort {
+  const sendCommand = async (body: unknown) => {
+    const response = await session.send({
+      path: AGENT_LOCAL_MUTATION_RECEIPTS_ROUTE,
+      method: "POST",
+      body,
+    });
+    if (response.status !== 200) {
+      return {
+        kind: "unavailable" as const,
+        message: refusalMessage(
+          response,
+          "Octant could not reach durable idempotency storage on this host.",
+        ),
+      };
+    }
+    try {
+      return {
+        kind: "ok" as const,
+        result: decodeAgentLocalMutationReceiptResult(response.body),
+      };
+    } catch {
+      return {
+        kind: "unavailable" as const,
+        message: "Octant returned an unreadable mutation receipt response.",
+      };
+    }
+  };
+  const keyOf = (toolName: AgentMutationTool, keyDigest: string) => `${toolName}:${keyDigest}`;
+  return {
+    claim: async (input) => {
+      const response = await sendCommand({
+        kind: "claim",
+        toolName: input.toolName,
+        keyDigest: input.keyDigest,
+        payloadDigest: input.payloadDigest,
+        threadId: input.threadId,
+        plannedTurnId: input.plannedTurnId,
+        mode: input.mode,
+        ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+        ...(input.canonicalFolderRootDigest === undefined
+          ? {}
+          : { canonicalFolderRootDigest: input.canonicalFolderRootDigest }),
+        ...(input.plannedProjectId === undefined
+          ? {}
+          : { plannedProjectId: input.plannedProjectId }),
+      });
+      if (response.kind === "unavailable") {
+        return {
+          kind: "refused",
+          category: "unavailable",
+          refusalCode: "thread-unavailable",
+          message: response.message,
+        };
+      }
+      const result = response.result;
+      if (result.kind === "claimed" || result.kind === "existing") return result;
+      if (result.kind === "refused") {
+        return {
+          kind: "refused",
+          category: result.category,
+          refusalCode: result.refusalCode,
+          message: renderAgentMutationRefusal(result.category, result.refusalCode),
+        };
+      }
+      return {
+        kind: "refused",
+        category: "unavailable",
+        refusalCode: "thread-unavailable",
+        message: "Octant returned an unexpected mutation claim result.",
+      };
+    },
+    settle: async (input) => {
+      const response = await sendCommand({
+        kind: "settle",
+        toolName: input.toolName,
+        keyDigest: input.keyDigest,
+        outcome: input.outcome,
+        threadId: input.threadId,
+        mode: input.mode,
+        ...(input.turnId === undefined ? {} : { turnId: input.turnId }),
+        ...(input.createdProjectId === undefined
+          ? {}
+          : { createdProjectId: input.createdProjectId }),
+        ...(input.errorCategory === undefined ? {} : { errorCategory: input.errorCategory }),
+        ...(input.refusalCode === undefined ? {} : { refusalCode: input.refusalCode }),
+        ...(input.budgetRefunded === true ? { budgetRefunded: true } : {}),
+      });
+      return response.kind === "ok" && response.result.kind === "settled"
+        ? response.result.receipt
+        : undefined;
+    },
+    resolvePending: async (input) => {
+      const local = inFlight?.get(keyOf(input.toolName, input.keyDigest));
+      if (local !== undefined) {
+        const settled = await awaitWithAbort(local, input.signal);
+        if (settled !== undefined) return settled;
+      }
+      const response = await sendCommand({
+        kind: "resolve-pending",
+        toolName: input.toolName,
+        keyDigest: input.keyDigest,
+      });
+      return response.kind === "ok" && response.result.kind === "resolved"
+        ? response.result.receipt
+        : undefined;
+    },
+    ...(inFlight === undefined
+      ? {}
+      : {
+          trackInFlight: async <T>(
+            toolName: AgentMutationTool,
+            keyDigest: string,
+            work: () => Promise<T>,
+          ): Promise<T> => {
+            const key = keyOf(toolName, keyDigest);
+            const deferred = Promise.withResolvers<AgentMutationReceipt | undefined>();
+            inFlight.set(key, deferred.promise);
+            try {
+              return await work();
+            } finally {
+              inFlight.delete(key);
+              deferred.resolve(undefined);
+            }
+          },
+        }),
+  };
+}
+
+async function resolveCanonicalModelForStartWork(
+  session: OpenedLocalControlSession,
+  mode: ThreadRoute,
+  wantedModel: string | undefined,
+): Promise<
+  | HostRefusal
+  | {
+      readonly kind: "resolved";
+      readonly model: Pick<AgentModelChoice, "instanceId" | "modelId" | "driverKind">;
+    }
+> {
+  if (mode === THREAD_ROUTE.text) {
+    if (wantedModel !== undefined) {
+      const models = await listAgentModels(session, THREAD_ROUTE.text);
+      const picked = pickAgentModel(models, wantedModel);
+      if (picked === undefined) {
+        return {
+          kind: "refused",
+          category: "not-found",
+          message: `No unique provider/model matches "${wantedModel}". Models here: ${models.map((entry) => `${entry.endpoint}/${entry.modelId}`).join(", ") || "none"}.`,
+        };
+      }
+      return { kind: "resolved", model: picked };
+    }
+    const { settings } = await readHostFolderlessSettings(session);
+    if (settings === undefined) {
+      return {
+        kind: "refused",
+        category: "unavailable",
+        message: "Chat default model settings are unavailable on this host.",
+      };
+    }
+    return {
+      kind: "resolved",
+      model: {
+        instanceId: String(settings.defaultProviderInstanceId),
+        modelId: String(settings.defaultModelId),
+      },
+    };
+  }
+  const models = await listAgentModels(
+    session,
+    mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : "coding",
+  );
+  let picked = wantedModel === undefined ? undefined : pickAgentModel(models, wantedModel);
+  if (wantedModel === undefined && mode === THREAD_ROUTE.checkout) {
+    const selected = (await readHostCheckoutSettings(session)).settings?.defaultModel;
+    if (selected !== undefined) {
+      picked = models.find(
+        (entry) =>
+          entry.instanceId === String(selected.providerInstanceId) &&
+          entry.modelId === String(selected.modelId),
+      );
+    }
+  }
+  if (wantedModel === undefined && mode === THREAD_ROUTE.folder) {
+    const settings = (await readHostFolderSettings(session)).settings;
+    if (settings?.defaultProviderInstanceId !== undefined) {
+      picked = models.find(
+        (entry) =>
+          entry.instanceId === String(settings.defaultProviderInstanceId) &&
+          entry.modelId === String(settings.defaultModelId),
+      );
+    }
+  }
+  if (picked === undefined) {
+    return {
+      kind: "refused",
+      category: wantedModel === undefined ? "unavailable" : "not-found",
+      message:
+        wantedModel === undefined
+          ? "Choose a provider/model with `model`, or configure a default enabled provider in Settings › Providers & Models."
+          : `No unique provider/model matches "${wantedModel}". Models here: ${models.map((entry) => `${entry.endpoint}/${entry.modelId}`).join(", ") || "none"}.`,
+    };
+  }
+  return { kind: "resolved", model: picked };
+}
+
+function projectDigestMatches(project: ProjectSummary, canonicalFolderRootDigest: string): boolean {
+  if (project.type === THREAD_ROUTE.text) return false;
+  let root = project.binding.canonicalRoot;
+  try {
+    root = realpathSync(root);
+  } catch {
+    // Keep stored canonical root if folder is temporarily unavailable.
+  }
+  return sha256Hex(root) === canonicalFolderRootDigest;
+}
+
+function receiptCannotBecomeFreshClaim(
+  receipt: AgentMutationReceipt | undefined,
+  nowMs: number,
+): boolean {
+  if (receipt === undefined) return false;
+  if (receipt.outcome === "pending" || receipt.outcome === "unconfirmed") return true;
+  const tombstoneMs = Date.parse(receipt.tombstoneExpiresAt);
+  return Number.isFinite(tombstoneMs) && nowMs < tombstoneMs;
+}
+
+async function claimMutationReceipt(input: {
+  readonly session: OpenedLocalControlSession;
+  readonly policy: AgentToolPolicy | undefined;
+  readonly receipts: AgentMutationReceiptPort;
+  readonly request: Omit<AgentMutationReceiptClaimRequest, "liveRunningThreadIds">;
+}): Promise<AgentMutationReceiptClaimResult> {
+  const peeked = await input.receipts.peek?.(input.request.toolName, input.request.keyDigest);
+  const skipLiveScan = receiptCannotBecomeFreshClaim(peeked, Date.now());
+  if (!skipLiveScan && input.policy?.admitMutationClaim !== undefined) {
+    return await input.policy.admitMutationClaim(input.session, (liveRunningThreadIds) =>
+      input.receipts.claim({ ...input.request, liveRunningThreadIds }),
+    );
+  }
+  let liveRunningThreadIds: ReadonlyArray<string> | undefined;
+  if (!skipLiveScan && input.policy?.liveRunningThreadIds !== undefined) {
+    const scanned = await input.policy.liveRunningThreadIds(input.session);
+    if (scanned.kind === "unavailable") {
+      return {
+        kind: "refused",
+        category: "unavailable",
+        refusalCode: "thread-unavailable",
+        message: scanned.message,
+      };
+    }
+    liveRunningThreadIds = scanned.threadIds;
+  }
+  return await input.receipts.claim({
+    ...input.request,
+    ...(liveRunningThreadIds === undefined ? {} : { liveRunningThreadIds }),
+  });
+}
+
+async function startWorkIdempotent(
+  call: Extract<ToolCall, { readonly tool: "start_work" }>,
+  session: OpenedLocalControlSession,
+  poll: { readonly pollIntervalMs?: number },
+  signal: AbortSignal,
+  policy: AgentToolPolicy | undefined,
+  receipts: AgentMutationReceiptPort | undefined,
+  includeLocalDeepLinks: boolean,
+  onReadyToStream?: () => void,
+): Promise<ToolAnswer> {
+  if (receipts === undefined) {
+    return errorAnswer(
+      "unavailable",
+      "Durable idempotency storage is unavailable for this caller.",
+    );
+  }
+  if (policy !== undefined && call.addProject) {
+    return errorAnswer("forbidden", "Adding a Project stays with the person, at the host.");
+  }
+
+  // 1. Pre-flight authority & canonical target resolution (non-mutating: zero receipts/budget on failure).
+  let resolvedProject: ProjectSummary | undefined;
+  let resolvedMode: ThreadRoute;
+  let canonicalFolder: string | undefined;
+  let canonicalFolderRootDigest: string | undefined;
+  let plannedProjectId: string | undefined;
+  let activeProjects: ReadonlyArray<ProjectSummary> = [];
+
+  if (call.folder === undefined && call.project === undefined) {
+    if (call.mode !== "auto" && call.mode !== THREAD_ROUTE.text) {
+      return errorAnswer("invalid-argument", "Choose a Project by passing `folder` or `project`.");
+    }
+    resolvedMode = THREAD_ROUTE.text;
+  } else {
+    const read = await readActiveProjects(session);
+    if (read.kind === "refused") return refused(read);
+    activeProjects = read.active;
+    if (policy !== undefined) {
+      const named =
+        call.folder !== undefined
+          ? projectHolding(activeProjects, call.folder)
+          : activeProjects.find(
+              (entry) => entry.name.trim().toLowerCase() === call.project?.trim().toLowerCase(),
+            );
+      if (named === undefined || !policy.projectAllowed(String(named.id))) {
+        return errorAnswer(
+          "forbidden",
+          "That Project is not in this agent's grant. list_projects shows the ones it may use.",
+        );
+      }
+      if (call.mode !== "auto" && named.type !== call.mode) {
+        return errorAnswer(
+          "invalid-argument",
+          `"${named.name}" does not support mode "${call.mode}". Use "auto" to follow the Project.`,
+        );
+      }
+      resolvedProject = named;
+      resolvedMode = call.mode === "auto" ? named.type : call.mode;
+    } else if (call.project !== undefined) {
+      const named = activeProjects.find(
+        (entry) => entry.name.trim().toLowerCase() === call.project?.trim().toLowerCase(),
+      );
+      if (named === undefined) {
+        return errorAnswer("not-found", `No Project named "${call.project}" on this host.`);
+      }
+      if (call.mode !== "auto" && named.type !== call.mode) {
+        return errorAnswer(
+          "invalid-argument",
+          `"${named.name}" does not support mode "${call.mode}". Use "auto" to follow the Project.`,
+        );
+      }
+      resolvedProject = named;
+      resolvedMode = call.mode === "auto" ? named.type : call.mode;
+    } else {
+      const folderArg = call.folder ?? "";
+      try {
+        canonicalFolder = realpathSync(resolve(folderArg));
+      } catch {
+        return errorAnswer("not-found", `Folder ${folderArg} does not exist on this host.`);
+      }
+      if (call.mode === THREAD_ROUTE.text) {
+        resolvedMode = THREAD_ROUTE.text;
+      } else {
+        const holding = projectHolding(activeProjects, canonicalFolder);
+        const wantedType: FolderBoundRoute =
+          call.mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
+        if (holding === undefined) {
+          if (!call.addProject) {
+            return errorAnswer(
+              "not-found",
+              `No Octant Project holds ${folderArg}. If the person asked to work there, call start_work again with addProject: true to add it as a Project (type "${wantedType}"), or omit the folder and Project for a thread without folder access.`,
+            );
+          }
+          resolvedMode = wantedType;
+          canonicalFolderRootDigest = sha256Hex(canonicalFolder);
+          plannedProjectId = randomUUID();
+        } else {
+          if (call.mode !== "auto" && holding.type !== call.mode) {
+            return errorAnswer(
+              "invalid-argument",
+              `"${holding.name}" does not support mode "${call.mode}". Use "auto" to follow the Project.`,
+            );
+          }
+          resolvedProject = holding;
+          resolvedMode = holding.type;
+          if (call.addProject) {
+            canonicalFolderRootDigest = sha256Hex(canonicalFolder);
+            plannedProjectId = String(holding.id);
+          }
+        }
+      }
+    }
+  }
+
+  if (policy?.modes !== undefined && !policy.modes.has(resolvedMode)) {
+    return errorAnswer("forbidden", `This agent's grant does not include ${resolvedMode} mode.`);
+  }
+  if (resolvedMode === THREAD_ROUTE.text && call.access !== undefined) {
+    return errorAnswer(
+      "invalid-argument",
+      "`access` requires a thread with folder access. Omit it for a text conversation.",
+    );
+  }
+  const effectiveAccess: PermissionMode | undefined =
+    resolvedMode === THREAD_ROUTE.text ? undefined : (call.access ?? policy?.defaultAccess);
+  if (
+    policy !== undefined &&
+    effectiveAccess !== undefined &&
+    policy.allowedAccessLevels !== undefined &&
+    !policy.allowedAccessLevels.includes(effectiveAccess)
+  ) {
+    return errorAnswer("forbidden", `This agent's grant allows at most ${policy.defaultAccess}.`);
+  }
+
+  // Resolve model canonically to `(resolvedProviderInstanceId, resolvedModelId)` BEFORE hashing.
+  const modelResult = await resolveCanonicalModelForStartWork(session, resolvedMode, call.model);
+  if (modelResult.kind === "refused") return refused(modelResult);
+  const resolvedModel = modelResult.model;
+
+  if (policy?.modelAllowed !== undefined && !policy.modelAllowed(resolvedModel.modelId)) {
+    return errorAnswer("forbidden", "That model is not in this agent's grant.");
+  }
+  const providerRefusal = policy?.outsideAgentProviderRefusal?.(resolvedModel.instanceId);
+  if (providerRefusal !== undefined) {
+    return errorAnswer("forbidden", providerRefusal);
+  }
+
+  const effectiveTitle = call.title ?? titleFromPrompt(call.prompt);
+  const addProjectTarget =
+    call.addProject &&
+    canonicalFolderRootDigest !== undefined &&
+    resolvedMode !== THREAD_ROUTE.text;
+  const canonicalPayload = addProjectTarget
+    ? {
+        tool: "start_work",
+        prompt: call.prompt,
+        target: {
+          kind: "add-project-folder",
+          canonicalFolderRootDigest,
+          resolvedMode,
+        },
+        addProject: true,
+        title: effectiveTitle,
+        resolvedProviderInstanceId: resolvedModel.instanceId,
+        resolvedModelId: resolvedModel.modelId,
+        resolvedAccess: effectiveAccess ?? null,
+      }
+    : {
+        tool: "start_work",
+        prompt: call.prompt,
+        target: {
+          kind: "project",
+          resolvedProjectId: resolvedProject === undefined ? null : String(resolvedProject.id),
+          resolvedMode,
+        },
+        title: effectiveTitle,
+        resolvedProviderInstanceId: resolvedModel.instanceId,
+        resolvedModelId: resolvedModel.modelId,
+        resolvedAccess: effectiveAccess ?? null,
+      };
+  const keyDigest = sha256Hex(call.idempotencyKey ?? "");
+  const payloadDigest = sha256Hex(canonicalMutationJson(canonicalPayload));
+
+  // 2. Atomic claim + turn-budget reservation (only skip live thread scan when
+  //    the existing receipt cannot be pruned into a fresh claim).
+  const plannedThreadId = randomUUID();
+  const plannedTurnId = randomUUID();
+  const claimResult = await claimMutationReceipt({
+    session,
+    policy,
+    receipts,
+    request: {
+      toolName: "start_work",
+      keyDigest,
+      payloadDigest,
+      threadId: plannedThreadId,
+      plannedTurnId,
+      mode: resolvedMode,
+      ...(resolvedProject === undefined ? {} : { projectId: String(resolvedProject.id) }),
+      ...(canonicalFolderRootDigest === undefined ? {} : { canonicalFolderRootDigest }),
+      ...(plannedProjectId === undefined ? {} : { plannedProjectId }),
+    },
+  });
+
+  if (claimResult.kind === "refused") {
+    return errorAnswer(claimResult.category, claimResult.message);
+  }
+  if (claimResult.kind === "existing") {
+    return await replayMutationReceipt({
+      receipt: claimResult.receipt,
+      receipts,
+      session,
+      options: call,
+      poll,
+      signal,
+      policy,
+      includeLocalDeepLinks,
+      ...(onReadyToStream === undefined ? {} : { onReadyToStream }),
+    });
+  }
+
+  // 3. We hold the exclusive durable `pending` claim. Execute creation + dispatch and settle.
+  const receipt = claimResult.receipt;
+  const execute = async (): Promise<ToolAnswer> => {
+    let createdProjectId: string | undefined;
+    let addedProjectName: string | undefined;
+    let projectName = resolvedProject?.name;
+
+    if (
+      addProjectTarget &&
+      canonicalFolder !== undefined &&
+      resolvedProject === undefined &&
+      resolvedMode !== THREAD_ROUTE.text
+    ) {
+      // Reuse already-registered Project if one matches plannedProjectId or canonicalFolderRootDigest.
+      const refreshed = await readActiveProjects(session);
+      const existingByIdOrDigest =
+        refreshed.kind === "read"
+          ? refreshed.active.find(
+              (entry) =>
+                (receipt.plannedProjectId !== undefined &&
+                  String(entry.id) === String(receipt.plannedProjectId)) ||
+                (receipt.canonicalFolderRootDigest !== undefined &&
+                  projectDigestMatches(entry, receipt.canonicalFolderRootDigest)),
+            )
+          : undefined;
+      if (existingByIdOrDigest !== undefined) {
+        createdProjectId = String(existingByIdOrDigest.id);
+        projectName = existingByIdOrDigest.name;
+      } else {
+        const added = await addProject(session, {
+          path: canonicalFolder,
+          projectType: resolvedMode,
+          ...(receipt.plannedProjectId === undefined
+            ? {}
+            : { projectId: String(receipt.plannedProjectId) }),
+        });
+        if (added.kind === "refused") {
+          const classified = classifyAgentMutationRefusal({
+            ...(added.category === undefined ? {} : { category: added.category }),
+            message: added.message,
+            stage: "add-project",
+          });
+          await receipts.settle({
+            toolName: "start_work",
+            keyDigest,
+            outcome: "rejected",
+            threadId: receipt.threadId,
+            mode: resolvedMode,
+            errorCategory: classified.category,
+            refusalCode: classified.refusalCode,
+            budgetRefunded: true,
+          });
+          return errorAnswer(
+            classified.category,
+            renderAgentMutationRefusal(classified.category, classified.refusalCode),
+          );
+        }
+        createdProjectId = added.projectId;
+        addedProjectName = added.name;
+        projectName = added.name;
+      }
+    }
+
+    const targetProjectId =
+      createdProjectId ??
+      (resolvedProject === undefined
+        ? receipt.plannedProjectId === undefined
+          ? undefined
+          : String(receipt.plannedProjectId)
+        : String(resolvedProject.id));
+
+    const created = await createAgentThread(session, {
+      mode: resolvedMode,
+      title: effectiveTitle,
+      ...(targetProjectId === undefined ? { projectName } : { projectId: targetProjectId }),
+      cwd: call.folder,
+      model: call.model,
+      resolvedModel,
+      access: effectiveAccess,
+      plannedThreadId: receipt.threadId,
+      ...(policy === undefined ? {} : { fullAccessScope: "thread" as const }),
+    });
+    if (created.kind === "refused") {
+      const classified = classifyAgentMutationRefusal({
+        ...(created.category === undefined ? {} : { category: created.category }),
+        message: created.message,
+        stage: "create-thread",
+      });
+      if (classified.unconfirmed) {
+        await receipts.settle({
+          toolName: "start_work",
+          keyDigest,
+          outcome: "unconfirmed",
+          threadId: receipt.threadId,
+          mode: resolvedMode,
+          ...(createdProjectId === undefined ? {} : { createdProjectId }),
+          errorCategory: "unconfirmed",
+          refusalCode: "dispatch-unconfirmed",
+        });
+        return errorAnswer(
+          "unconfirmed",
+          renderAgentMutationRefusal("unconfirmed", "dispatch-unconfirmed", receipt.threadId),
+          receipt.threadId,
+        );
+      }
+      await receipts.settle({
+        toolName: "start_work",
+        keyDigest,
+        outcome: "rejected",
+        threadId: receipt.threadId,
+        mode: resolvedMode,
+        ...(createdProjectId === undefined ? {} : { createdProjectId }),
+        errorCategory: classified.category,
+        refusalCode: classified.refusalCode,
+        budgetRefunded: true,
+      });
+      return errorAnswer(
+        classified.category,
+        renderAgentMutationRefusal(classified.category, classified.refusalCode),
+      );
+    }
+
+    if (
+      targetProjectId !== undefined &&
+      created.projectId !== undefined &&
+      created.projectId !== targetProjectId
+    ) {
+      await receipts.settle({
+        toolName: "start_work",
+        keyDigest,
+        outcome: "rejected",
+        threadId: receipt.threadId,
+        mode: resolvedMode,
+        ...(createdProjectId === undefined ? {} : { createdProjectId }),
+        errorCategory: "unavailable",
+        refusalCode: "project-unavailable",
+        budgetRefunded: true,
+      });
+      return errorAnswer(
+        "unavailable",
+        renderAgentMutationRefusal("unavailable", "project-unavailable"),
+      );
+    }
+
+    const answer = await dispatchAndSettleTurn({
+      toolName: "start_work",
+      keyDigest,
+      receipt,
+      receipts,
+      session,
+      thread: {
+        threadId: receipt.threadId,
+        mode: created.mode,
+        ...(created.projectName === undefined ? {} : { projectName: created.projectName }),
+      },
+      prompt: call.prompt,
+      options: call,
+      poll,
+      signal,
+      includeLocalDeepLinks,
+      ...(onReadyToStream === undefined ? {} : { onReadyToStream }),
+      ...(createdProjectId === undefined ? {} : { createdProjectId }),
+    });
+    if (addedProjectName === undefined || answer.isError || typeof answer.value === "string") {
+      return answer;
+    }
+    return { ...answer, value: { ...answer.value, addedProject: addedProjectName } };
+  };
+
+  return receipts.trackInFlight !== undefined
+    ? await receipts.trackInFlight("start_work", keyDigest, execute)
+    : await execute();
+}
+
+async function sendMessageIdempotent(
+  call: Extract<ToolCall, { readonly tool: "send_message" }>,
+  session: OpenedLocalControlSession,
+  poll: { readonly pollIntervalMs?: number },
+  signal: AbortSignal,
+  policy: AgentToolPolicy | undefined,
+  receipts: AgentMutationReceiptPort | undefined,
+  includeLocalDeepLinks: boolean,
+  onReadyToStream?: () => void,
+): Promise<ToolAnswer> {
+  if (receipts === undefined) {
+    return errorAnswer(
+      "unavailable",
+      "Durable idempotency storage is unavailable for this caller.",
+    );
+  }
+  if (!CANONICAL_UUID.test(call.threadId)) {
+    return errorAnswer("invalid-argument", "`threadId` must be a valid thread UUID.");
+  }
+  const canonicalThreadId = call.threadId.toLowerCase();
+
+  // 1. Pre-flight authority & thread standing checks BEFORE claiming or charging budget.
+  if (policy !== undefined) {
+    if (!policy.threadAllowed(canonicalThreadId)) {
+      return errorAnswer("forbidden", "That thread is not in this agent's grant.");
+    }
+    const checked = policy.checkThreadForSend?.(canonicalThreadId);
+    if (checked !== undefined && !checked.allowed) {
+      return errorAnswer(checked.category, checked.message);
+    }
+  }
+  const opened = await openAgentThreadById(session, canonicalThreadId);
+  if (opened.kind === "refused") return refused(opened);
+  const snapshot = await agentThreadPort(session, opened.mode, canonicalThreadId).read();
+  if (snapshot === undefined) {
+    return errorAnswer("unavailable", "The thread could not be read before sending.");
+  }
+
+  const keyDigest = sha256Hex(call.idempotencyKey ?? "");
+  const payloadDigest = sha256Hex(
+    canonicalMutationJson({
+      tool: "send_message",
+      threadId: canonicalThreadId,
+      prompt: call.prompt,
+    }),
+  );
+
+  // 2. Atomic claim + turn-budget reservation.
+  const plannedTurnId = randomUUID();
+  const claimResult = await claimMutationReceipt({
+    session,
+    policy,
+    receipts,
+    request: {
+      toolName: "send_message",
+      keyDigest,
+      payloadDigest,
+      threadId: canonicalThreadId,
+      plannedTurnId,
+      mode: opened.mode,
+      ...(snapshot.projectId === undefined ? {} : { projectId: snapshot.projectId }),
+    },
+  });
+
+  if (claimResult.kind === "refused") {
+    return errorAnswer(claimResult.category, claimResult.message);
+  }
+  if (claimResult.kind === "existing") {
+    return await replayMutationReceipt({
+      receipt: claimResult.receipt,
+      receipts,
+      session,
+      options: call,
+      poll,
+      signal,
+      policy,
+      includeLocalDeepLinks,
+      ...(onReadyToStream === undefined ? {} : { onReadyToStream }),
+    });
+  }
+
+  // 3. We hold the exclusive durable `pending` claim. Dispatch and settle.
+  const receipt = claimResult.receipt;
+  const execute = async (): Promise<ToolAnswer> =>
+    await dispatchAndSettleTurn({
+      toolName: "send_message",
+      keyDigest,
+      receipt,
+      receipts,
+      session,
+      thread: {
+        threadId: canonicalThreadId,
+        mode: opened.mode,
+        ...(opened.projectName === undefined ? {} : { projectName: opened.projectName }),
+      },
+      prompt: call.prompt,
+      options: call,
+      poll,
+      signal,
+      includeLocalDeepLinks,
+      ...(onReadyToStream === undefined ? {} : { onReadyToStream }),
+    });
+
+  return receipts.trackInFlight !== undefined
+    ? await receipts.trackInFlight("send_message", keyDigest, execute)
+    : await execute();
+}
+
+async function dispatchAndSettleTurn(input: {
+  readonly toolName: AgentMutationTool;
+  readonly keyDigest: string;
+  readonly receipt: AgentMutationReceipt;
+  readonly receipts: AgentMutationReceiptPort;
+  readonly session: OpenedLocalControlSession;
+  readonly thread: {
+    readonly threadId: string;
+    readonly mode: ThreadRoute;
+    readonly projectName?: string;
+  };
+  readonly prompt: string;
+  readonly options: { readonly wait: boolean; readonly timeoutSeconds: number };
+  readonly poll: { readonly pollIntervalMs?: number };
+  readonly signal: AbortSignal;
+  readonly includeLocalDeepLinks: boolean;
+  readonly onReadyToStream?: () => void;
+  readonly createdProjectId?: string;
+}): Promise<ToolAnswer> {
+  const { toolName, keyDigest, receipt, receipts, session, thread, createdProjectId } = input;
+  const started = await startAgentTurn(
+    agentThreadPort(session, thread.mode, thread.threadId),
+    input.prompt,
+    { ...input.poll, plannedTurnId: receipt.plannedTurnId },
+  );
+
+  const followAccepted = async (keepOpenUntil?: Promise<void>): Promise<ToolAnswer> => {
+    try {
+      if (!input.options.wait) {
+        const read = await readAgentThreadState(session, thread);
+        const openInOctant = input.includeLocalDeepLinks
+          ? octantThreadDeepLink(thread.mode, thread.threadId)
+          : undefined;
+        return {
+          ...answered(
+            read.kind === "read"
+              ? stateAnswer(read.state, input.includeLocalDeepLinks)
+              : {
+                  threadId: thread.threadId,
+                  mode: thread.mode,
+                  title: "",
+                  ...(thread.projectName === undefined ? {} : { project: thread.projectName }),
+                  status: "running",
+                  turns: [],
+                  ...(openInOctant === undefined ? {} : { openInOctant }),
+                  next: "The thread is working in Octant; use read_thread to follow it.",
+                },
+          ),
+          ...(keepOpenUntil === undefined ? {} : { keepOpenUntil }),
+        };
+      }
+      input.onReadyToStream?.();
+      const followed = await waitForAgentTurn(session, thread, {
+        timeoutMs: input.options.timeoutSeconds * 1_000,
+        signal: input.signal,
+        ...input.poll,
+      });
+      if (followed.kind === "refused") {
+        return { ...refused(followed), ...(keepOpenUntil === undefined ? {} : { keepOpenUntil }) };
+      }
+      return {
+        ...answered({
+          ...stateAnswer(followed.state, input.includeLocalDeepLinks),
+          ...(followed.timedOut ? { waitEnded: "The wait ended; the turn is still running." } : {}),
+        }),
+        ...(keepOpenUntil === undefined ? {} : { keepOpenUntil }),
+      };
+    } catch {
+      return {
+        value: renderAgentMutationRefusal("unconfirmed", "dispatch-unconfirmed", thread.threadId),
+        isError: true,
+        errorCategory: "unconfirmed",
+        errorThreadId: thread.threadId,
+        ...(keepOpenUntil === undefined ? {} : { keepOpenUntil }),
+      };
+    }
+  };
+
+  if (started.kind === "refused") {
+    const classified = classifyAgentMutationRefusal({
+      ...(started.category === undefined ? {} : { category: started.category }),
+      message: started.message,
+      stage: "dispatch-turn",
+    });
+    if (classified.unconfirmed) {
+      const settled = await receipts.settle({
+        toolName,
+        keyDigest,
+        outcome: "unconfirmed",
+        threadId: thread.threadId,
+        mode: thread.mode,
+        ...(createdProjectId === undefined ? {} : { createdProjectId }),
+        errorCategory: "unconfirmed",
+        refusalCode: "dispatch-unconfirmed",
+      });
+      if (settled?.outcome === "accepted") {
+        return await followAccepted();
+      }
+      return errorAnswer(
+        "unconfirmed",
+        renderAgentMutationRefusal("unconfirmed", "dispatch-unconfirmed", thread.threadId),
+        thread.threadId,
+      );
+    }
+    const settled = await receipts.settle({
+      toolName,
+      keyDigest,
+      outcome: "rejected",
+      threadId: thread.threadId,
+      mode: thread.mode,
+      ...(createdProjectId === undefined ? {} : { createdProjectId }),
+      errorCategory: classified.category,
+      refusalCode: classified.refusalCode,
+      budgetRefunded: true,
+    });
+    if (settled?.outcome === "accepted") {
+      return await followAccepted();
+    }
+    return errorAnswer(
+      classified.category,
+      renderAgentMutationRefusal(classified.category, classified.refusalCode),
+    );
+  }
+
+  const keepOpenUntil = started.settled.then(() => undefined);
+  if (started.kind === "unconfirmed") {
+    const settled = await receipts.settle({
+      toolName,
+      keyDigest,
+      outcome: "unconfirmed",
+      threadId: thread.threadId,
+      mode: thread.mode,
+      ...(createdProjectId === undefined ? {} : { createdProjectId }),
+      errorCategory: "unconfirmed",
+      refusalCode: "dispatch-unconfirmed",
+    });
+    if (settled?.outcome === "accepted") {
+      return await followAccepted(keepOpenUntil);
+    }
+    return {
+      value: renderAgentMutationRefusal("unconfirmed", "dispatch-unconfirmed", thread.threadId),
+      isError: true,
+      errorCategory: "unconfirmed",
+      errorThreadId: thread.threadId,
+      keepOpenUntil,
+    };
+  }
+
+  // Turn was durably accepted with `plannedTurnId` -> settle as `accepted`!
+  await receipts.settle({
+    toolName,
+    keyDigest,
+    outcome: "accepted",
+    threadId: thread.threadId,
+    mode: thread.mode,
+    turnId: receipt.plannedTurnId,
+    ...(createdProjectId === undefined ? {} : { createdProjectId }),
+  });
+
+  return await followAccepted(keepOpenUntil);
+}
+
+async function replayMutationReceipt(input: {
+  readonly receipt: AgentMutationReceipt;
+  readonly receipts: AgentMutationReceiptPort;
+  readonly session: OpenedLocalControlSession;
+  readonly options: { readonly wait: boolean; readonly timeoutSeconds: number };
+  readonly poll: { readonly pollIntervalMs?: number };
+  readonly signal: AbortSignal;
+  readonly policy: AgentToolPolicy | undefined;
+  readonly includeLocalDeepLinks: boolean;
+  readonly onReadyToStream?: () => void;
+}): Promise<ToolAnswer> {
+  let receipt = input.receipt;
+  if (receipt.outcome === "pending") {
+    const resolved = await input.receipts.resolvePending({
+      toolName: receipt.toolName,
+      keyDigest: receipt.keyDigest,
+      signal: input.signal,
+    });
+    if (resolved !== undefined) receipt = resolved;
+  }
+
+  // Recheck current caller authority on EVERY replay/recovery before returning
+  // any stored receipt or revealing `threadId`.
+  if (input.policy?.recheckReceiptAccess !== undefined) {
+    const access = input.policy.recheckReceiptAccess(receipt);
+    if (access === "revoked") {
+      return {
+        value: "This agent's grant was revoked.",
+        isError: true,
+        errorCategory: "forbidden",
+        unauthorized: true,
+      };
+    }
+    if (access === "forbidden") {
+      return errorAnswer(
+        "forbidden",
+        "This agent's grant no longer permits access to that request.",
+      );
+    }
+  }
+
+  if (receipt.outcome === "rejected") {
+    const category = receipt.errorCategory ?? "failed";
+    const code = receipt.refusalCode ?? "dispatch-refused";
+    return errorAnswer(category, renderAgentMutationRefusal(category, code));
+  }
+
+  if (receipt.outcome === "unconfirmed" || receipt.outcome === "pending") {
+    const code = receipt.refusalCode ?? "dispatch-unconfirmed";
+    return errorAnswer(
+      "unconfirmed",
+      renderAgentMutationRefusal("unconfirmed", code, receipt.threadId),
+      receipt.threadId,
+    );
+  }
+
+  // Outcome === "accepted": return live `read_thread` state without re-sending or charging budget.
+  let addedProjectName: string | undefined;
+  if (receipt.createdProjectId !== undefined) {
+    const projects = await readActiveProjects(input.session);
+    if (projects.kind === "read") {
+      addedProjectName = projects.active.find(
+        (entry) => String(entry.id) === String(receipt.createdProjectId),
+      )?.name;
+    }
+  }
+  const withAddedProject = (answer: ToolAnswer): ToolAnswer =>
+    addedProjectName === undefined || answer.isError || typeof answer.value === "string"
+      ? answer
+      : { ...answer, value: { ...answer.value, addedProject: addedProjectName } };
+
+  if (input.options.wait) {
+    const opened = await openAgentThreadById(input.session, receipt.threadId);
+    if (opened.kind === "refused") return refused(opened);
+    input.onReadyToStream?.();
+    const followed = await waitForAgentTurn(
+      input.session,
+      {
+        threadId: receipt.threadId,
+        mode: opened.mode,
+        ...(opened.projectName === undefined ? {} : { projectName: opened.projectName }),
+      },
+      {
+        timeoutMs: input.options.timeoutSeconds * 1_000,
+        signal: input.signal,
+        ...input.poll,
+      },
+    );
+    if (followed.kind === "refused") return refused(followed);
+    return withAddedProject(
+      answered({
+        ...stateAnswer(followed.state, input.includeLocalDeepLinks),
+        ...(followed.timedOut ? { waitEnded: "The wait ended; the turn is still running." } : {}),
+      }),
+    );
+  }
+
+  const read = await openAndReadAgentThread(input.session, receipt.threadId);
+  if (read.kind === "refused") return refused(read);
+  return withAddedProject(answered(stateAnswer(read.state, input.includeLocalDeepLinks)));
+}
+
+async function awaitWithAbort<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T | undefined> {
+  if (signal === undefined) return await promise;
+  if (signal.aborted) return undefined;
+  return await new Promise<T | undefined>((resolve, reject) => {
+    const onAbort = () => resolve(undefined);
+    signal.addEventListener("abort", onAbort, { once: true });
+    void promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
 }
