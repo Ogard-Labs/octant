@@ -422,7 +422,12 @@ export async function readCanvasDesignAssetFile(input: {
     pathRefused: input.pathRefused ?? isProtectedSecretPath,
   });
   if (prepared.status === "unavailable") return prepared;
-  if (input.unfitAt !== undefined && prepared.changedAt === input.unfitAt) {
+  if (
+    input.unfitAt !== undefined &&
+    prepared.changedAt === input.unfitAt &&
+    // Where a link leads to another one, that one's change is not in the time.
+    !prepared.isLinked
+  ) {
     return { status: "unavailable", reason: "not-an-image" };
   }
   const bytes = await prepared.read();
@@ -447,6 +452,8 @@ export async function prepareCanvasDesignAssetFile(input: {
       readonly status: "ready";
       readonly size: number;
       readonly changedAt?: bigint;
+      /** There is a symlink on the way to it. */
+      readonly isLinked: boolean;
       readonly read: () => Promise<Uint8Array | undefined>;
     }
 > {
@@ -471,11 +478,13 @@ export async function prepareCanvasDesignAssetFile(input: {
   // commits still reads as changed after commit, without treating an unrelated
   // sibling file added to an ordinary parent directory as a change to this image.
   let latestChangedAt: bigint | undefined;
+  let isLinked = false;
   let currentSegmentPath = canonicalRoot;
   for (const segment of relative.split("/")) {
     currentSegmentPath = joinWorkPath(currentSegmentPath, segment);
     try {
       const segmentStat = await input.filesystem.lstat(currentSegmentPath);
+      isLinked ||= segmentStat.isSymbolicLink;
       if (
         segmentStat.isSymbolicLink &&
         segmentStat.changedAt !== undefined &&
@@ -485,7 +494,9 @@ export async function prepareCanvasDesignAssetFile(input: {
       }
     } catch (error) {
       const code = error instanceof Error && "code" in error ? error.code : undefined;
-      const hasNoFile = code === "ENOENT" || code === "ENOTDIR";
+      // The folder may have gone away just now, as with the disk that it is on.
+      const rootNow = await input.filesystem.realpath(input.root).catch(() => undefined);
+      const hasNoFile = (code === "ENOENT" || code === "ENOTDIR") && rootNow === canonicalRoot;
       return { status: "unavailable", reason: "missing", ...(hasNoFile ? { hasNoFile } : {}) };
     }
   }
@@ -508,6 +519,7 @@ export async function prepareCanvasDesignAssetFile(input: {
   return {
     status: "ready",
     size: resolved.stat.size,
+    isLinked,
     ...(latestChangedAt === undefined ? {} : { changedAt: latestChangedAt }),
     read: async () => {
       if ((await input.filesystem.realpath(input.root).catch(() => undefined)) !== canonicalRoot)

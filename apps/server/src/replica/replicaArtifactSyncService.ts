@@ -1090,11 +1090,13 @@ export class ReplicaArtifactSyncService {
       if (version.definition.provenance.projectId === null) return;
       // A version another computer wrote, now open in a thread here, is
       // already in the store under its writer's slot; it is not published
-      // again under this computer's.
-      const synced = this.#ports.artifactState().artifact(version.canvasId);
-      if (synced?.versions.some((held) => same(held.versionId, version.versionId)) === true) {
-        return;
-      }
+      // again under this computer's. Nor is one that was restored while it was
+      // open in no thread, whether it went out already or still waits.
+      const { artifact, outbox } = this.#ports.artifactState();
+      const isIt = (versionId: string) => same(versionId, version.versionId);
+      const waits = outbox.some(({ bundle }) => isIt(bundle.octant.versionId));
+      const synced = artifact(version.canvasId);
+      if (waits || synced?.versions.some((held) => isIt(held.versionId)) === true) return;
       this.#queue({
         kind: "artifact-version",
         canvasId: version.canvasId,

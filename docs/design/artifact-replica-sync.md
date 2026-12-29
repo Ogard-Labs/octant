@@ -577,8 +577,8 @@ them in.
   `CanvasService.adoptVersion`, which takes the thread, Project, and mode
   from the authorized context and never from the bundle. The version keeps
   its id, so the publish hook, which skips a version the replica already
-  holds, does not publish it again. Each source keeps the origin's replica
-  host id, so a refresh or Open here fails closed rather than resolving
+  holds or has queued, does not publish it again. Each source keeps the origin's
+  replica host id, so a refresh or Open here fails closed rather than resolving
   another computer's references. With nothing compatible the command is
   refused as `no-compatible-thread`, and the library names the mode to start
   a thread in (offering to start one only for Chat, the kind it starts) or

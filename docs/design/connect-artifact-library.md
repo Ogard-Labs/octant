@@ -301,8 +301,15 @@ from before these kinds reads every text all the same, and says that something i
 - **A file of the Project** it takes over like that only for the version that stands, and only when
   it is certain that there is no such file here. One that is being written, is too large, is nothing
   a design draws, or lies in a folder that is away may be something else than what came along, so
-  nothing is said of it until that is known. One that is written here only after that goes along
+  nothing is said of it until that is known. A folder that stays empty in its place while its disk
+  is away is not told from one without the file. One that is written here only after that goes along
   with the next version, as a change does.
+- **In another thread than its own** a version may meet another file by the same path, since that
+  thread may be in another Project. So a file of the Project is looked for only while the version is
+  open in the thread that it was made in. Once an older backup was put back it may be open in none,
+  or in another one, and nothing is said of such a file until it is in its own again. A version that
+  was restored, or chosen of two, while the artifact was open in no thread shows what the one did
+  that it was made from. It takes over all of that, wherever it is opened later.
 - **After all texts.** Lists go first, then pieces, and those of the newest version before others. A
   video has room or [waits](connect-allowances.md#when-a-number-is-reached) as a whole. What has no
   room keeps nothing smaller waiting, and pieces wait for the list of a version that shows them.
@@ -327,7 +334,8 @@ from before these kinds reads every text all the same, and says that something i
   is finished by then, a font that was downloaded, and a file of the Project while that version
   stands and once nobody has written to it for ten seconds. What the version has already stays as it
   is, so a file that was changed without a new version goes along with the next one. A file that is
-  nothing a design draws is read again only once it was changed.
+  nothing a design draws is read again only once it was changed, and each time where a link leads to
+  it, since the time of that says nothing of the next link.
 - **What waits is looked for again** whenever something comes or goes, and with every
   [look](#what-the-service-does) at the service, so after five minutes at the latest. That is so
   too while the service cannot be reached or a text waits for room there, so a file is kept as it
@@ -404,7 +412,8 @@ such.
   that it has another length, are passed over in that row and change nothing that is here.
 - **A version that was made here** shows what is on this computer, as without the library. The
   copy stands in where that is gone, or is known to be something else than when the version was
-  made.
+  made. Open in [another thread than its own](#who-sends-it) it shows a file of the Project as one
+  from another computer does.
 - **A version from another computer** shows a file of that one's Project from the copy. A file by
   the same path here may be something else, so it is shown only when it has the digest that the list
   says. A generated picture, a capture, a kept picture, a video or a font is the same wherever it is

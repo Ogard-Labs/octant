@@ -25,6 +25,7 @@ import {
 import { libraryNameMayChange, type LibraryThing } from "@octant/domain/connect-library-enclosures";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
 import { readCanvasDesignAssetSource, type CanvasDesignAssetPorts } from "./canvasDesignAssets";
+import { isInItsOwnThread } from "./canvasEnclosedCopies";
 import {
   CANVAS_SHOWN_BY,
   type CanvasEnclosedBytes,
@@ -37,9 +38,10 @@ export type CanvasGoogleFont = Extract<CanvasEnclosure, { readonly kind: "google
 
 /** A version that was made on this computer. */
 export interface CanvasMadeVersion extends CanvasEnclosedVersion {
-  readonly definition: Pick<CanvasDefinition, "blocks" | "designSystem">;
-  /** No later one of the artifact is known here. */
-  readonly isNewest: boolean;
+  /** As it was made, with the thread that it was made in. */
+  readonly definition: Pick<CanvasDefinition, "blocks" | "designSystem" | "provenance">;
+  /** Octant's own database has it as made here, which one from before it does not. */
+  readonly isLocal: boolean;
 }
 
 export interface CanvasEnclosureCollectorOptions {
@@ -207,7 +209,7 @@ export class CanvasEnclosureCollector {
     const heard = this.#store.heardOf(canvasId);
     // Another computer may only just have finished a video, for one.
     const brought = tried.heard === heard ? undefined : this.#broughtAlong(version);
-    const stands = this.#options.inThread(canvasId, versionId)?.isCurrent === true;
+    const stands = this.#inItsOwn(version)?.isCurrent === true;
     const due = [...tried.lacks.values()].filter((each) => {
       const { enclosure, withoutRoom } = each;
       if (brought !== undefined && this.#cameAlong(version, each, brought).length > 0) return true;
@@ -228,16 +230,26 @@ export class CanvasEnclosureCollector {
     return this.#store.shownBy(canvasId, [versionId, ...before]);
   }
 
+  /** How it stands in the thread that it was made in, for as long as it is open in that one. */
+  #inItsOwn({ canvasId, definition, versionId }: CanvasMadeVersion) {
+    const inThread = this.#options.inThread(canvasId, versionId);
+    const open = inThread?.version?.definition;
+    return open !== undefined && isInItsOwnThread(definition, open) ? inThread : undefined;
+  }
+
   /** What was brought along of something that a version lacks, and that nothing is said of yet. */
   #cameAlong(
-    { canvasId, isNewest, versionId }: CanvasMadeVersion,
+    version: CanvasMadeVersion,
     { enclosure, isHere }: Pick<Lacking, "enclosure" | "isHere">,
     brought: ReadonlyMap<string, CanvasEnclosedBytes>,
   ): ReadonlyArray<LibraryThing> {
-    // One that does not stand, or not yet, may have shown something else, and so may one that has
-    // a file of its own here, whatever is the matter with that.
-    const isCurrent = this.#options.inThread(canvasId, versionId)?.isCurrent ?? isNewest;
-    if ((!isCurrent || isHere) && libraryNameMayChange(enclosure.name)) return [];
+    const { canvasId, isLocal, versionId } = version;
+    // One that does not stand may have shown something else, and so may one that has a file of its
+    // own here, whatever is the matter with that. One that is in no thread of its own was restored
+    // from what came along, but after an older backup nobody can tell.
+    const own = this.#inItsOwn(version);
+    const isAsBefore = own === undefined ? isLocal : own.isCurrent && !isHere;
+    if (!isAsBefore && libraryNameMayChange(enclosure.name)) return [];
     const names =
       enclosure.kind === "google-font"
         ? [...brought.keys()].filter((name) => isCanvasFontNameOf(enclosure, name))
@@ -329,11 +341,7 @@ export class CanvasEnclosureCollector {
     brought: () => ReadonlyMap<string, CanvasEnclosedBytes>,
   ): Promise<{ readonly shown: ReadonlyArray<LibraryThing>; readonly lacking?: Lacking }> {
     const { canvasId, versionId } = version;
-    const thread = this.#options.inThread(canvasId, versionId)?.version?.definition.provenance;
-    const { found, isHere, unfitAt }: Look =
-      thread === undefined
-        ? { found: [], isHere: false }
-        : await this.#find(enclosure, thread, wasUnfitAt);
+    const { found, isHere, unfitAt } = await this.#look(version, enclosure, wasUnfitAt);
     const kept: LibraryThing[] = [];
     const noRoom: LibraryThing[] = [];
     for (const one of found) {
@@ -364,6 +372,20 @@ export class CanvasEnclosureCollector {
     if (isAllHere && !mayBeMore) return { shown };
     const withoutRoom = noRoom.filter(({ name }) => !isIn(came, name));
     return { shown, lacking: { enclosure, isHere, unfitAt, withoutRoom } };
+  }
+
+  async #look(
+    version: CanvasMadeVersion,
+    enclosure: CanvasEnclosure,
+    wasUnfitAt?: bigint,
+  ): Promise<Look> {
+    const open = this.#options.inThread(version.canvasId, version.versionId)?.version;
+    const isInItsOwn = this.#inItsOwn(version) !== undefined;
+    // The Project of another thread may have another file by the same path.
+    if (open === undefined || (!isInItsOwn && libraryNameMayChange(enclosure.name))) {
+      return { found: [], isHere: false };
+    }
+    return await this.#find(enclosure, open.definition.provenance, wasUnfitAt);
   }
 
   /** Reads it where Octant has it, by what the version's thread may read. */

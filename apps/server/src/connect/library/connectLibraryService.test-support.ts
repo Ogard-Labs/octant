@@ -449,8 +449,6 @@ export class TestHost {
       canvasId,
       versionId: String(version.versionId),
       madeAt: Date.parse(at),
-      definition: version.definition,
-      isNewest: true,
     });
     await syncing;
     return version;

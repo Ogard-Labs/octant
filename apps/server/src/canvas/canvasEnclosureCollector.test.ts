@@ -122,7 +122,7 @@ function made(
   } as unknown as CanvasVersion["definition"];
   const createdAt = new Date(madeAt).toISOString();
   versions.push({ canvasId: CANVAS, versionId, createdAt, definition } as unknown as CanvasVersion);
-  return { canvasId: CANVAS, versionId, madeAt, definition, isNewest: true };
+  return { canvasId: CANVAS, versionId, madeAt, definition, isLocal: true };
 }
 /** What the version is said to show, by name. */
 const shown = (versionId: string) =>
@@ -491,10 +491,34 @@ describe("a file of the Project", () => {
       expect(shown("v2")).toEqual({ [name]: came });
     });
 
+    it.each([
+      ["nothing", "nobody can tell which one it was", false],
+      ["that", "it was restored from that version", true],
+    ] as const)("is %s in another thread than its own, where %s", async (_, __, isLocal) => {
+      const asset = { assetId: "hero", source: projectFile(HERO) };
+      const version = made("v2", [image(), design({ assets: [asset] })], 1_000);
+      const another = { projectId: "another", threadId: "another" };
+      versions = versions.map((each) => {
+        const provenance = { ...each.definition.provenance, ...another };
+        return { ...each, definition: { ...each.definition, provenance } } as CanvasVersion;
+      });
+      // That one's Project may have another file by the same path.
+      const [bytes, cover] = [picture(), picture()];
+      files.set(HERO, { bytes, changedAt: 900 });
+      images.set(IMAGE, cover);
+      await collector.collect({ ...version, isLocal });
+      expect(shown("v2")).toEqual({
+        [`generated-image:${IMAGE}`]: digestOf(cover),
+        ...(isLocal ? { [name]: came } : {}),
+      });
+      expect(collector.isWorth({ ...version, isLocal })).toBe(false);
+    });
+
     it("is not taken for that before its version is back in the thread", async () => {
       // An older backup knows the thread, and not this version of its artifact.
       const asset = { assetId: "hero", source: projectFile(HERO) };
-      const version = made("v2", [image(), design({ assets: [asset] })], 2_000);
+      const made2 = made("v2", [image(), design({ assets: [asset] })], 2_000);
+      const version = { ...made2, isLocal: false };
       const back = versions.splice(0);
       hero("v1", 1_000);
       const [bytes, cover] = [picture(), picture()];
@@ -926,7 +950,7 @@ describe("an artifact that came from another computer", () => {
     }) as [CanvasEnclosedVersion, CanvasEnclosedVersion];
     store.came([first, beside]);
     const asset = { assetId: "hero", source: projectFile(HERO) };
-    const earlier = { ...made("v2", [design({ assets: [asset] })]), isNewest: false };
+    const earlier = made("v2", [design({ assets: [asset] })]);
     const version = made("v3", [image()]);
     for (const { versionId } of [earlier, version]) madeFrom.set(versionId, ["v1"]);
     for (const each of [earlier, version]) await collector.collect(each);
@@ -1024,10 +1048,11 @@ describe("an artifact that came from another computer", () => {
     versions = [];
     const given = { canvasId: CANVAS, definition };
     for (const versionId of ["v2", "v3"]) madeFrom.set(versionId, ["v1"]);
-    await collector.collect({ ...given, versionId: "v3", madeAt: 3, isNewest: true });
-    expect(Object.keys(shown("v3")).sort()).toEqual(all.sort());
-    await collector.collect({ ...given, versionId: "v2", madeAt: 2, isNewest: false });
-    expect(Object.keys(shown("v2"))).toEqual([`generated-image:${IMAGE}`]);
+    await collector.collect({ ...given, versionId: "v2", madeAt: 2, isLocal: true });
+    expect(Object.keys(shown("v2")).sort()).toEqual(all.sort());
+    // As far as an older backup knows this one was not made here.
+    await collector.collect({ ...given, versionId: "v3", madeAt: 3, isLocal: false });
+    expect(Object.keys(shown("v3"))).toEqual([`generated-image:${IMAGE}`]);
   });
 
   it("takes nobody's word for what a version of this computer shows", async () => {

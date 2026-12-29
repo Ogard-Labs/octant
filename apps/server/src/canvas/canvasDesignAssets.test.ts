@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
@@ -14,7 +14,7 @@ import {
 } from "@octant/contracts";
 import { NO_PROTECTED_FILES_CHANGES } from "@octant/domain/secret-guard-policy";
 import { applyProtectedFilesChoice } from "../process/secretGuard";
-import { liveWorkFilesystem } from "../folder/workFilesystemPort";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "../folder/workFilesystemPort";
 import {
   readCanvasDesignAssetFile,
   resolveCanvasDesignAssets,
@@ -71,6 +71,22 @@ function filePorts(
   );
   return { generatedImage: generated, browserCapture, projectFile };
 }
+
+const reads = (
+  path: string,
+  more: {
+    readonly filesystem?: WorkFilesystemPort;
+    readonly root?: string;
+    readonly unfitAt?: bigint | undefined;
+  } = {},
+) =>
+  readCanvasDesignAssetFile({
+    filesystem: liveWorkFilesystem,
+    root,
+    path,
+    maximumBytes: CANVAS_DESIGN_ASSET_MAX_BYTES,
+    ...more,
+  });
 
 function design(assets: NonNullable<CanvasDesignBlock["assets"]>) {
   return { assets };
@@ -343,17 +359,6 @@ describe("resolveCanvasDesignAssets", () => {
 
   it("tells where there is certainly no such file, and does not read one again that it could not use", async () => {
     const opened = vi.spyOn(liveWorkFilesystem, "openFile");
-    const reads = (
-      path: string,
-      more: { readonly root?: string; readonly unfitAt?: bigint } = {},
-    ) =>
-      readCanvasDesignAssetFile({
-        filesystem: liveWorkFilesystem,
-        root,
-        path,
-        maximumBytes: CANVAS_DESIGN_ASSET_MAX_BYTES,
-        ...more,
-      });
     const missing = { status: "unavailable", reason: "missing" };
     for (const path of ["screens/gone.png", "gone/home.png", "notes.txt/home.png"]) {
       expect(await reads(path)).toEqual({ ...missing, hasNoFile: true });
@@ -364,20 +369,51 @@ describe("resolveCanvasDesignAssets", () => {
     lstat.mockRejectedValueOnce(Object.assign(new Error("Not now."), { code: "EACCES" }));
     expect(await reads("screens/home.png")).toEqual(missing);
     lstat.mockRestore();
+    // It may also go just when somebody looks in it.
+    let isAway = false;
+    const goes: WorkFilesystemPort["lstat"] = async (path) => {
+      if (!isAway) await rename(root, join(outside, "away"));
+      isAway = true;
+      return await liveWorkFilesystem.lstat(path);
+    };
+    const filesystem = { ...liveWorkFilesystem, lstat: goes };
+    expect(await reads("screens/home.png", { filesystem })).toEqual(missing);
+    await rename(join(outside, "away"), root);
 
     const read = await reads("screens/logo.svg");
     const unfitAt = read.status === "read" ? read.changedAt : undefined;
     expect(unfitAt).toBeDefined();
     opened.mockClear();
     const still = { status: "unavailable", reason: "not-an-image" };
-    expect(await reads("screens/logo.svg", { unfitAt: unfitAt ?? 0n })).toEqual(still);
+    expect(await reads("screens/logo.svg", { unfitAt })).toEqual(still);
     expect(opened).not.toHaveBeenCalled();
     await writeFile(join(root, "screens", "logo.svg"), PNG);
-    expect(await reads("screens/logo.svg", { unfitAt: unfitAt ?? 0n })).toMatchObject({
+    expect(await reads("screens/logo.svg", { unfitAt })).toMatchObject({
       status: "read",
       bytes: PNG,
     });
     opened.mockRestore();
+  });
+
+  it("reads one again that it could not use where a link that a link leads to is another one", async () => {
+    for (const [name, bytes] of [
+      ["v1", SVG],
+      ["v2", PNG],
+    ] as const) {
+      await mkdir(join(root, name));
+      await writeFile(join(root, name, "logo.png"), bytes);
+    }
+    const current = join(root, "current");
+    await symlink("v1", current);
+    await symlink("current/logo.png", join(root, "logo.png"));
+    const read = await reads("logo.png");
+    expect(read).toMatchObject({ status: "read", bytes: SVG });
+    const unfitAt = read.status === "read" ? read.changedAt : undefined;
+    await rm(current);
+    await symlink("v2", current);
+    // Nothing that is on the way to it by its name tells of that.
+    expect(await reads("logo.png")).toMatchObject({ changedAt: unfitAt });
+    expect(await reads("logo.png", { unfitAt })).toMatchObject({ status: "read", bytes: PNG });
   });
 
   it("stops at the design's budget once earlier images have spent it", async () => {

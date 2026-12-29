@@ -28,6 +28,7 @@ import { libraryListOf } from "@octant/domain/connect-library-rows";
 import { connectEmailKey } from "@octant/domain/octant-connect-policy";
 import type { ConnectCircle } from "@octant/domain/octant-connect-circle";
 import type { CanvasMadeVersion } from "../../canvas/canvasEnclosureCollector";
+import type { CanvasEnclosedVersion } from "../../canvas/canvasEnclosureStore";
 import { publicKeyFingerprint } from "../../hub/hubCrypto";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import { REPLICA_ARTIFACT_EVENT_NAMES } from "../../replica/replicaArtifactEvents";
@@ -941,15 +942,17 @@ export class ConnectLibraryService {
    * A version was just made here. What it shows is kept as it is now, also
    * where the version itself has to wait before it gets there.
    */
-  versionMade(version: CanvasMadeVersion): void {
+  versionMade(version: CanvasEnclosedVersion): void {
     if (!this.isOn) return;
     const { state } = this.#options.artifacts;
-    const isQueued = state().outbox.some(
+    const queued = state().outbox.find(
       ({ bundle }) => String(bundle.octant.versionId) === version.versionId,
     );
-    if (!isQueued) return;
+    if (queued === undefined) return;
+    // One that was restored a moment ago may only have been opened in a thread now.
+    const { definition } = queued.bundle;
     const collecting = this.#options.enclosures.collector
-      .collect(version)
+      .collect({ ...version, definition, isLocal: true })
       .catch(() => undefined)
       .then(() => this.#encloseSoon())
       .finally(() => this.#collecting.delete(collecting));

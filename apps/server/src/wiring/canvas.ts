@@ -78,7 +78,7 @@ import type {
   CanvasVersion,
 } from "@octant/contracts/canvas";
 import { CanvasDesignRunTickets } from "../canvas/canvasDesignPage";
-import type { CanvasEnclosedCopies } from "../canvas/canvasEnclosedCopies";
+import { isInItsOwnThread, type CanvasEnclosedCopies } from "../canvas/canvasEnclosedCopies";
 import { CanvasEnclosureCollector } from "../canvas/canvasEnclosureCollector";
 import { CanvasEnclosureStore } from "../canvas/canvasEnclosureStore";
 import { CanvasKeptImageStore } from "../canvas/canvasKeptImageStore";
@@ -551,15 +551,19 @@ export function wireCanvas(deps: CanvasDependencies) {
     if (version === undefined) return undefined;
     const canvasId = String(version.canvasId);
     const versionId = String(version.versionId);
-    const synced = persistence.replicaArtifactProjection.state().artifact(version.canvasId);
-    const inThread = persistence.canvasProjection
-      .getById(version.canvasId)
-      ?.versions.find((each) => String(each.versionId) === versionId);
+    const isIt = (each: { readonly versionId: string }) => String(each.versionId) === versionId;
+    const { artifact, outbox } = persistence.replicaArtifactProjection.state();
+    const synced = artifact(version.canvasId)?.versions.find(isIt);
+    // One that was restored a moment ago may still wait to go.
+    const made = synced?.bundle ?? outbox.find(({ bundle }) => isIt(bundle.octant))?.bundle;
+    const inThread = persistence.canvasProjection.getById(version.canvasId)?.versions.find(isIt);
     const madeAt = inThread === undefined ? undefined : Date.parse(inThread.createdAt);
+    const isInAnother =
+      made !== undefined &&
+      inThread !== undefined &&
+      !isInItsOwnThread(made.definition, inThread.definition);
     return {
-      isFromElsewhere:
-        synced?.versions.some((each) => !each.local && String(each.versionId) === versionId) ===
-        true,
+      isFromElsewhere: synced?.local === false || isInAnother,
       names: () => canvasEnclosures.namesOf(canvasId),
       find: (name) => canvasEnclosures.find(canvasId, versionId, name, madeAt),
       read: (sha256) => canvasEnclosures.read(canvasId, sha256),
@@ -834,8 +838,6 @@ export function wireCanvas(deps: CanvasDependencies) {
           canvasId: String(version.canvasId),
           versionId: String(version.versionId),
           madeAt: Date.parse(version.createdAt),
-          definition: version.definition,
-          isNewest: true,
         });
       },
       onLocalVersionCommitted: (version) => {

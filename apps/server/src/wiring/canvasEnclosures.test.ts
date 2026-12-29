@@ -209,8 +209,12 @@ it("shows what came from another computer, and sends along what it shows itself"
     expect(
       await json("/api/artifacts/synced", "POST", { kind: "open", canvasId, threadId }),
     ).toMatchObject({ kind: "artifact-synced-opened" });
-    const drawn = async (versionId: string, { blockId }: Pick<CanvasBlock, "blockId">) => {
-      const query = new URLSearchParams({ canvasId, versionId, blockId, marks: "labelled" });
+    const drawn = async (
+      versionId: string,
+      { blockId }: Pick<CanvasBlock, "blockId">,
+      of = canvasId,
+    ) => {
+      const query = new URLSearchParams({ canvasId: of, versionId, blockId, marks: "labelled" });
       const { assets = [] } = (await json(`/api/canvas/design-assets?${query}`)) as {
         readonly assets?: ReadonlyArray<{ readonly data?: string; readonly onItsWay?: true }>;
       };
@@ -278,5 +282,33 @@ it("shows what came from another computer, and sends along what it shows itself"
     expect(await drawn(versionId, map)).toEqual([digestOf(changed)]);
     rmSync(join(folder, "map.png"));
     expect(await drawn(versionId, map)).toEqual([digestOf(added)]);
+
+    // One that was deleted there and is restored here shows what it did there, also when it is
+    // opened in that thread at once, whose Project has another picture by that name.
+    const poster = await laptop.write("Poster", { shows: [theirs.block] });
+    const posterId = String(poster.canvasId);
+    await settle();
+    const { room } = await laptop.does({ kind: "list-room" });
+    const { mark = "none" } =
+      room?.artifacts.find((each) => String(each.canvasId) === posterId) ?? {};
+    const deletes = { kind: "delete-artifact", canvasId: poster.canvasId, mark } as const;
+    expect(await laptop.does(deletes)).toMatchObject({ deletion: "done" });
+    await settle();
+    service.down = "unreachable";
+    const restored = (await json("/api/artifacts/synced", "POST", {
+      kind: "restore",
+      canvasId: posterId,
+    })) as { readonly versionId: string };
+    expect(restored).toMatchObject({ kind: "artifact-synced-published", published: false });
+    expect(
+      await json("/api/artifacts/synced", "POST", { kind: "open", canvasId: posterId, threadId }),
+    ).toMatchObject({ kind: "artifact-synced-opened" });
+    const redrawn = async () => await drawn(restored.versionId, theirs.block, posterId);
+    expect(await redrawn()).toEqual([digestOf(theirs.bytes)]);
+    service.down = undefined;
+    await settle();
+    expect(await redrawn()).toEqual([digestOf(theirs.bytes)]);
+    const again = { canvasId: posterId, versionId: restored.versionId, createdAt: "" } as never;
+    expect(await seen(laptop, again, theirs)).toBe(digestOf(theirs.bytes));
   });
 });

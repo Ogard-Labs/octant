@@ -2359,6 +2359,34 @@ describe("synced artifacts in the library", () => {
     ).toMatchObject({ reason: "not-deleted" });
   });
 
+  it("sends a restored version once, also where it is opened in a thread before it could go", async () => {
+    const memory = memoryStore();
+    const { studio, laptop } = await pair({
+      kind: "direct",
+      selection: () => ({ status: "selected", store: memory.store }),
+    });
+    await studio.commit(canvasVersion({ versionId: ids.v1, sequence: 1, text: "Ship it." }));
+    await studio.sync.artifactDeleted(ids.canvas);
+    await laptop.sync.pull();
+    memory.state.offline = true;
+    expect(
+      await laptop.syncedArtifacts.execute({ kind: "restore", canvasId: ids.canvas }),
+    ).toMatchObject({ kind: "artifact-synced-published", published: false });
+    laptop.threads.push(folderThread(laptopThread));
+    expect(
+      await laptop.syncedArtifacts.execute({
+        kind: "open",
+        canvasId: ids.canvas,
+        threadId: laptopThread,
+      }),
+    ).toMatchObject({ kind: "artifact-synced-opened" });
+    memory.state.offline = false;
+    await laptop.sync.drain();
+    expect(queuedParents(laptop)).toEqual([[ids.v1]]);
+    await studio.sync.pull();
+    expect(headsOf(studio).map((head) => head.kind)).toEqual(["version", "tombstone"]);
+  });
+
   it("resolves and deletes more versions beside each other than one entry has room for", async () => {
     const shared: SharedStore = { kind: "folder", folder: scratch(homedir()) };
     const { studio, laptop } = await pair(shared);

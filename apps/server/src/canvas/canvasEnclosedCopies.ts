@@ -4,13 +4,16 @@
 // rules.
 
 import { createHash } from "node:crypto";
-import type { CanvasDesignAssetUnavailableReason } from "@octant/contracts";
+import type { CanvasDefinition, CanvasDesignAssetUnavailableReason } from "@octant/contracts";
 import { libraryNameMayChange } from "@octant/domain/connect-library-enclosures";
 import type { CanvasEnclosureFound } from "./canvasEnclosureStore";
 
 /** What this computer keeps with an artifact of what one version of it shows. */
 export interface CanvasEnclosedCopies {
-  /** The version was made on another computer, so the files of its Project were not these. */
+  /**
+   * The version was made on another computer, or in another thread than it is open in, so the files
+   * of its Project were not these.
+   */
   readonly isFromElsewhere: boolean;
   /** Every name that this version, or another of its artifact, shows something by. */
   readonly names: () => ReadonlySet<string>;
@@ -32,6 +35,15 @@ export type CanvasShown =
       /** It is known to come from another computer, or may. */
       readonly onItsWay?: true;
     };
+
+/**
+ * Whether a version is open in the thread that it was made in. One that was restored, or came back,
+ * may be in a thread of another Project, where a file by the same path is another one.
+ */
+export const isInItsOwnThread = (
+  made: Pick<CanvasDefinition, "provenance">,
+  open: Pick<CanvasDefinition, "provenance">,
+): boolean => made.provenance.threadId === open.provenance.threadId;
 
 const digestOf = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 

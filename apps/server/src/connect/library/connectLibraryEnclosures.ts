@@ -144,24 +144,24 @@ export class LibraryEnclosures {
         }),
       ),
     );
-    const those = [...versions.values()].filter(({ definition, versionId }) => {
-      if (!isThere.has(versionId) || this.#settled.has(versionId)) return false;
-      this.#settled.add(versionId);
-      return canvasEnclosures(definition).length > 0;
-    });
+    const those = [...versions.values()].filter(
+      ({ versionId }) => isThere.has(versionId) && !this.#settled.has(versionId),
+    );
+    const showing = those.filter(({ definition }) => canvasEnclosures(definition).length > 0);
     // Before any list is read, so that none has the word on what this computer made.
-    const made = those.filter(({ isFromHere }) => isFromHere);
+    const made = showing.filter(({ isFromHere }) => isFromHere);
     if (made.length > 0) this.#store.wereMade(made);
-    const came = those.filter(({ isFromHere }) => !isFromHere);
+    const came = showing.filter(({ isFromHere }) => !isFromHere);
     if (came.length > 0) {
       this.#store.came(came.map((version) => ({ ...version, maker: memberOf(version.row) })));
     }
+    // What the disk does not take now is told once more.
+    for (const { versionId } of those) this.#settled.add(versionId);
     for (const { shows, slot } of libraryLists(view)) {
       const key = `${slot.instanceId}/${String(slot.sequence)}`;
       const version = versions.get(shows.versionId);
       // One that sync has not taken in yet is told of once it has.
       if (this.#settled.has(key) || version?.canvasId !== shows.canvasId) continue;
-      this.#settled.add(key);
       // Its text may have come with an earlier library, whose rows are not here any more. What
       // this computer said of its own holds also once its copies of that are lost.
       const maker = version.isFromHere
@@ -174,6 +174,7 @@ export class LibraryEnclosures {
       const isShown = canvasShows(version.definition);
       const things = shows.things.filter(({ name }) => isShown(name));
       this.#store.tell(version, things, by);
+      this.#settled.add(key);
     }
   }
 
@@ -191,32 +192,26 @@ export class LibraryEnclosures {
     const queued = outbox.filter(({ kind }) => kind === "artifact-version");
     const all = [
       ...artifacts.flatMap(({ canvasId, versions }) =>
-        versions.map(({ bundle, local, versionId: id }) => {
+        versions.flatMap(({ bundle, local, versionId: id }) => {
           const versionId = String(id);
           // Octant's own database may be an older one, which knows nothing of having made it.
           const isMadeHere = local || this.#store.isMadeHere(String(canvasId), versionId);
-          return { canvasId, bundle, isOurs: isMadeHere && isThere.has(versionId) };
+          const isOurs = isMadeHere && isThere.has(versionId);
+          return isOurs ? [{ canvasId, bundle, isLocal: local }] : [];
         }),
       ),
       ...queued.map(({ artifact, bundle }) => {
-        return { canvasId: artifact.canvasId, bundle, isOurs: true };
+        return { canvasId: artifact.canvasId, bundle, isLocal: true };
       }),
-    ].map(({ bundle: { definition, octant }, canvasId, isOurs }) => ({
+    ].map(({ bundle: { definition, octant }, canvasId, isLocal }) => ({
       canvasId: String(canvasId),
       versionId: String(octant.versionId),
       madeAt: Date.parse(octant.createdAt),
       definition,
-      isOurs,
+      isLocal,
     }));
-    const newest = new Map<string, number>();
-    for (const { canvasId, madeAt } of all) {
-      newest.set(canvasId, Math.max(newest.get(canvasId) ?? madeAt, madeAt));
-    }
     return all
-      .flatMap(({ isOurs, ...each }) => {
-        const version = { ...each, isNewest: each.madeAt === newest.get(each.canvasId) };
-        return isOurs && this.#collector.isWorth(version) ? [version] : [];
-      })
+      .filter((version) => this.#collector.isWorth(version))
       .sort((one, other) => other.madeAt - one.madeAt);
   }
 
