@@ -417,7 +417,9 @@ default and can be shared among the person's own computers.
   marked, and again as each runtime that still held it exits (maintainer
   request, 2026-12-13).
 - **Sync across my computers (Settings › Memory).** It starts Off on each
-  computer. At a local window the person chooses one paired computer to keep
+  computer. While it is off, one row says so and holds the choice of computer
+  and **Enable sync**; a window that may not change it is told where to turn it
+  on (2026-12-29). At a local window the person chooses one paired computer to keep
   the shared set and approves each of their other computers there. Each
   replica independently opts in at its own local window. The memory-specific
   enrollment names the computer's identity key and private listener pin.
