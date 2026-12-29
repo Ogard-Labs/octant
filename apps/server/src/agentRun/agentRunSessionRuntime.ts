@@ -291,6 +291,12 @@ export interface AgentRunSessionInteractions {
     readonly event: Extract<ProviderRuntimeEvent, { readonly kind: "user-input-request" }>;
     readonly signal: AbortSignal;
   }) => Promise<string | undefined>;
+  /**
+   * Whether the person lets a child outside Strict keep an answer for its
+   * session, read when its session starts or resumes. Absent, the driver
+   * follows the host's setting.
+   */
+  readonly keepsAnswers?: (run: AgentRun) => boolean;
 }
 
 export interface AgentRunSessionRuntimeOptions {
@@ -2040,6 +2046,15 @@ function runSessionTurn(
         projectRoot: input.projectRoot,
         ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
         mode: input.run.routingReceipt.mode,
+        // A child that keeps no answer never takes up a process that may still
+        // hold one. A Strict session has its own process and keeps none.
+        ...(input.strict || input.interactions?.keepsAnswers === undefined
+          ? {}
+          : {
+              permissionPersistence: input.interactions.keepsAnswers(input.run)
+                ? ("current-session" as const)
+                : ("project-default" as const),
+            }),
       })
       .pipe(
         Effect.timeoutOrElse({

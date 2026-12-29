@@ -1516,6 +1516,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       interactions: {
         approve: (input) => agentRunInteractions.approve(input),
         askUser: (input) => agentRunInteractions.askUser(input),
+        keepsAnswers: (run) => agentRunInteractions.keepsAnswers(run),
       },
       // A Work or Code child answers to the Project its workspace recorded; a
       // missing or retyped Project fails closed rather than lifting the policy.

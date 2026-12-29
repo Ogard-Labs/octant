@@ -655,7 +655,7 @@ describe("createAgentRunSessionRuntime", () => {
       const runtime = createAgentRunSessionRuntime(
         runtimeOptions(provider, {
           strict: strictFor,
-          interactions: { approve: async () => answer },
+          interactions: { approve: async () => answer, keepsAnswers: () => true },
         }),
       );
       const run = agentRun();
@@ -663,6 +663,7 @@ describe("createAgentRunSessionRuntime", () => {
       await vi.waitFor(() => expect(provider.turns.length).toBe(1));
       expect(strictFor).toHaveBeenCalledWith(expect.objectContaining({ id: run.id }));
       expect(provider.starts[0]).toMatchObject({ strict: false });
+      expect(provider.acquired[0]?.permissionPersistence).toBe("current-session");
       await provider.emit({
         kind: "approval-request",
         sessionId,
@@ -2983,6 +2984,7 @@ describe("durable child provider identity", () => {
           sessionStore: restored.sessions,
           supportsResume: () => true,
           strict: () => strict,
+          interactions: { keepsAnswers: () => false },
           githubLaunch: () =>
             projectGithubLaunch(() => ({ host: github.host, login: "work" }), { launch }),
           resolveModelOptionValues: () => modelOptionValues,
@@ -3017,6 +3019,10 @@ describe("durable child provider identity", () => {
           ...(strict ? {} : { ownChannels: expect.objectContaining({ github }) }),
         }),
       ]);
+      // The person has since chosen One action at a time.
+      expect(provider.acquired[1]?.permissionPersistence).toBe(
+        strict ? undefined : "project-default",
+      );
       expect(launch).toHaveBeenCalledTimes(strict ? 0 : 1);
       expect(provider.turns[1]?.prompt).toBe("Add the regression evidence");
       expect(provider.turns[1]?.context).toEqual([]);

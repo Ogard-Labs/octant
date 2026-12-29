@@ -326,6 +326,7 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
   return {
     isCurrent: (run: AgentRun) => authorized(run),
     canReviewSession: (run: AgentRun) => authorized(run, true),
+    keepsAnswers,
     approve: async (input: {
       readonly run: AgentRun;
       readonly event: Extract<ProviderRuntimeEvent, { readonly kind: "approval-request" }>;

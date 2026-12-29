@@ -364,8 +364,9 @@ turn keeps the setting it started with): the acquire input names the thread's
 setting, which the Codex lease and the retained ACP session take into account.
 While another thread of the folder still runs on the old Codex process, the
 switched thread's next turn waits briefly and then reports the conflict, as
-after a level change. Octant ends the process; what an agent itself saved
-under `allow_always` is the agent's own. Both fields are optional, so a driver
+after a level change. An agent outside Strict follows the host's setting the
+same way when its session starts or resumes. Octant ends the process; what an
+agent itself saved under `allow_always` is the agent's own. Both fields are optional, so a driver
 that ignores them follows the host's default as before, and
 `runApprovalAnswerConformance` holds a driver to these rules.
 

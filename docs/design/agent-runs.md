@@ -221,7 +221,8 @@ session's covers that session, and wider access for Codex lasts until its turn
 ends, as their cards say. Outside Strict, while the host's How long approvals
 last is Up to the whole session, whatever the parent thread keeps itself, the
 card of a helper whose runtime can keep an answer also offers Allow for this
-session. That answer holds until the helper's session ends, for that kind of
+session. That answer holds until the helper's session ends, or until it next
+resumes after the setting became One action at a time, for that kind of
 call (what an ACP agent saves itself under its own Always allow is that
 agent's). A runtime with no one-call allow gets Deny and Allow for this session
 there, and anywhere else its request is refused without a card and a line in the
