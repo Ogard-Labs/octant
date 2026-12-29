@@ -15,6 +15,7 @@ import {
   listMobileInbox,
   mobileWaitingAskLine,
   readMobileHostInbox,
+  readMobilePendingAsks,
   loadMobileFolderlessThread,
   loadMobileFolderlessTail,
   loadMobileEarlierFolderlessTurns,
@@ -1532,5 +1533,31 @@ describe("mobileInboxClient", () => {
       askKind: "approval",
       text: "Run deploy script",
     });
+  });
+
+  it("rejects malformed or truncated /api/pending-requests responses in readMobilePendingAsks", async () => {
+    const transportFor = (body: unknown): MobileRemoteTransport => ({
+      hostId,
+      authenticatedFetch: vi.fn(
+        async () =>
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    });
+
+    await expect(readMobilePendingAsks(transportFor({}))).rejects.toThrow(
+      "Could not read a complete list of pending requests.",
+    );
+    await expect(
+      readMobilePendingAsks(transportFor({ requests: [], truncated: true })),
+    ).rejects.toThrow("Could not read a complete list of pending requests.");
+    await expect(
+      readMobilePendingAsks(transportFor({ requests: [], asks: "bad", truncated: false })),
+    ).rejects.toThrow("Could not read a complete list of pending requests.");
+
+    const empty = await readMobilePendingAsks(transportFor({ requests: [], truncated: false }));
+    expect(empty.size).toBe(0);
   });
 });

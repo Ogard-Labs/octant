@@ -482,6 +482,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   const source = allSteps?.status === "read" ? allSteps.activity : props.activity;
   const mask = useTranscriptDisplayMask();
   const markdown = useTranscriptDisplayMask("markdown");
+  const inCoordinator = useContext(CoordinatorTranscriptContext);
   const activity = mask
     ? { ...source, rows: source.rows.map((row) => displayRow(row, mask)) }
     : source;
@@ -686,7 +687,6 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     </div>
   ) : null;
 
-  const inCoordinator = useContext(CoordinatorTranscriptContext);
   const foldRoutineReceipts = inCoordinator && quiet !== undefined && !quiet.open;
   const visibleSentMessages = foldRoutineReceipts
     ? sentMessages.filter((entry) => entry.receipt.state === "refused")

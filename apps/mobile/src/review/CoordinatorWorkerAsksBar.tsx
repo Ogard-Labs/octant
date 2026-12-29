@@ -37,7 +37,8 @@ interface WaitingWorkerRequest {
 }
 
 function requestIdentity(ask: MobileWaitingAsk, index: number): string {
-  return ask.requestId ?? ask.reviewId ?? `ask-${String(index)}`;
+  const base = ask.requestId ?? ask.reviewId ?? `ask-${String(index)}`;
+  return ask.requestedAt === undefined ? base : `${base}:${ask.requestedAt}`;
 }
 
 function waitingAskSignature(ask: MobileWaitingAsk): string {

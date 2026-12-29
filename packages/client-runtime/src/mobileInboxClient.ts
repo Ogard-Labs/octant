@@ -1085,7 +1085,11 @@ function waitingAskItem(item: unknown): MobileListedAsk | undefined {
 }
 
 type MobileWaitingAsksReadResult =
-  | { readonly ok: true; readonly byThread: ReadonlyMap<string, ReadonlyArray<MobileListedAsk>> }
+  | {
+      readonly ok: true;
+      readonly complete: boolean;
+      readonly byThread: ReadonlyMap<string, ReadonlyArray<MobileListedAsk>>;
+    }
   | { readonly ok: false };
 
 /**
@@ -1107,9 +1111,12 @@ async function readMobileWaitingAsksResult(
     if (!response.ok) return { ok: false };
     const body: unknown = await response.json();
     if (typeof body !== "object" || body === null) return { ok: false };
-    const { requests, asks: otherAsks } = body as Readonly<Record<string, unknown>>;
+    const { requests, asks: otherAsks, truncated } = body as Readonly<Record<string, unknown>>;
+    if (!Array.isArray(requests)) return { ok: false };
+    if (otherAsks !== undefined && !Array.isArray(otherAsks)) return { ok: false };
+    if (truncated !== undefined && typeof truncated !== "boolean") return { ok: false };
     const listed = [
-      ...(Array.isArray(requests) ? requests.map(pendingRequestAsk) : []),
+      ...requests.map(pendingRequestAsk),
       ...(Array.isArray(otherAsks) ? otherAsks.map(waitingAskItem) : []),
     ];
     for (const entry of listed) {
@@ -1138,7 +1145,7 @@ async function readMobileWaitingAsksResult(
         );
       });
     }
-    return { ok: true, byThread };
+    return { ok: true, complete: truncated !== true, byThread };
   } catch {
     // An older or restricted host may not offer this read at all.
     return { ok: false };
@@ -1155,14 +1162,15 @@ async function readMobileWaitingAsks(
 /**
  * Reads all individual pending asks from `/api/pending-requests`, keyed by
  * `${mode}:${threadId}` and ordered oldest-first per thread. Throws when the
- * host read fails so callers distinguish an error from a confirmed empty list.
+ * host read fails, is malformed, or is truncated so callers distinguish an
+ * incomplete read from a confirmed empty list.
  */
 export async function readMobilePendingAsks(
   transport: MobileRemoteTransport,
 ): Promise<ReadonlyMap<string, ReadonlyArray<MobileWaitingAsk>>> {
   const read = await readMobileWaitingAsksResult(transport);
-  if (!read.ok) {
-    throw new Error("Could not read pending requests.");
+  if (!read.ok || !read.complete) {
+    throw new Error("Could not read a complete list of pending requests.");
   }
   const result = new Map<string, ReadonlyArray<MobileWaitingAsk>>();
   for (const [key, entries] of read.byThread) {

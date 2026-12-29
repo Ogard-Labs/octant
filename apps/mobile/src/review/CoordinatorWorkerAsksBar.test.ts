@@ -1031,4 +1031,149 @@ describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
     expect(container.textContent).toContain("Confirm deploy?");
     expect(container.querySelector('[data-testid="mobile-code-question"]')).not.toBeNull();
   });
+
+  it("remounts a reissued approval card with the same requestId and newer requestedAt after a failed post-answer refresh and ignores truncated refreshes", async () => {
+    const firstRequestedAt = "2026-12-29T10:00:00.000Z";
+    const secondRequestedAt = "2026-12-29T10:20:00.000Z";
+    let pendingMode: "first" | "truncated" | "reissued" = "first";
+    const postedBodies: Array<Record<string, unknown>> = [];
+    const approvalPayload = (requestedAt: string) => ({
+      mode: "code",
+      kind: "approval",
+      projectId: PROJECT_ID,
+      threadId: WORKER_1_ID,
+      threadTitle: worker1.title,
+      requestedAt,
+      text: "Run installer signing script",
+      answer: {
+        threadId: WORKER_1_ID,
+        checkoutId: CHECKOUT_1_ID,
+        approvalId: APPROVAL_1_ID,
+      },
+    });
+    const transport: MobileRemoteTransport = {
+      hostId: HOST_ID,
+      authenticatedFetch: vi.fn(async (input) => {
+        if (input.method === "GET" && input.path.startsWith("/api/pending-requests")) {
+          if (pendingMode === "truncated") {
+            return new Response(JSON.stringify({ requests: [], truncated: true }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          return new Response(
+            JSON.stringify({
+              requests: [
+                approvalPayload(pendingMode === "first" ? firstRequestedAt : secondRequestedAt),
+              ],
+              truncated: false,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (input.method === "PUT" && input.path === "/api/code/evidence") {
+          return new Response(
+            JSON.stringify({
+              contentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              digest: "a".repeat(64),
+              byteLength: String(input.body ?? "").length,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (input.method === "POST") {
+          const command = JSON.parse(String(input.body ?? "{}")) as Record<string, unknown>;
+          postedBodies.push(command);
+          return new Response(
+            JSON.stringify({
+              kind: "provider-turn-state",
+              operationId: command.operationId,
+              state: "running",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    };
+
+    const firstRow: MobileInboxRow = {
+      ...worker1,
+      waitingAsk: {
+        requestId: APPROVAL_1_ID,
+        askKind: "approval",
+        requestedAt: firstRequestedAt,
+        label: "Approval needed",
+        text: "Run installer signing script",
+      },
+    };
+    const { container, root } = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, firstRow],
+        onOpenThread: vi.fn(),
+        transport,
+        actsAsHostPerson: true,
+        authenticator: {
+          hasDeviceCredential: async () => true,
+          authenticate: async () => "confirmed" as const,
+        },
+      }),
+    );
+    await flush();
+
+    // Answer the first approval while the post-answer refresh returns a truncated HTTP 200:
+    // the card stays mounted and the truncated read must NOT clear the row as authoritative empty.
+    pendingMode = "truncated";
+    const allowFirst = [...container.querySelectorAll<HTMLElement>('[role="button"]')].find(
+      (button) => button.textContent?.trim() === "Allow once",
+    );
+    expect(allowFirst).toBeTruthy();
+    await act(async () => allowFirst?.click());
+    await flush();
+    expect(postedBodies).toHaveLength(1);
+    expect(container.textContent).toContain("Run installer signing script");
+
+    // Reissue the same approvalId with a newer requestedAt: card must remount cleanly
+    // without carrying forward the settled state from the previous instance.
+    pendingMode = "reissued";
+    const reissuedRow: MobileInboxRow = {
+      ...worker1,
+      waitingAsk: {
+        requestId: APPROVAL_1_ID,
+        askKind: "approval",
+        requestedAt: secondRequestedAt,
+        label: "Approval needed",
+        text: "Run installer signing script",
+      },
+    };
+    act(() =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(CoordinatorWorkerAsksBar, {
+            selected: coordinatorRow,
+            rows: [coordinatorRow, reissuedRow],
+            onOpenThread: vi.fn(),
+            transport,
+            actsAsHostPerson: true,
+            authenticator: {
+              hasDeviceCredential: async () => true,
+              authenticate: async () => "confirmed" as const,
+            },
+          }),
+        ),
+      ),
+    );
+    await flush();
+    expect(container.querySelector('[data-testid="mobile-code-approval-card"]')).not.toBeNull();
+    const allowSecond = [...container.querySelectorAll<HTMLElement>('[role="button"]')].find(
+      (button) => button.textContent?.trim() === "Allow once",
+    );
+    expect(allowSecond).toBeTruthy();
+    await act(async () => allowSecond?.click());
+    await flush();
+    expect(postedBodies).toHaveLength(2);
+  });
 });
