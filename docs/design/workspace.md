@@ -680,8 +680,11 @@ search field, by title or Project name, beside its Project filter. Search
 narrows the rows read so far, and while older ones remain the empty line says
 so ("None of the archived threads shown so far match the search.") with
 **Show older** under it. With nothing archived the page says what brings a
-thread here and what takes it back ("Threads you archive, or leave settled past
-the time set in Settings, stay here until you restore them."). It has no button: nothing is done from an empty archive.
+thread here and what takes it back ("Projects and threads you archive, and
+threads left settled past the time set in Settings, stay here until you restore
+them."). It has no button: nothing is done from an empty archive.
+Archived Projects stand first, under **Projects**, each with its mark, its name
+and **Restore**; search and the Project filter narrow them too.
 A tab restored on an archived Code thread reads that thread by id to name it.
 
 **Working** (followed by the threads waiting on pull requests), **Snoozed** and

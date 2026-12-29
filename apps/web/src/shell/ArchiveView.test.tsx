@@ -145,7 +145,7 @@ describe("ArchiveView", () => {
 
     expect(await screen.findByText("Nothing archived")).toBeVisible();
     expect(
-      screen.getByText(/Threads you archive, or leave settled.*until you restore them/),
+      screen.getByText(/Projects and threads you archive.*until you restore them/),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Filter/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
@@ -204,6 +204,26 @@ describe("ArchiveView", () => {
     );
     await user.click(screen.getByRole("button", { name: /Archived implementation/ }));
     expect(onOpenThread).toHaveBeenCalledWith(codeEntry);
+  });
+
+  it("lists archived Projects above the threads, each with Restore", async () => {
+    const user = userEvent.setup();
+    const onRestoreProject = vi.fn(async () => true);
+    const archivedThreads = async () => ({ threads: [] });
+    render(
+      <ArchiveView
+        archivedProjects={[{ id: "10000000-0000-4000-8000-000000000002", name: "harbor" }]}
+        checkoutThreadClient={{ archivedThreads }}
+        onOpenThread={vi.fn()}
+        onRestoreProject={onRestoreProject}
+        projects={[]}
+      />,
+    );
+    const list = await screen.findByRole("list", { name: "Archived Projects" });
+    expect(within(list).getByText("harbor")).toBeVisible();
+    expect(screen.queryByText("Nothing archived")).toBeNull();
+    await user.click(within(list).getByRole("button", { name: "Restore harbor" }));
+    expect(onRestoreProject).toHaveBeenCalledWith("10000000-0000-4000-8000-000000000002");
   });
 
   it("restores a row with its own button, drops it once the host accepts, and keeps one the host refuses", async () => {

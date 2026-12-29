@@ -8,7 +8,7 @@ import type { WorkflowRunTarget } from "../automation/workflows/workflowRunsAcce
 import { workflowClientOnDemand } from "../automation/workflows/workflowClientOnDemand";
 import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { gitlabPullRequestReads } from "../checkout/gitlabPullRequestReads";
-import type { ProjectId } from "@octant/contracts/projects";
+import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
 import type { CodeCheckChoice } from "../checkout/checkoutThreadCommands";
 import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import {
@@ -112,6 +112,7 @@ export interface ReaderPagesContainerProps {
     | "markFolderThreadRead"
     | "openArchivedThread"
     | "restoreArchivedThread"
+    | "setProjectArchived"
     | "openCanvas"
     | "openThread"
     | "startArtifact"
@@ -886,6 +887,13 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       })),
     [allProjects],
   );
+  const archivedProjects = useMemo(
+    () =>
+      listedProjects(allProjects)
+        .filter((project) => project.lifecycle === "archived")
+        .map((project) => ({ id: String(project.id), name: project.name })),
+    [allProjects],
+  );
 
   // The pull-request destination reads a pull request beside its list. It is
   // the dock review's loader and commands on a query the page itself holds, so
@@ -1306,6 +1314,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           ? {}
           : { archiveFolderThreadClient: archiveWorkReader })}
         archiveProjects={archiveProjects}
+        archivedProjects={archivedProjects}
+        onRestoreArchivedProject={(id) => actions.setProjectArchived(decodeProjectId(id), false)}
         onOpenArchivedThread={actions.openArchivedThread}
         onRestoreArchivedThread={actions.restoreArchivedThread}
         artifactLibraryOpen={artifactLibraryOpen}
