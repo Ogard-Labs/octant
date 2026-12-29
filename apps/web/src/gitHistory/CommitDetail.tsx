@@ -230,7 +230,7 @@ export function WhitespaceToggle(props: {
   readonly onChange: (value: boolean) => void;
 }) {
   return (
-    <label className="check">
+    <label className="git-history__whitespace">
       <OctantCheckbox
         checked={props.value}
         onChange={(event) => props.onChange(event.target.checked)}

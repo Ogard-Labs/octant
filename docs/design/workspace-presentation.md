@@ -3231,8 +3231,9 @@ status line follows ("13 commits · main"). A semantic commit table owns
 its vertical scroller and virtualizes fixed-height 40px rows of two columns: the
 graph, whose first lane starts on the pane's 12px inset, and the commit as two
 lines, the subject cut with an ellipsis over one meta line (refs, author, date,
-SHA; a pane under 360px keeps the refs and the date). The whole row opens the
-commit. Three stacked rows of controls took 190px before the first commit, and
+SHA; a pane under 360px keeps the refs and the date). Long refs give way before
+the author, date and SHA, and the branches Octant makes for its own work are not
+listed among a row's refs. The whole row opens the commit. Three stacked rows of controls took 190px before the first commit, and
 a subject was clipped mid-word (measured 2026-11-15).
 
 A row opens an immutable commit comparison inside Review. Back restores the
