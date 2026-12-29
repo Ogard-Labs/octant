@@ -4629,11 +4629,23 @@ export class CoordinatorService {
       ...this.#automaticRecordsFor(coordinatorThreadId),
     ];
 
+    // A worker moved to a Project this viewer cannot reach is hidden as a
+    // whole: its node, its automatic start record, the conditions that name
+    // it, and its share of earlier spend.
+    const canViewProject = options?.canViewProject;
+    const hiddenWorkerIds = new Set<string>(
+      canViewProject === undefined
+        ? []
+        : allOwnWorkers
+            .filter((worker) => !canViewProject(worker.projectId))
+            .map((worker) => String(worker.id)),
+    );
+    const spendWorkers = allOwnWorkers.filter((worker) => !hiddenWorkerIds.has(String(worker.id)));
     const spendByWorker = this.#ports.workerSpend?.(
-      allOwnWorkers.map((worker) => String(worker.id)),
+      spendWorkers.map((worker) => String(worker.id)),
     );
     const earlierSpend = summarizeEarlierSpend(
-      allOwnWorkers.map(
+      spendWorkers.map(
         (worker) => spendByWorker?.get(String(worker.id)) ?? { kind: "unavailable" },
       ),
     );
@@ -4652,9 +4664,9 @@ export class CoordinatorService {
       doneWhen,
       automaticRecords,
     };
-    return options?.canViewProject === undefined
+    return canViewProject === undefined
       ? snapshot
-      : redactCoordinatorGraphForViewer(snapshot, options.canViewProject);
+      : redactCoordinatorGraphForViewer(snapshot, canViewProject, hiddenWorkerIds);
   }
 
   #matchingWorkerPullRequest(
@@ -4692,22 +4704,30 @@ export class CoordinatorService {
       const itemKey = clampBoundedText(coordinatorDoneWhenItemKey(item), 256);
       if (item.kind === "thread-done") {
         const targetId = String(item.threadId);
-        const worker = this.#ports.readThread(targetId);
+        const found = this.#ports.readThread(targetId);
+        // A condition reads a thread inside the coordinator's Project only. A
+        // thread moved elsewhere counts as gone: its title and its pending
+        // request belong to that other Project and are not shown here.
+        const movedAway =
+          found !== undefined && String(found.projectId) !== String(coordinator.projectId);
+        const worker = movedAway ? undefined : found;
         const settled =
           worker !== undefined &&
-          String(worker.projectId) === String(coordinator.projectId) &&
           (worker.completedAt !== undefined || worker.markedDoneAt !== undefined);
-        const pending = this.#ports.workerPendingRequests?.(targetId)?.[0];
+        const pending =
+          worker === undefined ? undefined : this.#ports.workerPendingRequests?.(targetId)?.[0];
         const statusReason = clampBoundedText(
-          worker === undefined
-            ? "Thread was not found."
-            : worker.lifecycle === "archived" && !settled
-              ? "Thread was archived before settling."
-              : settled
-                ? "Settled by this computer."
-                : pending !== undefined
-                  ? `Waiting on request (${clampBoundedText(pending.summary, 362)}) before settling.`
-                  : "Not settled yet; stays open until this computer accepts settlement.",
+          movedAway
+            ? "Thread is no longer in this Project."
+            : worker === undefined
+              ? "Thread was not found."
+              : worker.lifecycle === "archived" && !settled
+                ? "Thread was archived before settling."
+                : settled
+                  ? "Settled by this computer."
+                  : pending !== undefined
+                    ? `Waiting on request (${clampBoundedText(pending.summary, 362)}) before settling.`
+                    : "Not settled yet; stays open until this computer accepts settlement.",
           400,
         );
         results.push({

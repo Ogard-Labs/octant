@@ -607,13 +607,19 @@ export function layerCoordinatorDependencyGraph(
  * Redacts destinations, worker titles, summaries, and pending request content
  * for any Project the current viewer cannot access, while keeping the
  * dependency structure and permitted branches intact.
+ *
+ * `hiddenWorkerThreadIds` names workers that now live in a Project the viewer
+ * cannot access, whatever Project their records were saved under. A worker
+ * moved after it started keeps the coordinator's Project on its automatic
+ * start record, and may not be a node at all, so the host names it here.
  */
 export function redactCoordinatorGraphForViewer(
   snapshot: CoordinatorWorkspaceGraphSnapshot,
   canViewProject: (projectId: ProjectId) => boolean,
+  hiddenWorkerThreadIds?: ReadonlySet<string>,
 ): CoordinatorWorkspaceGraphSnapshot {
   const allowedNodeIds = new Set<string>();
-  const restrictedWorkerIds = new Set<string>();
+  const restrictedWorkerIds = new Set<string>(hiddenWorkerThreadIds);
   const nodes = snapshot.nodes.map((node): CoordinatorDependencyNode => {
     if (canViewProject(node.destination.projectId)) {
       allowedNodeIds.add(node.assignmentId);
@@ -647,7 +653,8 @@ export function redactCoordinatorGraphForViewer(
     };
   });
   const automaticRecords = snapshot.automaticRecords.map((record) =>
-    canViewProject(record.destinationProjectId)
+    canViewProject(record.destinationProjectId) &&
+    !restrictedWorkerIds.has(String(record.workerThreadId))
       ? record
       : {
           ...record,

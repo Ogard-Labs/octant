@@ -1331,7 +1331,12 @@ Agents dock.
   plan** without offering to retry the archived worker.
 - **Privacy, accessibility, and completion evidence.** Viewer reach is enforced
   per Project: restricted destinations and worker content are redacted, and
-  disconnected or stale reads are labeled honestly. Every status and directed
+  disconnected or stale reads are labeled honestly. What decides is the
+  Project a worker lives in now, not the one it started in. A worker moved to
+  a Project the viewer cannot reach is hidden as a whole: its node, its
+  automatic start record, the conditions that name it, and its share of
+  earlier spend. A condition on a thread that left the coordinator's Project
+  shows neither its title nor its pending request. Every status and directed
   edge has text equivalents alongside full keyboard navigation and responsive
   narrow/full-pane layouts. `Done when` conditions render in a separate section
   linked to their matching worker and original PR/check or settlement evidence.

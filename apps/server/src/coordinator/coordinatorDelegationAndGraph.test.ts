@@ -2476,6 +2476,135 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     });
   });
 
+  it("hides a worker moved to a Project the viewer cannot reach: its record, its conditions and its spend", () => {
+    const { connection, journal } = createDb();
+    const stagedStarts = createCoordinatorStagedStartJournal({
+      journal,
+      connection,
+      clock: () => NOW,
+    });
+    const coordinator = makeThread(COORD_ID, {
+      title: "Release 2.0",
+      coordinator: true,
+      coordinatorDoneWhen: {
+        items: [
+          { kind: "thread-done", threadId: SITE_ID },
+          { kind: "thread-done", threadId: NOTES_ID },
+        ],
+      },
+    });
+    // Started by this coordinator in its own Project, then moved away.
+    const movedWorker = makeThread(SITE_ID, {
+      title: "Rotate staging credentials",
+      coordinatorThreadId: COORD_ID,
+      projectId: RESTRICTED_PROJECT_ID,
+    });
+    // Named by a condition, never a worker of this coordinator, moved away.
+    const movedThread = makeThread(NOTES_ID, {
+      title: "Private incident notes",
+      projectId: RESTRICTED_PROJECT_ID,
+    });
+    const stayedWorker = makeThread(BUILD_ID, {
+      title: "Build release candidate",
+      coordinatorThreadId: COORD_ID,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(SITE_ID), movedWorker],
+      [String(NOTES_ID), movedThread],
+      [String(BUILD_ID), stayedWorker],
+    ]);
+    stagedStarts.recordAutomaticStart?.(String(COORD_ID), {
+      dispatchMode: "automatic",
+      assignmentId: String(SITE_ID),
+      workerThreadId: SITE_ID,
+      title: "Rotate staging credentials",
+      destinationProjectId: PROJECT_ID,
+      destinationProjectName: "Release 2.0",
+      branchBase: "prod-hotfix",
+      providerInstanceId: PROVIDER_A,
+      providerName: "Anthropic",
+      modelId: "claude-sonnet-4-6" as never,
+      modelName: "Claude Sonnet 4.6",
+      selectionReason: "Needs the credentials runbook.",
+      accessLevel: "approval-gated",
+      prerequisites: [],
+      recordedAt: NOW,
+    });
+    const service = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("start-without-asking"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async () => {
+        throw new Error("unused");
+      },
+      startHostTurn: async () => ({ status: "refused", message: "unused" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      workerSpend: (ids) =>
+        new Map(
+          ids.map((id) => [
+            id,
+            {
+              kind: "provider-recorded" as const,
+              amountUsd: id === String(SITE_ID) ? 7 : 0.5,
+            },
+          ]),
+        ),
+      workerPendingRequests: (threadId) =>
+        threadId === String(NOTES_ID) || threadId === String(SITE_ID)
+          ? [
+              {
+                requestKey: `checkout:${threadId}:req-1`,
+                kind: "permission" as const,
+                summary: "Read the incident vault",
+              },
+            ]
+          : [],
+      stagedStarts,
+      counts: createCoordinatorCountStore(connection),
+    });
+
+    const snapshot = service.workspaceGraphSnapshot(String(COORD_ID), {
+      canViewProject: (projectId) => String(projectId) === String(PROJECT_ID),
+    });
+    const shown = JSON.stringify(snapshot);
+    expect(shown).not.toContain("Rotate staging credentials");
+    expect(shown).not.toContain("Private incident notes");
+    expect(shown).not.toContain("Read the incident vault");
+    expect(shown).not.toContain("prod-hotfix");
+    expect(shown).not.toContain("Needs the credentials runbook.");
+
+    // The record stays as a redacted line, so the count of starts is honest.
+    expect(snapshot?.automaticRecords).toHaveLength(1);
+    expect(snapshot?.automaticRecords[0]?.restricted).toBe(true);
+    // Only the worker the viewer can reach counts toward earlier spend.
+    expect(snapshot?.earlierSpend).toMatchObject({ reportedUsd: 0.5, reportedWorkerCount: 1 });
+    // The condition on the moved worker is hidden. The one on the moved
+    // thread stays, unmet, with no title and no request text.
+    expect(snapshot?.doneWhen).toHaveLength(1);
+    expect(snapshot?.doneWhen[0]).toMatchObject({
+      met: false,
+      statusReason: "Thread is no longer in this Project.",
+    });
+    expect(snapshot?.doneWhen[0]).not.toHaveProperty("pendingRequestKey");
+
+    // A viewer who reaches both Projects still sees the worker and its spend.
+    const full = service.workspaceGraphSnapshot(String(COORD_ID), {
+      canViewProject: () => true,
+    });
+    expect(full?.automaticRecords[0]?.title).toBe("Rotate staging credentials");
+    expect(full?.earlierSpend).toMatchObject({ reportedUsd: 7.5, reportedWorkerCount: 2 });
+  });
+
   it("invalidates stale green Done when checks when the worker remote head advances to a newer failing SHA", async () => {
     const { connection } = createDb();
     const shaA = "a".repeat(40);

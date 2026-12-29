@@ -313,6 +313,67 @@ describe("coordinatorDependencyGraphPolicy", () => {
     expect(node?.threadId).toBeUndefined();
   });
 
+  it("redacts the automatic start record of a worker the host names as hidden, even when it was saved under a visible Project", () => {
+    const record = {
+      dispatchMode: "automatic" as const,
+      assignmentId: String(SITE_ID),
+      workerThreadId: SITE_ID,
+      title: "Secret infra fix",
+      destinationProjectId: PROJECT_A,
+      destinationProjectName: "Release 2.0",
+      branchBase: "prod",
+      providerInstanceId: "50000000-0000-4000-8000-000000000001" as never,
+      providerName: "Anthropic",
+      modelId: "claude-sonnet-4-6" as never,
+      modelName: "Claude Sonnet 4.6",
+      selectionReason: "Needs the infra runbook.",
+      accessLevel: "approval-gated" as const,
+      prerequisites: [],
+      recordedAt: NOW,
+    };
+    const snapshot = {
+      coordinatorThreadId: COORD_ID,
+      projectId: PROJECT_A,
+      startingMode: "start-without-asking" as const,
+      observedAt: NOW,
+      earlierSpend: {
+        reportedWorkerCount: 0,
+        apiEquivalentWorkerCount: 0,
+        unpricedWorkerCount: 0,
+        currency: "USD" as const,
+      },
+      nodes: [],
+      edges: [],
+      fallbackReviews: [],
+      doneWhen: [
+        {
+          itemKey: `thread-done:${String(SITE_ID)}`,
+          kind: "thread-done" as const,
+          label: "Secret infra fix",
+          met: false,
+          statusReason: "Not settled yet.",
+          workerThreadId: SITE_ID,
+        },
+      ],
+      automaticRecords: [record],
+    };
+    const canView = (projectId: unknown) => String(projectId) === String(PROJECT_A);
+
+    const open = redactCoordinatorGraphForViewer(snapshot, canView);
+    expect(open.automaticRecords[0]?.title).toBe("Secret infra fix");
+    expect(open.doneWhen).toHaveLength(1);
+
+    const hidden = redactCoordinatorGraphForViewer(snapshot, canView, new Set([String(SITE_ID)]));
+    expect(hidden.automaticRecords[0]).toMatchObject({
+      title: "Restricted assignment",
+      destinationProjectName: "Restricted destination",
+      restricted: true,
+    });
+    expect(hidden.automaticRecords[0]?.selectionReason).toBeUndefined();
+    expect(hidden.automaticRecords[0]?.branchBase).toBeUndefined();
+    expect(hidden.doneWhen).toHaveLength(0);
+  });
+
   it("matches PR checks strictly to exact repository, PR number, and current headSha", () => {
     const headSha = "a".repeat(40);
     const staleSha = "b".repeat(40);
