@@ -2690,7 +2690,9 @@ it opens, and that tiling is written down as each window's own geometry, so
 nothing jumps when a person first drags one.
 
 A window's title bar is one 42px line: a mark, its name, what places it, and one
-×. A thread's mark is its Project's, whose tooltip says the computer, the mode
+×. Nothing brings back what a person wrote, so × asks first on notes with words
+in them and on a checklist with items, and a space's × asks unless that space is
+in front and empty. A thread's mark is its Project's, whose tooltip says the computer, the mode
 and the Project; any other window's is its kind. At the line's end a thread
 names the model that answers and how long ago it moved, and a checklist how far
 it has come ("2 of 4"). Minimize is offered beside the × under the pointer or
@@ -2704,8 +2706,9 @@ a flat colour, and a space still carrying the old flat default is shown on that
 picture too. Add terminal and Add browser list the threads they can open in,
 the focused card's first: a terminal runs in a Code thread's checkout and a
 browser in a Work or Code thread's browsing context, under that thread's
-authority. The browser is a window too; it moves by its bar and resizes from
-the edges away from its anchor, for the session.
+authority. The browser is a window too; it wears the same title bar, named
+Browser with its thread, moves by it and resizes from the edges away from its
+anchor, for the session.
 
 A thread on the desk works as it does in a pane, whichever Project it belongs
 to. While the desk is in front of a window, the host counts every thread on the
@@ -2780,9 +2783,14 @@ The small windows say only what a person put in them. Notes are the note, and a
 checklist is its lines behind the to-do's round tick, a done one in the quiet
 ink, with the next line written under the last. Moving and removing a line are
 offered under the pointer or the keyboard, with Alt and the arrows as well.
-Neither says "Saved": only a save that failed is worth a line. A timer is its
-clock in large bold figures over Pause or Start, and Reset once it has run; it
-says its state in words when it is complete, and to a screen reader always.
+Neither says "Saved": only a save that failed is worth a line. A link card is
+named by its label or its site, says the address it goes to and offers **Open
+link**; a YouTube address also plays in the card. A field that does not hold a web
+address keeps what was written and says what to write; a site written without
+`https://` is read with it. A card's body fades at the edge it continues past. A
+timer is its clock in large bold figures over Pause or Start, and Reset once it
+has run; it says its state in words when it is complete, and to a screen reader
+always.
 
 Zen's own chrome is one dock and one sheet. The dock is a row of keys, each
 named to assistive technology: Threads, Add, Navigator, Appearance, Hide, and
@@ -2807,7 +2815,9 @@ for.
 
 The Threads sheet lists threads in the rows every list page uses: the Project's
 mark, the thread's name over its Project, mode and model (in words, with the id
-in its tooltip), and its age; the whole row pins it. It names a thread's
+in its tooltip), and its age; the whole row pins it. A thread already on the
+space says **On desk** in the age's place, and its row brings that window forward
+instead of pinning a second one. It names a thread's
 lifecycle only when it is not active: "Active" on every row read beside the
 sidebar's "Working" as a claim about the turn. Asking the Navigator lives
 in the Navigator sheet, which shows the conversation as a thread under the
@@ -2825,8 +2835,11 @@ and Dither print a picture ground at one canvas pixel per cell and upscale it
 without smoothing; dither quantizes each cell through the same ordered
 threshold as the application ground. They print pictures only; the app ground
 keeps its own dither in Settings. Escape closes the open sheet and only leaves
-Zen when none is open. Pinning shows no notice: the card that arrives says the
-same thing, and the notice landed on top of it.
+Zen when none is open. Pinning and adding a timer show no notice: the card that
+arrives says the same thing, and the notice landed on top of it. What a person
+does need to read stands beside the space names, where no window is, under them
+in a narrow window, with its own **Dismiss**. A press on a window that stands
+behind another acts on that first press.
 
 ## File editors
 

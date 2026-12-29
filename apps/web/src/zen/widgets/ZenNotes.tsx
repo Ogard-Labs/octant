@@ -1,6 +1,7 @@
 import type { ZenNotesElementPayload } from "@octant/contracts/zen";
 import { useEffect, useRef, useState } from "react";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { scrollFadeRef } from "../../ui/scrollFade";
 
 const AUTOSAVE_DELAY_MS = 400;
 
@@ -51,7 +52,8 @@ export function ZenNotes({ element, onSave }: ZenNotesProps) {
     <div className="zen-notes">
       <OctantTextarea
         aria-label={`${title} content`}
-        className="window-no-drag"
+        className="window-no-drag scroll-fade"
+        ref={scrollFadeRef}
         disabled={element.locked}
         onChange={(event) => {
           setDraft(event.currentTarget.value);

@@ -1,5 +1,9 @@
 import "../styles/page-list.css";
-import type { ZenThreadCatalogEntry, ZenThreadCatalogRef } from "@octant/contracts/zen";
+import type {
+  ZenElementPayload,
+  ZenThreadCatalogEntry,
+  ZenThreadCatalogRef,
+} from "@octant/contracts/zen";
 import { useContext } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { ProjectMark } from "../projects/ProjectMark";
@@ -19,6 +23,10 @@ export interface ZenThreadPickerProps {
   readonly busy?: boolean;
   readonly message?: string;
   readonly onPin: (catalogRef: ZenThreadCatalogRef) => void;
+  /** The cards already on this space, by their thread's mode and id. */
+  readonly onDesk?: ReadonlyMap<string, ZenElementPayload>;
+  /** A thread that already stands here is shown rather than pinned again. */
+  readonly onShowOnDesk?: (element: ZenElementPayload) => void;
   readonly onClose: () => void;
   readonly onQueryChange: (query: string) => void;
 }
@@ -51,13 +59,18 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
         {props.entries.map((entry) => {
           // The thread's own last move, as its sidebar row ages it.
           const at = listedAt.get(String(entry.threadId)) ?? entry.recentActivityAt;
+          const card = props.onDesk?.get(`${entry.mode}:${String(entry.threadId)}`);
           return (
             <li key={entry.catalogRef}>
               <div className="page-row">
                 <OctantButton
-                  aria-label={`Pin ${entry.title}`}
+                  aria-label={
+                    card === undefined ? `Pin ${entry.title}` : `Show ${entry.title} on the desk`
+                  }
                   className="page-row__open"
-                  onClick={() => props.onPin(entry.catalogRef)}
+                  onClick={() =>
+                    card === undefined ? props.onPin(entry.catalogRef) : props.onShowOnDesk?.(card)
+                  }
                   type="button"
                   variant="bare"
                 >
@@ -74,9 +87,13 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
                       <span title={entry.modelId}>{readableModelId(entry.modelId)}</span>
                     </span>
                   </span>
-                  <time className="page-row__age" dateTime={at} title={threadAgeAgo(at)}>
-                    {threadRowShortAge(at)}
-                  </time>
+                  {card === undefined ? (
+                    <time className="page-row__age" dateTime={at} title={threadAgeAgo(at)}>
+                      {threadRowShortAge(at)}
+                    </time>
+                  ) : (
+                    <span className="page-row__age zen-threads__on-desk">On desk</span>
+                  )}
                 </OctantButton>
               </div>
             </li>

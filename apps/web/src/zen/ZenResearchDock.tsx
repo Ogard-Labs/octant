@@ -49,6 +49,8 @@ export interface ZenResearchDockProps {
    * under its authority, never the space's.
    */
   readonly dock: ZenResearchDockBinding;
+  /** The thread the browser belongs to, said in its title bar once it is known. */
+  readonly threadTitle?: string;
   readonly onCollapse: (collapsed: boolean) => void;
   readonly onUndock: () => void;
 }
@@ -155,7 +157,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
       props.dock.sourceContext.threadKind === THREAD_ROUTE.folder
         ? THREAD_ROUTE.folder
         : THREAD_ROUTE.checkout,
-    title: "Research",
+    title: "Browser",
     threadId: browserThreadId,
   };
   useEffect(() => {
@@ -497,8 +499,11 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
         className="zen-research__resize zen-research__resize--sw"
         onPointerDown={(event) => beginResize(event, "sw")}
       />
-      <header className="zen-research__header" onPointerDown={beginMove}>
-        <span className="zen-research__title">Research</span>
+      <header className="zen-research__header zen-el-head" onPointerDown={beginMove}>
+        <Globe aria-hidden="true" className="zen-el-icon" size={16} />
+        <span className="zen-el-title">
+          {props.threadTitle === undefined ? "Browser" : `Browser · ${props.threadTitle}`}
+        </span>
         <OctantButton
           size="icon"
           aria-label="Collapse research browser"

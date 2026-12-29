@@ -764,7 +764,7 @@ describe("ZenSurface", () => {
     expect(screen.getByRole("group", { name: "Notes" })).toHaveStyle({ opacity: "1" });
   });
 
-  it("labels a Reference as external content and offers an explicit safe fallback", () => {
+  it("names a link card by its site and offers one way to open it", () => {
     render(
       <ZenSurface
         barCollapsed={false}
@@ -788,8 +788,10 @@ describe("ZenSurface", () => {
       />,
     );
 
-    expect(screen.getByText("External content")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Release notes externally" })).toHaveAttribute(
+    expect(screen.getByRole("group", { name: "Release notes" })).toBeInTheDocument();
+    expect(screen.getByText("example.com/release-notes")).toBeInTheDocument();
+    expect(screen.queryByTitle(/^Embedded/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open example.com in the browser" })).toHaveAttribute(
       "href",
       "https://example.com/release-notes",
     );
@@ -1979,7 +1981,111 @@ describe("ZenSurface", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Remove Move me" }));
+    // The note has words in it, so the card asks before they are erased.
+    expect(onRemoveElement).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove card" }));
     expect(onRemoveElement).toHaveBeenCalledWith(elementId);
+  });
+
+  it("removes an empty note at once and asks about one with words just typed", () => {
+    const onRemoveElement = vi.fn();
+    const note = {
+      ...deskNote("1", "Empty"),
+      content: "",
+      geometry: { x: 40, y: 40, width: 300, height: 200 },
+    };
+    render(
+      <ZenSurface
+        barCollapsed={false}
+        onExit={() => undefined}
+        onHideBar={() => undefined}
+        onRemoveElement={onRemoveElement}
+        onSaveNotes={() => Promise.resolve()}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        onExpandBar={() => undefined}
+        space={makeSpace([note])}
+      />,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Empty content" }), {
+      target: { value: "not saved yet" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove Empty" }));
+    expect(onRemoveElement).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Empty content" }), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove Empty" }));
+    expect(onRemoveElement).toHaveBeenCalledWith(note.elementId);
+  });
+
+  it("asks before a space goes with what is on it", () => {
+    const onRemoveSpace = vi.fn();
+    const space = makeSpace([
+      { ...deskNote("1", "Kept"), geometry: { x: 40, y: 40, width: 300, height: 200 } },
+    ]);
+    render(
+      <ZenSurface
+        barCollapsed={false}
+        focusZone={{
+          windowId: space.windowId,
+          version: 1 as AggregateVersion,
+          activeSpaceId: space.spaceId,
+          spaces: [
+            { spaceId: space.spaceId, name: "Space 1", position: 0 },
+            {
+              spaceId: "00000000-0000-4000-8000-000000000922" as ZenSpaceId,
+              name: "Space 2",
+              position: 1,
+            },
+          ],
+          createdAt: space.createdAt,
+          updatedAt: space.updatedAt,
+        }}
+        onExit={() => undefined}
+        onHideBar={() => undefined}
+        onRemoveSpace={onRemoveSpace}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        onExpandBar={() => undefined}
+        space={space}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove Space 1" }));
+    expect(onRemoveSpace).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove space" }));
+    expect(onRemoveSpace).toHaveBeenCalledWith(space.spaceId);
+  });
+
+  it("keeps a link that is not an address in its field and says what to write", () => {
+    const onCreateReference = vi.fn();
+    render(
+      <ZenSurface
+        barCollapsed={false}
+        onCreateReference={onCreateReference}
+        onExit={() => undefined}
+        onHideBar={() => undefined}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        onExpandBar={() => undefined}
+        space={makeSpace([])}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const field = screen.getByRole("textbox", { name: "Reference URL" });
+    fireEvent.change(field, { target: { value: "not a url" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Reference" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Write a full web address, such as https://example.com.",
+    );
+    expect(field).toHaveValue("not a url");
+    expect(onCreateReference).not.toHaveBeenCalled();
+
+    fireEvent.change(field, { target: { value: "example.com/docs" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Reference" }));
+    expect(onCreateReference).toHaveBeenCalledWith("https://example.com/docs", undefined);
   });
 
   it("keeps each card's place in the page as one is raised, so the press that raises it counts", () => {
