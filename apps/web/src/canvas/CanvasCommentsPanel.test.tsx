@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -653,6 +653,105 @@ describe("CanvasCommentsPanel", () => {
       />,
     );
     expect(screen.getByLabelText("New comment")).toBeInTheDocument();
+  });
+
+  describe("when the part a new comment is on leaves the artifact", () => {
+    const without = (blockId: string) => ({
+      ...canvasFixture,
+      blocks: canvasFixture.blocks.filter((block) => String(block.blockId) !== blockId),
+    });
+
+    function drawer(send = vi.fn()) {
+      const accepted = send.mockResolvedValue({ kind: "accepted", canvasId, sequence: 1 });
+      return (
+        definition: typeof canvasFixture,
+        on: { readonly block?: string; readonly part?: string } = {},
+      ) => (
+        <CanvasCommentsPanel
+          author={author}
+          canvasId={canvasId}
+          definition={definition}
+          {...(on.block === undefined ? {} : { focusedBlockId: on.block })}
+          {...(on.part === undefined
+            ? {}
+            : { focusedPart: { kind: "node" as const, id: on.part } })}
+          load={async () => ready()}
+          onShowAllBlocks={vi.fn()}
+          send={accepted}
+        />
+      );
+    }
+    const on = () => screen.getByRole("combobox", { name: "Comment anchor" });
+    const comment = () => screen.getByRole("button", { name: "Comment" });
+
+    it("asks for a part, keeps the words, and sends to the one chosen", async () => {
+      const user = userEvent.setup();
+      const send = vi.fn();
+      const draw = drawer(send);
+      const { rerender } = render(draw(canvasFixture));
+      await screen.findByText("No comments yet.");
+      await user.click(on());
+      await user.click(await screen.findByRole("option", { name: "Board" }));
+      await user.click(screen.getByRole("combobox", { name: "Add a part" }));
+      await user.click(await screen.findByRole("option", { name: "Volume" }));
+      await user.type(screen.getByLabelText("New comment"), "Draw the queue");
+      expect(comment()).toBeEnabled();
+
+      rerender(draw(without("diagram-1")));
+      expect(on()).toHaveTextContent(/^Choose a part$/);
+      expect(comment()).toBeDisabled();
+      expect(screen.getByLabelText("New comment")).toHaveValue("Draw the queue");
+      // The further part is still what it was: no comment is about it alone.
+      expect(screen.getByRole("button", { name: "Remove Volume" })).toBeInTheDocument();
+      fireEvent.submit(screen.getByLabelText("New comment").closest("form") as HTMLFormElement);
+      expect(send).not.toHaveBeenCalled();
+
+      await user.click(on());
+      await user.click(await screen.findByRole("option", { name: "Q3 Overview" }));
+      await user.click(comment());
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(send.mock.calls[0]?.[0]).toMatchObject({
+        body: "Draw the queue",
+        anchor: {
+          kind: "parts",
+          parts: [
+            { kind: "block", blockId: "heading-1" },
+            { kind: "block", blockId: "metric-1" },
+          ],
+        },
+      });
+    });
+
+    it("asks also when it was the part offered first", async () => {
+      const user = userEvent.setup();
+      const draw = drawer();
+      const { rerender } = render(draw(canvasFixture));
+      await screen.findByText("No comments yet.");
+      expect(on()).toHaveTextContent("Q3 Overview");
+      await user.type(screen.getByLabelText("New comment"), "Say which quarter");
+      rerender(draw(without("heading-1")));
+      expect(on()).toHaveTextContent(/^Choose a part$/);
+      expect(comment()).toBeDisabled();
+      // Back on the artifact, as when an earlier version is shown again.
+      rerender(draw(canvasFixture));
+      expect(on()).toHaveTextContent("Q3 Overview");
+      expect(comment()).toBeEnabled();
+    });
+
+    it("asks after Show all when it was the part the drawer was opened on", async () => {
+      const user = userEvent.setup();
+      const draw = drawer();
+      const opened = { block: "diagram-1", part: "b" };
+      const { rerender } = render(draw(canvasFixture, opened));
+      await screen.findByText("No comments yet.");
+      await user.type(screen.getByLabelText("New comment"), "Should this be a queue?");
+      rerender(draw(without("diagram-1"), opened));
+      expect(screen.queryByLabelText("New comment")).toBeNull();
+      rerender(draw(without("diagram-1")));
+      expect(on()).toHaveTextContent(/^Choose a part$/);
+      expect(comment()).toBeDisabled();
+      expect(screen.getByLabelText("New comment")).toHaveValue("Should this be a queue?");
+    });
   });
 
   it("adds a comment on the chosen anchor against the sequence it saw, then reloads", async () => {

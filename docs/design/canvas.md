@@ -3558,7 +3558,11 @@ anchor's `blockId` is its first part's, so anything that places a comment by
 its block places this one where its first part is. In the comment box's first
 line, after the **On** picker, each further part is a chip with **Remove**, and
 **Add a part** adds one at a time; the picked anchor stays the first part, and a
-drawn mark waiting for its comment offers no further parts. Beside a further
+drawn mark waiting for its comment offers no further parts. What a comment is on
+changes only by the person's own hand: when the part under **On** leaves the
+artifact, the picker reads "Choose a part" and **Comment** waits for a choice,
+with the words and the further parts kept, and the same part is chosen again
+should it come back (2026-12-29). Beside a further
 part the control reads **Add**, so two short names and it share one line. No
 name is cut, since two parts may differ only in their last words: the line wraps
 before a name does, and a name longer than the line wraps too, so a person always

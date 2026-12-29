@@ -162,4 +162,32 @@ describe("OctantSelectField", () => {
     const option = await screen.findByRole("option", { name });
     expect(option.firstElementChild).toHaveClass("min-w-0", "break-words");
   });
+
+  it("chooses nothing by itself when the chosen option leaves the list", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const options = [
+      { id: "a", label: "First" },
+      { id: "b", label: "Second" },
+      { id: "c", label: "Third" },
+    ];
+    const field = (value: string, ids: ReadonlyArray<string>) => (
+      <OctantSelectField
+        aria-label="Part"
+        onValueChange={onValueChange}
+        options={options.filter((option) => ids.includes(option.id))}
+        placeholder="Choose a part"
+        value={value}
+      />
+    );
+    const { rerender } = render(field("a", ["a", "b", "c"]));
+    const trigger = screen.getByRole("combobox", { name: "Part" });
+    await user.click(trigger);
+    await user.click(await screen.findByRole("option", { name: "Second" }));
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith("b");
+    rerender(field("b", ["a", "b", "c"]));
+    rerender(field("b", ["a", "c"]));
+    expect(trigger).toHaveTextContent("Choose a part");
+    expect(onValueChange).toHaveBeenCalledOnce();
+  });
 });

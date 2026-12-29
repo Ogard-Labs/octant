@@ -518,10 +518,15 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
   useEffect(() => {
     if (focusedChoiceId !== undefined) setAnchorId(focusedChoiceId);
   }, [focusedChoiceId]);
+  // The box offers a part before the person picks one, and holds on to it as
+  // it does to a picked one. What a comment is on changes only by the person's
+  // own hand: when that part leaves the artifact, the picker asks for another.
+  const offered = focusedChoiceId ?? choices[0]?.id;
+  if (anchorId === undefined && offered !== undefined) setAnchorId(offered);
   // A reader focused on a row or block that a later version removed has
-  // nothing to add a comment to. Falling back to the first anchor would land
-  // the comment on an unrelated block, hidden by the focused filter, so the
-  // composer is withheld until the reader shows all comments or picks again.
+  // nothing to add a comment to, and a comment on another part would be hidden
+  // by the focused filter, so the composer is withheld until the reader shows
+  // all comments or picks again.
   const focusLeftCanvas =
     focusedChoiceId !== undefined &&
     anchorId === focusedChoiceId &&
@@ -547,15 +552,11 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           },
     [draftMark, draftBlockLabel],
   );
-  const selectedAnchor =
-    draftChoice ??
-    (focusLeftCanvas
-      ? undefined
-      : (choices.find((choice) => choice.id === anchorId) ?? choices[0]));
+  const selectedAnchor = draftChoice ?? choices.find((choice) => choice.id === anchorId);
   // A drawn mark stands alone: its area or line is drawn over one block.
   const firstPart = selectedAnchor === undefined ? undefined : partOf(selectedAnchor.anchor);
   const alsoChoices =
-    firstPart === undefined
+    draftChoice !== undefined
       ? []
       : alsoIds.flatMap((id) => {
           const choice = choices.find((candidate) => candidate.id === id);
@@ -979,7 +980,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           )}
         </p>
       )}
-      {selectedAnchor === undefined ? null : (
+      {choices.length === 0 || (focusLeftCanvas && draftChoice === undefined) ? null : (
         <form
           className="canvas-comments__compose"
           noValidate
@@ -1009,7 +1010,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
               () => {
                 setBody("");
                 setAlsoIds([]);
-                if (selectedAnchor.id === DRAFT_MARK_CHOICE_ID) props.onDraftMarkDone?.();
+                if (selectedAnchor?.id === DRAFT_MARK_CHOICE_ID) props.onDraftMarkDone?.();
               },
             );
           }}
@@ -1029,7 +1030,8 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
               options={(draftChoice === undefined ? choices : [draftChoice, ...choices]).map(
                 (choice) => ({ id: choice.id, label: choice.label }),
               )}
-              value={selectedAnchor.id}
+              placeholder="Choose a part"
+              value={selectedAnchor?.id ?? ""}
               variant="bare"
             />
             {alsoChoices.length === 0 ? null : (
@@ -1086,7 +1088,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           />
           <OctantButton
             className="canvas-comments__submit"
-            disabled={working || body.trim() === ""}
+            disabled={working || body.trim() === "" || newAnchor === undefined}
             type="submit"
           >
             Comment
