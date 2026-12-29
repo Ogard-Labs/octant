@@ -134,8 +134,26 @@ A preparing, running or finishing turn keeps its thread busy for queued
 messages. Only the owner of both the thread and the execution can release
 that turn. A late Stop or cleanup cannot take over its replacement.
 The runner honors Stop even if it arrives before the turn starts listening.
-A provider's waiting result ends the current turn. The next message starts
-another turn, which may reuse the same session.
+The next message after a turn ends starts another turn, which may reuse the
+same session.
+
+### When an agent goes away
+
+A turn whose agent ends without finishing it has nobody left to answer it, so
+it ends as failed and never as waiting: its program exited, its connection
+closed with no result, it finished without a file change Octant could confirm,
+or its program could not be confirmed closed. A Stop the person asked for first
+is a Stop. The thread is told in plain words what happened and how to go on. Its
+row, header, Inbox and Home show the failure as any other, Stop is gone, the
+next message starts a turn, and [the queue](thread-data.md) treats it as an
+ordinary failure. Rationale: recorded as waiting, the turn held the thread and
+its queue for good with nothing to answer and nothing that Stop could reach.
+
+Only three things keep a turn waiting: an open question or approval, a usage
+limit, and a refused resume, which is over but keeps its record so the thread
+can offer the way on. At each start the host settles a turn an earlier host
+left waiting for anything else as cut off by a restart, so an old stuck thread
+takes messages again.
 
 The folder route rechecks admission after asynchronous preparation. An exact retry
 returns the journaled turn. When a local scripted caller waits for dispatch,

@@ -468,7 +468,7 @@ describe("FolderTurnRuntime", () => {
     });
   });
 
-  it("holds a turn the provider runtime lost as waiting, with the provider's reason", async () => {
+  it("ends a turn the provider runtime lost as failed, with the provider's reason", async () => {
     const events: ProviderRuntimeEvent[] = [
       {
         instanceId: ids.provider,
@@ -524,9 +524,9 @@ describe("FolderTurnRuntime", () => {
     });
 
     expect(outcome).toEqual({
-      kind: "waiting",
+      kind: "failed",
       failure: {
-        category: "interrupted",
+        category: "failed",
         message: "OpenCode shut down while this turn was running. Check what it did, then resume.",
       },
     });
@@ -1961,8 +1961,10 @@ describe("FolderTurnRuntime", () => {
       driver,
       signal: new AbortController().signal,
     });
-    expect(outcome.kind).toBe("waiting");
-    if (outcome.kind === "waiting") expect(outcome.failure?.message).toMatch(/timed out/i);
+    expect(outcome).toMatchObject({
+      kind: "failed",
+      failure: { category: "interrupted", message: expect.stringContaining("silent for too long") },
+    });
   });
 
   it("reports the prompt sent only once the provider accepts it, so carried messages survive a refused send", async () => {
@@ -2782,8 +2784,11 @@ describe("FolderTurnRuntime", () => {
         signal: controller.signal,
       });
       expect(outcome).toMatchObject({
-        kind: "waiting",
-        failure: { category: "interrupted", message: expect.stringContaining("timed out") },
+        kind: "failed",
+        failure: {
+          category: "interrupted",
+          message: expect.stringContaining("silent for too long"),
+        },
       });
       expect(interrupt).toHaveBeenCalledOnce();
       expect(stop).toHaveBeenCalledOnce();
@@ -3244,10 +3249,10 @@ describe("FolderTurnRuntime", () => {
 
     expect((await runWith(false)).kind).toBe("completed");
     expect(await runWith(true)).toEqual({
-      kind: "waiting",
+      kind: "failed",
       failure: {
-        category: "interrupted",
-        message: "Provider turn exceeded the bounded event budget.",
+        category: "failed",
+        message: expect.stringContaining("so it was stopped"),
       },
     });
   });
@@ -3735,7 +3740,7 @@ describe("FolderTurnRuntime", () => {
       expect(strictRun.record).toHaveBeenCalledTimes(1);
       expect(strictRun.interrupted).toHaveBeenCalledTimes(1);
       expect(strictRun.outcome).toEqual({
-        kind: "waiting",
+        kind: "failed",
         failure: {
           category: "interrupted",
           message: RUNTIME_OUTSIDE_CONTENT_AUTO_REVIEW_STOP,

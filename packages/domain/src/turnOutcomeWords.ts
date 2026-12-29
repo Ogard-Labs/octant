@@ -44,6 +44,14 @@ export function turnWorkedFor(
 }
 
 /**
+ * What a thread says when its agent's program ended before the turn did:
+ * what happened, what may be left behind, and how to go on.
+ */
+export function agentStoppedEarly(agent = "The agent"): string {
+  return `${agent} stopped before it finished. Files it was changing may be half done, so look them over, then send a message to go on.`;
+}
+
+/**
  * The transcript's own words for a failed folderless turn, keyed by the bounded
  * failure code the attempt carries. Provider categories and the runner's own
  * slugs share the one table; a code nobody wrote copy for still gets a
@@ -63,7 +71,7 @@ const FOLDERLESS_FAILURE_SENTENCES: Readonly<Record<string, string>> = {
     "The reply got longer than Octant keeps, so it was stopped. What came before is kept.",
   overrun: "The turn exceeded its spend ceiling.",
   "provider-failed": "The provider reported a failure.",
-  protocol: "The provider did not answer the turn protocol correctly.",
+  protocol: "The model's answer could not be read. Try again.",
   "rate-limited": "The provider is rate-limited; retry shortly.",
   "research-failed": "Research failed during this turn.",
   "research-timed-out": "Research did not return before the turn deadline.",

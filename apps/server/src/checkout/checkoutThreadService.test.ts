@@ -12734,6 +12734,27 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
     expect(resumed.runtime[0]).not.toHaveProperty("limited");
   });
 
+  it("marks a thread whose provider refused to go on as failed, as any failed turn", async () => {
+    const [, stopped] = runningThenStoppedEnvelopes();
+    const refused = {
+      ...stopped!,
+      payload: {
+        ...(stopped!.payload as Record<string, unknown>),
+        event: {
+          kind: "operation-state",
+          state: "waiting",
+          failure: { category: "stale", message: "The saved session is gone." },
+        },
+      },
+    };
+    const fixture = serviceFixture({ threads: [thread()], events: [refused as never] });
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
+
+    const row = (await fixture.service.navigation(ids.window)).runtime[0];
+    expect(row).toMatchObject({ latestTurnFailed: true, stoppedTurnId: operationId });
+    expect(row).not.toHaveProperty("limited");
+  });
+
   it("says a thread's latest turn failed until a retry or a later turn replaces it", async () => {
     const providerTurn = (index: number, state: string) => ({
       work: decodeCodeRuntimeWork({

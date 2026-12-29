@@ -3845,7 +3845,9 @@ The optional desktop **Board** combines the host's Work and Code cards in one
 set of lanes: Needs you, Working, Finished, Waiting and Paused, and Settled
 while a thread carries an old Done mark
 ([Board](workspace-presentation.md#board)). The same Board opens
-over an older Chat. Chat threads are not on the Board. They appear in
+over an older Chat. A card whose latest turn failed, or whose provider would not
+go on, is Paused and says that the agent stopped and that the thread says why;
+only a card with something to answer is under Needs you. Chat threads are not on the Board. They appear in
 Home, Inbox and To review as applicable. The host decides each card's
 status. Dragging cannot move a thread between columns. Only Code cards
 with a live plan show a plan progress count, calculated on read.

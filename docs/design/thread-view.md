@@ -15,8 +15,11 @@ head of a turn only when it changed, in the "Model switch" or "Context handoff"
 line that already stands there. A turn held on the person says what the card above the composer
 asks, **Input** or **Permission**, with that mark in the held tone, as its
 sidebar row and the title's chip do; Code's waiting line says the same. A turn
-the host parked itself waits on nothing the person can answer and says
-**Waiting**, or **Limited** when a usage limit holds it. While a turn runs and has a start time, the header holds no status;
+held by a usage limit says **Limited**. A turn whose agent went away, or whose
+provider would not go on with it, is over and says **Failed**, never Waiting:
+the line below says what happened, that files may be half changed where they
+may be, and how to go on ([When an agent goes
+away](thread-lifecycle.md#when-an-agent-goes-away)). While a turn runs and has a start time, the header holds no status;
 the turn instead ends with its live line, "Working · 12s · Read", under its
 reply and task list (maintainer decision, 2026-11-24), so the line stays beside
 the newest content however long the turn grows. In the header it scrolled away

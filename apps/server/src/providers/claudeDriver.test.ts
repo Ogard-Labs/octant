@@ -5351,7 +5351,7 @@ describe("Claude execution policy", () => {
     await f.queries[0]!.end();
     const terminalResult = await terminalEvent;
     expect(terminalResult._tag).toBe("Some");
-    if (terminalResult._tag === "Some") expect(terminalResult.value.kind).toBe("interrupted");
+    if (terminalResult._tag === "Some") expect(terminalResult.value.kind).toBe("failed");
     await expect(approval).resolves.toMatchObject({ behavior: "deny" });
     await expect(question).resolves.toMatchObject({ behavior: "deny" });
     for (const exit of await Promise.all([
@@ -7468,7 +7468,7 @@ describe("Claude session lifecycle", () => {
     await acquired.close();
   });
 
-  it("maps query death after accepted work to one interruption and stop is idempotent", async () => {
+  it("maps query death after accepted work to one failure and stop is idempotent", async () => {
     const f = harness();
     const clearObservedState = vi.spyOn(f.runtimeRegistry, "clearObservedState");
     const acquired = await acquire(f.driver);
@@ -7482,7 +7482,12 @@ describe("Claude session lifecycle", () => {
       acquired.connection.send({ sessionId, prompt: "accepted", attachments: [], tools: [] }),
     );
     await f.queries[0]!.end();
-    await expect(terminal).resolves.toMatchObject({ value: { kind: "interrupted" } });
+    await expect(terminal).resolves.toMatchObject({
+      value: {
+        kind: "failed",
+        failure: { message: expect.stringContaining("Claude Code stopped before it finished.") },
+      },
+    });
     await Effect.runPromise(acquired.connection.stop(sessionId));
     await Effect.runPromise(acquired.connection.stop(sessionId));
     expect(f.queries[0]?.close).toHaveBeenCalledOnce();

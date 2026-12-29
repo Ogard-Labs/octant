@@ -1,3 +1,4 @@
+import { agentStoppedEarly } from "@octant/domain/turn-outcome-words";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { managedToolAnswer } from "./managedToolAnswer";
 import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
@@ -1920,6 +1921,8 @@ interface SessionState {
    * switch was allowed, so calls in them are judged as the Project's are.
    */
   readonly worktrees: Set<string>;
+  /** A Stop was asked for, so a runtime that exits now was stopped and did not fail. */
+  interruptAsked?: boolean;
   /** Whether the runtime may stand in a folder, by the rule every tool call passes. */
   readonly mayWorkIn: (folder: string) => boolean;
   /** The tool uses the gate has seen, oldest first; settled ones are forgotten past a bound. */
@@ -4392,14 +4395,19 @@ function makeConnection(
           ),
         });
       } else if (state.pendingTurns > 0) {
-        terminal(state, {
-          kind: "interrupted",
-          message: "Claude runtime exited unexpectedly.",
-        });
+        terminal(
+          state,
+          state.interruptAsked === true
+            ? { kind: "interrupted", message: "Claude execution was interrupted." }
+            : {
+                kind: "failed",
+                failure: failure("provider-failed", agentStoppedEarly("Claude Code")),
+              },
+        );
       } else {
         terminal(state, {
           kind: "waiting",
-          message: "Claude runtime exited; resume must be verified.",
+          message: agentStoppedEarly("Claude Code"),
         });
       }
     };
@@ -6738,6 +6746,7 @@ function makeConnection(
             catch: () => failure("interrupted", "Claude interruption cleanup did not complete."),
           });
         }
+        state.interruptAsked = true;
         return state.query.interrupt().pipe(
           Effect.flatMap(() =>
             Effect.tryPromise({

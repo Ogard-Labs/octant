@@ -3350,7 +3350,11 @@ export class CheckoutThreadService {
   #limitedFact(
     thread: ThreadWithCheckout,
     works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
-  ): { readonly limited?: ThreadUsageLimited; readonly stoppedTurnId?: CheckoutRuntimeWorkId } {
+  ): {
+    readonly limited?: ThreadUsageLimited;
+    readonly latestTurnFailed?: true;
+    readonly stoppedTurnId?: CheckoutRuntimeWorkId;
+  } {
     const latest = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
     if (latest === undefined || latest.state !== "waiting") {
       this.#limitStops.delete(String(thread.id));
@@ -3368,9 +3372,13 @@ export class CheckoutThreadService {
       limit: read.limit,
       turnId: String(latest.id),
     });
-    return stop === undefined
-      ? {}
-      : { limited: limitedThreadFact(stop.limit), stoppedTurnId: latest.id };
+    if (stop !== undefined)
+      return { limited: limitedThreadFact(stop.limit), stoppedTurnId: latest.id };
+    // Parked without a limit, its provider refused to go on: the turn is over
+    // and says why, so the thread is marked as any failed turn's is.
+    return read.state === "waiting" && read.limit === undefined
+      ? { latestTurnFailed: true, stoppedTurnId: latest.id }
+      : {};
   }
 
   #linkedIssuesForThreads(

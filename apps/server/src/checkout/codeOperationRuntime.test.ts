@@ -2667,7 +2667,7 @@ describe("CodeOperationRuntime", () => {
     },
   );
 
-  it("answers a read at once once the turn ended waiting for a reply, while its session still stops", async () => {
+  it("answers a read at once once the runtime left the turn, while its session still stops", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const stopping = Promise.withResolvers<void>();
     const connection = {
@@ -2687,15 +2687,15 @@ describe("CodeOperationRuntime", () => {
         prompt: fixture.prompt,
       });
       await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
-      // The provider's waiting event ends the turn: the person's reply starts
-      // the next one under a new operation.
+      // The provider's waiting event ends the turn: the person's next message
+      // starts another under a new operation.
       await Effect.runPromise(
         Queue.offer(queue, providerEvent({ kind: "waiting", message: "Provider is waiting." })),
       );
       await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledOnce());
       const journaled = await fixture.runtime.subscribe(windowId, threadId, start, 0, 100);
       expect(journaled.map((frame) => frame.event)).toContainEqual(
-        expect.objectContaining({ kind: "operation-state", state: "waiting" }),
+        expect.objectContaining({ kind: "operation-state", state: "failed" }),
       );
       expect(
         await settlesWithin(
@@ -8062,7 +8062,13 @@ describe("CodeOperationRuntime", () => {
       await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
       expect(observe).toHaveBeenCalledOnce();
       await Effect.runPromise(
-        Queue.offer(queue, providerEvent({ kind: "waiting", message: "Provider is waiting." })),
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "failed",
+            failure: { category: "rate-limited", message: "Usage limit reached." },
+          }),
+        ),
       );
       await vi.waitFor(async () =>
         expect(await lastOperationEvent(fixture.runtime, startOperation)).toMatchObject({

@@ -1,3 +1,4 @@
+import { agentStoppedEarly } from "@octant/domain/turn-outcome-words";
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
@@ -118,6 +119,7 @@ export type FolderTurnRuntimeOutcome =
       readonly nativeNextMessages?: readonly string[] | undefined;
     }
   | { readonly kind: "cancelled" }
+  /** Stopped at a usage limit, until it resets. */
   | { readonly kind: "waiting"; readonly failure: FolderTurnFailure }
   | { readonly kind: "failed"; readonly failure: FolderTurnFailure };
 
@@ -483,10 +485,11 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
       if (result.kind === "cancelled") return { kind: "cancelled" };
       if (result.kind === "timeout") {
         return {
-          kind: "waiting",
+          kind: "failed",
           failure: {
             category: "interrupted",
-            message: "Provider turn timed out with an ambiguous outcome.",
+            message:
+              "The agent was silent for too long, so Octant stopped it. Send a message to go on.",
           },
         };
       }
@@ -1297,10 +1300,11 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
 
       if (handledEvents > maxEvents) {
         return {
-          kind: "waiting",
+          kind: "failed",
           failure: {
-            category: "interrupted",
-            message: "Provider turn exceeded the bounded event budget.",
+            category: "failed",
+            message:
+              "The agent did more in one turn than Octant can follow, so it was stopped. Send a message to go on.",
           },
         };
       }
@@ -1358,18 +1362,14 @@ function outcomeFromEvents(
       ...(terminal.stopReason === "max-tokens" ? { outputLimited: true as const } : {}),
     };
   }
-  if (terminal?.kind === "waiting") {
+  // Either way the runtime answers to nobody afterwards. Recorded as waiting,
+  // the turn held the thread and its queue with nothing to answer.
+  if (terminal?.kind === "waiting" || terminal?.kind === "interrupted") {
     return {
-      kind: "waiting",
-      failure: { category: "interrupted", message: truncateMessage(terminal.message) },
-    };
-  }
-  if (terminal?.kind === "interrupted") {
-    return {
-      kind: "waiting",
+      kind: "failed",
       failure: {
-        category: "interrupted",
-        message: "Provider turn was interrupted.",
+        category: terminal.kind === "waiting" ? "failed" : "interrupted",
+        message: truncateMessage(terminal.message),
       },
     };
   }
@@ -1384,13 +1384,7 @@ function outcomeFromEvents(
       },
     };
   }
-  return {
-    kind: "waiting",
-    failure: {
-      category: "interrupted",
-      message: "Provider turn ended without a terminal receipt.",
-    },
-  };
+  return { kind: "failed", failure: { category: "failed", message: agentStoppedEarly() } };
 }
 
 function failureOutcome(error: unknown): FolderTurnRuntimeOutcome {
@@ -1408,7 +1402,7 @@ function failureOutcome(error: unknown): FolderTurnRuntimeOutcome {
                 ? "failed"
                 : "unavailable";
     return {
-      kind: category === "interrupted" ? "waiting" : "failed",
+      kind: category === "interrupted" && error.usageLimit !== undefined ? "waiting" : "failed",
       failure: {
         category,
         message: truncateMessage(error.message),

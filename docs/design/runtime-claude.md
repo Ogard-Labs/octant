@@ -826,7 +826,9 @@ model, or tool set) stops the kept one, and its tasks, first. Between turns the 
 own task frames are not shown in any turn; a task's end only changes the
 live tasks.
 
-The kept session is always stopped, never orphaned: when its last task has
+A session that ends by itself while a turn holds it stays open until that turn
+has read how it ended, ten seconds at most: closed at once, it took the reason
+with it. The kept session is always stopped, never orphaned: when its last task has
 ended and no turn runs (after up to 5 seconds for the turn the runtime
 starts for that task's end, which reaches the host first), when the person
 stops the thread (Stop on the live tasks, or in Code a Stop with no turn

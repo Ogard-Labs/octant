@@ -2799,7 +2799,7 @@ describe("CheckoutWorkspace", () => {
       <CheckoutWorkspace
         controller={controller({
           turnStatus: "waiting",
-          turnError: "Provider completed with unresolved checkout reconciliation.",
+          turnError: "The provider is out of capacity.",
         })}
         threadId={threadId}
       />,
@@ -2809,7 +2809,7 @@ describe("CheckoutWorkspace", () => {
     // true thing to say; "waiting for approval" here sent people looking for
     // a button that did not exist.
     const status = screen
-      .getByText("Waiting · Provider completed with unresolved checkout reconciliation.")
+      .getByText("Waiting · The provider is out of capacity.")
       .closest('[role="status"]');
     expect(status).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -2892,7 +2892,7 @@ describe("CheckoutWorkspace", () => {
     );
 
     const status = screen
-      .getByText("Waiting · Mistral Vibe resume identity does not match this Project.")
+      .getByText("Failed · Mistral Vibe resume identity does not match this Project.")
       .closest('[role="status"]');
     expect(status).toBeVisible();
     await user.click(screen.getByRole("button", { name: "New thread in this Project" }));

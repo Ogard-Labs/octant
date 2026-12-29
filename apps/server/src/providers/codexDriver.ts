@@ -1,3 +1,4 @@
+import { agentStoppedEarly } from "@octant/domain/turn-outcome-words";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
@@ -822,6 +823,8 @@ interface SessionState {
    * A Strict session, or one whose surface never said, refuses it unseen.
    */
   readonly asksSecretQuestions: boolean;
+  /** A Stop was asked for, so a runtime that exits now was stopped and did not fail. */
+  interruptAsked?: boolean;
   /** The sandbox this session's commands run in; see {@link CodexSessionSandbox}. */
   readonly sandbox: CodexSessionSandbox;
   /** Whether Codex's own sandbox runs under Octant's permissions profile. */
@@ -3419,6 +3422,7 @@ function makeConnection(
           );
         }
         state.activeTurnId = started.turn.id;
+        state.interruptAsked = false;
         state.context ??= makeEventContext(state, factories);
         if (injects === "added" || carried.length === 0) {
           holdForNextTurn(state.threadId, deferred);
@@ -4075,8 +4079,13 @@ function makeConnection(
         terminalEvent(
           state,
           state.activeTurnId === undefined
-            ? { kind: "waiting", message: "Provider runtime exited; resume must be verified." }
-            : { kind: "interrupted", message: "Provider runtime exited unexpectedly." },
+            ? { kind: "waiting", message: agentStoppedEarly("Codex") }
+            : state.interruptAsked === true
+              ? { kind: "interrupted", message: "Codex turn was interrupted." }
+              : {
+                  kind: "failed",
+                  failure: failure("provider-failed", agentStoppedEarly("Codex")),
+                },
         );
       }
     };
@@ -4572,6 +4581,7 @@ function makeConnection(
                       );
                     }
                     state.activeTurnId = turn.turn.id;
+                    state.interruptAsked = false;
                     state.context ??= makeEventContext(state, factories);
                     if (factories.heldForNextTurn.get(state.threadId) === held) {
                       holdForNextTurn(state.threadId, deferred);
@@ -4689,12 +4699,13 @@ function makeConnection(
           Effect.flatMap((state) =>
             state.activeTurnId === undefined
               ? Effect.fail(failure("protocol", "Codex session has no active turn."))
-              : request(() =>
-                  client.turnInterrupt({
+              : request(() => {
+                  state.interruptAsked = true;
+                  return client.turnInterrupt({
                     threadId: state.reviewThreadId ?? state.threadId,
                     turnId: state.activeTurnId!,
-                  }),
-                ),
+                  });
+                }),
           ),
         ),
       stop: (sessionId) =>
@@ -4788,7 +4799,8 @@ function makeConnection(
                 Effect.sync(() =>
                   terminalEvent(state, {
                     kind: "waiting",
-                    message: "Codex approval response failed; resume must be verified.",
+                    message:
+                      "Codex did not get your answer, so it stopped. Send a message to go on.",
                   }),
                 ).pipe(Effect.andThen(Effect.fail(providerFailure))),
               ),
@@ -4852,7 +4864,8 @@ function makeConnection(
                 Effect.sync(() =>
                   terminalEvent(state, {
                     kind: "waiting",
-                    message: "Codex question response failed; resume must be verified.",
+                    message:
+                      "Codex did not get your answer, so it stopped. Send a message to go on.",
                   }),
                 ).pipe(Effect.andThen(Effect.fail(providerFailure))),
               ),
@@ -4900,7 +4913,8 @@ function makeConnection(
                 Effect.sync(() =>
                   terminalEvent(state, {
                     kind: "waiting",
-                    message: "Codex app-tool response failed; resume must be verified.",
+                    message:
+                      "Codex did not get the result of a tool it called, so it stopped. Send a message to go on.",
                   }),
                 ).pipe(Effect.andThen(Effect.fail(providerFailure))),
               ),

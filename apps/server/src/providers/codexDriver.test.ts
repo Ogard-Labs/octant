@@ -3472,7 +3472,10 @@ describe("Codex thread and turn lifecycle", () => {
     const interrupted = takeEvents(dyingConnection.connection, 1);
     dying.exit();
     await expect(interrupted).resolves.toMatchObject([
-      { kind: "interrupted", message: expect.stringMatching(/runtime exited/i) },
+      {
+        kind: "failed",
+        failure: { message: expect.stringMatching(/Codex stopped before it finished/) },
+      },
     ]);
     await dyingConnection.close();
   });
@@ -3500,14 +3503,14 @@ describe("Codex thread and turn lifecycle", () => {
     await first.close();
   });
 
-  it("fails closed to Waiting when process death leaves session recovery ambiguous", async () => {
+  it("reports a process that died between turns in words a person can act on", async () => {
     const f = fixture();
     const acquired = await acquireConnection(makeCodexDriver(f.options()));
     await startSession(acquired.connection);
     const waiting = takeEvents(acquired.connection, 1);
     f.exit();
     await expect(waiting).resolves.toMatchObject([
-      { kind: "waiting", message: expect.stringMatching(/resume must be verified/i) },
+      { kind: "waiting", message: expect.stringMatching(/Codex stopped before it finished/) },
     ]);
     await acquired.close();
   });
@@ -3577,7 +3580,10 @@ describe("Codex thread and turn lifecycle", () => {
       const terminalEvents = await terminal;
       expect(terminalEvents).toHaveLength(1);
       expect(terminalEvents).toMatchObject([
-        { kind: "interrupted", message: expect.stringMatching(/runtime exited/i) },
+        {
+          kind: "failed",
+          failure: { message: expect.stringMatching(/Codex stopped before it finished/) },
+        },
       ]);
       expect(activeListeners).toBe(0);
       await vi.waitFor(() => expect(registry.hasRuntime(instanceId)).toBe(false));
@@ -6085,7 +6091,7 @@ describe("Codex execution authority and approvals", () => {
     expect(terminalEvents).toMatchObject([
       {
         kind: "waiting",
-        message: expect.stringMatching(/approval response failed.*resume/i),
+        message: expect.stringMatching(/did not get your answer/i),
       },
     ]);
     expect(terminalEvents).toHaveLength(1);

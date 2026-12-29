@@ -1,3 +1,4 @@
+import { agentStoppedEarly } from "@octant/domain/turn-outcome-words";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { managedToolAnswer } from "./managedToolAnswer";
@@ -5893,8 +5894,7 @@ export function providerFailure(error: unknown): ProviderFailure {
   return fail("provider-failed", "OpenCode request failed.");
 }
 
-const OPENCODE_PROCESS_LOST_MESSAGE =
-  "The OpenCode process stopped while this turn was running. Check what it did, then resume.";
+const OPENCODE_PROCESS_LOST_MESSAGE = agentStoppedEarly("OpenCode");
 
 type OpenCodeQuestionEvent = Extract<OpenCodeEvent, { readonly type: "question.v2.asked" }>;
 

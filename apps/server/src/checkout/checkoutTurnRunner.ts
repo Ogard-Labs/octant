@@ -1,3 +1,4 @@
+import { agentStoppedEarly } from "@octant/domain/turn-outcome-words";
 import { THREAD_STOP_MESSAGES } from "@octant/contracts/thread-responses";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
@@ -848,7 +849,7 @@ export class CheckoutTurnRunner {
                   return yield* fail("failed", "Turn exceeded its streamed output budget.");
                 }
 
-                const boundedEvent = boundProviderEventInput(event);
+                const boundedEvent = boundProviderEventInput(runtimeLost(event));
                 const sanitizedEvent = boundProviderEventInput(
                   yield* input.sanitizeProviderEvent({
                     checkoutRoot: input.checkoutRoot,
@@ -913,8 +914,8 @@ export class CheckoutTurnRunner {
                 if (sanitizedEvent.kind === "completed") {
                   if (unresolvedReconciliation) {
                     return yield* fail(
-                      "waiting",
-                      "Provider completed with unresolved checkout reconciliation.",
+                      "failed",
+                      "The agent finished, but Octant could not confirm the files it changed. Look them over, then send a message to go on.",
                     );
                   }
                   if (sanitizedEvent.stopReason === "max-tokens") outputLimited = true;
@@ -1110,8 +1111,7 @@ export class CheckoutTurnRunner {
                     });
                     return;
                   }
-                  if (sanitizedEvent.kind === "waiting") yield* persistOutcome("waiting");
-                  else if (sanitizedEvent.kind === "interrupted") {
+                  if (sanitizedEvent.kind === "interrupted") {
                     return yield* fail("interrupted", sanitizedEvent.message);
                   } else if (sanitizedEvent.kind === "failed") {
                     return yield* failForProvider(sanitizedEvent.failure, fail);
@@ -1206,17 +1206,19 @@ export class CheckoutTurnRunner {
           "interrupted",
           result.kind === "cancelled"
             ? THREAD_STOP_MESSAGES.cancelled
-            : "Turn timed out after provider inactivity.",
+            : "The agent was silent for too long, so Octant stopped it. Send a message to go on.",
         );
       }
       if (!providerCompleted && outcome === undefined) {
-        return yield* fail(
-          "waiting",
-          "Provider process ended without a terminal event; checkout reconciliation is required.",
-        );
+        return yield* fail("failed", agentStoppedEarly());
       }
       yield* stop.pipe(
-        Effect.catch(() => fail("waiting", "Provider session cleanup could not be confirmed.")),
+        Effect.catch(() =>
+          fail(
+            "failed",
+            "The agent finished, but Octant could not confirm that its program closed. It may still be changing files, so look them over, then send a message to go on.",
+          ),
+        ),
       );
       if (providerCompleted) yield* persistOutcome("completed");
     });
@@ -1618,6 +1620,17 @@ function normalizeProviderEvent(
         ...(event.nativeAnchor === undefined ? {} : { nativeAnchor: event.nativeAnchor }),
       });
   }
+}
+
+/**
+ * A runtime that went away under its turn answers to nobody afterwards, so the
+ * turn fails with the runtime's reason. Recorded as waiting, it held the
+ * thread and its queue with nothing to answer.
+ */
+function runtimeLost(event: ProviderRuntimeEvent): ProviderRuntimeEvent {
+  if (event.kind !== "waiting") return event;
+  const { kind: _kind, message, ...envelope } = event;
+  return { ...envelope, kind: "failed", failure: { category: "provider-failed", message } };
 }
 
 function failForProvider(

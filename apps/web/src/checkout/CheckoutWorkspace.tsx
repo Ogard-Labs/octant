@@ -1573,10 +1573,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       : shownRequest.kind === "approval"
         ? "approval"
         : "user-input";
-  // A turn the host parked itself (a rate limit, an unconfirmed checkout, a
-  // lost session) is waiting on nothing the person can click.
+  // A turn whose provider would not go on is over, so it reads as failed; one
+  // held by a usage limit waits on nothing the person can click.
   const waitingState =
-    openAsk === undefined ? THREAD_STATUS_PRESENTATION.waiting : NEEDS_YOU_PRESENTATION[openAsk];
+    openAsk === undefined
+      ? THREAD_STATUS_PRESENTATION[parkedTurn ? "failed" : "waiting"]
+      : NEEDS_YOU_PRESENTATION[openAsk];
   const newestMessage = props.controller.conversation.at(-1);
   const waitingLine =
     props.controller.providerRequests.length === 0 &&
