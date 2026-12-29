@@ -241,6 +241,11 @@ export function wholeDesk(
  * its tiles show more of the requests. Both stay when the request is answered,
  * so nothing moves under the pointer that answered it, and once a person has
  * placed a card on a tiled desk no request moves one.
+ *
+ * A window keeps what it now holds and draws again for it, so every drawing is
+ * final: drawn again with the `held` it returns, the desk returns that very
+ * object and the same cards. A drawing that held something new each time would
+ * be followed by another without end.
  */
 export function fitDesk(
   elements: ReadonlyArray<ZenElementPayload>,
@@ -313,7 +318,7 @@ export function fitDesk(
   const squeezed = { ...view, elements: elements.map(squeeze) };
   const shown = requestsShown(squeezed, waiting);
   if (shown === waiting.size) return squeezed;
-  const onTiles = tile({ ...drawn, tiled: true, rooms: waiting });
+  const onTiles = tile({ ...drawn, reach, tiled: true, rooms: waiting });
   return requestsShown(onTiles, waiting) > shown ? onTiles : squeezed;
 }
 

@@ -21,6 +21,7 @@ import {
   tileCards,
   translateGeometry,
   ZEN_TITLE_BAR_HEIGHT,
+  type ZenHeldDesk,
   type ZenRequestRoom,
   type ZenRequestRooms,
 } from "./zenGeometry";
@@ -655,6 +656,26 @@ describe("a desk where a conversation waits for an answer", () => {
     expect(fitDesk(desk, window, insets, calm.held, tall).elements).toEqual(calm.elements);
   });
 
+  it("rests on those tiles when a card was moved past the window's edge from outside", () => {
+    const window = { width: 1440, height: 900 };
+    const cards = (note: ZenGeometry) => [
+      threadElement("thread", 1, { x: 40, y: 72, width: 600, height: 420 }),
+      threadElement("other", 2, { x: 660, y: 72, width: 600, height: 420 }),
+      notesElement("note", 3, note),
+    ];
+    const whole = cards({ x: 40, y: 520, width: 420, height: 260 });
+    const { held } = fitDesk(whole, window, insets);
+    const moved = cards({ x: 40, y: 1000, width: 420, height: 260 });
+    const waiting = waits({ thread: { least: 300, whole: 316 } });
+    const asked = fitDesk(moved, window, insets, held, waiting);
+    expect(asked.tiled).toBe(true);
+    // The window draws again for what it holds now. Something new to hold then
+    // would have it draw once more, and so on without end.
+    const again = fitDesk(moved, window, insets, asked.held, waiting);
+    expect(again.held).toBe(asked.held);
+    expect(again.elements).toEqual(asked.elements);
+  });
+
   it("tidies the desk with the height a request needs", () => {
     const tiles = tileCards(desk, NARROW, insets, waits({ thread: EDIT }));
     expect(tiles.map(({ height }) => height)).toEqual([338, 338, 154, 154, 100, 100]);
@@ -662,6 +683,139 @@ describe("a desk where a conversation waits for an answer", () => {
     expect(tileCards(desk, NARROW, insets, waits({ gone: EDIT }))).toEqual(
       tileCards(desk, NARROW, insets),
     );
+  });
+});
+
+describe("a desk its window draws again for what it holds", () => {
+  const insets = { insetTop: 56, insetBottom: 88 };
+  const WINDOWS = [
+    { width: 900, height: 600 },
+    { width: 1100, height: 700 },
+    { width: 1280, height: 800 },
+    { width: 1440, height: 900 },
+  ];
+  /** A request takes fewer lines in a wider card, and scrolls after eight of them. */
+  const roomAt = (width: number, letters: number): ZenRequestRoom => {
+    const lines = Math.ceil((letters * 8) / (width - 40));
+    return { least: 120 + 22 * Math.min(lines, 8), whole: 136 + 22 * lines };
+  };
+
+  it("comes to rest whatever arrives, is moved, asks, or is refused its place", () => {
+    // The same walk each run, so one that fails can be walked again.
+    let state = 4;
+    const under = (limit: number): number => {
+      state = (Math.imul(state, 1_103_515_245) + 12_345) & 0x7fffffff;
+      return Math.floor((state / 0x80000000) * limit);
+    };
+    const one = <Value>(of: ReadonlyArray<Value>): Value => of[under(of.length)]!;
+
+    for (let walk = 0; walk < 60; walk += 1) {
+      let window = one(WINDOWS);
+      let cards: ReadonlyArray<ZenElementPayload> = [];
+      let made = 0;
+      let held: ZenHeldDesk | undefined;
+      let view = fitDesk(cards, window, insets);
+      // The cards the host was asked to move, and what each thread that waits asks about.
+      let asked = new Set<string>();
+      const letters = new Map<string, number>();
+      let rooms: ZenRequestRooms = new Map();
+
+      const move = (moved: ZenElementPayload) => {
+        cards = cards.map((card) => (card.elementId === moved.elementId ? moved : card));
+      };
+      const changes: Readonly<Record<string, () => void>> = {
+        "cards arrive": () => {
+          for (let more = 1 + under(3); more > 0; more -= 1) {
+            const at = cards.length;
+            made += 1;
+            // Below the last ones, as the host puts them, which knows no window.
+            const note = { x: 64 + (at % 2) * 452, y: 96 + Math.floor(at / 2) * 292 };
+            const thread = { x: 64 + at * 32, y: 96 + at * 32, width: 520, height: 480 };
+            cards = [
+              ...cards,
+              under(3) === 0
+                ? notesElement(`note-${made}`, made, { ...note, width: 420, height: 260 })
+                : threadElement(`thread-${made}`, made, thread),
+            ];
+          }
+        },
+        "a card leaves": () => {
+          const gone = one(cards);
+          if (cards.length > 1) cards = cards.filter((card) => card !== gone);
+        },
+        "a card is moved, sized or folded from outside": () => {
+          const geometry = {
+            x: under(window.width * 0.7),
+            y: under(window.height * 0.8),
+            width: 200 + under(400),
+            height: 100 + under(350),
+          };
+          move({ ...one(cards), geometry, minimized: under(4) === 0 });
+        },
+        "the person carries a card": () => {
+          const squeezed = view.shareX < 1 || view.shareY < 1;
+          const card = one(squeezed ? cards : view.elements);
+          const geometry = carryCard(view, card, under(1200) - 600, under(800) - 400);
+          held = holdPlace(view, card.elementId, geometry);
+          if (!view.tiled) move({ ...card, geometry });
+        },
+        "the window changes": () => {
+          window = one(WINDOWS);
+        },
+        "the desk is opened anew": () => {
+          asked = new Set();
+          rooms = new Map();
+        },
+        "a thread asks": () => {
+          const threads = cards.filter(({ kind }) => kind === "thread");
+          if (threads.length > 0) letters.set(String(one(threads).elementId), 40 + under(900));
+        },
+        "a request is answered": () => {
+          const [first] = letters.keys();
+          if (first !== undefined) letters.delete(first);
+        },
+      };
+
+      for (let step = 0; step < 14; step += 1) {
+        const change = step === 0 ? "cards arrive" : one(Object.keys(changes));
+        changes[change]?.();
+        const at = `walk ${walk}, step ${step}: ${change}`;
+        let drawings = 0;
+        let rests = false;
+        while (!rests) {
+          drawings += 1;
+          expect(drawings, at).toBeLessThan(6);
+          const drawn = { cards, held, rooms };
+          const arrivals = placeArrivals(cards, window, held).filter(
+            ({ elementId }) => !asked.has(String(elementId)),
+          );
+          const shown = cards.map(
+            (card) => arrivals.find(({ elementId }) => elementId === card.elementId) ?? card,
+          );
+          view = fitDesk(shown, window, insets, held, rooms);
+          const again = fitDesk(shown, window, insets, view.held, rooms);
+          expect(again.held, at).toBe(view.held);
+          expect(again.elements, at).toEqual(view.elements);
+
+          // The host moves the card, or refuses to and leaves it where it came.
+          for (const card of arrivals) {
+            asked.add(String(card.elementId));
+            if (under(2) === 0) move(card);
+          }
+          // Each request is measured in the card it is drawn in.
+          const measured = new Map([...rooms].filter(([card]) => letters.has(card)));
+          for (const { elementId, geometry, minimized } of view.elements) {
+            const card = String(elementId);
+            const asks = letters.get(card);
+            if (asks === undefined || minimized) measured.delete(card);
+            else measured.set(card, roomAt(geometry.width, asks));
+          }
+          if (JSON.stringify([...measured]) !== JSON.stringify([...rooms])) rooms = measured;
+          held = view.held;
+          rests = cards === drawn.cards && held === drawn.held && rooms === drawn.rooms;
+        }
+      }
+    }
   });
 });
 
