@@ -2,6 +2,9 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
   <application>
+    <!-- Only request a delivery token through OctantPushModule. FCM requires both flags. -->
+    <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+    <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
     <activity
       android:name="sh.octant.push.OctantWidgetFilterActivity"
       android:exported="false"

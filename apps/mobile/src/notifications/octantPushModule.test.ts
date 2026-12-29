@@ -49,6 +49,25 @@ describe("the phone's notification port over the native module", () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
+  it("withholds a pending Firebase token if Android permission was revoked", async () => {
+    let granted = true;
+    const pending = Promise.withResolvers<string>();
+    const port = createNativeNotificationPermissionPort(
+      native({
+        permissionStatus: async () => (granted ? "granted" : "denied"),
+        devicePushToken: () => pending.promise,
+      }),
+      { platform: "android" },
+    );
+    expect(await port.getStatus()).toBe("granted");
+    const result = port.getDevicePushToken();
+    granted = false;
+    pending.resolve("fcm-live-only-token");
+    await expect(result).resolves.toBeUndefined();
+    granted = true;
+    await expect(port.getDevicePushToken()).resolves.toBe("fcm-live-only-token");
+  });
+
   it("is unavailable in a build with no native module", async () => {
     const port = createNativeNotificationPermissionPort(null, { platform: "android" });
     expect(port.available).toBe(false);
@@ -156,6 +175,32 @@ describe("the phone's notification port over the native module", () => {
       platform: "android",
     });
     await expect(port.forgetHost("host")).resolves.toBeUndefined();
+  });
+
+  it("propagates native allowHost rejections and non-true answers instead of treating them as success", async () => {
+    const throwing = createNativeNotificationPermissionPort(
+      native({
+        allowHost: async () => {
+          throw new Error("prefs write failed");
+        },
+      }),
+      { platform: "android" },
+    );
+    await expect(throwing.allowHost?.("host")).rejects.toThrow("prefs write failed");
+
+    for (const answer of [false, undefined, null, "true", 0]) {
+      const port = createNativeNotificationPermissionPort(
+        native({ allowHost: async () => answer }),
+        { platform: "android" },
+      );
+      await expect(port.allowHost?.("host")).rejects.toThrow("could not resume");
+    }
+
+    const { allowHost: _omitted, ...withoutAllowHost } = native();
+    const older = createNativeNotificationPermissionPort(withoutAllowHost, {
+      platform: "android",
+    });
+    await expect(older.allowHost?.("host")).resolves.toBeUndefined();
   });
 });
 

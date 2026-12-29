@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, useMemo } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,13 +7,27 @@ import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { PushNotificationsPanel } from "./PushNotificationsPanel";
 import {
+  enablePhoneNotifications,
+  forgetPhoneNotificationsForHost,
+} from "./enablePhoneNotifications";
+import {
+  createInMemoryMobileHostRegistryStorage,
+  createMobileHostRegistry,
+  type MobileHostRegistry,
+} from "../hosts/HostRegistry";
+import {
   createLiveStatusPreferencesStore,
   type LiveStatusPreferencesStore,
 } from "./liveStatusPreferences";
 import { liveStatusStarts } from "./liveStatusStarts";
-import { createUnavailableNotificationPermissionPort } from "./notificationPermissionPort";
+import {
+  createUnavailableNotificationPermissionPort,
+  type NotificationPermissionStatus,
+} from "./notificationPermissionPort";
+import { createNativeNotificationPermissionPort } from "./octantPushModule";
 import { createPushRegistrationBook } from "./pushRegistrationBook";
 import { useLiveStatusSync } from "./useLiveStatusSync";
+import { usePhoneNotificationRotation } from "./usePhoneNotificationRotation";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -63,6 +77,8 @@ async function showLiveStatusSettings(options: {
   readonly notifications?: "granted" | "denied";
   readonly preferences?: LiveStatusPreferencesStore;
   readonly opensSealedText?: boolean;
+  readonly allowHost?: (hostId: string) => Promise<void>;
+  readonly forgetHost?: (hostId: string) => Promise<void>;
 }) {
   const asked: string[] = [];
   const transport: MobileRemoteTransport = {
@@ -77,6 +93,7 @@ async function showLiveStatusSettings(options: {
     },
   };
   const preferences = options.preferences ?? createLiveStatusPreferencesStore(memoryStorage());
+  const book = createPushRegistrationBook(memoryStorage());
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -102,9 +119,11 @@ async function showLiveStatusSettings(options: {
             getStatus: async () => options.notifications ?? "granted",
             request: async () => "granted" as const,
             getDevicePushToken: async () => "device-token-1",
+            ...(options.allowHost === undefined ? {} : { allowHost: options.allowHost }),
+            ...(options.forgetHost === undefined ? {} : { forgetHost: options.forgetHost }),
           },
           hostLabel: "Studio Mac",
-          book: createPushRegistrationBook(memoryStorage()),
+          book,
           liveStatusPreferences: preferences,
           resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
         }),
@@ -123,6 +142,7 @@ async function showLiveStatusSettings(options: {
   return {
     container,
     asked,
+    book,
     preferences,
     press,
     liveStatusOn: () =>
@@ -162,6 +182,57 @@ describe("live status in a computer's notification settings", () => {
       notifications: "denied",
     });
     expect(silenced.liveStatusOn()).toBe(false);
+  });
+
+  it("does not register live status when Android still denies notifications", async () => {
+    const panel = await showLiveStatusSettings({
+      platform: "android",
+      push: CAN_SEND,
+      notifications: "denied",
+    });
+    await panel.press('input[aria-label="Live status"]');
+    expect(panel.liveStatusOn()).toBe(false);
+    expect(panel.asked).not.toContain("PUT /api/remote/auth/live-status-token");
+    expect(panel.container.textContent).toContain("Notifications are turned off");
+  });
+
+  it("does not reuse a saved Android registration to update titles after permission is revoked", async () => {
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(liveHostId, { liveStatus: true, threadTitles: true });
+    const panel = await showLiveStatusSettings({
+      platform: "android",
+      push: CAN_SEND,
+      notifications: "denied",
+      preferences,
+    });
+    await panel.press('input[aria-label="Show thread names"]');
+    expect(panel.asked).not.toContain("PUT /api/remote/auth/live-status-token");
+    await expect(preferences.get(liveHostId)).resolves.toMatchObject({ threadTitles: false });
+  });
+
+  it("restores Android native eligibility when re-enabling live status alone after turning off notifications", async () => {
+    const forgottenHosts = new Set<string>();
+    const panel = await showLiveStatusSettings({
+      platform: "android",
+      push: CAN_SEND,
+      allowHost: async (id) => {
+        forgottenHosts.delete(id);
+      },
+      forgetHost: async (id) => {
+        forgottenHosts.add(id);
+      },
+    });
+    await panel.press('[data-testid="mobile-push-clear"]');
+    expect(forgottenHosts.has(liveHostId)).toBe(true);
+    expect(panel.liveStatusOn()).toBe(false);
+
+    panel.asked.length = 0;
+    await panel.press('input[aria-label="Live status"]');
+    expect(panel.liveStatusOn()).toBe(true);
+    expect(forgottenHosts.has(liveHostId)).toBe(false);
+    expect(panel.asked).toContain("PUT /api/remote/auth/live-status-token");
+    expect(panel.asked).not.toContain("PUT /api/remote/auth/push-token");
+    await expect(panel.book.list()).resolves.toEqual([]);
   });
 
   it("shows the person's choice whatever the computer can send", async () => {
@@ -676,6 +747,7 @@ describe("mobile notification settings", () => {
     const permission = {
       ...createUnavailableNotificationPermissionPort("android"),
       available: true,
+      getStatus: async () => "granted" as const,
       getDevicePushToken: async () => "fcm-live-only-token",
     };
 
@@ -981,6 +1053,879 @@ describe("mobile notification settings", () => {
     ]);
     const saved = (await book.list()).find((entry) => entry.hostId === hostId);
     expect(saved?.completion).toBe(false);
+    container.remove();
+  });
+
+  it("does not register live status or leave the host unblocked when Android permission is revoked while allowHost is pending in the panel", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const book = createPushRegistrationBook(memoryStorage());
+    const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
+    await livePrefs.set(hostId, { liveStatus: false });
+
+    let status: NotificationPermissionStatus = "granted";
+    const forgottenHosts = new Set<string>([hostId]);
+    const pendingAllow = Promise.withResolvers<boolean>();
+    let allowEntered!: () => void;
+    const allowStarted = new Promise<void>((resolve) => {
+      allowEntered = resolve;
+    });
+
+    const requests: Array<{ readonly method: string; readonly path: string }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path }) => {
+        requests.push({ method, path });
+        if (path === "/api/remote/auth/push-token" && method === "GET") {
+          return Response.json(CAN_SEND);
+        }
+        return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
+      },
+    };
+    const permission = createNativeNotificationPermissionPort(
+      {
+        isSupported: () => true,
+        isLiveStatusSupported: () => true,
+        permissionStatus: async () => status,
+        requestPermission: async () => status,
+        devicePushToken: async () => "fcm-device-token-1",
+        allowHost: async (id) => {
+          allowEntered();
+          const ok = await pendingAllow.promise;
+          if (ok) forgottenHosts.delete(id);
+          return ok;
+        },
+        forgetHost: async (id) => {
+          forgottenHosts.add(id);
+          return true;
+        },
+      },
+      { platform: "android" },
+    );
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    const settle = async () => {
+      for (let round = 0; round < 6; round += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+      }
+    };
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission,
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: livePrefs,
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+    await settle();
+
+    const toggle = container.querySelector<HTMLInputElement>('input[aria-label="Live status"]');
+    expect(toggle).toBeInstanceOf(HTMLInputElement);
+
+    await act(async () => {
+      toggle?.click();
+    });
+    await allowStarted;
+
+    // Revoke permission while allowHost is pending in the panel.
+    status = "denied";
+    pendingAllow.resolve(true);
+    await settle();
+
+    expect(
+      requests.filter(
+        (req) => req.path === "/api/remote/auth/live-status-token" && req.method === "PUT",
+      ),
+    ).toEqual([]);
+    expect(forgottenHosts.has(hostId)).toBe(true);
+    container.remove();
+  });
+
+  it("does not allow the host or attempt registration when the panel unmounts and the lifecycle is cancelled before token arrival", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const book = createPushRegistrationBook(memoryStorage());
+    const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
+    await livePrefs.set(hostId, { liveStatus: false });
+
+    const pendingToken = Promise.withResolvers<string | null>();
+    let tokenRequested!: () => void;
+    const tokenStarted = new Promise<void>((resolve) => {
+      tokenRequested = resolve;
+    });
+    const allowCalls: string[] = [];
+    const forgottenHosts = new Set<string>([hostId]);
+    const requests: Array<{ readonly method: string; readonly path: string }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path }) => {
+        requests.push({ method, path });
+        if (path === "/api/remote/auth/push-token" && method === "GET") {
+          return Response.json(CAN_SEND);
+        }
+        return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
+      },
+    };
+    const permission = createNativeNotificationPermissionPort(
+      {
+        isSupported: () => true,
+        isLiveStatusSupported: () => true,
+        permissionStatus: async () => "granted",
+        requestPermission: async () => "granted",
+        devicePushToken: () => {
+          tokenRequested();
+          return pendingToken.promise;
+        },
+        allowHost: async (id) => {
+          allowCalls.push(id);
+          forgottenHosts.delete(id);
+          return true;
+        },
+        forgetHost: async (id) => {
+          forgottenHosts.add(id);
+          return true;
+        },
+      },
+      { platform: "android" },
+    );
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    const settle = async () => {
+      for (let round = 0; round < 6; round += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+      }
+    };
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission,
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: livePrefs,
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+    await settle();
+
+    const toggle = container.querySelector<HTMLInputElement>('input[aria-label="Live status"]');
+    expect(toggle).toBeInstanceOf(HTMLInputElement);
+    await act(async () => {
+      toggle?.click();
+    });
+    await tokenStarted;
+
+    // Unmount the panel and cancel the host lifecycle before the push token arrives.
+    await act(async () => {
+      root.unmount();
+    });
+    book.lifecycle.cancel(hostId);
+    pendingToken.resolve("late-fcm-token");
+    await settle();
+
+    expect(allowCalls).toEqual([]);
+    expect(forgottenHosts.has(hostId)).toBe(true);
+    expect(
+      requests.filter(
+        (req) => req.path === "/api/remote/auth/live-status-token" && req.method === "PUT",
+      ),
+    ).toEqual([]);
+    container.remove();
+  });
+
+  it("does not allow the host or attempt registration when unmounting during Show thread names token fetch", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const book = createPushRegistrationBook(memoryStorage());
+    const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
+    await livePrefs.set(hostId, { liveStatus: true, threadTitles: false });
+
+    const pendingToken = Promise.withResolvers<string | null>();
+    let tokenRequested!: () => void;
+    const tokenStarted = new Promise<void>((resolve) => {
+      tokenRequested = resolve;
+    });
+    const allowCalls: string[] = [];
+    const forgottenHosts = new Set<string>([hostId]);
+    const requests: Array<{ readonly method: string; readonly path: string }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path }) => {
+        requests.push({ method, path });
+        if (path === "/api/remote/auth/push-token" && method === "GET") {
+          return Response.json(CAN_SEND);
+        }
+        return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
+      },
+    };
+    const permission = createNativeNotificationPermissionPort(
+      {
+        isSupported: () => true,
+        isLiveStatusSupported: () => true,
+        permissionStatus: async () => "granted",
+        requestPermission: async () => "granted",
+        devicePushToken: () => {
+          tokenRequested();
+          return pendingToken.promise;
+        },
+        allowHost: async (id) => {
+          allowCalls.push(id);
+          forgottenHosts.delete(id);
+          return true;
+        },
+        forgetHost: async (id) => {
+          forgottenHosts.add(id);
+          return true;
+        },
+      },
+      { platform: "android" },
+    );
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    const settle = async () => {
+      for (let round = 0; round < 6; round += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+      }
+    };
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission,
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: livePrefs,
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+    await settle();
+
+    const toggle = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Show thread names"]',
+    );
+    expect(toggle).toBeInstanceOf(HTMLInputElement);
+    await act(async () => {
+      toggle?.click();
+    });
+    await tokenStarted;
+
+    await act(async () => {
+      root.unmount();
+    });
+    book.lifecycle.cancel(hostId);
+    pendingToken.resolve("late-fcm-token");
+    await settle();
+
+    expect(allowCalls).toEqual([]);
+    expect(forgottenHosts.has(hostId)).toBe(true);
+    expect(
+      requests.filter(
+        (req) =>
+          (req.path === "/api/remote/auth/live-status-token" ||
+            req.path === "/api/remote/auth/push-token") &&
+          req.method === "PUT",
+      ),
+    ).toEqual([]);
+    container.remove();
+  });
+
+  it("updates only live status and never implicitly re-enables ordinary push when toggling Show thread names after rotation withdrew ordinary notifications", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const deviceId = "22222222-2222-4222-8222-222222222222";
+    const book = createPushRegistrationBook(memoryStorage());
+    const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
+    await livePrefs.set(hostId, { liveStatus: true, threadTitles: false });
+
+    let status: NotificationPermissionStatus = "granted";
+    const forgottenHosts = new Set<string>();
+    const requests: Array<{
+      readonly method: string;
+      readonly path: string;
+      readonly body?: unknown;
+    }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path, body }) => {
+        requests.push({
+          method,
+          path,
+          ...(body === undefined ? {} : { body: JSON.parse(String(body)) }),
+        });
+        if (path === "/api/remote/auth/push-token" && method === "GET") {
+          return Response.json(CAN_SEND);
+        }
+        return Response.json({
+          result: method === "DELETE" ? "cleared" : "registered",
+          occurredAt: "2026-11-28T12:00:00.000Z",
+        });
+      },
+    };
+    const permission = createNativeNotificationPermissionPort(
+      {
+        isSupported: () => true,
+        isLiveStatusSupported: () => true,
+        permissionStatus: async () => status,
+        requestPermission: async () => status,
+        devicePushToken: async () => (status === "granted" ? "fcm-device-token-1" : null),
+        allowHost: async (id) => {
+          forgottenHosts.delete(id);
+          return true;
+        },
+        forgetHost: async (id) => {
+          forgottenHosts.add(id);
+          return true;
+        },
+      },
+      { platform: "android" },
+    );
+
+    // Enable ordinary notifications as well as Live status before mounting the panel.
+    expect(
+      await enablePhoneNotifications({
+        transport,
+        deviceId,
+        permission,
+        book,
+      }),
+    ).toEqual({ status: "registered" });
+    expect(await book.list()).toHaveLength(1);
+
+    function Harness() {
+      const transports = useMemo(() => [transport], []);
+      usePhoneNotificationRotation({
+        enabled: true,
+        book,
+        permission,
+        decisionsOnly: false,
+        deviceIdForHost: async (id) => (id === hostId ? deviceId : undefined),
+        transportForHost: (id) => (id === hostId ? transport : undefined),
+        transports,
+      });
+      return createElement(ThemeProvider, {
+        preference: "light",
+        children: createElement(PushNotificationsPanel, {
+          transport,
+          permission,
+          hostLabel: "Studio Mac",
+          book,
+          liveStatusPreferences: livePrefs,
+          resolveDeviceId: async () => deviceId,
+        }),
+      });
+    }
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    const settle = async () => {
+      for (let round = 0; round < 6; round += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+      }
+    };
+
+    await act(async () => {
+      root.render(createElement(Harness));
+    });
+    await settle();
+    expect(container.querySelector('[data-testid="mobile-push-on"]')).toBeTruthy();
+
+    // Deny Android permission and return to the app so rotation withdraws ordinary push.
+    status = "denied";
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle();
+
+    expect(await book.list()).toEqual([]);
+    expect(forgottenHosts.has(hostId)).toBe(true);
+    // Panel reacted to book.subscribe and no longer thinks ordinary notifications are on.
+    expect(container.querySelector('[data-testid="mobile-push-on"]')).toBeNull();
+
+    // Restore Android permission and toggle Show thread names in the mounted panel.
+    requests.length = 0;
+    status = "granted";
+    const toggle = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Show thread names"]',
+    );
+    expect(toggle).toBeInstanceOf(HTMLInputElement);
+    await act(async () => {
+      toggle?.click();
+    });
+    await settle();
+
+    // ONLY Live status updated; ZERO ordinary push PUT and ZERO book entry recreated.
+    expect(
+      requests.filter(
+        (req) => req.path === "/api/remote/auth/live-status-token" && req.method === "PUT",
+      ),
+    ).toEqual([
+      {
+        method: "PUT",
+        path: "/api/remote/auth/live-status-token",
+        body: {
+          version: 1,
+          platform: "android",
+          activityToken: "fcm-device-token-1",
+          threadTitles: true,
+        },
+      },
+    ]);
+    expect(
+      requests.filter((req) => req.path === "/api/remote/auth/push-token" && req.method === "PUT"),
+    ).toEqual([]);
+    expect(await book.list()).toEqual([]);
+    expect(forgottenHosts.has(hostId)).toBe(false);
+    container.remove();
+  });
+
+  it("does not recreate an ordinary book entry or unblock the host when a delayed device-ID lookup resolves after removal starts", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const deviceId = "22222222-2222-4222-8222-222222222222";
+    const book = createPushRegistrationBook(memoryStorage());
+    const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
+    const registry = createMobileHostRegistry(createInMemoryMobileHostRegistryStorage());
+    await registry.upsert({
+      hostId,
+      origin: "https://host.example",
+      label: "Studio Mac",
+      keyId: "key-1",
+      credentialGeneration: 1,
+      hostKeyFingerprint: "fp-1",
+    });
+
+    const pendingDeviceId = Promise.withResolvers<string | undefined>();
+    let resolveCalled!: () => void;
+    const resolveEntered = new Promise<void>((resolve) => {
+      resolveCalled = resolve;
+    });
+    const allowCalls: string[] = [];
+    const forgottenHosts = new Set<string>();
+    const requests: Array<{ readonly method: string; readonly path: string }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path }) => {
+        requests.push({ method, path });
+        if (path === "/api/remote/auth/push-token" && method === "GET") {
+          return Response.json(CAN_SEND);
+        }
+        return Response.json({
+          result: method === "DELETE" ? "cleared" : "registered",
+          occurredAt: "2026-11-28T12:00:00.000Z",
+        });
+      },
+    };
+    const permission = createNativeNotificationPermissionPort(
+      {
+        isSupported: () => true,
+        isLiveStatusSupported: () => true,
+        permissionStatus: async () => "granted",
+        requestPermission: async () => "granted",
+        devicePushToken: async () => "fcm-device-token-1",
+        allowHost: async (id) => {
+          allowCalls.push(id);
+          forgottenHosts.delete(id);
+          return true;
+        },
+        forgetHost: async (id) => {
+          forgottenHosts.add(id);
+          return true;
+        },
+      },
+      { platform: "android" },
+    );
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    const settle = async () => {
+      for (let round = 0; round < 6; round += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+      }
+    };
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission,
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: livePrefs,
+            registry,
+            resolveDeviceId: () => {
+              resolveCalled();
+              return pendingDeviceId.promise;
+            },
+          }),
+        }),
+      );
+    });
+    await settle();
+
+    const enableButton = container.querySelector<HTMLElement>('[data-testid="mobile-push-enable"]');
+    expect(enableButton).toBeTruthy();
+    await act(async () => {
+      enableButton?.click();
+    });
+    await resolveEntered;
+
+    // Removal begins while the ordinary enable device-ID lookup is pending.
+    await act(async () => {
+      book.markHostRemoving?.(hostId);
+      await forgetPhoneNotificationsForHost({
+        hostId,
+        permission,
+        book,
+        liveStatusPreferences: livePrefs,
+        liveStatusChoice: "forget",
+        transport,
+        retryOnReconnect: false,
+      });
+    });
+
+    // Release the delayed device-ID lookup after removal started.
+    pendingDeviceId.resolve(deviceId);
+    await settle();
+
+    expect(await book.list()).toEqual([]);
+    expect(allowCalls).toEqual([]);
+    expect(forgottenHosts.has(hostId)).toBe(true);
+    expect(
+      requests.filter((req) => req.path === "/api/remote/auth/push-token" && req.method === "PUT"),
+    ).toEqual([]);
+    container.remove();
+  });
+
+  it("sends zero Live status PUTs and rolls back forgetHost when Android permission is revoked during the final registry eligibility lookup in the panel", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const book = createPushRegistrationBook(memoryStorage());
+    const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
+    await livePrefs.set(hostId, { liveStatus: false });
+
+    let status: NotificationPermissionStatus = "granted";
+    let allowResolved = false;
+    const forgottenHosts = new Set<string>([hostId]);
+    const forgetCalls: string[] = [];
+    const pendingFinalRegistry =
+      Promise.withResolvers<Awaited<ReturnType<MobileHostRegistry["get"]>>>();
+    let finalRegistryEntered!: () => void;
+    const finalRegistryStarted = new Promise<void>((resolve) => {
+      finalRegistryEntered = resolve;
+    });
+    let suspendedFinalLookup = false;
+    let postAllowLookupCount = 0;
+
+    const pairedRecord = {
+      hostId,
+      origin: "https://host.example",
+      label: "Studio Mac",
+      keyId: "key-1",
+      credentialGeneration: 1,
+      hostKeyFingerprint: "fp-1",
+    };
+    const registry: Pick<MobileHostRegistry, "get"> = {
+      get: async (id) => {
+        if (id !== hostId) return undefined;
+        if (allowResolved) {
+          postAllowLookupCount += 1;
+          // Call 1 after allowHost is inside allowAndroidLiveStatusHost's post-check;
+          // call 2 after allowHost is PushNotificationsPanel's final isEligible()
+          // immediately before registerMobileLiveStatusToken.
+          if (postAllowLookupCount === 2 && !suspendedFinalLookup) {
+            suspendedFinalLookup = true;
+            finalRegistryEntered();
+            return pendingFinalRegistry.promise;
+          }
+        }
+        return pairedRecord;
+      },
+    };
+
+    const requests: Array<{ readonly method: string; readonly path: string }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path }) => {
+        requests.push({ method, path });
+        if (path === "/api/remote/auth/push-token" && method === "GET") {
+          return Response.json(CAN_SEND);
+        }
+        return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
+      },
+    };
+    const permission = createNativeNotificationPermissionPort(
+      {
+        isSupported: () => true,
+        isLiveStatusSupported: () => true,
+        permissionStatus: async () => status,
+        requestPermission: async () => status,
+        devicePushToken: async () => "fcm-device-token-1",
+        allowHost: async (id) => {
+          forgottenHosts.delete(id);
+          allowResolved = true;
+          return true;
+        },
+        forgetHost: async (id) => {
+          forgetCalls.push(id);
+          forgottenHosts.add(id);
+          return true;
+        },
+      },
+      { platform: "android" },
+    );
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    const settle = async () => {
+      for (let round = 0; round < 6; round += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+      }
+    };
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission,
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: livePrefs,
+            registry,
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+    await settle();
+
+    const toggle = container.querySelector<HTMLInputElement>('input[aria-label="Live status"]');
+    expect(toggle).toBeInstanceOf(HTMLInputElement);
+    await act(async () => {
+      toggle?.click();
+    });
+    await finalRegistryStarted;
+
+    // Host was allowed, now permission is revoked during the final registry lookup.
+    expect(forgottenHosts.has(hostId)).toBe(false);
+    status = "denied";
+    pendingFinalRegistry.resolve(pairedRecord);
+    await settle();
+
+    expect(
+      requests.filter(
+        (req) => req.path === "/api/remote/auth/live-status-token" && req.method === "PUT",
+      ),
+    ).toEqual([]);
+    expect(forgetCalls).toContain(hostId);
+    expect(forgottenHosts.has(hostId)).toBe(true);
+    expect(container.textContent).not.toContain("Live status is on");
+    container.remove();
+  });
+
+  it("reports failure honestly and never announces Live status is on when native allowHost returns false or throws", async () => {
+    for (const mode of ["returns-false", "throws"] as const) {
+      const hostId = "11111111-1111-4111-8111-111111111111";
+      const book = createPushRegistrationBook(memoryStorage());
+      const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
+      await livePrefs.set(hostId, { liveStatus: false });
+
+      const forgottenHosts = new Set<string>([hostId]);
+      const requests: Array<{ readonly method: string; readonly path: string }> = [];
+      const transport: MobileRemoteTransport = {
+        hostId,
+        authenticatedFetch: async ({ method, path }) => {
+          requests.push({ method, path });
+          if (path === "/api/remote/auth/push-token" && method === "GET") {
+            return Response.json(CAN_SEND);
+          }
+          return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
+        },
+      };
+      const permission = createNativeNotificationPermissionPort(
+        {
+          isSupported: () => true,
+          isLiveStatusSupported: () => true,
+          permissionStatus: async () => "granted",
+          requestPermission: async () => "granted",
+          devicePushToken: async () => "fcm-device-token-1",
+          allowHost: async () => {
+            if (mode === "throws") throw new Error("native prefs write failed");
+            return false;
+          },
+          forgetHost: async (id) => {
+            forgottenHosts.add(id);
+            return true;
+          },
+        },
+        { platform: "android" },
+      );
+
+      const container = document.createElement("div");
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      roots.push(root);
+      const settle = async () => {
+        for (let round = 0; round < 6; round += 1) {
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          });
+        }
+      };
+
+      await act(async () => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(PushNotificationsPanel, {
+              transport,
+              permission,
+              hostLabel: "Studio Mac",
+              book,
+              liveStatusPreferences: livePrefs,
+              resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+            }),
+          }),
+        );
+      });
+      await settle();
+
+      const toggle = container.querySelector<HTMLInputElement>('input[aria-label="Live status"]');
+      expect(toggle).toBeInstanceOf(HTMLInputElement);
+      await act(async () => {
+        toggle?.click();
+      });
+      await settle();
+
+      expect(container.textContent).not.toContain("Live status is on");
+      expect(container.textContent).toContain("Could not change live status.");
+      expect(
+        requests.filter(
+          (req) => req.path === "/api/remote/auth/live-status-token" && req.method === "PUT",
+        ),
+      ).toEqual([]);
+      expect(forgottenHosts.has(hostId)).toBe(true);
+      container.remove();
+    }
+  });
+
+  it("reports failure honestly on Show thread names when native allowHost returns false on Android", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const book = createPushRegistrationBook(memoryStorage());
+    const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
+    await livePrefs.set(hostId, { liveStatus: true, threadTitles: false });
+
+    const requests: Array<{ readonly method: string; readonly path: string }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path }) => {
+        requests.push({ method, path });
+        if (path === "/api/remote/auth/push-token" && method === "GET") {
+          return Response.json(CAN_SEND);
+        }
+        return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
+      },
+    };
+    const permission = createNativeNotificationPermissionPort(
+      {
+        isSupported: () => true,
+        isLiveStatusSupported: () => true,
+        permissionStatus: async () => "granted",
+        requestPermission: async () => "granted",
+        devicePushToken: async () => "fcm-device-token-1",
+        allowHost: async () => false,
+        forgetHost: async () => true,
+      },
+      { platform: "android" },
+    );
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    const settle = async () => {
+      for (let round = 0; round < 6; round += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+      }
+    };
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission,
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: livePrefs,
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+    await settle();
+
+    const toggle = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Show thread names"]',
+    );
+    expect(toggle).toBeInstanceOf(HTMLInputElement);
+    await act(async () => {
+      toggle?.click();
+    });
+    await settle();
+
+    expect(container.textContent).not.toContain("will include thread and project names");
+    expect(container.textContent).toContain("Could not change the setting.");
+    expect(
+      requests.filter(
+        (req) => req.path === "/api/remote/auth/live-status-token" && req.method === "PUT",
+      ),
+    ).toEqual([]);
     container.remove();
   });
 });

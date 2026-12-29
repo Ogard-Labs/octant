@@ -132,10 +132,13 @@ const enableNotifications = vi.hoisted(() =>
     status: "registered",
   })),
 );
+const forgetNotifications = vi.hoisted(() =>
+  vi.fn(async (_input: Record<string, unknown>) => ({ localCleared: true })),
+);
 vi.mock("../notifications/enablePhoneNotifications", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("../notifications/enablePhoneNotifications")),
   enablePhoneNotifications: enableNotifications,
-  forgetPhoneNotificationsForHost: async () => ({ localCleared: true }),
+  forgetPhoneNotificationsForHost: forgetNotifications,
 }));
 vi.mock("../notifications/liveStatusPreferences", () => {
   const preferences = { get: async (hostId: string) => ({ hostId, threadTitles: false }) };
@@ -150,11 +153,17 @@ vi.mock("../notifications/mobileNotificationPort", () => ({
 }));
 const listRegistrations = vi.hoisted(() => vi.fn(async () => context.registrations));
 const declineNotifications = vi.hoisted(() => vi.fn(async () => undefined));
+const markHostRemoving = vi.hoisted(() => vi.fn((_hostId: string) => undefined));
+const clearHostRemoving = vi.hoisted(() => vi.fn((_hostId: string) => undefined));
+const markHostPaired = vi.hoisted(() => vi.fn((_hostId: string) => undefined));
 vi.mock("../notifications/mobilePushRegistrationBook", () => {
   const book = {
     list: listRegistrations,
     declined: async () => false,
     decline: declineNotifications,
+    markHostRemoving,
+    clearHostRemoving,
+    markHostPaired,
   };
   return { mobilePushRegistrationBook: () => book };
 });
@@ -224,6 +233,10 @@ beforeEach(() => {
   context.sampleAppearance = undefined;
   context.setGeneral.mockClear();
   enableNotifications.mockClear();
+  forgetNotifications.mockClear();
+  markHostRemoving.mockClear();
+  clearHostRemoving.mockClear();
+  markHostPaired.mockClear();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -590,6 +603,7 @@ it("goes from pairing with a code to notifications for that computer, with no ac
   expect(askedFor()).toEqual([]);
   await act(async () => seen("mobile-notifications-turn-on")?.click());
   await settled();
+  expect(markHostPaired).toHaveBeenCalledWith(studio.hostId);
   expect(askedFor()).toEqual([studio.hostId]);
   expect(onPaired).toHaveBeenCalledOnce();
 });
@@ -970,6 +984,17 @@ it("says on a removed computer's page that this phone could not delete its key f
 
   await act(async () => seen("remove")?.click());
   await show("manage", { page });
+  expect(markHostRemoving).toHaveBeenCalledWith(laptop.hostId);
+  expect(forgetNotifications).toHaveBeenCalledWith(
+    expect.objectContaining({
+      hostId: laptop.hostId,
+      liveStatusChoice: "forget",
+      retryOnReconnect: false,
+    }),
+  );
+  expect(markHostRemoving.mock.invocationCallOrder[0]).toBeLessThan(
+    forgetNotifications.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+  );
   expect(seen(`mobile-settings-computer-${laptop.hostId}`)).toBeUndefined();
   expect(seen("mobile-host-key-not-deleted")).toBeDefined();
 });

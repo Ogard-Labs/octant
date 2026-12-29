@@ -44,7 +44,7 @@ export interface MobileNotificationPermissionPort {
   readonly opensSealedText?: boolean;
   /**
    * Clears a computer from this phone's forgotten-host list when the person
-   * turns notifications on for it again.
+   * turns notifications on for it again or resumes live status for it.
    */
   readonly allowHost?: (hostId: string) => Promise<void>;
   /**
