@@ -1,4 +1,5 @@
 import type { CoordinatorWorkerState } from "@octant/contracts";
+import type { CoordinatorTurn } from "./workerOutcome";
 
 /** What the host can tell of a worker: its state and its latest turn. */
 interface WorkerActivity {
@@ -19,6 +20,8 @@ export class OwedWakes<Wake> {
   readonly #owed = new Map<string, Map<string, Wake>>();
   /** What each worker was doing when its coordinator last looked at it. */
   readonly #seen = new Map<string, WorkerActivity>();
+  /** The turn each coordinator was busy with when last followed. */
+  readonly #busyWith = new Map<string, string>();
 
   /**
    * Whether the coordinator saw for itself what its worker does now. A look is
@@ -51,6 +54,25 @@ export class OwedWakes<Wake> {
 
   forget(coordinatorId: string, workerId: string): void {
     this.#owed.get(coordinatorId)?.delete(workerId);
+  }
+
+  /**
+   * What changed during a turn that was then stopped waits for the next one, as
+   * the messages queued behind it do: a Stop is not answered with a wake. Tell
+   * it on every sweep what the coordinator does, after what changed.
+   */
+  follow(
+    coordinatorId: string,
+    state: CoordinatorWorkerState | undefined,
+    turn: CoordinatorTurn | undefined,
+  ): void {
+    if (state !== "idle") {
+      if (turn !== undefined) this.#busyWith.set(coordinatorId, turn.id);
+      return;
+    }
+    if (turn?.stopped === true && this.#busyWith.get(coordinatorId) === turn.id)
+      this.settle(coordinatorId);
+    this.#busyWith.delete(coordinatorId);
   }
 
   /** A turn that carries every waiting notice is starting. */

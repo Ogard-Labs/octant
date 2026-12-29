@@ -1096,6 +1096,8 @@ describe("continuing a running worker on its role's fallback", () => {
     await stopNow(h, WORKER, "usage-limit");
     h.states.set(WORKER, "working");
     await h.service.sweep();
+    // A wait that ran out says that the worker works, and nothing of its model.
+    h.service.saw(COORDINATOR, `${WORKER}@${PROJECT}`, "working");
     const woken = () => h.hostTurns.filter((turn) => turn.threadId === COORDINATOR);
     expect(woken()).toEqual([]);
     h.states.set(COORDINATOR, "idle");

@@ -222,7 +222,7 @@ function Reply(props: { readonly text: string }) {
   );
 }
 
-const NO_GROUP_OPEN = new Set<string>();
+const NONE_OPENED = new Set<string>();
 
 /**
  * A coordinator's thread at rest while its workers run: three started in one
@@ -242,7 +242,7 @@ function CoordinatorThreadScene({ panel = false }: { readonly panel?: boolean })
               <Reply text="Three workers have it. I will say so when one finishes or needs you." />
               <CoordinatorWorkerGroup
                 onOpenWorker={noop}
-                openedGroups={NO_GROUP_OPEN}
+                openedWorkers={NONE_OPENED}
                 rows={RELEASE_WORKERS}
               />
               <Received
@@ -254,7 +254,7 @@ function CoordinatorThreadScene({ panel = false }: { readonly panel?: boolean })
               <Reply text="The export button is fixed, and its pull request is open." />
               <CoordinatorWorkerGroup
                 onOpenWorker={noop}
-                openedGroups={NO_GROUP_OPEN}
+                openedWorkers={NONE_OPENED}
                 rows={[EXPORT_WORKER]}
               />
             </div>

@@ -4357,6 +4357,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                   failed: latestTurn.work.state === "failed",
                   sequence: latestTurn.firstSequence,
                   running: latestTurn.work.state === "running",
+                  stopped: latestTurn.work.state === "interrupted",
                   parked:
                     thread !== undefined &&
                     checkoutTurnParked(persistence, thread, {

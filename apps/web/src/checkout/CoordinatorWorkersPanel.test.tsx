@@ -398,7 +398,7 @@ describe("worker cards in the coordinator's transcript", () => {
     render(
       <CoordinatorWorkerGroup
         onOpenWorker={vi.fn()}
-        openedGroups={new Set()}
+        openedWorkers={new Set()}
         rows={[row("w", "working")]}
       />,
     );
@@ -410,9 +410,13 @@ describe("worker cards in the coordinator's transcript", () => {
   it("folds workers started together into one line that says where they stand and opens to each", async () => {
     const user = userEvent.setup();
     const onOpenWorker = vi.fn();
-    const openedGroups = new Set<string>();
+    const openedWorkers = new Set<string>();
     const group = (...rows: ReadonlyArray<CoordinatorWorkerRow>) => (
-      <CoordinatorWorkerGroup onOpenWorker={onOpenWorker} openedGroups={openedGroups} rows={rows} />
+      <CoordinatorWorkerGroup
+        onOpenWorker={onOpenWorker}
+        openedWorkers={openedWorkers}
+        rows={rows}
+      />
     );
     const { rerender } = render(
       group(row("a", "working"), row("b", "needs-you"), row("d", "working")),
@@ -438,9 +442,9 @@ describe("worker cards in the coordinator's transcript", () => {
     expect(screen.queryByRole("group", { name: "Workers" })).toBeNull();
   });
 
-  it("stays as the person left it when its turn gets another row and starts another worker", async () => {
+  it("stays as the person left it when its turn gets another row and its workers come and go", async () => {
     const user = userEvent.setup();
-    const openedGroups = new Set<string>();
+    const openedWorkers = new Set<string>();
     const first = row("a", "working", { createdAt: "2026-11-15T10:01:00.000Z" });
     const second = row("b", "working", { createdAt: "2026-11-15T10:02:00.000Z" });
     const third = row("d", "working", { createdAt: "2026-11-15T10:03:00.000Z" });
@@ -448,7 +452,7 @@ describe("worker cards in the coordinator's transcript", () => {
       const groups = placeWorkerGroups(
         { rows: workers, onOpenWorker: vi.fn() },
         [{ startedAt: "2026-11-15T10:00:00.000Z", endKey: lastRow }],
-        openedGroups,
+        openedWorkers,
       );
       return ["reply", "answer"].map((key) => (
         <article aria-label={key} key={key}>
@@ -460,13 +464,22 @@ describe("worker cards in the coordinator's transcript", () => {
     await user.click(screen.getByRole("button", { name: "2 workers, Working" }));
 
     rerender(transcript("answer", first, third, second));
-    const line = within(screen.getByRole("article", { name: "answer" })).getByRole("button", {
-      name: "3 workers, Working",
-    });
-    expect(line).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(screen.getByRole("article", { name: "answer" })).getByRole("button", {
+        name: "3 workers, Working",
+      }),
+    ).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("button", { name: "Worker Worker d, Working" })).toBeVisible();
 
-    await user.click(line);
+    // Its first worker is put away, and the line the person opened stays open.
+    rerender(transcript("answer", third, second));
+    expect(screen.getByRole("button", { name: "2 workers, Working" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+
+    rerender(transcript("answer", first, third, second));
+    await user.click(screen.getByRole("button", { name: "3 workers, Working" }));
     rerender(transcript("reply", first, third, second));
     expect(screen.getByRole("button", { name: "3 workers, Working" })).toHaveAttribute(
       "aria-expanded",
@@ -475,11 +488,11 @@ describe("worker cards in the coordinator's transcript", () => {
 
     // Those of no loaded turn stand in the order they last changed.
     const atEnd = (...workers: ReadonlyArray<CoordinatorWorkerRow>) =>
-      placeWorkerGroups({ rows: workers, onOpenWorker: vi.fn() }, [], openedGroups).atEnd;
+      placeWorkerGroups({ rows: workers, onOpenWorker: vi.fn() }, [], openedWorkers).atEnd;
     rerender(atEnd(first, second));
     await user.click(screen.getByRole("button", { name: "2 workers, Working" }));
-    rerender(atEnd(second, first));
-    expect(screen.getByRole("button", { name: "2 workers, Working" })).toHaveAttribute(
+    rerender(atEnd(third, second, first));
+    expect(screen.getByRole("button", { name: "3 workers, Working" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -490,7 +503,7 @@ describe("worker cards in the coordinator's transcript", () => {
       <RevealHiddenStepsContext.Provider value={finding}>
         <CoordinatorWorkerGroup
           onOpenWorker={vi.fn()}
-          openedGroups={new Set()}
+          openedWorkers={new Set()}
           rows={[row("a", "working"), row("b", "working")]}
         />
       </RevealHiddenStepsContext.Provider>

@@ -3497,11 +3497,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     (row) => row.key,
     (row) => (row.kind === "message" && row.entry.role === "user" ? row.at : undefined),
   );
-  const [openedWorkerGroups] = useState(() => new Set<string>());
+  const [openedWorkers] = useState(() => new Set<string>());
   const workerGroups =
     props.coordinatorWorkers === undefined
       ? undefined
-      : placeWorkerGroups(props.coordinatorWorkers, turnSpans, openedWorkerGroups);
+      : placeWorkerGroups(props.coordinatorWorkers, turnSpans, openedWorkers);
   const imagePlacement = placeByTurn(
     turnSpans,
     threadImages.jobs,

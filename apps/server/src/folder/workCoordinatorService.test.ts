@@ -31,6 +31,7 @@ import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LinkedWorkerChange } from "../coordinator/linkedWorkers";
 import { fakeLinkedWorkers } from "../coordinator/linkedWorkers.test-support";
+import type { CoordinatorTurn } from "../coordinator/workerOutcome";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -914,6 +915,41 @@ describe("WorkCoordinatorService", () => {
     h.service.saw(ids.otherProjectThread, referenceTo(worker.id), "waiting-for-person");
     await become("waiting-for-person", "idle");
     expect(onWorkerNotice).toHaveBeenCalledOnce();
+  });
+
+  it("wakes a Work coordinator for what a worker did after its look, and not for what came before a Stop", async () => {
+    const onWorkerNotice = vi.fn(async () => true);
+    const turns = new Map<string, CoordinatorTurn>();
+    const h = harness({ onWorkerNotice, latestTurn: (id) => turns.get(String(id)) });
+    await h.designateCoordinator();
+    const worker = makeThread(ids.sibling, { coordinatorThreadId: ids.coordinator });
+    h.threads.set(worker.id, worker);
+    const become = async (state: "working" | "idle", coordinator: "working" | "idle") => {
+      h.threadStates.set(ids.coordinator, coordinator);
+      h.threadStates.set(worker.id, state);
+      await h.service.sweep();
+    };
+    turns.set(ids.coordinator, { id: "own", failed: false });
+    turns.set(worker.id, { id: "first", failed: false });
+    await become("working", "working");
+    await become("idle", "working");
+    turns.set(ids.coordinator, { id: "own", failed: false, stopped: true });
+    await become("idle", "idle");
+    await become("idle", "idle");
+    expect(onWorkerNotice).not.toHaveBeenCalled();
+    expect(h.service.contextFor(ids.coordinator)).toContain("became idle");
+
+    // The person writes to the worker while the coordinator's read is answered.
+    turns.set(ids.coordinator, { id: "next", failed: false });
+    turns.set(worker.id, { id: "second", failed: false });
+    await become("working", "working");
+    h.service.saw(ids.coordinator, referenceTo(worker.id), "idle");
+    await become("idle", "idle");
+    expect(onWorkerNotice).toHaveBeenCalledExactlyOnceWith({
+      coordinatorThreadId: ids.coordinator,
+      workerThreadId: worker.id,
+      state: "idle",
+    });
   });
 
   it("does not wake a Work coordinator for a linked worker it looked at, or one that works again", async () => {

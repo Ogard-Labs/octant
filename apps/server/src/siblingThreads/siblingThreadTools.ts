@@ -2959,10 +2959,15 @@ export function createThreadsTools(input: {
       // Held from the start of the call, so one message ends every wait that is open.
       const told = personMessagesTold;
       const personWrote = () => personMessages() > told;
-      const answeredWait = (outcome: SiblingThreadOutcome) => {
-        if (outcome.answer.status === "waited" && outcome.answer.endedBy !== undefined)
+      const answeredLook = (outcome: SiblingThreadOutcome, response = answered(outcome)) => {
+        const { answer } = outcome;
+        if (answer.status === "waited" && answer.endedBy !== undefined)
           personMessagesTold = Math.max(personMessagesTold, personMessages());
-        return answered(outcome);
+        // A call that is refused in the end, or that a Stop cut off, told the agent nothing.
+        const heard = !response.isError && signal?.aborted !== true;
+        if (heard && (answer.status === "read" || answer.status === "waited"))
+          input.coordinator?.saw?.(String(callerThreadId), String(answer.reference), answer.state);
+        return response;
       };
       try {
         const outcome = await input.service.answer({
@@ -2975,9 +2980,6 @@ export function createThreadsTools(input: {
           ...(signal === undefined ? {} : { signal }),
           personWrote,
         });
-        const { answer } = outcome;
-        if (answer.status === "read" || answer.status === "waited")
-          input.coordinator?.saw?.(String(callerThreadId), String(answer.reference), answer.state);
         if (
           call.operation === "wait" &&
           wantsUntilOutput &&
@@ -3000,7 +3002,7 @@ export function createThreadsTools(input: {
             signal === undefined ? forPerson.signal : AbortSignal.any([signal, forPerson.signal]),
           ).finally(() => clearInterval(looking));
           if (!out.submitted && forPerson.signal.aborted)
-            return answeredWait(endedByPerson(outcome));
+            return answeredLook(endedByPerson(outcome));
           if (out.submitted) {
             // Re-verify text-read admission after waiting in case Project policy
             // changed while the caller was waiting for structured output.
@@ -3036,15 +3038,18 @@ export function createThreadsTools(input: {
                 ),
               );
             }
-            return deliverSiblingContentRead(payload, {
-              targetThreadId: recheck.target.threadId,
-              ...(recheck.connectorSource === undefined
-                ? {}
-                : { connectorSource: recheck.connectorSource }),
-            });
+            return answeredLook(
+              outcome,
+              deliverSiblingContentRead(payload, {
+                targetThreadId: recheck.target.threadId,
+                ...(recheck.connectorSource === undefined
+                  ? {}
+                  : { connectorSource: recheck.connectorSource }),
+              }),
+            );
           }
         }
-        return answeredWait(outcome);
+        return answeredLook(outcome);
       } catch {
         // A host fact that does not fit the contract is the host's failure,
         // and it is answered as one rather than thrown at the provider.

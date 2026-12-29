@@ -973,9 +973,14 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       return;
     }
     const worker = this.#readThreadByString(workerId);
-    if (worker?.coordinatorThreadId !== undefined && worker.coordinatorThreadId === coordinatorId)
+    // The answer told only that state; what the worker has done since is news.
+    if (
+      worker?.coordinatorThreadId !== undefined &&
+      worker.coordinatorThreadId === coordinatorId &&
+      this.#workerState(worker) === state
+    )
       this.#owedWakes.saw(coordinatorId, workerId, {
-        state: this.#workerState(worker),
+        state,
         turnId: this.#options.latestTurn(worker.id)?.id,
       });
   }
@@ -1069,8 +1074,10 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
             ...outcome,
           });
         }
-        if (this.#workerState(coordinator) !== "idle") continue;
-        const linked = await this.#options.linkedWorkers?.()?.refresh(coordinatorId);
+        const linked =
+          this.#workerState(coordinator) === "idle"
+            ? await this.#options.linkedWorkers?.()?.refresh(coordinatorId)
+            : undefined;
         for (const change of linked ?? []) {
           if (change.state === "working") this.#owedWakes.forget(coordinatorId, change.threadId);
           else
@@ -1081,6 +1088,9 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
               state: change.state,
             });
         }
+        const state = this.#workerState(coordinator);
+        this.#owedWakes.follow(coordinatorId, state, this.#options.latestTurn(coordinator.id));
+        if (state !== "idle") continue;
         for (const wake of this.#owedWakes.owedTo(coordinatorId)) {
           // The refresh or the wake tried before this one may have yielded.
           const current = this.#options.readThread(coordinator.id);

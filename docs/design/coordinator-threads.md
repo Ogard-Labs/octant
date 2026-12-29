@@ -735,12 +735,16 @@ capped ([Starting workers](#starting-workers)).
   nothing once a turn has carried its notice, once the coordinator's own `read`
   or `wait` told it that state, or once the worker works again, as it does when
   the person answers it first. That a worker moved to another model is news
-  while it works on. A helper's look tells the helper alone, and a paged read
-  names no state, so neither counts. Settling, archiving or stopping the
-  coordinator drops the changes it was still to be woken for. All of this holds
-  for a linked worker too. Rationale: the coordinator is told to end its turn
-  and trust the wake, so a worker that finished in the meantime must not be left
-  unheard.
+  while it works on, and no `read` tells it. A helper's look tells the helper
+  alone, a paged read names no state and a refused call says nothing, so none
+  of them counts. What changed during a turn that is then stopped waits for the
+  next turn, as the messages queued behind it do, so a Stop is not answered with
+  a wake. Settling or archiving the coordinator and **Stop coordinating** drop
+  the changes it was still to be woken for. All of this holds for a linked
+  worker too, except that one that finished is not asked again until the
+  coordinator writes to it: started again on its own computer, it still reads as
+  finished. Rationale: the coordinator is told to end its turn and trust the
+  wake, so a worker that finished in the meantime must not be left unheard.
 - **Bounds on waking.** Wake turns keep the messaging bounds: one at a time per
   thread, an hourly count per thread, and the hop count. The hourly count and
   the rounds are settings a person changes per coordinator, with defaults of
@@ -1288,9 +1292,9 @@ journaled refusing the start; the open-worker and hourly bounds; state notices
 not marking the coordinator; the hop count stopping a coordinator and worker
 after the round bound; a worker's change while the coordinator works, or while
 the hourly count, the rounds or the switch holds the wake back, waking it once
-when it may be woken, and not at all once the coordinator read that state itself
-or the worker works again; the advice to end the turn standing only while such a
-wake would come; the wake naming its worker from the host's own state, and
+when it may be woken, and not at all once the coordinator read that state itself,
+the worker works again or the coordinator's turn was stopped; the advice to end
+the turn standing only while such a wake would come; the wake naming its worker from the host's own state, and
 naming none for a playbook run, a staged start or a computer that is gone; and, under Strict, a coordinator's own write, shell, and Git actions refused by the read-only gate. For the model choice: every hard rule, the size
 map, an empty role using Builder, a Project's role beating Settings, a retry
 climbing and never dropping, borrowing and the lower-tier flag, a review

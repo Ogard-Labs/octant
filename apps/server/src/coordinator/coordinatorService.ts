@@ -1090,8 +1090,13 @@ export class CoordinatorService {
       return;
     }
     const worker = this.#ports.readThread(workerId);
-    if (worker?.coordinatorThreadId !== undefined && worker.coordinatorThreadId === coordinatorId)
-      this.#owedWakes.saw(coordinatorId, workerId, this.#workerActivity(worker));
+    if (worker?.coordinatorThreadId === undefined || worker.coordinatorThreadId !== coordinatorId)
+      return;
+    const owed = this.#owedWakes.owedTo(coordinatorId).find((wake) => wake.worker === workerId);
+    const activity = this.#workerActivity(worker);
+    // The answer told only that state, and not that the worker moved to another model.
+    if (activity.state === state && owed?.notice?.state !== "continued-on-fallback")
+      this.#owedWakes.saw(coordinatorId, workerId, activity);
   }
 
   /** A coordinator that reads its worker's transcript in the middle of a turn has seen the request. */
@@ -2447,13 +2452,16 @@ export class CoordinatorService {
             linked: change,
           });
       }
+      const { state, latestTurn } = this.#ports.threadActivity(coordinatorId);
+      this.#owedWakes.follow(coordinatorId, state, latestTurn);
       const owed = this.#owedWakes.owedTo(coordinatorId);
       if (changes.length === 0 && owed.length === 0) continue;
       const current = this.#ports.readThread(coordinatorId);
       if (!current || !this.#readsAsCoordinator(current)) continue;
-      for (const { workerThreadId, state } of changes) {
+      for (const change of changes) {
+        const { workerThreadId } = change;
         if (
-          (state === "idle" || state === "done") &&
+          (change.state === "idle" || change.state === "done") &&
           !this.#autoReviewedWorkers.has(workerThreadId) &&
           isLocalWorker(this.#ports.readThread(workerThreadId), current)
         ) {
@@ -3189,28 +3197,23 @@ export class CoordinatorService {
     if (decision.status !== "wake") return;
     const worker =
       cause.kind === "notice" ? this.#wokenBy(recipientId, senderId, cause) : undefined;
-    this.#waking.set(recipientId, hop);
     onWake?.();
-    try {
-      this.#ports.counts.recordWake(recipientId, now);
-      const wakeId = this.#ports.uuid();
-      // Journaled before the turn starts, so a host that stops in between
-      // leaves an open wake its next start continues or holds.
-      this.#ports.wakes?.decided(recipientId, {
-        wakeId,
-        cause: cause.kind,
-        senderThreadId: senderId,
-        hop,
-        ...(cause.kind === "notice" && cause.notice !== undefined ? { notice: cause.notice } : {}),
-        ...(cause.kind === "done-when" && cause.unmet.length > 0 ? { unmet: cause.unmet } : {}),
-      });
-      await this.#startWakeTurn(recipient.id, wakeId, senderId, hop, cause.kind, {
-        unmet: cause.kind === "done-when" ? cause.unmet : undefined,
-        worker,
-      });
-    } finally {
-      this.#waking.delete(recipientId);
-    }
+    this.#ports.counts.recordWake(recipientId, now);
+    const wakeId = this.#ports.uuid();
+    // Journaled before the turn starts, so a host that stops in between
+    // leaves an open wake its next start continues or holds.
+    this.#ports.wakes?.decided(recipientId, {
+      wakeId,
+      cause: cause.kind,
+      senderThreadId: senderId,
+      hop,
+      ...(cause.kind === "notice" && cause.notice !== undefined ? { notice: cause.notice } : {}),
+      ...(cause.kind === "done-when" && cause.unmet.length > 0 ? { unmet: cause.unmet } : {}),
+    });
+    await this.#startWakeTurn(recipient.id, wakeId, senderId, hop, cause.kind, {
+      unmet: cause.kind === "done-when" ? cause.unmet : undefined,
+      worker,
+    });
   }
 
   async #startWakeTurn(
@@ -3235,6 +3238,7 @@ export class CoordinatorService {
             ? `Octant started this turn because one of your playbook runs or staged starts changed; this turn's context says which.`
             : `Octant started this turn because one of your workers changed state; the roster in this turn's context says which.`;
     let turn: Awaited<ReturnType<CoordinatorServicePorts["startHostTurn"]>>;
+    this.#waking.set(String(recipientId), hop);
     try {
       turn = await this.#ports.startHostTurn(
         recipientId,
@@ -3246,6 +3250,8 @@ export class CoordinatorService {
     } catch (error) {
       this.#ports.wakes?.settled(String(recipientId), { wakeId, outcome: "dropped" });
       throw error;
+    } finally {
+      this.#waking.delete(String(recipientId));
     }
     if (turn.status === "started") {
       this.#ports.counts.recordHostTurn(String(recipientId), {

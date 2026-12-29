@@ -943,6 +943,36 @@ describe("a worker that finishes while its coordinator works", () => {
     expect(h.hostTurns.map((turn) => turn.threadId)).toEqual([COORDINATOR]);
   });
 
+  it("wakes it for what a worker did after the state its look gave", async () => {
+    const h = await bothWorking();
+    h.states.set(WORKER, "waiting-for-person");
+    h.service.saw(COORDINATOR, workerReference, "idle");
+    h.states.set(COORDINATOR, "idle");
+    await h.service.sweep();
+    expect(h.hostTurns.map(({ sender }) => sender.worker?.change)).toEqual(["needs-person"]);
+  });
+
+  it("does not answer a Stop with a wake for what changed during the stopped turn", async () => {
+    const h = await bothWorking();
+    h.threads.set(OTHER, checkoutThread(OTHER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(OTHER, "working");
+    h.turns.set(COORDINATOR, { id: "own", failed: false });
+    await h.service.sweep();
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+    h.states.set(COORDINATOR, "idle");
+    h.turns.set(COORDINATOR, { id: "own", failed: false, stopped: true });
+    await h.service.sweep();
+    await h.service.sweep();
+    expect(h.hostTurns).toEqual([]);
+
+    // A change after the Stop wakes it, and the turn hears of both.
+    h.states.set(OTHER, "waiting-for-person");
+    await h.service.sweep();
+    expect(h.hostTurns.map((turn) => turn.threadId)).toEqual([COORDINATOR]);
+    expect(h.service.contextFor(COORDINATOR)).toContain(`${WORKER}@${PROJECT} became idle`);
+  });
+
   it("holds a change its hourly bound refuses until the bound allows a wake again", async () => {
     const h = await bothWorking();
     h.threads.set(COORDINATOR, coordinatorWithBounds({ wakesPerHour: 1 }));
@@ -1283,6 +1313,32 @@ describe("telling a coordinator what its own turn may do", () => {
       await h.service.sweep();
       expect(rosters.map((roster) => roster.includes("end your turn instead"))).toEqual(advised);
     }
+  });
+
+  it("leaves it out of a turn taken up after a restart that is the last its rounds allow", async () => {
+    const rosters: string[] = [];
+    const h: Harness = harness(false, {
+      startHostTurn: async (threadId) => {
+        rosters.push(h.service.contextFor(String(threadId)) ?? "");
+        return { status: "started", operationId: `turn-${String(rosters.length)}` };
+      },
+    });
+    h.threads.set(COORDINATOR, coordinatorWithBounds({ rounds: 4, wakesPerHour: 30 }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    for (const hop of [1, 2]) {
+      await h.service.continueWakeAfterRestart({
+        threadId: COORDINATOR,
+        wakeId: "81000000-0000-4000-8000-000000000421",
+        cause: "notice",
+        senderThreadId: WORKER,
+        hop,
+        notice: { workerThreadId: WORKER, state: "idle", at: now },
+      });
+    }
+    expect(rosters.map((roster) => roster.includes("end your turn instead"))).toEqual([
+      true,
+      false,
+    ]);
   });
 
   it("explains other computers only while one is linked or holds a worker of its", () => {

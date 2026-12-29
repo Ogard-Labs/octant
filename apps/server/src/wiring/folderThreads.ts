@@ -4536,7 +4536,11 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         const latest = folderTurnProjection.latestForThread(threadId);
         return latest === undefined
           ? undefined
-          : { id: latest.requestId, failed: folderTurnFailed(latest) };
+          : {
+              id: latest.requestId,
+              failed: folderTurnFailed(latest),
+              stopped: latest.status === "cancelled",
+            };
       },
       resolveWorkingDirectory: resolveBoundThreadWorkingDirectory,
       createThread: async (windowId, creation, executionContext) => {

@@ -815,7 +815,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   });
   const [babysitThread, setBabysitThread] = useState<ThreadId>();
   const pullRequestReceipts = useMemo(() => new Map<string, string>(), [props.threadId]);
-  const [openedWorkerGroups] = useState(() => new Set<string>());
+  const [openedWorkers] = useState(() => new Set<string>());
   const canBabysit =
     view?.thread.lifecycle === "active" &&
     !serverCheckout &&
@@ -1827,7 +1827,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const workerGroups =
     props.coordinatorWorkers === undefined
       ? undefined
-      : placeWorkerGroups(props.coordinatorWorkers, turnSpans, openedWorkerGroups);
+      : placeWorkerGroups(props.coordinatorWorkers, turnSpans, openedWorkers);
   const imagePlacement = placeByTurn(
     turnSpans,
     threadImages.jobs,

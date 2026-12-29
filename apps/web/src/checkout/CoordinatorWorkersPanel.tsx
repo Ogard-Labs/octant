@@ -175,23 +175,24 @@ export function CoordinatorWorkerCards(props: CoordinatorWorkersSource) {
 export function CoordinatorWorkerGroup(
   props: CoordinatorWorkersSource & {
     /**
-     * The groups the person opened. The pane keeps them, since a group is drawn
-     * anew when its turn gets another row and when it scrolls out and back.
+     * The workers whose line the person opened. The pane keeps them, since a
+     * line is drawn anew when its turn gets another row and when it scrolls out
+     * and back. One of them holds the line open, whichever others come and go.
      */
-    readonly openedGroups: Set<string>;
+    readonly openedWorkers: Set<string>;
   },
 ) {
-  const { openedGroups, rows } = props;
+  const { openedWorkers, rows } = props;
   const listId = useId();
-  // Its first worker names a group, since a turn may start more and those at the
-  // end of the transcript stand in the order they last changed.
-  const [group = ""] = rows.map((row) => `${row.createdAt ?? ""} ${row.threadId}`).sort();
   const [, redraw] = useReducer((drawn: number) => drawn + 1, 0);
-  const open = useContext(RevealHiddenStepsContext) || openedGroups.has(group);
+  const revealed = useContext(RevealHiddenStepsContext);
+  const open = revealed || rows.some((row) => openedWorkers.has(row.threadId));
   if (rows.length < 2) return <CoordinatorWorkerCards {...props} />;
   const toggle = () => {
-    if (open) openedGroups.delete(group);
-    else openedGroups.add(group);
+    for (const { threadId } of rows) {
+      if (open) openedWorkers.delete(threadId);
+      else openedWorkers.add(threadId);
+    }
     redraw();
   };
   const count = coordinatorWorkerCount(rows.length);
@@ -248,7 +249,7 @@ export function CoordinatorWorkerGroup(
 export function placeWorkerGroups(
   source: CoordinatorWorkersSource,
   turns: ReadonlyArray<ThreadTurnSpan>,
-  openedGroups: Set<string>,
+  openedWorkers: Set<string>,
 ) {
   const { byRow, placed } = placeByTurn(
     turns,
@@ -257,7 +258,7 @@ export function placeWorkerGroups(
     (row) => row.threadId,
   );
   const group = (rows: ReadonlyArray<CoordinatorWorkerRow>) => (
-    <CoordinatorWorkerGroup {...source} openedGroups={openedGroups} rows={rows} />
+    <CoordinatorWorkerGroup {...source} openedWorkers={openedWorkers} rows={rows} />
   );
   return {
     afterRow: (rowKey: string) => group(byRow.get(rowKey) ?? []),
