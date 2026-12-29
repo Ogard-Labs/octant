@@ -60,6 +60,7 @@ function deferred<T>() {
 
 function setVisibility(state: "visible" | "hidden") {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange"));
 }
 
 afterEach(() => {
@@ -880,23 +881,114 @@ describe("useWorkflowsController", () => {
     });
     expect(result.current.runs.status).toBe("ready");
     expect(runs).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(1);
 
-    setVisibility("hidden");
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    act(() => setVisibility("hidden"));
+    expect(vi.getTimerCount()).toBe(0);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(30_000);
     });
     expect(runs).toHaveBeenCalledTimes(1);
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
+    setTimeoutSpy.mockRestore();
 
-    setVisibility("visible");
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
+      setVisibility("visible");
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(runs).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20_000);
     });
     expect(runs).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("suspends both list and detail poll timers while hidden, recovers mid-read without overlap, and cleans up on Project switch and unmount", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    const OTHER = "2d8b5c74-7f2a-4e0a-9f7a-3b4c5d6e7f80";
+    const first = workflowRunSummaryFixture({ runId: "run-1", status: "running" });
+    const second = workflowRunSummaryFixture({ runId: "run-2", status: "running" });
+    const heldRuns = deferred<ReturnType<typeof page>>();
+    let holdNextRuns = false;
+    const runs = vi.fn((input: { projectId: string; cursor?: string }) => {
+      if (input.projectId === OTHER) {
+        return Promise.resolve(
+          page([workflowRunSummaryFixture({ runId: "other-1", status: "ended" })]),
+        );
+      }
+      if (holdNextRuns && input.cursor === undefined) {
+        holdNextRuns = false;
+        return heldRuns.promise;
+      }
+      return Promise.resolve(
+        input.cursor === undefined ? page([first], "cursor-1") : page([second]),
+      );
+    });
+    const run = vi.fn(async () => workflowRunFixture("running"));
+    const client = fakeClient({ runs: runs as never, run: run as never });
+
+    const { result, rerender, unmount } = renderHook(
+      ({ projectId }) => useWorkflowsController({ client, projectId }),
+      { initialProps: { projectId: PROJECT } },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    act(() => {
+      result.current.loadMoreRuns();
+      result.current.selectRun(first.runId);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]);
+    expect(result.current.run?.status).toBe("ready");
+    // One timer for active runs list and one for active selected run detail.
+    expect(vi.getTimerCount()).toBe(2);
+
+    const callsBeforeHide = { runs: runs.mock.calls.length, run: run.mock.calls.length };
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    act(() => setVisibility("hidden"));
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(runs.mock.calls.length).toBe(callsBeforeHide.runs);
+    expect(run.mock.calls.length).toBe(callsBeforeHide.run);
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
+    setTimeoutSpy.mockRestore();
+
+    // Start an explicit read while hidden, then restore mid-read: no duplicate request fires.
+    holdNextRuns = true;
+    act(() => result.current.refresh());
+    const callsMidRead = runs.mock.calls.length;
+    act(() => setVisibility("visible"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(runs.mock.calls.length).toBe(callsMidRead);
+
+    // Finish the in-flight read: loaded pages remain and after-settlement polling resumes.
+    await act(async () => {
+      heldRuns.resolve(page([first], "cursor-1"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]);
+    expect(vi.getTimerCount()).toBe(2);
+
+    // Switching to a Project with only ended runs clears the list timer; unmounting clears all timers.
+    rerender({ projectId: OTHER });
+    act(() => result.current.selectRun(undefined));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("a command carries a fresh command id and the pause it answers, and a lost answer is retried with the same id", async () => {
