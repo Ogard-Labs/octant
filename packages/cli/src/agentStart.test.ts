@@ -7,6 +7,7 @@ import {
   decodeAgentThreadListCursor,
   encodeAgentThreadListCursor,
   listRecentAgentThreads,
+  listWaitingRequests,
   octantThreadDeepLink,
   readAgentThreadState,
 } from "./agentStart";
@@ -196,7 +197,9 @@ describe("recent threads in the terminal", () => {
     };
     const project = { id: projectId, name: "Repo", type: "code" } as never;
 
-    const rows = await listRecentAgentThreads(session, { projects: [project], project });
+    const listed = await listRecentAgentThreads(session, { projects: [project], project });
+    if (listed.kind !== "read") throw new Error("Expected thread list read.");
+    const rows = listed.threads;
 
     expect(rows.map((row) => [row.title, row.updatedAt])).toEqual([
       ["Turned since", at(5)],
@@ -239,7 +242,9 @@ describe("recent threads in the terminal", () => {
     };
     const project = { id: projectId, name: "Notes", type: "work" } as never;
 
-    const rows = await listRecentAgentThreads(session, { projects: [project], project });
+    const listed = await listRecentAgentThreads(session, { projects: [project], project });
+    if (listed.kind !== "read") throw new Error("Expected thread list read.");
+    const rows = listed.threads;
 
     expect(rows.map((row) => [row.title, row.updatedAt])).toEqual([
       ["Turned since", at(5)],
@@ -251,9 +256,10 @@ describe("recent threads in the terminal", () => {
     const at = "2026-11-16T12:00:00.000Z";
     const runningId = "00000000-0000-4000-8000-000000000101";
     const waitingPersonId = "00000000-0000-4000-8000-000000000102";
-    const waitingAnswerId = "00000000-0000-4000-8000-000000000103";
+    const workQuestionId = "00000000-0000-4000-8000-000000000103";
     const idleId = "00000000-0000-4000-8000-000000000104";
     const unknownId = "00000000-0000-4000-8000-000000000105";
+    const chatQuestionId = "00000000-0000-4000-8000-000000000106";
     const workProject = {
       id: "00000000-0000-4000-8000-000000000090",
       name: "Work",
@@ -332,10 +338,10 @@ describe("recent threads in the terminal", () => {
           return {
             status: 200,
             body: {
-              threads: [mkWork(waitingAnswerId, "Question open")],
+              threads: [mkWork(workQuestionId, "Work provider question")],
               runtime: [
                 {
-                  threadId: waitingAnswerId,
+                  threadId: workQuestionId,
                   executing: false,
                   awaitingInput: true,
                   awaitingKind: "user-input",
@@ -345,16 +351,39 @@ describe("recent threads in the terminal", () => {
           };
         }
         if (request.path === "/api/chat/navigation") {
-          return { status: 200, body: { threads: [] } };
+          return {
+            status: 200,
+            body: {
+              threads: [
+                {
+                  id: chatQuestionId,
+                  title: "Chat question",
+                  lifecycle: "active",
+                  providerInstanceId: "00000000-0000-4000-8000-000000000006",
+                  modelId: "model",
+                  version: 1,
+                  createdAt: at,
+                  updatedAt: at,
+                  lastSequence: 2,
+                  followUpOpen: false,
+                  executing: false,
+                  awaitingInput: true,
+                  awaitingKind: "user-input",
+                },
+              ],
+            },
+          };
         }
         return { status: 404, body: {} };
       },
     };
 
-    const rows = await listRecentAgentThreads(session, {
+    const listed = await listRecentAgentThreads(session, {
       projects: [codeProj, workProject],
       includeLocalDeepLinks: true,
     });
+    if (listed.kind !== "read") throw new Error("Expected thread list read.");
+    const rows = listed.threads;
     expect(requests).toEqual([
       "/api/code/navigation",
       "/api/work/threads/bootstrap",
@@ -363,7 +392,8 @@ describe("recent threads in the terminal", () => {
     const statusById = new Map(rows.map((row) => [row.threadId, row.status]));
     expect(statusById.get(runningId)).toBe("running");
     expect(statusById.get(waitingPersonId)).toBe("waiting-for-person");
-    expect(statusById.get(waitingAnswerId)).toBe("waiting-for-answer");
+    expect(statusById.get(workQuestionId)).toBe("waiting-for-person");
+    expect(statusById.get(chatQuestionId)).toBe("waiting-for-answer");
     expect(statusById.get(idleId)).toBe("idle");
     expect(statusById.get(unknownId)).toBe("unknown");
     expect(rows.find((row) => row.threadId === runningId)?.openInOctant).toBe(
@@ -371,6 +401,350 @@ describe("recent threads in the terminal", () => {
     );
     expect(octantThreadDeepLink("code", runningId)).toBe(`octant://code/thread/${runningId}`);
     expect(octantThreadDeepLink("work", "not-a-uuid")).toBeUndefined();
+  });
+
+  it("aligns request answerability between list_threads and detailed read_thread for Work/Code provider questions and Chat/harness questions", async () => {
+    const at = "2026-11-16T12:00:00.000Z";
+    const workProjectId = "00000000-0000-4000-8000-000000000301";
+    const codeProjectId = "00000000-0000-4000-8000-000000000302";
+    const workProviderQuestionThread = "00000000-0000-4000-8000-000000000311";
+    const codeProviderQuestionThread = "00000000-0000-4000-8000-000000000312";
+    const chatQuestionThread = "00000000-0000-4000-8000-000000000313";
+    const workHarnessQuestionThread = "00000000-0000-4000-8000-000000000314";
+    const projects = [
+      { id: workProjectId, name: "WorkProj", type: "work" },
+      { id: codeProjectId, name: "CodeProj", type: "code" },
+    ] as never;
+
+    const pendingRequests = [
+      {
+        kind: "question",
+        mode: "work",
+        projectId: workProjectId,
+        threadId: workProviderQuestionThread,
+        threadTitle: "Work provider ask",
+        requestedAt: at,
+        text: "Which folder should I export to?",
+        options: [{ label: "docs" }],
+        answer: { requestId, expectedVersion: 2 },
+      },
+      {
+        kind: "question",
+        mode: "code",
+        projectId: codeProjectId,
+        threadId: codeProviderQuestionThread,
+        threadTitle: "Code provider ask",
+        requestedAt: at,
+        text: "Which target branch?",
+        options: [{ label: "main" }],
+        answer: {
+          threadId: codeProviderQuestionThread,
+          checkoutId: "00000000-0000-4000-8000-000000000005",
+          requestId: "req-code-1",
+        },
+      },
+      {
+        kind: "question",
+        mode: "chat",
+        threadId: chatQuestionThread,
+        threadTitle: "Chat ask",
+        requestedAt: at,
+        text: "Short or detailed?",
+        options: [{ label: "Short" }],
+        answer: {
+          threadId: chatQuestionThread,
+          expectedVersion: 1,
+          turnId: "00000000-0000-4000-8000-000000000321",
+          attemptId: "00000000-0000-4000-8000-000000000322",
+          requestId: "req-chat-1",
+        },
+      },
+      {
+        kind: "lead-question",
+        mode: "work",
+        projectId: workProjectId,
+        threadId: workHarnessQuestionThread,
+        threadTitle: "Work harness ask",
+        requestedAt: at,
+        text: "Run lint too?",
+      },
+    ];
+
+    const session: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      workspace: "none",
+      close: async () => undefined,
+      send: async (request) => {
+        if (request.path === "/api/projects/bootstrap") {
+          return {
+            status: 200,
+            body: { active: [], archived: [], availability: [], memory: [] },
+          };
+        }
+        if (request.path === "/api/code/navigation") {
+          return {
+            status: 200,
+            body: {
+              threads: [
+                {
+                  id: codeProviderQuestionThread,
+                  projectId: codeProjectId,
+                  bindingRevisionId: "00000000-0000-4000-8000-000000000004",
+                  repositoryId: `repo_${"a".repeat(64)}`,
+                  checkoutId: "00000000-0000-4000-8000-000000000005",
+                  title: "Code provider ask",
+                  lifecycle: "active",
+                  providerInstanceId: "00000000-0000-4000-8000-000000000006",
+                  modelId: "model",
+                  executionPolicy: "approval-gated",
+                  permissionPersistence: "current-session",
+                  deliveryTarget: {
+                    branchIntent: "feature/status",
+                    remoteName: "origin",
+                    proposedBaseRepository: "acme/app",
+                    proposedBaseBranch: "main",
+                    outcomeKind: "local-implementation",
+                    confirmedAt: at,
+                  },
+                  version: 1,
+                  createdAt: at,
+                  updatedAt: at,
+                },
+              ],
+              activity: [],
+              runtime: [
+                {
+                  threadId: codeProviderQuestionThread,
+                  executing: false,
+                  awaitingInput: true,
+                  awaitingKind: "user-input",
+                },
+              ],
+            },
+          };
+        }
+        if (request.path === "/api/work/threads/bootstrap") {
+          return {
+            status: 200,
+            body: {
+              threads: [
+                {
+                  id: workProviderQuestionThread,
+                  projectId: workProjectId,
+                  title: "Work provider ask",
+                  lifecycle: "active",
+                  providerInstanceId: "00000000-0000-4000-8000-000000000006",
+                  modelId: "model",
+                  version: 2,
+                  createdAt: at,
+                  updatedAt: at,
+                },
+                {
+                  id: workHarnessQuestionThread,
+                  projectId: workProjectId,
+                  title: "Work harness ask",
+                  lifecycle: "active",
+                  providerInstanceId: "00000000-0000-4000-8000-000000000006",
+                  modelId: "model",
+                  version: 1,
+                  createdAt: at,
+                  updatedAt: at,
+                },
+              ],
+              runtime: [
+                {
+                  threadId: workProviderQuestionThread,
+                  executing: false,
+                  awaitingInput: true,
+                  awaitingKind: "user-input",
+                },
+                {
+                  threadId: workHarnessQuestionThread,
+                  executing: false,
+                  awaitingInput: true,
+                  awaitingKind: "user-input",
+                },
+              ],
+            },
+          };
+        }
+        if (request.path === "/api/chat/navigation") {
+          return {
+            status: 200,
+            body: {
+              threads: [
+                {
+                  id: chatQuestionThread,
+                  title: "Chat ask",
+                  lifecycle: "active",
+                  providerInstanceId: "00000000-0000-4000-8000-000000000006",
+                  modelId: "model",
+                  version: 1,
+                  createdAt: at,
+                  updatedAt: at,
+                  lastSequence: 2,
+                  followUpOpen: false,
+                  executing: false,
+                  awaitingInput: true,
+                  awaitingKind: "user-input",
+                },
+              ],
+            },
+          };
+        }
+        if (request.path === "/api/pending-requests") {
+          return { status: 200, body: { requests: pendingRequests, truncated: false } };
+        }
+        if (request.path === `/api/native-harness/sessions/${workHarnessQuestionThread}`) {
+          return {
+            status: 200,
+            body: {
+              view: {
+                session: {
+                  id: "70000000-0000-4000-8000-000000000001",
+                  threadId: workHarnessQuestionThread,
+                  mode: "work",
+                  leadSlotId: "default",
+                  lead: {
+                    hostId: "00000000-0000-4000-8000-0000000000aa",
+                    providerInstanceId: "00000000-0000-4000-8000-000000000006",
+                    modelId: "model",
+                  },
+                  status: "running",
+                  turnsRun: 1,
+                  cutovers: 0,
+                  startedAt: at,
+                  updatedAt: at,
+                  version: 1,
+                },
+                routes: [],
+                turns: [],
+                reductions: [],
+                interventions: [],
+                activatedFollowUpIds: [],
+                questions: [
+                  {
+                    id: "80000000-0000-4000-8000-000000000099",
+                    prompt: "Run lint too?",
+                    options: ["Yes", "No"],
+                    status: "pending",
+                    askedAt: at,
+                  },
+                ],
+              },
+            },
+          };
+        }
+        return { status: 404, body: {} };
+      },
+    };
+
+    const portSpy = vi
+      .spyOn(agentThreads, "agentThreadPort")
+      .mockImplementation((_s, mode, id) => ({
+        mode,
+        threadId: id,
+        read: async () => ({
+          id,
+          mode,
+          title: id,
+          providerInstanceId: "provider",
+          modelId: "model",
+          version: 1,
+          turns: [],
+          workItems: [],
+          ...(id === chatQuestionThread
+            ? {
+                pendingQuestion: {
+                  id: "req-chat-1",
+                  prompt: "Short or detailed?",
+                  options: ["Short"],
+                },
+              }
+            : {}),
+        }),
+        send: async () => ({ kind: "sent" }),
+        interrupt: async () => ({ kind: "nothing-running" }),
+      }));
+
+    try {
+      const listed = await listRecentAgentThreads(session, { projects });
+      if (listed.kind !== "read") throw new Error("Expected thread list read.");
+      const listStatus = new Map(listed.threads.map((row) => [row.threadId, row.status]));
+
+      const workProviderRead = await readAgentThreadState(session, {
+        threadId: workProviderQuestionThread,
+        mode: "work",
+      });
+      const codeProviderRead = await readAgentThreadState(session, {
+        threadId: codeProviderQuestionThread,
+        mode: "code",
+      });
+      const chatRead = await readAgentThreadState(session, {
+        threadId: chatQuestionThread,
+        mode: "chat",
+      });
+      const workHarnessRead = await readAgentThreadState(session, {
+        threadId: workHarnessQuestionThread,
+        mode: "work",
+      });
+      const waiting = await listWaitingRequests(session);
+
+      if (
+        workProviderRead.kind !== "read" ||
+        codeProviderRead.kind !== "read" ||
+        chatRead.kind !== "read" ||
+        workHarnessRead.kind !== "read" ||
+        waiting.kind !== "read"
+      ) {
+        throw new Error("Expected all detailed reads to succeed.");
+      }
+
+      // Work and Code provider questions agree 100% between list_threads and read_thread: waiting-for-person.
+      expect(workProviderRead.state.status).toBe("waiting-for-person");
+      expect(listStatus.get(workProviderQuestionThread)).toBe(workProviderRead.state.status);
+      expect(codeProviderRead.state.status).toBe("waiting-for-person");
+      expect(listStatus.get(codeProviderQuestionThread)).toBe(codeProviderRead.state.status);
+
+      // Chat answerable question agrees 100% between list_threads and read_thread: waiting-for-answer.
+      expect(chatRead.state.status).toBe("waiting-for-answer");
+      expect(listStatus.get(chatQuestionThread)).toBe(chatRead.state.status);
+
+      // Work harness lead-question is answerable in read_thread & list_waiting; list_threads stays conservative.
+      expect(workHarnessRead.state.status).toBe("waiting-for-answer");
+      expect(listStatus.get(workHarnessQuestionThread)).toBe("waiting-for-person");
+      const waitingByThread = new Map(waiting.requests.map((entry) => [entry.threadId, entry]));
+      expect(waitingByThread.get(workProviderQuestionThread)?.answerableHere).toBe(false);
+      expect(waitingByThread.get(codeProviderQuestionThread)?.answerableHere).toBe(false);
+      expect(waitingByThread.get(chatQuestionThread)?.answerableHere).toBe(true);
+      expect(waitingByThread.get(workHarnessQuestionThread)?.answerableHere).toBe(true);
+    } finally {
+      portSpy.mockRestore();
+    }
+  });
+
+  it("refuses with a categorized error instead of silently omitting a failed mode", async () => {
+    const session: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      close: async () => undefined,
+      send: async (request) => {
+        if (request.path === "/api/code/navigation") {
+          return { status: 200, body: { threads: [], activity: [], runtime: [] } };
+        }
+        if (request.path === "/api/work/threads/bootstrap") {
+          return { status: 503, body: { message: "Work store warming up" } };
+        }
+        return { status: 200, body: { threads: [] } };
+      },
+    };
+    const result = await listRecentAgentThreads(session, { projects: [] });
+    expect(result).toEqual({
+      kind: "refused",
+      category: "unavailable",
+      message: "Work store warming up",
+    });
   });
 
   it("traverses over 100 eligible threads across mixed modes, tied timestamps, hidden Projects, and changed grants without gaps or duplicates", async () => {
@@ -474,7 +848,9 @@ describe("recent threads in the terminal", () => {
     let cursor: string | undefined;
     let pages = 0;
     for (;;) {
-      const all = await listRecentAgentThreads(session, { projects });
+      const listed = await listRecentAgentThreads(session, { projects });
+      if (listed.kind !== "read") throw new Error("Expected thread list read.");
+      const all = listed.threads;
       const eligible = all.filter(
         (row) =>
           row.mode === "chat" ||
@@ -528,7 +904,9 @@ describe("recent threads in the terminal", () => {
     ).toBeUndefined();
 
     // Narrowing the grant mid-traversal drops newly disallowed Work threads on the next page.
-    const firstAll = await listRecentAgentThreads(session, { projects });
+    const firstListed = await listRecentAgentThreads(session, { projects });
+    if (firstListed.kind !== "read") throw new Error("Expected thread list read.");
+    const firstAll = firstListed.threads;
     const page1 = firstAll
       .filter((row) => row.projectName !== undefined || row.mode === "chat")
       .slice(0, 20);
@@ -545,12 +923,12 @@ describe("recent threads in the terminal", () => {
     const afterMid = decodeAgentThreadListCursor({ cursor: midCursor, key, caller, query });
     expect(afterMid).toBeDefined();
     // Grant removes visibleWorkProject before page 2:
-    const narrowed = (
-      await listRecentAgentThreads(session, {
-        projects: [{ id: visibleCodeProject, name: "Visible Code", type: "code" }] as never,
-        modes: new Set(["code"]),
-      })
-    ).filter(
+    const narrowedRead = await listRecentAgentThreads(session, {
+      projects: [{ id: visibleCodeProject, name: "Visible Code", type: "code" }] as never,
+      modes: new Set(["code"]),
+    });
+    if (narrowedRead.kind !== "read") throw new Error("Expected narrowed thread list read.");
+    const narrowed = narrowedRead.threads.filter(
       (row) =>
         row.projectName === "Visible Code" &&
         afterMid !== undefined &&

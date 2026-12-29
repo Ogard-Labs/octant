@@ -1324,14 +1324,17 @@ async function runTool(
           "That `cursor` is invalid, expired, or does not match this caller and query. Call `list_threads` without `cursor` to start from the first page.",
         );
       }
-      const threads = await listRecentAgentThreads(session, {
+      const listed = await listRecentAgentThreads(session, {
         projects: projects.active,
         ...(project === undefined ? {} : { project }),
         ...(policy?.modes === undefined ? {} : { modes: policy.modes }),
         includeLocalDeepLinks,
       });
+      if (listed.kind === "refused") return refused(listed);
       // Filter against the caller's current grant before applying cursor and page limit.
-      const eligible = threads.filter((thread) => policy?.threadAllowed(thread.threadId) ?? true);
+      const eligible = listed.threads.filter(
+        (thread) => policy?.threadAllowed(thread.threadId) ?? true,
+      );
       const remaining =
         after === undefined
           ? eligible
@@ -1493,7 +1496,7 @@ async function sendAndFollow(
     return {
       value: `${started.message} (thread ${thread.threadId})`,
       isError: true,
-      errorCategory: classifyRefusalMessage(started.message),
+      errorCategory: started.category ?? classifyRefusalMessage(started.message),
       errorThreadId: thread.threadId,
     };
   }
@@ -1599,6 +1602,10 @@ function errorAnswer(
   };
 }
 
+/**
+ * Legacy compatibility fallback used only when a refusal did not carry a typed
+ * `AgentMcpErrorCategory` from its underlying operation.
+ */
 function classifyRefusalMessage(message: string): AgentMcpErrorCategory {
   const lower = message.toLowerCase();
   if (lower.includes("may have started") || lower.includes("did not confirm")) return "unconfirmed";
@@ -1628,7 +1635,7 @@ function classifyRefusalMessage(message: string): AgentMcpErrorCategory {
 }
 
 function refused(refusal: HostRefusal): ToolAnswer {
-  return errorAnswer(classifyRefusalMessage(refusal.message), refusal.message);
+  return errorAnswer(refusal.category ?? classifyRefusalMessage(refusal.message), refusal.message);
 }
 
 function idKey(id: JsonRpcId): string {

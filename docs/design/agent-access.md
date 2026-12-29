@@ -549,11 +549,16 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
   the caller identity and normalized query; tampered, expired, cross-caller,
   or mismatched-query cursors fail with `invalid-argument`, and every page
   rechecks current Project, mode, and thread grants. Each row includes its
-  current `status` (`running`, `waiting-for-answer`, `waiting-for-person`,
-  `idle`, or `unknown` when the summary lacks runtime state) and, for local
-  stdio and loopback callers whose thread id is a canonical UUID, a safe
-  local deep link `openInOctant` (`octant://<mode>/thread/<uuid>`) with no
-  query parameters, credentials, prompt text, or approval authority.
+  current `status` (`running`, `waiting-for-answer` only when the summary
+  proves an external-caller-answerable question such as a Chat question,
+  `waiting-for-person` for approvals and Work/Code waits where the summary
+  cannot prove external answerability, `idle`, or `unknown` when the summary
+  lacks runtime state) and, for local stdio and loopback callers whose thread
+  id is a canonical UUID, a safe local deep link `openInOctant`
+  (`octant://<mode>/thread/<uuid>`) with no query parameters, credentials,
+  prompt text, or approval authority. If any applicable mode summary fails to
+  load, `list_threads` fails with a categorized error rather than returning a
+  partial page with a skipping cursor.
 
 ### Local read-only client flow
 

@@ -1268,4 +1268,181 @@ describe("structured results, output schemas, grant schema narrowing, and list_t
     expect(typeof listResp.structuredContent.nextCursor).toBe("string");
     expect(JSON.parse(listResp.content[0]?.text ?? "{}")).toEqual(listResp.structuredContent);
   });
+
+  it("fails list_threads cleanly when a mode summary transiently fails and resumes without skipping rows once it recovers", async () => {
+    const workProjectId = "20000000-0000-4000-8000-000000000099";
+    const workThreads = Array.from({ length: 4 }, (_, index) => ({
+      id: `80000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      projectId: workProjectId,
+      title: `Work ${index + 1}`,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000001",
+      modelId: "model",
+      version: 1,
+      createdAt: `2026-11-11T09:0${index}:00.000Z`,
+      updatedAt: `2026-11-11T09:0${index}:00.000Z`,
+    }));
+    const chatThreads = Array.from({ length: 4 }, (_, index) => ({
+      id: `90000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      title: `Chat ${index + 1}`,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000001",
+      modelId: "model",
+      version: 1,
+      createdAt: `2026-11-11T09:0${index}:30.000Z`,
+      updatedAt: `2026-11-11T09:0${index}:30.000Z`,
+      lastSequence: 1,
+      followUpOpen: false,
+      executing: false,
+    }));
+    let failWork = false;
+    const openSession = async (): Promise<OpenedLocalControlSession> => ({
+      kind: "opened",
+      windowId: "window-transient",
+      close: async () => undefined,
+      send: async (request) => {
+        if (request.path === "/api/projects/bootstrap") {
+          return {
+            status: 200,
+            body: {
+              active: [
+                {
+                  id: workProjectId,
+                  name: "WorkProj",
+                  type: "work",
+                  lifecycle: "active",
+                  pinned: false,
+                  rank: "1/2",
+                  version: 1,
+                  createdAt: now,
+                  updatedAt: now,
+                  binding: { canonicalRoot: repo },
+                  bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+                },
+              ],
+              archived: [],
+              availability: [],
+              memory: [],
+            },
+          };
+        }
+        if (request.path === "/api/code/navigation") {
+          return { status: 200, body: { threads: [], activity: [], runtime: [] } };
+        }
+        if (request.path === "/api/work/threads/bootstrap") {
+          if (failWork) return { status: 503, body: { message: "Work mode restarting" } };
+          return {
+            status: 200,
+            body: {
+              threads: workThreads,
+              runtime: workThreads.map((entry) => ({ threadId: entry.id, executing: false })),
+            },
+          };
+        }
+        if (request.path === "/api/chat/navigation") {
+          return { status: 200, body: { threads: chatThreads } };
+        }
+        return { status: 404, body: {} };
+      },
+    });
+    const cursorKey = randomBytes(32);
+
+    // Page 1 succeeds with 3 rows and a valid cursor.
+    const page1 = await callAgentTool(
+      "list_threads",
+      { limit: 3 },
+      { openSession, signal: new AbortController().signal, cursorKey },
+    );
+    expect(page1.isError).toBe(false);
+    const page1Value = page1.value as {
+      threads: ReadonlyArray<{ threadId: string }>;
+      nextCursor?: string;
+    };
+    expect(page1Value.threads).toHaveLength(3);
+    expect(typeof page1Value.nextCursor).toBe("string");
+
+    // Page 2 encounters a transient failure on Work -> fails with categorized error, no partial page/cursor.
+    failWork = true;
+    const failedPage2 = await callAgentTool(
+      "list_threads",
+      { limit: 3, cursor: page1Value.nextCursor },
+      { openSession, signal: new AbortController().signal, cursorKey },
+    );
+    expect(failedPage2.isError).toBe(true);
+    expect(failedPage2.errorCategory).toBe("unavailable");
+    const formattedFail = formatAgentToolResponse(failedPage2) as {
+      isError: boolean;
+      structuredContent: { error: { category: string; message: string } };
+    };
+    expect(formattedFail.structuredContent.error.category).toBe("unavailable");
+
+    // Once Work recovers, retrying Page 2 with the same cursor traverses all remaining rows cleanly.
+    failWork = false;
+    const seen = page1Value.threads.map((row) => row.threadId);
+    let cursor = page1Value.nextCursor;
+    while (cursor !== undefined) {
+      const next = await callAgentTool(
+        "list_threads",
+        { limit: 3, cursor },
+        { openSession, signal: new AbortController().signal, cursorKey },
+      );
+      expect(next.isError).toBe(false);
+      const val = next.value as {
+        threads: ReadonlyArray<{ threadId: string }>;
+        nextCursor?: string;
+      };
+      seen.push(...val.threads.map((row) => row.threadId));
+      cursor = val.nextCursor;
+    }
+    expect(seen).toHaveLength(8);
+    expect(new Set(seen).size).toBe(8);
+  });
+
+  it("uses typed refusal categories even when message text does not match English fallback heuristics", async () => {
+    const cases: ReadonlyArray<{
+      readonly category: (typeof AGENT_MCP_ERROR_CATEGORIES)[number];
+      readonly message: string;
+    }> = [
+      { category: "forbidden", message: "Opaque code E-403" },
+      { category: "not-found", message: "Opaque code E-404" },
+      { category: "rate-limited", message: "Opaque code E-429" },
+      { category: "unavailable", message: "Opaque code E-503" },
+      { category: "unconfirmed", message: "Opaque code E-UNC" },
+    ];
+
+    for (const testCase of cases) {
+      vi.spyOn(agentThreads, "openAgentThreadById").mockResolvedValueOnce({
+        kind: "refused",
+        category: testCase.category,
+        message: testCase.message,
+      });
+      const answer = await callAgentTool(
+        "read_thread",
+        { threadId },
+        { openSession: host().openSession, signal: new AbortController().signal },
+      );
+      expect(answer.isError).toBe(true);
+      expect(answer.errorCategory).toBe(testCase.category);
+      const formatted = formatAgentToolResponse(answer) as {
+        structuredContent: { error: { category: string; message: string } };
+      };
+      expect(formatted.structuredContent.error).toEqual({
+        category: testCase.category,
+        message: testCase.message,
+      });
+    }
+
+    // Legacy refusal without a typed category still falls back to message classification.
+    vi.spyOn(agentThreads, "openAgentThreadById").mockResolvedValueOnce({
+      kind: "refused",
+      message: "That thread is not in this agent's grant.",
+    });
+    const fallback = await callAgentTool(
+      "read_thread",
+      { threadId },
+      { openSession: host().openSession, signal: new AbortController().signal },
+    );
+    expect(fallback.isError).toBe(true);
+    expect(fallback.errorCategory).toBe("forbidden");
+  });
 });

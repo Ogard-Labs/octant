@@ -922,7 +922,11 @@ describe("a text thread in the terminal's window", () => {
         title: "No fallback",
         model: "API/loopback-model",
       }),
-    ).toEqual({ kind: "refused", message: "The selected account is unavailable." });
+    ).toEqual({
+      kind: "refused",
+      category: "failed",
+      message: "The selected account is unavailable.",
+    });
     expect(fake.shell).toEqual([]);
   });
 
@@ -1327,6 +1331,7 @@ describe("Checkout threads in the terminal", () => {
     };
     expect(await agentThreadPort(session, "code", threadId).send("Fix it")).toEqual({
       kind: "refused",
+      category: "unconfirmed",
       message: "Octant stopped answering. The turn may have started.",
     });
   });
@@ -1823,6 +1828,7 @@ describe("coding provider selection from the terminal", () => {
       refuse = true;
       expect(await changeAgentThreadModel(session, thread, choice)).toEqual({
         kind: "refused",
+        category: "failed",
         message: "A turn is running.",
       });
     },

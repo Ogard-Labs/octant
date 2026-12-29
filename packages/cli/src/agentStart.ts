@@ -23,8 +23,8 @@ import {
   restoreAgentThread as restoreThread,
   type AgentLifecycleThread,
   changeAgentThreadModel,
+  hostRefusalFromResponse,
   listAgentModels,
-  refusalMessage,
   type HostRefusal,
 } from "./agentHost";
 import {
@@ -80,7 +80,11 @@ export async function startAgentTurn(
 ): Promise<AgentTurnStart> {
   const baseline = await port.read();
   if (baseline === undefined) {
-    return { kind: "refused", message: "The thread could not be read before sending. Try again." };
+    return {
+      kind: "refused",
+      category: "unavailable",
+      message: "The thread could not be read before sending. Try again.",
+    };
   }
   const before = baseline.turns.at(-1)?.id;
   // Held in an object so each check reads the send's answer as of now; it
@@ -90,6 +94,7 @@ export async function startAgentTurn(
     .send(prompt, port.mode === THREAD_ROUTE.folder ? { waitForDispatch: true } : undefined)
     .catch((): HostRefusal => ({
       kind: "refused",
+      category: "unconfirmed",
       message: "The host did not confirm the send. The turn may have started.",
     }))
     .then((answer) => {
@@ -186,7 +191,8 @@ export async function readAgentThreadState(
 ): Promise<HostRefusal | { readonly kind: "read"; readonly state: AgentThreadState }> {
   const port = agentThreadPort(session, opened.mode, opened.threadId);
   const snapshot = await port.read();
-  if (snapshot === undefined) return { kind: "refused", message: "The thread could not be read." };
+  if (snapshot === undefined)
+    return { kind: "refused", category: "unavailable", message: "The thread could not be read." };
   const questions = [
     ...(await harnessQuestions(session, opened.threadId)),
     ...(snapshot.pendingQuestion === undefined
@@ -211,14 +217,11 @@ export async function readAgentThreadState(
       mode: opened.mode,
       title: snapshot.title,
       ...(opened.projectName === undefined ? {} : { projectName: opened.projectName }),
-      status:
-        questions.length > 0
-          ? "waiting-for-answer"
-          : waitingInOctant.length > 0
-            ? "waiting-for-person"
-            : isAgentSnapshotRunning(snapshot)
-              ? "running"
-              : "idle",
+      status: classifyThreadStatus({
+        hasAnswerableQuestion: questions.length > 0,
+        hasPersonRequest: waitingInOctant.length > 0,
+        running: isAgentSnapshotRunning(snapshot),
+      }),
       turns: snapshot.turns.slice(-Math.max(1, options.turns ?? 1)).map((turn) => ({
         turnId: turn.id,
         prompt: turn.prompt,
@@ -303,7 +306,8 @@ export async function archiveAgentThread(
   const opened = await openAgentThreadById(session, threadId);
   if (opened.kind === "refused") return opened;
   const snapshot = await agentThreadPort(session, opened.mode, threadId).read();
-  if (snapshot === undefined) return { kind: "refused", message: "The thread could not be read." };
+  if (snapshot === undefined)
+    return { kind: "refused", category: "unavailable", message: "The thread could not be read." };
   return await archiveThread(session, {
     id: threadId,
     version: snapshot.version,
@@ -321,10 +325,18 @@ export async function restoreAgentThread(
 ): Promise<HostRefusal | { readonly kind: "restored" }> {
   const found = await readAnyAgentThread(session, threadId);
   if (found === undefined) {
-    return { kind: "refused", message: `No thread ${threadId} on this host.` };
+    return {
+      kind: "refused",
+      category: "not-found",
+      message: `No thread ${threadId} on this host.`,
+    };
   }
   if (found.lifecycle !== "archived") {
-    return { kind: "refused", message: "This thread is not archived." };
+    return {
+      kind: "refused",
+      category: "invalid-argument",
+      message: "This thread is not archived.",
+    };
   }
   return await restoreThread(session, found);
 }
@@ -387,11 +399,13 @@ export async function setAgentThreadModel(
   if (choice === undefined) {
     return {
       kind: "refused",
+      category: "not-found",
       message: `No unique provider/model matches "${wanted}". Models here: ${models.map((entry) => `${entry.endpoint}/${entry.modelId}`).join(", ") || "none"}.`,
     };
   }
   const snapshot = await agentThreadPort(session, opened.mode, threadId).read();
-  if (snapshot === undefined) return { kind: "refused", message: "The thread could not be read." };
+  if (snapshot === undefined)
+    return { kind: "refused", category: "unavailable", message: "The thread could not be read." };
   const changed = await changeAgentThreadModel(
     session,
     { id: threadId, version: snapshot.version, mode: opened.mode },
@@ -423,7 +437,7 @@ export async function answerAgentQuestion(
     });
     return response.status === 200
       ? { kind: "answered" }
-      : { kind: "refused", message: refusalMessage(response, "The host refused the answer.") };
+      : hostRefusalFromResponse(response, "The host refused the answer.");
   }
   const port = agentThreadPort(session, opened.mode, input.threadId);
   const asked = (await port.read())?.pendingQuestion;
@@ -432,6 +446,7 @@ export async function answerAgentQuestion(
   }
   return {
     kind: "refused",
+    category: "not-found",
     message:
       "That question is not open on this thread. Read the thread for the questions that can be answered here; approvals and other requests are answered by the person in Octant.",
   };
@@ -451,10 +466,7 @@ export async function readActiveProjects(
 > {
   const response = await session.send({ path: "/api/projects/bootstrap", method: "GET" });
   if (response.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(response, "Projects are unavailable on this host."),
-    };
+    return hostRefusalFromResponse(response, "Projects are unavailable on this host.");
   }
   return { kind: "read", active: decodeHostAnswer(ProjectBootstrap)(response.body).active };
 }
@@ -622,7 +634,34 @@ export function decodeAgentThreadListCursor(input: {
   return { updatedAt, mode, threadId };
 }
 
+/**
+ * Whether a pending request can be answered by an external caller via
+ * `answer_question` (a native-harness lead question or a Chat turn question).
+ * Work and Code provider questions, approvals, decisions, and child requests
+ * stay with the person in Octant.
+ */
+export function isPendingRequestAnswerableHere(request: {
+  readonly mode: ThreadRoute;
+  readonly kind: string;
+}): boolean {
+  return (
+    request.kind === "lead-question" ||
+    (request.mode === THREAD_ROUTE.text && request.kind === "question")
+  );
+}
+
+function classifyThreadStatus(input: {
+  readonly hasAnswerableQuestion: boolean;
+  readonly hasPersonRequest: boolean;
+  readonly running: boolean;
+}): AgentThreadState["status"] {
+  if (input.hasAnswerableQuestion) return "waiting-for-answer";
+  if (input.hasPersonRequest) return "waiting-for-person";
+  return input.running ? "running" : "idle";
+}
+
 function runtimeSummaryStatus(
+  mode: ThreadRoute,
   runtime:
     | {
         readonly executing: boolean;
@@ -632,10 +671,22 @@ function runtimeSummaryStatus(
     | undefined,
 ): AgentThreadSummaryStatus {
   if (runtime === undefined) return "unknown";
-  if (runtime.awaitingInput === true) {
-    return runtime.awaitingKind === "user-input" ? "waiting-for-answer" : "waiting-for-person";
-  }
-  return runtime.executing ? "running" : "idle";
+  // Navigation summaries carry only `awaitingKind: "approval" | "user-input"`.
+  // In Chat, `"user-input"` is always a Chat turn question answerable here. In
+  // Work and Code, `"user-input"` includes provider questions and child asks
+  // that stay with the person in Octant, so summary reads only claim
+  // `"waiting-for-answer"` when the mode proves answerability and otherwise
+  // report `"waiting-for-person"`, consistent with detailed thread reads.
+  const awaitingInput = runtime.awaitingInput === true;
+  const answerable =
+    awaitingInput &&
+    runtime.awaitingKind === "user-input" &&
+    isPendingRequestAnswerableHere({ mode, kind: "question" });
+  return classifyThreadStatus({
+    hasAnswerableQuestion: answerable,
+    hasPersonRequest: awaitingInput && !answerable,
+    running: runtime.executing,
+  });
 }
 
 function rawRuntimeRowsPresent(body: unknown): boolean {
@@ -665,7 +716,8 @@ function rawChatThreadsWithKnownState(body: unknown): ReadonlySet<string> {
  * Active threads, most recently updated first (with deterministic tie ordering
  * by mode then threadId): one Project's when `project` is given, otherwise
  * every folder and checkout Project's and the text threads. Uses existing
- * summary reads without loading individual transcripts.
+ * summary reads without loading individual transcripts. Fails closed if any
+ * included mode's summary read fails so paging never skips rows silently.
  */
 export async function listRecentAgentThreads(
   session: OpenedLocalControlSession,
@@ -675,7 +727,9 @@ export async function listRecentAgentThreads(
     readonly modes?: ReadonlySet<ThreadRoute>;
     readonly includeLocalDeepLinks?: boolean;
   },
-): Promise<ReadonlyArray<AgentThreadRow>> {
+): Promise<
+  HostRefusal | { readonly kind: "read"; readonly threads: ReadonlyArray<AgentThreadRow> }
+> {
   const names = new Map(input.projects.map((project) => [String(project.id), project.name]));
   const wanted = input.project === undefined ? undefined : String(input.project.id);
   const inScope = (projectId: string | undefined) =>
@@ -715,71 +769,74 @@ export async function listRecentAgentThreads(
   const rows: AgentThreadRow[] = [];
   if (modeAllowed(THREAD_ROUTE.checkout)) {
     const response = await session.send({ path: "/api/code/navigation", method: "GET" });
-    if (response.status === 200) {
-      const hasRuntime = rawRuntimeRowsPresent(response.body);
-      const navigation = decodeHostAnswer(CheckoutThreadNavigation)(response.body);
-      const lastTurns = lastTurnTimes<string>(navigation.activity);
-      const runtimeByThread = new Map(
-        navigation.runtime.map((entry) => [String(entry.threadId), entry]),
-      );
-      for (const thread of navigation.threads) {
-        if (thread.lifecycle === "active" && inScope(String(thread.projectId))) {
-          const status = hasRuntime
-            ? runtimeSummaryStatus(runtimeByThread.get(String(thread.id)))
-            : "unknown";
-          rows.push(
-            row(
-              THREAD_ROUTE.checkout,
-              { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) },
-              status,
-            ),
-          );
-        }
+    if (response.status !== 200) {
+      return hostRefusalFromResponse(response, "Code threads are unavailable on this host.");
+    }
+    const hasRuntime = rawRuntimeRowsPresent(response.body);
+    const navigation = decodeHostAnswer(CheckoutThreadNavigation)(response.body);
+    const lastTurns = lastTurnTimes<string>(navigation.activity);
+    const runtimeByThread = new Map(
+      navigation.runtime.map((entry) => [String(entry.threadId), entry]),
+    );
+    for (const thread of navigation.threads) {
+      if (thread.lifecycle === "active" && inScope(String(thread.projectId))) {
+        const status = hasRuntime
+          ? runtimeSummaryStatus(THREAD_ROUTE.checkout, runtimeByThread.get(String(thread.id)))
+          : "unknown";
+        rows.push(
+          row(
+            THREAD_ROUTE.checkout,
+            { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) },
+            status,
+          ),
+        );
       }
     }
   }
   if (modeAllowed(THREAD_ROUTE.folder)) {
     const response = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
-    if (response.status === 200) {
-      const hasRuntime = rawRuntimeRowsPresent(response.body);
-      const bootstrap = decodeHostAnswer(FolderThreadBootstrap)(response.body);
-      const lastTurns = lastTurnTimes<string>(bootstrap.runtime);
-      const runtimeByThread = new Map(
-        bootstrap.runtime.map((entry) => [String(entry.threadId), entry]),
-      );
-      for (const thread of bootstrap.threads) {
-        if (thread.lifecycle === "active" && inScope(String(thread.projectId))) {
-          const status = hasRuntime
-            ? runtimeSummaryStatus(runtimeByThread.get(String(thread.id)))
-            : "unknown";
-          rows.push(
-            row(
-              THREAD_ROUTE.folder,
-              { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) },
-              status,
-            ),
-          );
-        }
+    if (response.status !== 200) {
+      return hostRefusalFromResponse(response, "Work threads are unavailable on this host.");
+    }
+    const hasRuntime = rawRuntimeRowsPresent(response.body);
+    const bootstrap = decodeHostAnswer(FolderThreadBootstrap)(response.body);
+    const lastTurns = lastTurnTimes<string>(bootstrap.runtime);
+    const runtimeByThread = new Map(
+      bootstrap.runtime.map((entry) => [String(entry.threadId), entry]),
+    );
+    for (const thread of bootstrap.threads) {
+      if (thread.lifecycle === "active" && inScope(String(thread.projectId))) {
+        const status = hasRuntime
+          ? runtimeSummaryStatus(THREAD_ROUTE.folder, runtimeByThread.get(String(thread.id)))
+          : "unknown";
+        rows.push(
+          row(
+            THREAD_ROUTE.folder,
+            { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) },
+            status,
+          ),
+        );
       }
     }
   }
   if (modeAllowed(THREAD_ROUTE.text)) {
     const response = await session.send({ path: "/api/chat/navigation", method: "GET" });
-    if (response.status === 200) {
-      const knownStateIds = rawChatThreadsWithKnownState(response.body);
-      const navigation = decodeHostAnswer(FolderlessThreadNavigation)(response.body);
-      for (const thread of navigation.threads) {
-        const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
-        if (inScope(projectId)) {
-          const status = knownStateIds.has(String(thread.id))
-            ? runtimeSummaryStatus(thread)
-            : "unknown";
-          rows.push(row(THREAD_ROUTE.text, thread, status));
-        }
+    if (response.status !== 200) {
+      return hostRefusalFromResponse(response, "Chat threads are unavailable on this host.");
+    }
+    const knownStateIds = rawChatThreadsWithKnownState(response.body);
+    const navigation = decodeHostAnswer(FolderlessThreadNavigation)(response.body);
+    for (const thread of navigation.threads) {
+      const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
+      if (inScope(projectId)) {
+        const status = knownStateIds.has(String(thread.id))
+          ? runtimeSummaryStatus(THREAD_ROUTE.text, thread)
+          : "unknown";
+        rows.push(row(THREAD_ROUTE.text, thread, status));
       }
     }
   }
-  return rows.toSorted(compareAgentThreadRows);
+  return { kind: "read", threads: rows.toSorted(compareAgentThreadRows) };
 }
 
 /** A thread title from the first line of a prompt, the way a person would name it. */
@@ -841,10 +898,10 @@ type WaitingRead =
 async function readWaitingRows(session: OpenedLocalControlSession): Promise<WaitingRead> {
   const response = await session.send({ path: "/api/pending-requests", method: "GET" });
   if (response.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(response, "What waits on the person is unavailable on this host."),
-    };
+    return hostRefusalFromResponse(
+      response,
+      "What waits on the person is unavailable on this host.",
+    );
   }
   const body = response.body as { readonly requests?: unknown; readonly truncated?: unknown };
   const rows = Array.isArray(body?.requests) ? body.requests : [];
@@ -868,9 +925,7 @@ async function readWaitingRows(session: OpenedLocalControlSession): Promise<Wait
           kind: request.kind,
           ...("text" in request && typeof request.text === "string" ? { text: request.text } : {}),
           waitingSince: String(request.requestedAt),
-          answerableHere:
-            request.kind === "lead-question" ||
-            (request.mode === THREAD_ROUTE.text && request.kind === "question"),
+          answerableHere: isPendingRequestAnswerableHere(request),
         },
       ];
     }),
