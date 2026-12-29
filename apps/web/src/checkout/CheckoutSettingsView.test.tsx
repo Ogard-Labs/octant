@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
@@ -781,7 +781,7 @@ describe("CheckoutSettingsView", () => {
     expect(screen.getByRole("switch", { name: "Go (Delve)" })).toBeChecked();
     expect(screen.getByText("/usr/local/bin/pyright-langserver")).toBeVisible();
     // A built-in tool this computer does not have offers nothing to turn on.
-    expect(screen.getByText("Not installed")).toBeVisible();
+    expect(screen.getByText("Not found")).toBeVisible();
     expect(screen.queryByRole("switch", { name: "rust-analyzer (Rust)" })).toBeNull();
 
     await user.click(pyrightSwitch);
@@ -835,7 +835,7 @@ describe("CheckoutSettingsView", () => {
       open(async () =>
         inventory([...missingServers.slice(0, 3), languageServer("sourcekit", "Swift", true)]),
       );
-      const row = await screen.findByRole("group", { name: "Not installed setting" });
+      const row = await screen.findByRole("group", { name: "Language servers not found setting" });
       expect(row).toHaveAccessibleDescription(
         expect.stringContaining("Pyright (Python), rust-analyzer (Rust), and gopls (Go)."),
       );
@@ -875,7 +875,7 @@ describe("CheckoutSettingsView", () => {
       expect(await screen.findByRole("switch", { name: "rust-analyzer (Rust)" })).toBeChecked();
       expect(read).toHaveBeenCalledTimes(3);
       // Nothing is missing any more, so the button went and focus moved on.
-      expect(screen.queryByText("Not installed")).toBeNull();
+      expect(screen.queryByText("Not found")).toBeNull();
       expect(screen.getByRole("button", { name: "Add language server" })).toHaveFocus();
     });
 
@@ -890,8 +890,12 @@ describe("CheckoutSettingsView", () => {
       ).toBeVisible();
       expect(screen.getByText("Couldn't look for debug adapters on this computer.")).toBeVisible();
       await user.click(screen.getAllByRole("button", { name: "Retry" })[0] as HTMLElement);
-      expect(await screen.findByText("Not installed")).toBeVisible();
+      expect(await screen.findByText("Not found")).toBeVisible();
       expect(screen.queryByText(/Couldn't look for/)).toBeNull();
+      // Retry went with the notice, so focus is on the button that looks again.
+      expect(
+        screen.getByRole("button", { name: "Check for language servers again" }),
+      ).toHaveFocus();
       // Beside a Check again button a failure needs no second way to ask.
       read.mockRejectedValueOnce(new Error("offline"));
       await user.click(screen.getByRole("button", { name: "Check for language servers again" }));
@@ -899,7 +903,42 @@ describe("CheckoutSettingsView", () => {
         "Couldn't look for language servers on this computer.",
       );
       expect(within(failed.closest("section") as HTMLElement).queryByText("Retry")).toBeNull();
-      expect(screen.getByText("Not installed")).toBeVisible();
+      expect(screen.getByText("Not found")).toBeVisible();
+    });
+
+    it("keeps focus on Retry while it fails, and moves it on when nothing is missing", async () => {
+      const read = vi
+        .fn(async (): Promise<never> => inventory([], []))
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockRejectedValueOnce(new Error("offline"));
+      const user = userEvent.setup();
+      open(read);
+      await screen.findByText("Couldn't look for debug adapters on this computer.");
+      const retry = screen.getAllByRole("button", { name: "Retry" })[1] as HTMLElement;
+      await user.click(retry);
+      await waitFor(() => expect(retry).not.toHaveAttribute("aria-disabled", "true"));
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(retry).toHaveFocus();
+      await user.click(retry);
+      await waitFor(() => expect(screen.queryByText(/Couldn't look for/)).toBeNull());
+      expect(screen.getByRole("button", { name: "Add debug adapter" })).toHaveFocus();
+    });
+
+    it("says where it looked, and names each section's row and details apart", async () => {
+      open(async () => inventory(missingServers, [languageServer("go-delve", "Go (Delve)")]));
+      expect(
+        await screen.findByRole("group", { name: "Language servers not found setting" }),
+      ).toBeVisible();
+      expect(screen.getByRole("group", { name: "Debug adapters not found setting" })).toBeVisible();
+      for (const [name, way] of [
+        ["Language servers not found", "Custom language server"],
+        ["Debug adapters not found", "Custom debug adapter"],
+      ] as const) {
+        const row = screen.getByRole("group", { name: `${name} setting` });
+        expect(within(row).getByLabelText(`More about ${name}`)).toBeVisible();
+        expect(row).toHaveTextContent(/looks in this computer's usual program folders/);
+        expect(row).toHaveTextContent(`by its full path under ${way}`);
+      }
     });
 
     it("keeps the row of one the person added when its program is gone", async () => {
@@ -913,7 +952,7 @@ describe("CheckoutSettingsView", () => {
         ]),
       );
       const row = await screen.findByRole("group", { name: "Lua setting" });
-      expect(within(row).getByText("Not installed")).toBeVisible();
+      expect(within(row).getByText("Not found")).toBeVisible();
       expect(within(row).getByRole("switch", { name: "Lua" })).toBeChecked();
       expect(within(row).getByRole("button", { name: "Remove" })).toBeEnabled();
       expect(screen.queryByRole("button", { name: /Check for language servers/ })).toBeNull();

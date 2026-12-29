@@ -74,7 +74,7 @@ function whereToolIs(entry: {
   readonly available: boolean;
   readonly executablePath?: string | undefined;
 }): string {
-  if (!entry.available) return "Not installed";
+  if (!entry.available) return "Not found";
   return entry.executablePath ?? "Installed";
 }
 
@@ -87,18 +87,28 @@ interface ListedTool {
 }
 
 /**
- * A built-in tool that is not on this computer has nothing to turn on, so it is
- * named in one row with the others that are missing. One the person added keeps
+ * A built-in tool that was not found has nothing to turn on, so it is named in
+ * one row with the others that are missing. One the person added keeps
  * its own row, where it can still be switched off or removed.
  */
 function isMissing(tool: ListedTool): boolean {
   return !tool.available && tool.source === "preset";
 }
 
+/**
+ * The row says "Not found", not "Not installed": the host looks only in the
+ * folders its own process is given, and a tool can stand outside them.
+ */
+function whereToPutOne(customRow: string): string {
+  return `Octant looks in this computer's usual program folders, such as Homebrew's on a Mac or /usr/local/bin on Linux. Install one there and choose Check again. If it is still not found, add it by its full path under ${customRow}. Octant also looks each time you open this page.`;
+}
+
 const NAMES = new Intl.ListFormat("en", { type: "conjunction" });
 
 function MissingToolsRow(props: {
   readonly settingId: string;
+  /** Tells the two sections' rows apart where only their names are heard. */
+  readonly accessibleLabel: string;
   readonly tools: ReadonlyArray<ListedTool>;
   readonly more: string;
   readonly checkLabel: string;
@@ -111,8 +121,9 @@ function MissingToolsRow(props: {
 }) {
   return (
     <SettingRow
+      accessibleLabel={props.accessibleLabel}
       description={`${NAMES.format(props.tools.map((tool) => tool.displayName))}.`}
-      label="Not installed"
+      label="Not found"
       more={props.more}
       scope="host"
       settingId={props.settingId}
@@ -160,19 +171,33 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
     languageServers: useRef<HTMLButtonElement>(null),
     debugAdapters: useRef<HTMLButtonElement>(null),
   };
+  const retryButtons = {
+    languageServers: useRef<HTMLButtonElement>(null),
+    debugAdapters: useRef<HTMLButtonElement>(null),
+  };
   const addButtons = {
     languageServers: useRef<HTMLButtonElement>(null),
     debugAdapters: useRef<HTMLButtonElement>(null),
   };
 
+  /** The section whose pressed button may go when what was found is drawn. */
+  const pressedIn = useRef<ToolList>(undefined);
+  useEffect(() => {
+    const list = pressedIn.current;
+    pressedIn.current = undefined;
+    if (list === undefined) return;
+    (checkButtons[list].current ?? addButtons[list].current)?.focus();
+    // The refs are the same ones on every render; only a new list moves focus.
+  }, [inventory]);
+
   const readInventory = props.readInventory;
   const refresh = useCallback(
-    async (signal?: AbortSignal, beforeShown?: (next: CodeToolchainInventory) => void) => {
+    async (signal?: AbortSignal, beforeShown?: () => void) => {
       if (readInventory === undefined) return;
       try {
         const next = await readInventory(signal);
         if (signal?.aborted) return;
-        beforeShown?.(next);
+        beforeShown?.();
         setInventory(next);
         setLoadFailed(false);
       } catch {
@@ -185,13 +210,11 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
   /** Looks once more for both lists, whichever section it was asked in. */
   async function checkAgain(list: ToolList) {
     setChecking(list);
-    await refresh(undefined, (next) => {
-      // With nothing missing any more the pressed button goes, and focus with it.
-      if (
-        !next[list].some(isMissing) &&
-        checkButtons[list].current?.contains(document.activeElement) === true
-      ) {
-        addButtons[list].current?.focus();
+    await refresh(undefined, () => {
+      // Retry goes with its notice, and Check again once nothing is missing.
+      const buttons = [checkButtons[list].current, retryButtons[list].current];
+      if (buttons.some((button) => button !== null && button === document.activeElement)) {
+        pressedIn.current = list;
       }
     });
     setChecking(undefined);
@@ -394,9 +417,22 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
       <OctantAlert
         layout="row"
         tone="danger"
-        {...(missing(list).length > 0
-          ? {}
-          : { onRetry: () => void checkAgain(list), retryDisabled: checking !== undefined })}
+        // Its own button, not the notice's: it keeps focus while it looks.
+        action={
+          missing(list).length > 0 ? undefined : (
+            <OctantButton
+              disabled={checking !== undefined}
+              focusableWhenDisabled
+              onClick={() => void checkAgain(list)}
+              ref={retryButtons[list]}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Retry
+            </OctantButton>
+          )
+        }
       >
         {words}
       </OctantAlert>
@@ -453,11 +489,12 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
           })}
           {missing("languageServers").length === 0 ? null : (
             <MissingToolsRow
+              accessibleLabel="Language servers not found"
               buttonRef={checkButtons.languageServers}
               checkLabel="Check for language servers again"
               checking={checking === "languageServers"}
               held={checking !== undefined}
-              more="Install one yourself, then choose Check again. Octant also looks each time you open this page."
+              more={whereToPutOne("Custom language server")}
               onCheckAgain={() => void checkAgain("languageServers")}
               settingId="code-toolchains-language-servers-missing"
               tools={missing("languageServers")}
@@ -606,11 +643,12 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
           })}
           {missing("debugAdapters").length === 0 ? null : (
             <MissingToolsRow
+              accessibleLabel="Debug adapters not found"
               buttonRef={checkButtons.debugAdapters}
               checkLabel="Check for debug adapters again"
               checking={checking === "debugAdapters"}
               held={checking !== undefined}
-              more="Octant installs none of them. Install one yourself, then choose Check again. Octant also looks each time you open this page."
+              more={`Octant installs none of them. ${whereToPutOne("Custom debug adapter")}`}
               onCheckAgain={() => void checkAgain("debugAdapters")}
               settingId="code-toolchains-debug-adapters-missing"
               tools={missing("debugAdapters")}
