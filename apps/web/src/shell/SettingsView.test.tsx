@@ -3526,6 +3526,8 @@ describe("SettingsView", () => {
     navigateTo("Diagnostics");
     const row = screen.getByRole("group", { name: "Troubleshoot Octant setting" });
     expect(row).toHaveAccessibleDescription(expect.stringContaining("nothing is sent"));
+    // A thread's own terminal has another octant, which cannot do this.
+    expect(row).toHaveTextContent(/in a terminal outside Octant/);
     const copy = within(row).getByRole("button", { name: "Copy octant diagnostics triage" });
     await user.click(copy);
     expect(await navigator.clipboard.readText()).toBe("octant diagnostics triage");

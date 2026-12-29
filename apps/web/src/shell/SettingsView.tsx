@@ -3934,7 +3934,7 @@ function DiagnosticsReportsSection({
         ) : (
           <SettingRow
             description="Run this in a terminal for a brief you can edit; nothing is sent."
-            more="It is for you to share yourself. Run it on the computer that runs Octant. Add --report for a bug report. With Octant Nightly on a Mac, type octant-nightly instead of octant. In the desktop app, this row opens the same brief in a window."
+            more="It is for you to share yourself. Run it on the computer that runs Octant, in a terminal outside Octant. Add --report for a bug report. With Octant Nightly on a Mac, type octant-nightly instead of octant. In the desktop app, this row opens the same brief in a window."
             focused={focusedSetting === settingId("troubleshoot-octant")}
             label="Troubleshoot Octant"
             scope="host"

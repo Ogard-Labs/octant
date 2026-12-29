@@ -2399,7 +2399,8 @@ A missing observation is unavailable. An unstamped version has unverified
 source. See [build identification and terminal recovery](host-lifecycle.md#troubleshooting-without-the-desktop).
 A browser window cannot open that draft, so there the Reports row gives the terminal
 command that prints the same brief, with **Copy**, as the GitLab page gives its
-sign-in command (2026-12-29).
+sign-in command, and its details say to run it in a terminal outside Octant
+(2026-12-29).
 
 **Review brief** opens the editable text, including a request to distinguish
 observations from likely causes, cite evidence, identify gaps and suggest a
