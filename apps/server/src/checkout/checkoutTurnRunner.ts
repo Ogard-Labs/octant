@@ -1440,9 +1440,12 @@ function normalizeProviderEvent(
         ...(event.sessionAnswer === undefined ? {} : { sessionAnswer: event.sessionAnswer }),
         // A description that already names the tool is not prefixed with it
         // again; "Edit: Claude requests permission to use Edit." said the same
-        // word twice on every prompt.
+        // word twice on every prompt. An ask to change the level is a sentence
+        // of its own, under a card that names it.
         text: text(
-          namesAction(description, event.action) ? description : `${event.action}: ${description}`,
+          event.levelChange !== undefined || namesAction(description, event.action)
+            ? description
+            : `${event.action}: ${description}`,
         ),
         executionPolicy: input.thread.executionPolicy,
         permissionPersistence: input.thread.permissionPersistence,

@@ -113,6 +113,7 @@ import {
   mapClaudeToolRequest,
   redactClaudeSecrets,
   claudeToolUseStepId,
+  claudeHandedOverPlan,
   type ClaudeEventContext,
   type ClaudePendingApproval,
   type ClaudePendingQuestion,
@@ -379,6 +380,14 @@ export const CLAUDE_LEVEL_CHANGE_REFUSAL =
 /** Why a wake-up tool is refused in a session the host keeps no schedule for. */
 export const CLAUDE_WAKEUP_UNAVAILABLE =
   "This session cannot schedule a later wake-up; finish the work in this turn.";
+/**
+ * What Claude hears when it leaves Plan without having written its plan. Claude
+ * Code 2.1.358 tells the model to write the plan to a file in the account
+ * folder and refuses one in the call; Plan writes no file, so the plan is what
+ * Claude writes to the person just before the call.
+ */
+export const CLAUDE_PLAN_MISSING_MESSAGE =
+  "The person has not seen the plan yet. This thread keeps no plan file and nothing can write one, so skip that step: write the whole plan as your reply, as Markdown, and then call ExitPlanMode again with no input.";
 export const CLAUDE_PLAN_CAPTURED_MESSAGE =
   "The plan was captured and shown to the person; wait for the person. Plan stays read-only until they move the thread out of Plan.";
 const CLAUDE_INCOMPATIBLE_FALLBACK = "Claude runtime policy is incompatible with Octant.";
@@ -1923,6 +1932,8 @@ interface SessionState {
   readonly worktrees: Set<string>;
   /** A Stop was asked for, so a runtime that exits now was stopped and did not fail. */
   interruptAsked?: boolean;
+  /** The turn already asked once to hand its plan over with the plan's text. */
+  planAskedFor?: ClaudeEventContext;
   /** Whether the runtime may stand in a folder, by the rule every tool call passes. */
   readonly mayWorkIn: (folder: string) => boolean;
   /** The tool uses the gate has seen, oldest first; settled ones are forgotten past a bound. */
@@ -2429,6 +2440,23 @@ function freeAuthoritySlot(state: SessionState): void {
  * Waits until a slot may have freed, the call is cancelled, or `wakeAfterMs`
  * passes (when a held grant expires and so frees a slot by itself).
  */
+/**
+ * The plan a hand-over carries. The hook can run a moment before the reply's
+ * last words are read off the same stream, so it waits briefly for the call's
+ * own transcript block, which follows them.
+ */
+async function claudePlanWritten(
+  context: ClaudeEventContext,
+  request: { readonly toolUseId: string; readonly signal: AbortSignal },
+  toolInput: Readonly<Record<string, unknown>>,
+): Promise<string | undefined> {
+  for (let waited = 0; waited < 500; waited += 25) {
+    if (context.toolStates.has(request.toolUseId) || request.signal.aborted) break;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return claudeHandedOverPlan(context, toolInput);
+}
+
 function waitForAuthoritySlot(
   state: SessionState,
   signal: AbortSignal,
@@ -5380,6 +5408,17 @@ function makeConnection(
               activeState.planMcpServers,
             );
             if (refusal !== undefined) return deny(refusal);
+          }
+          // Without its text there is no plan to put to the person. Asked for
+          // it once a turn, so a runtime that never gives it still ends.
+          if (
+            request.toolName === CLAUDE_PLAN_EXIT_TOOL &&
+            executionPolicy === "plan" &&
+            activeState.planAskedFor !== activeState.context &&
+            (await claudePlanWritten(activeState.context, request, requestInput)) === undefined
+          ) {
+            activeState.planAskedFor = activeState.context;
+            return deny(CLAUDE_PLAN_MISSING_MESSAGE);
           }
           // The plan already reached the thread as the reply's text from the
           // call's transcript block. Granting the call would let Claude Code

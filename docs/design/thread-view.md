@@ -3008,12 +3008,13 @@ When a Work or Code thread's agent asks to plan first, the pending request
 is a Permission card in the stack above the composer, named **Plan first**:
 the agent's sentence, then "If you switch, the agent stops here. From your next
 message it plans and changes nothing.", with **Keep working** first and **Switch to Plan** last. When it
-asks to leave Plan, the card is named **Approve the plan**: the plan in the
-card's quiet monospace well under the sentence, keyboard-focusable and
-scrolling inside the card past 18rem so the answers stay in reach, then "If you
-approve, the agent stops here. It can start on the plan from your next message,
-at" the level it returns to, with **Keep
-planning** first and **Approve plan ·** that level last. The rules are in
+asks to leave Plan, the card is named **Approve the plan** and asks "Start on
+this plan?": the plan in the card's quiet monospace well under the sentence,
+keyboard-focusable and scrolling inside the card past 18rem so the answers stay
+in reach, then "If you approve, the agent stops here. It can start on the plan
+from your next message, at" the level it returns to, with **Keep planning**
+first and **Approve plan ·** that level last. The Inbox and other lists show
+the same question, never the runtime's tool name. The rules are in
 [Provider runtimes](runtime-claude.md#plan-mode-as-level-changes).
 
 The phone shows the agent's sentence without the internal level-change

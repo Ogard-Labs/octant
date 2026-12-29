@@ -51,6 +51,7 @@ import {
   CLAUDE_MEMORY_WRITE_REFUSAL,
   claudeMemoryWriteRefusal,
   CLAUDE_PLAN_CAPTURED_MESSAGE,
+  CLAUDE_PLAN_MISSING_MESSAGE,
   CLAUDE_PLAN_MCP_SERVER_REFUSAL,
   CLAUDE_IN_PLACE_PLAN_REFUSAL,
   claudeExecutionOptions,
@@ -8098,7 +8099,11 @@ describe("Claude's own plan mode as level changes", () => {
       expect(open.tools).not.toContain(writer);
     }
     const request = seen.find((event) => event.kind === "approval-request");
-    expect(request).toMatchObject({ levelChange: { kind: "exit-plan", plan } });
+    expect(request).toMatchObject({
+      action: "Approve the plan",
+      description: "Start on this plan?",
+      levelChange: { kind: "exit-plan", plan },
+    });
     await Effect.runPromise(
       acquired.connection.answerApproval({
         sessionId,
@@ -8112,6 +8117,34 @@ describe("Claude's own plan mode as level changes", () => {
     });
     await Effect.runPromise(Scope.close(scope, Exit.void));
     await acquired.close();
+  });
+
+  it("asks Claude once a turn for a plan it handed over without its text, so the person never approves a plan they cannot read", async () => {
+    const { acquired, open, decision, seen, scope } = await askedLevelChange(
+      "plan",
+      "ExitPlanMode",
+      { plan: "1. Fix the race." },
+    );
+    const signal = new AbortController().signal;
+    const leave = (toolUseId: string, input: Readonly<Record<string, unknown>>) =>
+      open.preToolUse({
+        sessionId: "sdk-session-1",
+        projectRoot,
+        toolName: "ExitPlanMode",
+        input,
+        toolUseId,
+        signal,
+      });
+    await expect(leave("no-plan-1", {})).resolves.toEqual({
+      behavior: "deny",
+      message: CLAUDE_PLAN_MISSING_MESSAGE,
+    });
+    expect(seen.filter((event) => event.kind === "approval-request")).toHaveLength(1);
+    // A runtime that still gives none reaches the person rather than looping.
+    await expect(leave("no-plan-2", {})).resolves.toEqual({ behavior: "ask" });
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+    await acquired.close();
+    await decision.catch(() => undefined);
   });
 
   async function enteredPlanInPlace(failSwitch = false) {

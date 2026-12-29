@@ -10646,6 +10646,10 @@ function evidenceReferences(event: CodeOperationEvent): readonly CodeEvidenceRef
     case "terminal-output":
     case "diff":
       return [event.content];
+    // The plan an agent asks to carry out: the card shows it before the
+    // person approves it.
+    case "approval-requested":
+      return event.levelChange?.plan === undefined ? [] : [event.levelChange.plan];
     case "context-handoff-attached":
       return event.reason === "fork-native-session" ||
         event.reason === "rewind-native-session" ||

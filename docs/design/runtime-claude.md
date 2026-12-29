@@ -180,7 +180,11 @@ normalized JSON input, no other tool call in between; pure policy in
     an `Edit`, `Write`, or `NotebookEdit` start the checkout-relative path; a
     start streamed before its input names it instead on one `tool-progress`
     once the whole input arrives
-    ([Octant Shield](shield.md#octant-shield-1)). They are loop-checked except
+    ([Octant Shield](shield.md#octant-shield-1)). A read or a search says what
+    it looks at (a checkout-relative path, a pattern, a query or a page,
+    redacted to one line) in the text of its progress and its result, never as
+    an `argument`, which Shield reads as a command; a path outside the
+    Project's folders is not named. They are loop-checked except
     `Edit`, `Write`, and `NotebookEdit` (whose `tool-call-content` intentionally
     omits file contents and keeps only the path, marked `partial: true`, so
     each call resets the consecutive streak instead of falsely matching on path
@@ -552,7 +556,17 @@ they did.
 ## Native plan capture
 
 A Plan session runs in Claude Code's own `plan` permission mode, which ends a
-plan by calling `ExitPlanMode` with the plan's text. Plan holds that tool and
+plan by calling `ExitPlanMode`. Claude Code 2.1.358 tells the model to write
+the plan to a file in the account's `plans/` folder first, and refuses a plan
+in the call itself. Plan writes nothing, that file included: no tool that
+writes is offered, and the launch may still write only its own session in the
+account folder. The plan is therefore the call's text where a version sends
+it, and otherwise what Claude wrote to the person since its last tool step.
+Nothing, or a reply of one line, names no steps: that call is refused, once a
+turn, with a message asking Claude to write the whole plan as its reply and
+call again. A second one goes to the person with a card that says no plan was
+written down.
+Plan holds that tool and
 nothing that changes mode: `EnterPlanMode` stays withheld, and so does
 `ExitPlanMode` outside Plan (maintainer decision, 2026-11-14). When the call's
 transcript block arrives, its `plan` becomes the reply's own paragraph under a

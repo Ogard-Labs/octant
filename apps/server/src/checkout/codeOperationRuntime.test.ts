@@ -11771,13 +11771,26 @@ describe("CodeOperationRuntime", () => {
         ),
       );
       let approvalId: CodeApprovalId | undefined;
+      let plan: CodeEvidenceReference | undefined;
       await vi.waitFor(async () => {
         const asked = (await operationEvents(fixture.runtime, planning)).find(
           (event) => event.kind === "approval-requested",
         );
         expect(asked?.kind).toBe("approval-requested");
-        if (asked?.kind === "approval-requested") approvalId = asked.approvalId;
+        if (asked?.kind === "approval-requested") {
+          approvalId = asked.approvalId;
+          plan = asked.levelChange?.plan;
+          expect(asked.summary).toBe("Claude asks to leave Plan.");
+        }
       });
+      // The card reads the plan by its reference before the person approves it.
+      const read = await fixture.runtime.readEvidence(
+        windowId,
+        threadId,
+        planning,
+        plan!.contentId,
+      );
+      expect(new TextDecoder().decode(read.bytes)).toBe("1. Fix it.");
       expect(await fixture.runtime.pendingRequests?.(windowId)).toMatchObject([
         { kind: "approval", approves: "level-change" },
       ]);

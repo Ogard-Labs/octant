@@ -151,10 +151,11 @@ const STEP_REDACTIONS: ReadonlyArray<{ pattern: RegExp; replacement: string }> =
 
 /**
  * An absolute path not glued to a longer word or URL. The first character
- * before it must be a boundary, so `a/b`, `s/x/y/`, and `https://host/path`
- * are left alone while `cat /etc/hosts` and `--out=/tmp/x` are caught.
+ * before it must be a boundary, so `a/b`, a glob's stars, `s/x/y/`, and
+ * `https://host/path` are left alone while `cat /etc/hosts` and
+ * `--out=/tmp/x` are caught.
  */
-const ABSOLUTE_POSIX_PATH = /(?<![A-Za-z0-9_.~:%/…-])\/[^\s'"`;|&<>()]*/g;
+const ABSOLUTE_POSIX_PATH = /(?<![A-Za-z0-9_.~:%/…*-])\/[^\s'"`;|&<>()]*/g;
 const ABSOLUTE_WINDOWS_PATH = /(?<![A-Za-z0-9_])[A-Za-z]:\\[^\s'"`;|&<>()]*/g;
 
 /**
