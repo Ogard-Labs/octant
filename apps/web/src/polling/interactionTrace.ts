@@ -173,20 +173,21 @@ export function traceThreadSwitchReady(
     const panes = Array.from(
       document.querySelectorAll<HTMLElement>('.workspace-pane[data-active="true"]'),
     );
+    const hiddenSelector = "[hidden], [inert], [aria-hidden='true']";
     const pane = panes.find(
       (candidate) =>
         candidate.getAttribute("data-pane-thread-id") === requestedThreadId &&
-        candidate.closest("[inert], [aria-hidden='true']") === null,
+        candidate.closest(hiddenSelector) === null,
     );
     if (pane === undefined || pane.querySelector('[aria-busy="true"]') !== null) return false;
     const transcript = pane.querySelector("[data-transcript-row]");
-    if (transcript === null || transcript.closest("[inert], [aria-hidden='true']") !== null) {
+    if (transcript === null || transcript.closest(hiddenSelector) !== null) {
       return false;
     }
     const composer = pane.querySelector<HTMLElement>(
       ".composer-input:not([disabled]):not([readonly])",
     );
-    if (composer === null || composer.closest("[inert], [aria-hidden='true']") !== null) {
+    if (composer === null || composer.closest(hiddenSelector) !== null) {
       return false;
     }
     return true;

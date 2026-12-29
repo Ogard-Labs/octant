@@ -87,7 +87,7 @@ describe("thread switch readiness tracing", () => {
     flush();
     expect(readInteractionMarks().some((mark) => mark.name === "thread-switch-ready")).toBe(false);
 
-    // Thread B renders transcript rows while pane is still busy or covered (aria-hidden).
+    // Thread B renders transcript rows while pane is still covered by aria-hidden.
     rerender(
       <section
         aria-hidden="true"
@@ -99,6 +99,34 @@ describe("thread switch readiness tracing", () => {
           <div data-transcript-row="">Covered reply for Thread B</div>
         </div>
         <textarea aria-label="Message" className="composer-input" />
+      </section>,
+    );
+    flush();
+    expect(readInteractionMarks().some((mark) => mark.name === "thread-switch-ready")).toBe(false);
+
+    // Thread B sits inside a [hidden] ancestor (e.g. Settings covering the workspace).
+    rerender(
+      <div hidden>
+        <section className="workspace-pane" data-active="true" data-pane-thread-id={threadB}>
+          <div data-transcript-window="">
+            <div data-transcript-row="">Hidden workspace reply for Thread B</div>
+          </div>
+          <textarea aria-label="Message" className="composer-input" />
+        </section>
+      </div>,
+    );
+    flush();
+    expect(readInteractionMarks().some((mark) => mark.name === "thread-switch-ready")).toBe(false);
+
+    // Pane itself is visible, but the transcript/composer panel is [hidden] under a local view.
+    rerender(
+      <section className="workspace-pane" data-active="true" data-pane-thread-id={threadB}>
+        <div hidden>
+          <div data-transcript-window="">
+            <div data-transcript-row="">Hidden transcript panel for Thread B</div>
+          </div>
+          <textarea aria-label="Message" className="composer-input" />
+        </div>
       </section>,
     );
     flush();
