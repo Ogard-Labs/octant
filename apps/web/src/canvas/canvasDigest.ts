@@ -64,7 +64,12 @@ export function canvasDigest(definition: CanvasDefinition): CanvasDigest {
   const chart = blocks.find(
     (block): block is Extract<Block, { kind: "chart" }> => block.kind === "chart",
   );
-  if (chart !== undefined) {
+  // One chart in a written page is not what the page is.
+  const charts = blocks.filter((block) => block.kind === "chart").length;
+  const content = blocks.filter(
+    (block) => block.kind !== "heading" && block.kind !== "divider",
+  ).length;
+  if (chart !== undefined && charts * 2 >= content) {
     const series = chart.series;
     // A sankey plots flows rather than series, so it counts those.
     const flows = chart.links?.length ?? 0;

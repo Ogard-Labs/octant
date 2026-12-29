@@ -42,7 +42,7 @@ export const KIND_LABEL: Record<ArtifactLibraryEntry["kind"], string> = {
   code: "Code",
   image: "Image",
   video: "Video",
-  mixed: "Mixed",
+  mixed: "Page",
 };
 
 /**
