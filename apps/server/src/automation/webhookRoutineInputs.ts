@@ -13,7 +13,12 @@ import {
   AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
   AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
 } from "@octant/contracts";
-import { readWebhookRoutineRules } from "@octant/domain";
+import {
+  readWebhookCondition,
+  readWebhookRoutineRules,
+  splitWebhookCondition,
+} from "@octant/domain";
+import { WEBHOOK_COMPARISON_LABELS } from "@octant/domain/webhook-condition-form";
 
 const FILTER_VALUE_MAX = 256;
 
@@ -184,6 +189,23 @@ export function webhookRoutineSaveRefusal(
       : `"${value}" cannot be read. ${GRAMMAR}`;
 }
 
+/**
+ * A condition in the words the automation form has for it. The values stand in
+ * quotes: `is` with the value "not closed" would otherwise read as **is not**.
+ */
+function conditionInWords(text: string): string {
+  const parts = splitWebhookCondition(text);
+  const test = readWebhookCondition(text)?.test;
+  if (parts === undefined || test === undefined) return text;
+  const values =
+    test.kind === "exists" ? [] : test.kind === "starts-with" ? [test.text] : test.values;
+  return [
+    parts.field,
+    WEBHOOK_COMPARISON_LABELS[test.kind],
+    ...(values.length === 0 ? [] : [values.map((value) => `"${value}"`).join(", ")]),
+  ].join(" ");
+}
+
 /** The lines a person's card shows for these keys, so it shows exactly what will run. */
 export function webhookRoutineKeysSummary(
   filters: Readonly<Record<string, string>>,
@@ -191,7 +213,7 @@ export function webhookRoutineKeysSummary(
   const lines: string[] = [];
   for (const [key, value] of Object.entries(filters)) {
     if (key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX))
-      lines.push(`Only when: ${value}`);
+      lines.push(`Only when: ${conditionInWords(value)}`);
   }
   const labels: ReadonlyArray<readonly [string, string]> = [
     [AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER, "Fold deliveries within (seconds)"],

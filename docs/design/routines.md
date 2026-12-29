@@ -322,11 +322,12 @@ host that could miss the handoff evidence.
   **starts with** or **is present** for the four tests, and a value
   (2026-12-29). The row is another way to write the same text. Opening the
   form rewrites nothing, only a row the person changed is written again, and
-  removing one renumbers none of the others. A stored condition this version
-  cannot show in parts stands whole, as it was written. The field suggests
-  common names and those the automation's last three deliveries held. Save
-  stops at an unfinished row, which says what it lacks; a row with nothing in
-  it is left out.
+  removing one renumbers none of the others. The card that asks about an
+  agent's webhook routine uses the same words, with each value in quotes. A
+  stored condition this version cannot show in parts stands whole, as it was
+  written. The field suggests common names and those the automation's last
+  three deliveries held. Save stops at an unfinished row, which says what it
+  lacks; a row with nothing in it is left out.
   A delivery that does not match is covered by the read and left out of its
   events. `fold-seconds` (1 to 604,800, seven days) and an optional `fold-by` expression
   make a burst one run (`fold-by` alone folds over 120 seconds): a group is
