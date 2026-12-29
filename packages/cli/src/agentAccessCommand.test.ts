@@ -268,6 +268,90 @@ describe("the agent bridge", () => {
     expect(answers.find((answer) => answer.id === 2)?.error?.code).toBe(-32001);
   });
 
+  it("forwards a mid-stream SSE JSON-RPC -32001 revocation error for the exact request id without hanging", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-agent-bridge-revoke-sse-"));
+    directories.push(directory);
+    const out = join(directory, "agent.json");
+    await runAgentAccessJoin({
+      command: { action: "join", code: connectionCode, out, label: "laptop" },
+      fetch: async () => ({ status: 202, contentType: "application/json", body: "{}" }),
+      stdout: sink(),
+      stderr: sink(),
+    });
+    const connection = decodeAgentConnectionFile(JSON.parse(readFileSync(out, "utf8")));
+    const stdout = sink();
+    const server = createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+          id: string | number;
+        };
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        response.write(": keepalive\n\n");
+        setTimeout(() => {
+          response.end(
+            `event: message\ndata: ${JSON.stringify({
+              jsonrpc: "2.0",
+              id: parsed.id,
+              error: { code: -32001, message: "unauthorized" },
+            })}\n\n`,
+          );
+        }, 10);
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address();
+      if (address === null || typeof address === "string") throw new Error("no port");
+      await expect(
+        runAgentMcpBridge({
+          connection,
+          input: Readable.from([
+            `${JSON.stringify({
+              jsonrpc: "2.0",
+              id: "ord-list-projects-7",
+              method: "tools/call",
+              params: { name: "list_projects", arguments: {} },
+            })}\n`,
+            `${JSON.stringify({
+              jsonrpc: "2.0",
+              id: 88,
+              method: "tools/call",
+              params: {
+                name: "start_work",
+                arguments: { prompt: "Wait", idempotencyKey: "wait-stream-revoke-1", wait: true },
+              },
+            })}\n`,
+          ]),
+          stdout,
+          stderr: sink(),
+          fetch: agentLoopbackFetch(`http://127.0.0.1:${String(address.port)}`),
+        }),
+      ).resolves.toBe(0);
+      const answers = stdout
+        .text()
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(answers).toContainEqual({
+        jsonrpc: "2.0",
+        id: "ord-list-projects-7",
+        error: { code: -32001, message: "unauthorized" },
+      });
+      expect(answers).toContainEqual({
+        jsonrpc: "2.0",
+        id: 88,
+        error: { code: -32001, message: "unauthorized" },
+      });
+    } finally {
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      });
+    }
+  });
+
   it("closes a live HTTP event stream when its stdio request is cancelled", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-agent-bridge-"));
     directories.push(directory);

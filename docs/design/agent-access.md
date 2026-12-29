@@ -110,7 +110,9 @@ listener, pairing, or other grants; agent-to-agent work between hosts (that is
    listener origin, reading only where that server listens and never the
    bridge secret. Loopback grants it nothing the grant does not. The existing
    `octant agent mcp` with no connection file stays the local CLI path under
-   the bridge secret, which never answers an approval or starts at Full access.
+   the bridge secret, which never answers an approval or explicitly requests
+   Full access (while still inheriting a Project's remembered Full access
+   default when `access` is omitted).
 4. **Sign in with OAuth (maintainer decision, 2026-12-14).** Any MCP client
    that speaks OAuth 2.1 signs in the standard way: it finds the sign-in from
    the endpoint's 401, registers itself, and opens Octant's sign-in page. The
@@ -531,7 +533,7 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
   standard JSON-RPC result on earlier revisions). On failure (`isError: true`),
   `content[0].text` carries the human-readable refusal and `structuredContent`
   carries `{ error: { category, message, threadId? } }` using a closed set of
-  stable categories (`invalid-argument`, `forbidden`, `not-found`,
+  stable categories (`invalid-argument`, `forbidden`, `not-found`, `conflict`,
   `rate-limited`, `unconfirmed`, `unavailable`, `failed`).
 - **Applicable inputs only.** Under an agent grant, `tools/list` omits
   unsupported options from tool schemas: `start_work` omits `addProject` from
@@ -564,6 +566,92 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
   prompt text, or approval authority. If any applicable mode summary or
   continuation page fails to load, `list_threads` fails with a categorized error
   rather than returning a partial page with a skipping cursor.
+
+### Durable caller retry keys
+
+`start_work` and `send_message` accept an optional `idempotencyKey` (8–128
+printable ASCII characters, no whitespace or control characters) so lost
+replies, concurrent retries, or host restarts never create a duplicate thread,
+dispatch a second turn, or double-charge turn budgets. Callers that omit
+`idempotencyKey` keep existing behavior with no stored receipt state.
+
+- **Caller isolation.** Keys are scoped by `(callerId, toolName, keyDigest)`.
+  Granted callers (bridge, direct bearer, OAuth sign-in, and loopback signed
+  bridge) use `grant:<grantId>`; local `octant agent mcp` over the loopback
+  bridge-secret path uses `local-cli` via the loopback desktop route
+  `POST /api/desktop/agent-access/mutation-receipts`. Callers never see or
+  collide with each other's keys.
+- **Mandatory correlation IDs.** Chat thread creation accepts a caller-supplied
+  UUID `threadId` (matching Work and Code) and refuses duplicate or malformed
+  IDs. Every `start_work` claim pre-generates and durably records mandatory
+  `threadId` (`plannedThreadId`) and `plannedTurnId` (`submissionId`, `turnId`,
+  or `operationId`); every `send_message` claim records the target `threadId`
+  and `plannedTurnId`.
+- **Canonical request matching and `conflict`.** Before hashing `payloadDigest`,
+  the host resolves `folder`/`project` to `(resolvedProjectId, resolvedMode)`
+  and `model` to `(resolvedProviderInstanceId, resolvedModelId)`, excluding
+  transient observation options (`wait`, `timeoutSeconds`). Local-only
+  `start_work` with `addProject: true` hashes the resolved canonical folder root
+  digest (`canonicalFolderRootDigest = sha256(realpath)`) and `resolvedMode`
+  before Project creation and persists `canonicalFolderRootDigest` plus
+  `plannedProjectId`/`createdProjectId` on the receipt (never raw paths), so
+  retrying the same `addProject: true` call after Project creation matches
+  canonically and crash recovery reuses the created Project. Reusing an active
+  or retained key with a different `payloadDigest` fails immediately with
+  `errorCategory: "conflict"` without touching the original thread, turn, or
+  turn budget.
+- **Atomic claim, turn-budget accounting, and coalescing.** Pre-flight
+  authority and canonical resolution run before any claim or budget spend.
+  Inside one journal + SQLite transaction, the host checks `runningTurns`
+  (active threads plus in-flight `pending` claims and unkeyed turn starts) and
+  `turnsPerDay` (non-refunded charged turns in the rolling 24-hour window,
+  shared with unkeyed turns) and appends `agent-access.mutation-claimed@1`. Concurrent retries with the same key and
+  payload coalesce onto the in-flight execution instead of starting a second
+  turn or charging budget twice. Deterministic pre-dispatch or pre-provider
+  refusals settle as `rejected` with `budgetRefunded: true` (releasing both
+  concurrency and daily budget); durable thread-journal acceptance settles as
+  `accepted` with `turnId: plannedTurnId`; ambiguous transport, timeout, or
+  provider failures settle as `unconfirmed` (`dispatch-unconfirmed`), keeping
+  the daily budget charged and returning safe `read_thread` guidance without
+  auto-resending. Per-HTTP `requestsPerMinute` limits still apply to every
+  request.
+- **Authority recheck on every replay.** Before returning any stored or
+  recovered receipt (`accepted`, `pending`, `rejected`, or `unconfirmed`), the
+  host rechecks the caller's current grant standing (active grant, ticked tool,
+  mode, Project, thread scope, Done/archive). Revoked grants receive
+  `401 unauthorized`; narrowed grants receive `forbidden` without revealing a
+  previously created `threadId`.
+- **Deterministic crash recovery.** On startup and lazily when hitting an
+  orphaned `pending` receipt whose owning execution is gone, the host inspects
+  the authoritative thread journal for `(threadId, plannedTurnId)` without ever
+  starting a provider turn or re-executing a command:
+  - `pending` `start_work`, neither `threadId` nor `plannedTurnId` in journal →
+    settle `rejected` (`unavailable` / `interrupted-before-create`,
+    `budgetRefunded: true`).
+  - `pending` `start_work`, `threadId` exists and `plannedTurnId` absent →
+    settle `unconfirmed` (`dispatch-unconfirmed`, budget kept charged) with
+    `threadId` and safe `read_thread` guidance.
+  - `pending` (`start_work` or `send_message`), `plannedTurnId` exists →
+    settle `accepted` (`turnId: plannedTurnId`, ensuring grant attribution) and
+    return live `read_thread` state.
+  - `pending` `send_message`, `plannedTurnId` absent → settle `unconfirmed`
+    (`dispatch-unconfirmed`, budget kept charged) with `threadId` and safe
+    `read_thread` guidance.
+  - Already settled `accepted`, `rejected`, or `unconfirmed` → recheck
+    authority and return live `read_thread` state, deterministic closed-enum
+    refusal text, or `unconfirmed` guidance without re-sending or spending
+    budget.
+- **Non-evicting retention and capacity.** Active replay lasts 24 hours
+  (`expiresAt = claimedAt + 24h`) followed by a 7-day tombstone grace window,
+  capped at 512 stored records per caller. Retrying a settled terminal
+  (`accepted`/`rejected`) key during the grace window fails with
+  `invalid-argument` (`idempotency-key-expired`). `pending` and `unconfirmed`
+  receipts are never silently pruned on TTL expiry or capacity pressure:
+  expired `pending` records run deterministic recovery first, and `unconfirmed`
+  records remain retained rather than re-executing as fresh. When at capacity,
+  only settled terminal (`accepted`/`rejected`) rows past the 7-day grace window
+  are pruned oldest-first; if none are prunable, new claims fail closed with
+  `rate-limited` (`idempotency-capacity-exhausted`).
 
 ### Local read-only client flow
 
@@ -691,6 +779,16 @@ values and page secrets are never journaled, and a denied or expired sign-in
 is not journaled at all. The product events an agent's
 requests cause are journaled under the paired-device principal whose device
 id is the grant's scope id.
+
+Durable caller retry keys use a separate aggregate `agent-mutation-receipt`
+(one stream per caller, excluded from cross-host store import) with two compact
+events: `agent-access.mutation-claimed@1` and
+`agent-access.mutation-settled@1`, projected idempotently into the rebuildable
+SQLite table `agent_mutation_receipts`. Neither event stores raw prompt text,
+credentials, raw provider or upstream error strings, raw file paths, or tool
+outputs; refusals store only closed-enum `{ errorCategory, refusalCode }` pairs
+rendered from static templates, and journal replay never starts a provider turn
+or re-executes a command.
 
 ## 5. Threat model
 

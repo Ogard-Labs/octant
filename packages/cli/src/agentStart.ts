@@ -33,6 +33,7 @@ import {
   openAgentThreadById,
   pickAgentModel,
   type AgentThreadPort,
+  type AgentThreadSnapshot,
   type AgentTurnOutcome,
 } from "./agentThread";
 import type { OpenedLocalControlSession } from "./localControl";
@@ -69,14 +70,37 @@ export type AgentTurnStart =
 /** How long a start waits for the host to list the turn it accepted. */
 const TURN_LISTED_TIMEOUT_MS = 30_000;
 
+function findTurnByPlannedId(
+  snapshot: AgentThreadSnapshot,
+  mode: ThreadRoute,
+  plannedTurnId: string,
+): AgentThreadSnapshot["turns"][number] | undefined {
+  for (let index = snapshot.turns.length - 1; index >= 0; index -= 1) {
+    const turn = snapshot.turns[index];
+    if (turn === undefined) continue;
+    if (mode === THREAD_ROUTE.text) {
+      if (turn.submissionId === plannedTurnId) return turn;
+    } else if (turn.id === plannedTurnId) {
+      return turn;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Sends the prompt and resolves as soon as the host lists the new turn,
- * without waiting for the reply.
+ * without waiting for the reply. When `plannedTurnId` is given, only that
+ * exact correlation ID (`operationId` for Code, `turnId` for Work,
+ * `submissionId` for Chat) confirms acceptance.
  */
 export async function startAgentTurn(
   port: AgentThreadPort,
   prompt: string,
-  options: { readonly pollIntervalMs?: number } = {},
+  options: {
+    readonly pollIntervalMs?: number;
+    readonly plannedTurnId?: string;
+    readonly timeoutMs?: number;
+  } = {},
 ): Promise<AgentTurnStart> {
   const baseline = await port.read();
   if (baseline === undefined) {
@@ -90,8 +114,12 @@ export async function startAgentTurn(
   // Held in an object so each check reads the send's answer as of now; it
   // lands while the reads below are awaited.
   const send: { answer?: AgentTurnSend } = {};
+  const sendExtras = {
+    ...(port.mode === THREAD_ROUTE.folder ? { waitForDispatch: true as const } : {}),
+    ...(options.plannedTurnId === undefined ? {} : { plannedTurnId: options.plannedTurnId }),
+  };
   const sending = port
-    .send(prompt, port.mode === THREAD_ROUTE.folder ? { waitForDispatch: true } : undefined)
+    .send(prompt, Object.keys(sendExtras).length === 0 ? undefined : sendExtras)
     .catch((): HostRefusal => ({
       kind: "refused",
       category: "unconfirmed",
@@ -102,11 +130,11 @@ export async function startAgentTurn(
       return answer;
     });
   const interval = options.pollIntervalMs ?? 500;
-  const deadline = Date.now() + TURN_LISTED_TIMEOUT_MS;
+  const deadline = Date.now() + (options.timeoutMs ?? TURN_LISTED_TIMEOUT_MS);
   for (;;) {
-    let turn;
+    let snapshot: AgentThreadSnapshot | undefined;
     try {
-      turn = (await port.read())?.turns.at(-1);
+      snapshot = await port.read();
     } catch {
       return send.answer?.kind === "refused"
         ? send.answer
@@ -116,18 +144,40 @@ export async function startAgentTurn(
             settled: sending,
           };
     }
-    if (send.answer?.kind === "refused") return send.answer;
-    if (turn !== undefined && turn.id !== before) {
-      return { kind: "started", turnId: turn.id, settled: sending };
-    }
-    if (Date.now() >= deadline) {
-      return send.answer?.kind === "sent"
-        ? { kind: "started", settled: sending }
-        : {
-            kind: "unconfirmed",
-            message: "The host did not show the new turn in time.",
-            settled: sending,
-          };
+    if (options.plannedTurnId !== undefined) {
+      const matched =
+        snapshot === undefined
+          ? undefined
+          : findTurnByPlannedId(snapshot, port.mode, options.plannedTurnId);
+      if (matched !== undefined) {
+        return { kind: "started", turnId: matched.id, settled: sending };
+      }
+      if (send.answer?.kind === "refused") return send.answer;
+      if (Date.now() >= deadline) {
+        return send.answer?.kind === "sent" &&
+          send.answer.confirmedCorrelationId === options.plannedTurnId
+          ? { kind: "started", turnId: options.plannedTurnId, settled: sending }
+          : {
+              kind: "unconfirmed",
+              message: "The host did not confirm the planned turn in time.",
+              settled: sending,
+            };
+      }
+    } else {
+      if (send.answer?.kind === "refused") return send.answer;
+      const turn = snapshot?.turns.at(-1);
+      if (turn !== undefined && turn.id !== before) {
+        return { kind: "started", turnId: turn.id, settled: sending };
+      }
+      if (Date.now() >= deadline) {
+        return send.answer?.kind === "sent"
+          ? { kind: "started", settled: sending }
+          : {
+              kind: "unconfirmed",
+              message: "The host did not show the new turn in time.",
+              settled: sending,
+            };
+      }
     }
     if (send.answer === undefined) await Promise.race([pause(interval), sending]);
     else await pause(interval);

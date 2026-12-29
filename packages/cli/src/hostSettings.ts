@@ -3,6 +3,8 @@ import {
   CheckoutSettings,
   FolderSettings,
   FolderThreadBootstrap,
+  FolderlessSettings,
+  FolderlessThreadBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
 import type { LocalControlResponse, OpenedLocalControlSession } from "./localControl";
@@ -43,4 +45,13 @@ export async function readHostFolderSettings(
       ? decodeHostAnswer(FolderThreadBootstrap)(bootstrap.body).settings
       : undefined;
   return settings === undefined ? { response: bootstrap } : { response: bootstrap, settings };
+}
+
+export async function readHostFolderlessSettings(
+  session: OpenedLocalControlSession,
+): Promise<{ readonly response: LocalControlResponse; readonly settings?: FolderlessSettings }> {
+  const response = await session.send({ path: "/api/chat/bootstrap", method: "GET" });
+  return response.status === 200
+    ? { response, settings: decodeHostAnswer(FolderlessThreadBootstrap)(response.body).settings }
+    : { response };
 }

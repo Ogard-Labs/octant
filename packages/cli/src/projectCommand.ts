@@ -87,9 +87,16 @@ export async function addProject(
     readonly path: string;
     readonly projectType: FolderBoundRoute;
     readonly name?: string;
+    /** Optional pre-generated Project UUID for idempotent creation. */
+    readonly projectId?: string;
   },
 ): Promise<
-  | { readonly kind: "added"; readonly name: string; readonly path: string }
+  | {
+      readonly kind: "added";
+      readonly projectId: string;
+      readonly name: string;
+      readonly path: string;
+    }
   | {
       readonly kind: "refused";
       readonly message: string;
@@ -117,6 +124,7 @@ export async function addProject(
     };
   }
   const name = input.name ?? basename(input.path);
+  const projectId = input.projectId ?? randomUUID();
   const executed = await session.send({
     path: "/api/projects/commands",
     method: "POST",
@@ -125,7 +133,7 @@ export async function addProject(
         input.projectType === THREAD_ROUTE.folder
           ? PROJECT_CREATION.createFolder
           : PROJECT_CREATION.createCheckout,
-      projectId: randomUUID(),
+      projectId,
       expectedVersion: 0,
       name,
       receiptId,
@@ -139,7 +147,7 @@ export async function addProject(
       category: refusalCategoryFromResponse(executed),
     };
   }
-  return { kind: "added", name, path: input.path };
+  return { kind: "added", projectId, name, path: input.path };
 }
 
 export interface RunProjectCliCommandInput {

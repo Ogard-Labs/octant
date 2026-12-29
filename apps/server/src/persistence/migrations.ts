@@ -3564,6 +3564,59 @@ CREATE INDEX validation_evidence_authority_idx
     // store instead of calling it damaged.
     sql: "SELECT 1;",
   },
+  {
+    version: 154,
+    name: "create_agent_mutation_receipts",
+    // Rebuildable SQLite projection for durable caller retry keys (`idempotencyKey`)
+    // on `start_work` and `send_message`, projected from `agent-mutation-receipt`
+    // journal events (`agent-access.mutation-claimed@1` and `mutation-settled@1`).
+    // Stores digests, correlation IDs, and closed-enum refusal codes only — never
+    // raw prompts, file paths, credentials, or provider payloads.
+    sql: `
+      CREATE TABLE agent_mutation_receipts (
+        caller_id TEXT NOT NULL CHECK(length(trim(caller_id)) > 0),
+        tool_name TEXT NOT NULL CHECK(tool_name IN ('start_work', 'send_message')),
+        key_digest TEXT NOT NULL CHECK(length(key_digest) = 64),
+        payload_digest TEXT NOT NULL CHECK(length(payload_digest) = 64),
+        outcome TEXT NOT NULL CHECK(outcome IN ('pending', 'accepted', 'rejected', 'unconfirmed')),
+        thread_id TEXT NOT NULL CHECK(length(thread_id) = 36),
+        planned_turn_id TEXT NOT NULL CHECK(length(planned_turn_id) = 36),
+        turn_id TEXT CHECK(turn_id IS NULL OR length(turn_id) = 36),
+        mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
+        project_id TEXT CHECK(project_id IS NULL OR length(trim(project_id)) > 0),
+        canonical_folder_root_digest TEXT CHECK(
+          canonical_folder_root_digest IS NULL OR length(canonical_folder_root_digest) = 64
+        ),
+        planned_project_id TEXT CHECK(
+          planned_project_id IS NULL OR length(trim(planned_project_id)) > 0
+        ),
+        created_project_id TEXT CHECK(
+          created_project_id IS NULL OR length(trim(created_project_id)) > 0
+        ),
+        error_category TEXT CHECK(
+          error_category IS NULL OR error_category IN (
+            'invalid-argument', 'forbidden', 'not-found', 'conflict',
+            'rate-limited', 'unconfirmed', 'unavailable', 'failed'
+          )
+        ),
+        refusal_code TEXT CHECK(refusal_code IS NULL OR length(trim(refusal_code)) > 0),
+        budget_charged_day TEXT CHECK(
+          budget_charged_day IS NULL OR length(budget_charged_day) = 10
+        ),
+        budget_refunded INTEGER NOT NULL DEFAULT 0 CHECK(budget_refunded IN (0, 1)),
+        claimed_at TEXT NOT NULL CHECK(length(trim(claimed_at)) > 0),
+        expires_at TEXT NOT NULL CHECK(length(trim(expires_at)) > 0),
+        tombstone_expires_at TEXT NOT NULL CHECK(length(trim(tombstone_expires_at)) > 0),
+        settled_at TEXT CHECK(settled_at IS NULL OR length(trim(settled_at)) > 0),
+        last_sequence INTEGER NOT NULL CHECK(last_sequence > 0),
+        PRIMARY KEY (caller_id, tool_name, key_digest)
+      ) STRICT;
+      CREATE INDEX agent_mutation_receipts_caller_outcome_expires_idx
+        ON agent_mutation_receipts(caller_id, outcome, expires_at);
+      CREATE INDEX agent_mutation_receipts_caller_budget_idx
+        ON agent_mutation_receipts(caller_id, budget_charged_day, budget_refunded);
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

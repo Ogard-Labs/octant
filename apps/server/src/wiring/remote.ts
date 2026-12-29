@@ -36,6 +36,7 @@ import {
   decodeImageGenerationScopeId,
   type ImageGenerationScopeId,
   decodeProjectId,
+  decodeWindowId,
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
   HubMemberId,
@@ -154,6 +155,7 @@ import { createHubAdministrationRouteHandler } from "../hub/hubAdministrationRou
 import { holdMemberThreadsToGrant as holdThreadsToPeerGrant } from "../hub/peerGrantHold";
 import { createHubLinkRouteHandler } from "../hub/hubLinkRoutes";
 import { AgentAccessService } from "../agentAccess/agentAccessService";
+import { AgentMutationReceiptService } from "../agentAccess/agentMutationReceiptService";
 import { createAgentAccessAdministrationRouteHandler } from "../agentAccess/agentAccessAdministrationRoutes";
 import {
   createAgentGrantRouteHandler,
@@ -2902,10 +2904,26 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   agentAccessService.reconcileExpired();
   scheduleBackgroundInterval(() => agentAccessService.reconcileExpired(), 60 * 60 * 1_000);
+  const agentMutationReceiptService = new AgentMutationReceiptService({
+    connection: persistence.connection,
+    journal: persistence.journal,
+    access: agentAccessService,
+    uuid: randomUUID,
+    isLocalWindowAlive: (windowId) => {
+      try {
+        return windowAuthorityStore.currentAuthority(decodeWindowId(windowId)) !== undefined;
+      } catch {
+        return false;
+      }
+    },
+  });
+  agentMutationReceiptService.recoverPendingOnStartup();
   const agentSessionDependencies: AgentSessionDependencies = {
     service: agentAccessService,
     dispatch: authenticatedProductDispatch,
     hostId: () => String(resolveRemoteGatewayServices().hostId),
+    outsideAgentProviderRefusal: (providerInstanceId) =>
+      personalSignInRefusals(providerInstanceNamed(providerInstanceId))?.refusesOutsideAgents,
     threadProject: (threadId) => {
       const thread = readAgentThread(persistence, threadId);
       if (!thread) return undefined;
@@ -2933,6 +2951,8 @@ export function wireRemote(deps: RemoteDependencies) {
         return {
           kind: THREAD_ROUTE.text,
           modelId: String(thread.modelId),
+          lifecycle: thread.lifecycle,
+          ...(thread.completedAt === undefined ? {} : { completedAt: String(thread.completedAt) }),
           ...refusalOf(
             ...folderlessTurnProviders({
               selected: String(thread.providerInstanceId),
@@ -2959,6 +2979,8 @@ export function wireRemote(deps: RemoteDependencies) {
       const common = {
         modelId: String(thread.modelId),
         fullAccessSandbox: thread.fullAccessSandbox === true,
+        lifecycle: thread.lifecycle,
+        ...(thread.completedAt === undefined ? {} : { completedAt: String(thread.completedAt) }),
         ...refusalOf(thread.providerInstanceId, live),
       };
       return hasThreadCheckout(thread)
@@ -2996,6 +3018,7 @@ export function wireRemote(deps: RemoteDependencies) {
     ),
     service: agentAccessService,
     session: agentSessionDependencies,
+    mutationReceipts: agentMutationReceiptService,
     version,
     remoteAccessPaused: () => readRemoteAccessPaused(persistence.connection),
   });
@@ -3041,6 +3064,7 @@ export function wireRemote(deps: RemoteDependencies) {
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
     service: agentAccessService,
+    mutationReceipts: agentMutationReceiptService,
     stopRunningTurns: stopAgentGrantTurns,
   });
   deps.agentGrantRouteSlot.bind(
