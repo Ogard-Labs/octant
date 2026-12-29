@@ -342,7 +342,7 @@ describe("Local provider usage history", () => {
       />,
     );
     // The other figures are there; the one that cannot be given is not.
-    expect(await screen.findByText("Uncached input")).toBeVisible();
+    expect(await screen.findByText("Processed tokens")).toBeVisible();
     expect(screen.queryByText("Input cache hit rate")).not.toBeInTheDocument();
   });
 
@@ -1255,14 +1255,16 @@ describe("Local provider usage history", () => {
     expect(screen.getByText("Live limits body")).toBeVisible();
   });
 
-  it("shows Cached input, Uncached input, and Output alongside Processed tokens in Totals", async () => {
+  it("splits the processed tokens by type once, under one set of names", async () => {
     render(
       <ProviderUsageHistoryWorkspace client={{ load: vi.fn().mockResolvedValue(history()) }} />,
     );
     await screen.findByRole("heading", { name: "$1.25" });
-    expect(screen.getByText("Cached input").parentElement).toHaveTextContent("600");
-    expect(screen.getByText("Uncached input").parentElement).toHaveTextContent("400");
-    expect(screen.getAllByText("Output")[0]?.parentElement).toHaveTextContent("200");
+    expect(
+      screen.getByRole("img", { name: "Tokens by type: Input 400, Cache read 600, Output 200" }),
+    ).toBeVisible();
+    expect(screen.queryByText("Cached input")).toBeNull();
+    expect(screen.queryByText("Uncached input")).toBeNull();
   });
 
   it("switches to a dedicated Limits view and hides the history period controls while Limits is active", async () => {

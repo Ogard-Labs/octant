@@ -147,7 +147,13 @@ export function ProviderUsageHistoryWorkspace(props: {
   // A ranking by hidden spend would still disclose which models cost the most.
   const sortMetric = display.enabled ? "tokens" : metric;
   const modelRows = useMemo(
-    () => (data === undefined ? [] : rankedUsageModels(data.models, sortMetric, costBasis)),
+    () =>
+      data === undefined
+        ? []
+        : // A row that came from no model and used nothing names nothing.
+          rankedUsageModels(data.models, sortMetric, costBasis).filter(
+            (row) => row.label !== "<synthetic>" || row.totals.totalTokens > 0,
+          ),
     [data, sortMetric, costBasis],
   );
   const breakdownToggle = (
@@ -431,23 +437,6 @@ export function ProviderUsageHistoryWorkspace(props: {
                 <Metric
                   label="Processed tokens"
                   value={hasHistorySource ? data?.totals.totalTokens : undefined}
-                  loading={busy && data === undefined}
-                />
-                <Metric
-                  label="Cached input"
-                  value={hasHistorySource ? data?.totals.cacheReadInputTokens : undefined}
-                  coverage={data?.totals.componentCoverage.cacheRead}
-                  loading={busy && data === undefined}
-                />
-                <Metric
-                  label="Uncached input"
-                  value={hasHistorySource ? data?.totals.uncachedInputTokens : undefined}
-                  coverage={data?.totals.componentCoverage.uncachedInput}
-                  loading={busy && data === undefined}
-                />
-                <Metric
-                  label="Output"
-                  value={hasHistorySource ? data?.totals.outputTokens : undefined}
                   loading={busy && data === undefined}
                 />
                 <Metric

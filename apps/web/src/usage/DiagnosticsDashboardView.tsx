@@ -108,7 +108,9 @@ export function DiagnosticsDashboardView(props: {
             )}
             {dashboard.toolFailures === undefined ? null : (
               <div className="diagnostics-dashboard__panel">
-                <h3 className="usage-workspace__subheading">Failing tools</h3>
+                <h3 className="usage-workspace__subheading">
+                  Failing tools: failed calls, then all calls
+                </h3>
                 <BarListBlock block={dashboard.toolFailures} />
               </div>
             )}
