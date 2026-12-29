@@ -5216,6 +5216,47 @@ describe("Codex execution authority and approvals", () => {
         "Codex asks for access outside the Project's folders until this turn ends: to use the network. It is working in /private/outside.",
     },
     {
+      asks: "the network from a folder in the Project",
+      permissions: { network: { enabled: true }, fileSystem: null },
+      cwd: `${projectRoot}/packages/web`,
+      description: `Codex asks for wider access until this turn ends: to use the network. It is working in ${projectRoot}/packages/web.`,
+    },
+    {
+      asks: "a folder in the Project beside one it must not touch",
+      permissions: {
+        network: null,
+        fileSystem: {
+          read: null,
+          write: [`${projectRoot}/src`],
+          entries: [
+            { path: { type: "path", path: "/private/kept" }, access: "deny" },
+            { path: { type: "glob_pattern", pattern: `${projectRoot}/docs/**` }, access: "read" },
+          ],
+        },
+      },
+      cwd: projectRoot,
+      description: `Codex asks for wider access until this turn ends: to read ${projectRoot}/docs/**; to change ${projectRoot}/src.`,
+    },
+    {
+      asks: "each folder by its name alone in Work",
+      mode: "work",
+      permissions: {
+        network: { enabled: true },
+        fileSystem: {
+          read: ["/Users/me/My Project"],
+          write: ["/private/outside"],
+          entries: [
+            { path: { type: "special", value: { kind: "tmpdir" } }, access: "write" },
+            { path: { type: "glob_pattern", pattern: "/etc/ssl/*.conf" }, access: "read" },
+            { path: { type: "path", path: "/" }, access: "read" },
+          ],
+        },
+      },
+      cwd: "/private/elsewhere",
+      description:
+        "Codex asks for access outside the Project's folders until this turn ends: to use the network; to read My Project, some files in ssl, every folder on this computer; to change outside, the temporary folder. It is working in elsewhere.",
+    },
+    {
       asks: "nothing it names",
       permissions: { network: { enabled: null }, fileSystem: null },
       cwd: projectRoot,
@@ -5223,9 +5264,12 @@ describe("Codex execution authority and approvals", () => {
     },
   ] as const)(
     "names $asks on a wider-access card and never calls it one request",
-    async ({ permissions, cwd, description }) => {
+    async ({ permissions, cwd, description, ...asked }) => {
       const f = fixture();
-      const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");
+      const acquired = await acquireConnection(
+        makeCodexDriver(f.options()),
+        "mode" in asked ? asked.mode : "code",
+      );
       await Effect.runPromise(
         acquired.connection.start({
           sessionId,

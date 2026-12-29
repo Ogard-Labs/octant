@@ -369,6 +369,15 @@ describe("WorkRequestRuntime", () => {
       shown: "Write · gen.py",
     },
     {
+      tool: "permissions",
+      says: "Codex's folders for wider access, by name",
+      description:
+        "Codex asks for access outside the Project's folders until this turn ends: to read My Project, ssl; to change outside, the temporary folder. It is working in elsewhere.",
+      call: { cwd: "/elsewhere", permissions: { fileSystem: { read: ["/x/My Project"] } } },
+      shown:
+        "Codex asks for access outside the Project's folders until this turn ends: to read My Project, ssl; to change outside, the temporary folder. It is working in elsewhere.",
+    },
+    {
       tool: "Bash",
       says: "a long command",
       description: "Bash · bun test && bun t…",

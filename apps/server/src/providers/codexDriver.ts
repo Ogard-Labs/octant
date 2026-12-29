@@ -5,7 +5,7 @@ import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { createHash, randomUUID } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import {
   CODEX_BLOCKABLE_TOOLS,
   mcpServerTool,
@@ -3736,6 +3736,7 @@ function makeConnection(
         !outsideProject &&
         item.approval.kind !== "permissions" &&
         !(state.sandbox.kind === "native" && state.strict !== false);
+      const widerAccessFrom = { projectRoot: state.projectRoot, extraFolders, mode };
       const approval =
         outsideProject && item.approval.event.kind === "approval-request"
           ? {
@@ -3745,7 +3746,7 @@ function makeConnection(
                 ...item.approval.event,
                 description:
                   item.approval.kind === "permissions"
-                    ? widerAccessAsk(item.approval, state.projectRoot, true)
+                    ? widerAccessAsk(item.approval, widerAccessFrom)
                     : `Codex asks to reach outside the Project's folders: ${approvalOutsideReach(item.approval)}. Approval applies to this request only.`,
               },
             }
@@ -3760,7 +3761,7 @@ function makeConnection(
                   ...item.approval,
                   event: {
                     ...item.approval.event,
-                    description: widerAccessAsk(item.approval, state.projectRoot, false),
+                    description: widerAccessAsk(item.approval, widerAccessFrom),
                   },
                 }
               : item.approval;
@@ -4963,18 +4964,22 @@ function approvalOutsideReach(
 
 type CodexPermissionsScope = Extract<CodexApprovalScope, { readonly kind: "permissions" }>;
 
+/** Where a wider-access ask is read from: the thread's folders, and its mode. */
+interface WiderAccessFrom {
+  readonly projectRoot: string;
+  readonly extraFolders: ReadonlyArray<string>;
+  readonly mode: ThreadRoute | undefined;
+}
+
 /**
  * The card's sentence on an ask for wider access. Codex holds what it is
  * given for the rest of the turn, so the card says that and names each part.
  * How long comes first: a card that cuts a long list still shows it.
  */
-function widerAccessAsk(
-  pending: CodexPermissionsScope,
-  projectRoot: string,
-  outsideProject: boolean,
-): string {
+function widerAccessAsk(pending: CodexPermissionsScope, from: WiderAccessFrom): string {
   const { network, fileSystem } = pending.permissions;
   const entries = fileSystem?.entries ?? [];
+  const shown = widerAccessPlaces(from.mode, pending.requestedCwd);
   const named = (
     listed: ReadonlyArray<string> | null | undefined,
     access: "read" | "write",
@@ -4984,9 +4989,13 @@ function widerAccessAsk(
         ...(listed ?? []).map((path) => resolve(pending.requestedCwd, path)),
         ...entries
           .filter((entry) => entry.access === access)
-          .map(({ path }) => widerAccessPath(path, pending.requestedCwd)),
+          .map(({ path }) =>
+            path.type === "path" ? resolve(pending.requestedCwd, path.path) : path,
+          ),
       ]),
-    ].join(", ");
+    ]
+      .map((place) => (typeof place === "string" ? shown.folder(place) : shown.special(place)))
+      .join(", ");
   const read = named(fileSystem?.read, "read");
   const write = named(fileSystem?.write, "write");
   const parts = [
@@ -4994,41 +5003,99 @@ function widerAccessAsk(
     ...(read === "" ? [] : [`to read ${read}`]),
     ...(write === "" ? [] : [`to change ${write}`]),
   ];
-  const access = outsideProject ? "access outside the Project's folders" : "wider access";
+  const access = widerAccessReachesOutside(pending, from)
+    ? "access outside the Project's folders"
+    : "wider access";
   const asked = `Codex asks for ${access} until this turn ends${
     parts.length === 0 ? ", and does not say to what" : `: ${parts.join("; ")}`
   }.`;
-  return pending.requestedCwd === projectRoot
+  return pending.requestedCwd === from.projectRoot
     ? asked
-    : `${asked} It is working in ${pending.requestedCwd}.`;
+    : `${asked} It is working in ${shown.folder(pending.requestedCwd)}.`;
 }
 
 type CodexWiderAccessPath = NonNullable<
   NonNullable<CodexPermissionsScope["permissions"]["fileSystem"]>["entries"]
 >[number]["path"];
 
-/** One place a wider-access ask names, as a person reads it. */
-function widerAccessPath(path: CodexWiderAccessPath, cwd: string): string {
-  if (path.type === "path") return resolve(cwd, path.path);
-  if (path.type === "glob_pattern") return path.pattern;
-  switch (path.value.kind) {
-    case "root":
-      return "every folder on this computer";
-    case "minimal":
-      return "the system folders programs need";
-    case "project_roots":
-      return path.value.subpath === null
-        ? "the Project's folders"
-        : `${path.value.subpath} in the Project's folders`;
-    case "tmpdir":
-      return "the temporary folder";
-    case "slash_tmp":
-      return "/tmp";
-    case "unknown":
-      return path.value.subpath === null
-        ? path.value.path
-        : `${path.value.path}/${path.value.subpath}`;
-  }
+/**
+ * Whether the folder Codex works in, or one it would read or change, lies
+ * outside the Project's. An entry it must not touch opens nothing.
+ */
+function widerAccessReachesOutside(pending: CodexPermissionsScope, from: WiderAccessFrom): boolean {
+  const inProject = (path: string, cwd = pending.requestedCwd) =>
+    [from.projectRoot, ...from.extraFolders].some((root) => pathIsProjectConfined(path, root, cwd));
+  const reachesOutside = (path: CodexWiderAccessPath): boolean => {
+    if (path.type === "path") return !inProject(path.path);
+    if (path.type === "glob_pattern")
+      return path.pattern.split("/").includes("..") || !inProject(globFolder(path.pattern));
+    return (
+      path.value.kind !== "project_roots" ||
+      (path.value.subpath !== null && !inProject(path.value.subpath, from.projectRoot))
+    );
+  };
+  const fileSystem = pending.permissions.fileSystem;
+  return (
+    [pending.requestedCwd, ...(fileSystem?.read ?? []), ...(fileSystem?.write ?? [])].some(
+      (path) => !inProject(path),
+    ) ||
+    (fileSystem?.entries ?? []).some(
+      ({ access, path }) => access !== "deny" && reachesOutside(path),
+    )
+  );
+}
+
+/** The folder a pattern starts in: everything before its first wildcard segment. */
+function globFolder(pattern: string): string {
+  const segments = pattern.split("/");
+  const wild = segments.findIndex((segment) => /[*?[{]/.test(segment));
+  const folder = wild < 0 ? pattern : segments.slice(0, wild).join("/");
+  return folder === "" && pattern.startsWith("/") ? "/" : folder;
+}
+
+/**
+ * The places a wider-access ask names, as a person reads them. No path reaches
+ * a Work window, so there a place goes by its own name, without its folders.
+ */
+function widerAccessPlaces(
+  mode: ThreadRoute | undefined,
+  cwd: string,
+): {
+  readonly folder: (path: string) => string;
+  readonly special: (path: Exclude<CodexWiderAccessPath, { readonly type: "path" }>) => string;
+} {
+  const namesOnly = mode === THREAD_ROUTE.folder;
+  const folder = (path: string) =>
+    namesOnly ? basename(path) || "every folder on this computer" : path;
+  return {
+    folder,
+    special: (path) => {
+      if (path.type === "glob_pattern")
+        return namesOnly
+          ? `some files in ${folder(resolve(cwd, globFolder(path.pattern)))}`
+          : path.pattern;
+      switch (path.value.kind) {
+        case "root":
+          return "every folder on this computer";
+        case "minimal":
+          return "the system folders programs need";
+        case "project_roots":
+          return path.value.subpath === null
+            ? "the Project's folders"
+            : `${folder(path.value.subpath)} in the Project's folders`;
+        case "tmpdir":
+          return "the temporary folder";
+        case "slash_tmp":
+          return folder("/tmp");
+        case "unknown":
+          return folder(
+            path.value.subpath === null
+              ? path.value.path
+              : `${path.value.path}/${path.value.subpath}`,
+          );
+      }
+    },
+  };
 }
 
 function pathIsProjectConfined(path: string, projectRoot: string, cwd: string): boolean {

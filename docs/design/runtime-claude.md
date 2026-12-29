@@ -726,7 +726,8 @@ outside-path ask, whatever the tool. The directory becomes one the session
 holds only when the person keeps the allow; an allow that covers one call (a
 one-call answer, a helper's included, or an automatic reviewer's) leaves the
 next call from it asking, so no call nobody reviewed runs there unasked. The
-card says that allowing once covers this call only, and what allowing for the
+card names the directory (in Work by its own name, since no path is shown there),
+says that allowing once covers this call only, and what allowing for the
 session adds only where it offers that. Plan, Chat, Strict and a Full access thread that keeps its
 sandbox still refuse it, and a shell call whose own `cwd` input names an
 outside folder is refused at every level. Rationale: the port used to refuse

@@ -50,7 +50,9 @@ run every command unasked (below).
   `scope: "turn"`, so Codex holds it until the turn ends, whatever the
   person's setting. The card says so, on a thread and for a helper, and names
   the network and each folder it would read or change, or says that Codex did
-  not say. It offers no longer answer (2026-12-29).
+  not say. In Work, where no path is shown, it gives each folder's own name. It
+  says "outside the Project's folders" only when the folder Codex works in, or
+  one it names, lies outside them. It offers no longer answer (2026-12-29).
 - An approval that reaches outside the Project's folders is put to the
   person below Full access, for that one request (wider access: until the
   turn ends, as above) and never remembered

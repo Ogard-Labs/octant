@@ -5127,7 +5127,8 @@ function makeConnection(
           }
           const fromOutside =
             grant.outsideWorkingDirectory === true
-              ? `Claude is working in ${grant.workingDirectory}, outside the Project's folders. Allowing once covers this call only.`
+              ? // No path reaches a Work window, so there the folder goes by its name.
+                `Claude is working in ${mode === THREAD_ROUTE.folder ? basename(grant.workingDirectory) : grant.workingDirectory}, outside the Project's folders. Allowing once covers this call only.`
               : undefined;
           const asked: ClaudePendingApprovalState = {
             ...mapped.request,
