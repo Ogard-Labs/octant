@@ -200,6 +200,10 @@ const open = async (window: React.ReactElement) => {
   await answered();
   return view;
 };
+const resize = async (width: number, height: number) => {
+  windowOf(width, height);
+  await act(async () => void window.dispatchEvent(new Event("resize")));
+};
 const press = async (name: string) => {
   fireEvent.click(screen.getByRole("button", { name }));
   await answered();
@@ -395,12 +399,33 @@ describe("a desk arranged in a larger window", () => {
     expect(host.placeOf(8)).toEqual(notePlace(7));
   });
 
+  it("comes back as it was left when a card was added while the window was small", async () => {
+    windowOf(1440, 900);
+    const host = deskHost([
+      ...conversations(4),
+      note(5, "Low", { x: 900, y: 620, width: 420, height: 260 }),
+    ]);
+    await open(<DeskWindow host={host} />);
+    const before = drawn();
+    await resize(1100, 700);
+    await addFromSheet("Notes");
+    expect(Object.values(drawn()).every(inside)).toBe(true);
+    expect(host.placeOf(6)).toEqual(notePlace(5));
+
+    // The large window has room for the others, and gives the new one its place.
+    await resize(1440, 900);
+    const place = { x: 516, y: 640, width: 420, height: 260 };
+    expect(drawn()).toEqual({ ...before, Notes: place });
+    expect(host.placeOf(6)).toEqual(place);
+    await press("Read the space again");
+    expect(host.asked.map(({ elementId }) => elementId)).toEqual([cardId(6)]);
+  });
+
   it("stores none when the window becomes smaller, nor when a removal is refused", async () => {
     windowOf(2560, 1440);
     const host = deskHost([...conversations(5), note(6, "Low", notePlace(9))]);
     await open(<DeskWindow host={host} />);
-    windowOf(1440, 900);
-    await act(async () => void window.dispatchEvent(new Event("resize")));
+    await resize(1440, 900);
     const before = drawn();
     expect(Object.values(before).every(inside)).toBe(true);
 

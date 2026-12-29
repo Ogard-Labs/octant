@@ -179,7 +179,7 @@ const NO_REQUESTS: ZenRequestRooms = new Map();
 export interface ZenHeldDesk {
   /** The size and the cards the desk was drawn for. */
   readonly key: string;
-  /** Every card the window has drawn on the desk, so it knows one that arrives. */
+  /** The cards the window knows: those it drew first, and each since that stood whole in it. Any other is new. */
   readonly seen: ReadonlySet<string>;
   /** How far the arrangement reached, so moving its outermost card in moves no other. */
   readonly reach: ZenSize;
@@ -285,7 +285,14 @@ export function fitDesk(
       : !readableWhenSqueezed(elements, squeeze);
   const drawn = kept ?? {
     key,
-    seen: new Set([...(held?.seen ?? []), ...cards]),
+    // A new card past the edge of a small window stays new, so that a larger
+    // one gives it a place (`placeArrivals`).
+    seen: new Set([
+      ...(held?.seen ?? []),
+      ...elements
+        .filter((element) => held === undefined || standsWhole(element, desk))
+        .map(({ elementId }) => String(elementId)),
+    ]),
     reach,
     tiled,
     places: new Map(),
@@ -503,8 +510,9 @@ const STEP_ASIDE = 32;
  * tiled for that one. A card may stand over others, and steps aside, as far as
  * the window goes, from one with its corner on that very spot, which it would hide.
  *
- * There are none where a card the window has drawn before stands past the edge:
- * that desk was arranged in a larger window, and is fitted to this one.
+ * There are none where a card the window knows stands past the edge: that desk
+ * was arranged in a larger window, and is fitted to this one. A new card keeps
+ * the place it came with there, until the window has room for the others.
  */
 export function placeArrivals(
   elements: ReadonlyArray<ZenElementPayload>,

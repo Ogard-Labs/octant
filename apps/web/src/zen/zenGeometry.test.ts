@@ -509,6 +509,24 @@ describe("placeArrivals", () => {
       [],
     );
   });
+
+  it("knows a card that came past a smaller window's edge as new in a larger one", () => {
+    const small = { width: 1100, height: 700 };
+    const arranged = [...desk, notesElement(id(2), 3, baseGeo({ y: 600, height: 260 }))];
+    const next = added(6);
+    const large = fitDesk(arranged, WINDOW, insets).held;
+    const squeezed = fitDesk(arranged, small, insets, large).held;
+    expect(placeArrivals([...arranged, next], small, squeezed)).toEqual([]);
+    const withNext = fitDesk([...arranged, next], small, insets, squeezed).held;
+    const [card, ...others] = placeArrivals([...arranged, next], WINDOW, withNext);
+    expect(others).toEqual([]);
+    expect(card?.elementId).toBe(next.elementId);
+    // Its place is stored, and from then on it is one of the arrangement's.
+    const placedDesk = [...arranged, card ?? next];
+    const back = fitDesk(placedDesk, WINDOW, insets, withNext);
+    expect(back.elements).toBe(placedDesk);
+    expect(back.held?.seen.has(id(6))).toBe(true);
+  });
 });
 
 describe("a desk where a conversation waits for an answer", () => {
