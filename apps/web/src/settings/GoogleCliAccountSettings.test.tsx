@@ -49,7 +49,11 @@ describe("Google account consent is bound to its current host", () => {
       target: { value: selection.reference },
     });
     fireEvent.click(screen.getByRole("button", { name: "Review Google Cloud account" }));
-    expect(await screen.findByRole("dialog")).toHaveTextContent(selection.serviceAccountEmail);
+    const review = await screen.findByRole("dialog");
+    expect(review).toHaveTextContent(selection.serviceAccountEmail);
+    expect(review).toHaveTextContent(
+      "Commands get only the tokens: the service-account key stays in the linked password manager.",
+    );
     mounted.rerender(preview(true));
     expect(await screen.findByRole("button", { name: "Use this service account" })).toBeDisabled();
     expect(document.body.innerHTML).not.toMatch(/op:\/\/|commands@|cloud-platform|Private\/Google/);
