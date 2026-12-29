@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CanvasBlock, CanvasVersion, CanvasVersionImagesRecorded } from "@octant/contracts";
+import { canvasEnclosures } from "@octant/domain/canvas-enclosures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanvasDesignAssetRead } from "./canvasDesignAssets";
 import { CanvasEnclosureCollector, type CanvasMadeVersion } from "./canvasEnclosureCollector";
@@ -63,6 +64,15 @@ beforeEach(() => {
   faces = [];
   records = new Map();
   madeFrom = new Map();
+  begin();
+});
+afterEach(() => {
+  store.close();
+  rmSync(folder, { recursive: true, force: true });
+});
+
+/** As when Octant starts, which knows nothing of what it looked for before. */
+function begin(): void {
   collector = new CanvasEnclosureCollector({
     store,
     ports: {
@@ -90,11 +100,7 @@ beforeEach(() => {
     },
     now: () => now,
   });
-});
-afterEach(() => {
-  store.close();
-  rmSync(folder, { recursive: true, force: true });
-});
+}
 
 /** A version in a thread here, made at that time in milliseconds. */
 function made(
@@ -207,10 +213,124 @@ describe("what is found for a version that was made here", () => {
     expect(store.has(CANVAS, sha256)).toBe(true);
   });
 
+  it.each([
+    ["has said all of it", []],
+    ["still lacks something else", [block("video", { generatedVideoJobId: JOB })]],
+  ])("is looked for once more when the disk lost it and the version %s", async (_, others) => {
+    images.set(IMAGE, picture());
+    const version = made("v1", [image(), ...others]);
+    await collector.collect(version);
+    const lose = async () => {
+      const [sha256 = ""] = Object.values(shown("v1"));
+      rmSync(join(folder, "kept", CANVAS, sha256));
+      expect(await store.isIntact(CANVAS, sha256)).toBe(false);
+      return () => store.has(CANVAS, sha256);
+    };
+    const isThere = await lose();
+    expect(collector.isWorth(version)).toBe(true);
+    await collector.collect(version);
+    expect(isThere()).toBe(true);
+    expect(collector.isWorth(version)).toBe(false);
+    // What it was then holds, so nothing else takes its place.
+    const isThereNow = await lose();
+    const other = picture();
+    images.set(IMAGE, other);
+    await collector.collect(version);
+    expect([isThereNow(), store.has(CANVAS, digestOf(other))]).toEqual([false, false]);
+    expect(collector.isWorth(version)).toBe(false);
+  });
+
+  it("is looked for once more after a restart where the disk gave nothing back", async () => {
+    const cover = picture();
+    images.set(IMAGE, cover);
+    const version = made("v1", [image()]);
+    await collector.collect(version);
+    // Too many files are open just then, for one, so that neither the copy nor the picture reads.
+    rmSync(join(folder, "kept", CANVAS, digestOf(cover)));
+    expect(await store.isIntact(CANVAS, digestOf(cover))).toBe(false);
+    images.delete(IMAGE);
+    await collector.collect(version);
+    expect(collector.isWorth(version)).toBe(false);
+    images.set(IMAGE, cover);
+    begin();
+    expect(collector.isWorth(version)).toBe(true);
+    await collector.collect(version);
+    expect(shown("v1")).toEqual({ [`generated-image:${IMAGE}`]: digestOf(cover) });
+    expect(store.isCollected(CANVAS, "v1")).toBe(true);
+  });
+
+  it("is looked for once more when the disk loses some of it at the same moment", async () => {
+    const cover = picture();
+    images.set(IMAGE, cover);
+    videos.set(JOB, randomBytes(3_000));
+    const version = made("v1", [image(), block("video", { generatedVideoJobId: JOB })]);
+    const keep = store.keepFile.bind(store);
+    vi.spyOn(store, "keepFile").mockImplementationOnce(async (...what) => {
+      rmSync(join(folder, "kept", CANVAS, digestOf(cover)));
+      expect(await store.read(CANVAS, digestOf(cover))).toBeUndefined();
+      return await keep(...what);
+    });
+    await collector.collect(version);
+    expect(store.isCollected(CANVAS, "v1")).toBe(false);
+    await collector.collect(version);
+    expect(Object.keys(shown("v1"))).toHaveLength(2);
+    expect(store.isCollected(CANVAS, "v1")).toBe(true);
+  });
+
+  it("is looked for as before where the artifact was deleted here and comes again", async () => {
+    images.set(IMAGE, picture());
+    const version = made("v1", [image(), block("video", { generatedVideoJobId: JOB })]);
+    await collector.collect(version);
+    store.forget([CANVAS]);
+    expect(shown("v1")).toEqual({});
+    await collector.collect(version);
+    expect(Object.keys(shown("v1"))).toEqual([`generated-image:${IMAGE}`]);
+  });
+
+  it("is nothing where the version is deleted here for good meanwhile, also if another comes", async () => {
+    const [cover, waves, art] = [picture(), randomBytes(3_000), picture()];
+    images.set(IMAGE, cover);
+    videos.set(JOB, waves);
+    files.set(HERO, { bytes: art, changedAt: 900 });
+    const version = made("v1", [
+      image(),
+      block("video", { generatedVideoJobId: JOB }),
+      design({ assets: [{ assetId: "hero", source: projectFile(HERO) }] }),
+    ]);
+    const keep = store.keepFile.bind(store);
+    vi.spyOn(store, "keepFile").mockImplementationOnce(async (...what) => {
+      const kept = keep(...what);
+      store.forget([CANVAS]);
+      store.came([{ canvasId: CANVAS, versionId: "v2", madeAt: 2_000 }]);
+      return await kept;
+    });
+    await collector.collect(version);
+    expect([...store.namesOf(CANVAS)]).toEqual([]);
+    const all = [cover, waves, art].map(digestOf);
+    expect(all.filter((sha256) => store.has(CANVAS, sha256))).toEqual([]);
+    // As the same version it comes with all that it showed.
+    await collector.collect(version);
+    expect(Object.values(shown("v1"))).toEqual(all);
+  });
+
+  it("is looked for once more where that failed halfway, and is there then", async () => {
+    images.set(IMAGE, picture());
+    const version = made("v1", [image(), block("video", { generatedVideoJobId: JOB })]);
+    vi.spyOn(store, "tell").mockImplementationOnce(() => {
+      throw new Error("The disk does not answer.");
+    });
+    await expect(collector.collect(version)).rejects.toThrow("does not answer");
+    expect(collector.isWorth(version)).toBe(true);
+    await collector.collect(version);
+    expect(Object.keys(shown("v1"))).toEqual([`generated-image:${IMAGE}`]);
+    expect(collector.isWorth(version)).toBe(false);
+  });
+
   it("is looked for again only once there may be more to find", async () => {
     const told = vi.fn();
     collector.onMore(told);
     images.set(IMAGE, picture());
+    const reads = vi.spyOn(images, "get");
     const version = made("v1", [image(), block("video", { generatedVideoJobId: JOB })]);
     await collector.collect(version);
     expect(Object.keys(shown("v1"))).toEqual([`generated-image:${IMAGE}`]);
@@ -222,6 +342,8 @@ describe("what is found for a version that was made here", () => {
     await collector.collect(version);
     expect(Object.keys(shown("v1"))).toHaveLength(2);
     expect(store.isCollected(CANVAS, "v1")).toBe(true);
+    // What was there already is not read once more for that.
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -323,8 +445,74 @@ describe("a file of the Project", () => {
     files.set(HERO, { bytes: changed, changedAt: 2_000 });
     await collector.collect(version);
     expect(shown("v1")).toEqual({ [name]: digestOf(bytes) });
-    // Nor is there a copy of it that no version shows.
-    expect(store.has(CANVAS, digestOf(changed))).toBe(false);
+    // Nor is there a copy of it that no version shows, or room missing for one.
+    const isNowhere = () => {
+      expect(store.has(CANVAS, digestOf(changed))).toBe(false);
+      expect(collector.unkept(() => true).things).toBe(0);
+    };
+    isNowhere();
+    for (freeBytes of [0, Number.MAX_SAFE_INTEGER]) {
+      collector.sourcesChanged();
+      await collector.collect(version);
+      isNowhere();
+    }
+    expect(shown("v1")).toEqual({ [name]: digestOf(bytes) });
+  });
+
+  it("is looked for once where its copy is lost and the file is something else by then", async () => {
+    const bytes = picture();
+    files.set(HERO, { bytes, changedAt: 900 });
+    const version = hero("v1", 1_000);
+    await collector.collect(version);
+    rmSync(join(folder, "kept", CANVAS, digestOf(bytes)));
+    expect(await store.read(CANVAS, digestOf(bytes))).toBeUndefined();
+    files.set(HERO, { bytes: picture(), changedAt: 2_000 });
+    await collector.collect(version);
+    expect(shown("v1")).toEqual({});
+    expect(collector.isWorth(version)).toBe(false);
+    // Somebody put the file back as it was.
+    files.set(HERO, { bytes, changedAt: 3_000 });
+    collector.sourcesChanged();
+    await collector.collect(version);
+    expect(shown("v1")).toEqual({ [name]: digestOf(bytes) });
+    expect(store.isCollected(CANVAS, "v1")).toBe(true);
+  });
+
+  it("is not taken for one of an earlier version where the next is made meanwhile", async () => {
+    const [bytes, changed] = [picture(), picture()];
+    files.set(HERO, { bytes, changedAt: 900 });
+    videos.set(JOB, randomBytes(3_000));
+    const asset = { assetId: "hero", source: projectFile(HERO) };
+    const shows = [block("video", { generatedVideoJobId: JOB }), design({ assets: [asset] })];
+    const first = made("v1", shows, 1_000);
+    const keep = store.keepFile.bind(store);
+    // The video comes first, and is a large one.
+    vi.spyOn(store, "keepFile").mockImplementationOnce(async (...what) => {
+      files.set(HERO, { bytes: changed, changedAt: 5_000 });
+      made("v2", shows, 6_000);
+      return await keep(...what);
+    });
+    await collector.collect(first);
+    expect(Object.keys(shown("v1"))).toEqual([`video:${JOB}`]);
+  });
+
+  it("is not taken over for an earlier version either", async () => {
+    const came = store.keepBytes(CANVAS, picture()) ?? { sha256: "", bytes: 0 };
+    const before = { canvasId: CANVAS, versionId: "v0", madeAt: 1 };
+    store.came([before]);
+    store.tell(before, [{ name, ...came }], CANVAS_SHOWN_BY.sender);
+    videos.set(JOB, randomBytes(3_000));
+    const asset = { assetId: "hero", source: projectFile(HERO) };
+    const shows = [block("video", { generatedVideoJobId: JOB }), design({ assets: [asset] })];
+    const first = made("v1", shows, 1_000);
+    madeFrom.set("v1", ["v0"]);
+    const keep = store.keepFile.bind(store);
+    vi.spyOn(store, "keepFile").mockImplementationOnce(async (...what) => {
+      made("v2", shows, 6_000);
+      return await keep(...what);
+    });
+    await collector.collect(first);
+    expect(Object.keys(shown("v1"))).toEqual([`video:${JOB}`]);
   });
 });
 
@@ -368,12 +556,69 @@ describe("what this computer has too little free space for", () => {
 
   it("is nothing that the disk has room for and does not take", async () => {
     videos.set(JOB, randomBytes(3_000));
-    vi.spyOn(store, "keepFile").mockResolvedValue(false);
+    vi.spyOn(store, "keepFile").mockResolvedValue("failed");
     const version = made("v1", [block("video", { generatedVideoJobId: JOB })]);
     await collector.collect(version);
     expect(collector.unkept(everything)).toEqual(none);
     // A whole video is read for each time that this is tried.
     expect(collector.isWorth(version)).toBe(false);
+  });
+
+  it("is not read each time where a file of the Project is looked for beside it", async () => {
+    videos.set(JOB, randomBytes(3_000));
+    const keep = vi.spyOn(store, "keepFile").mockResolvedValue("failed");
+    const asset = { assetId: "hero", source: projectFile(HERO) };
+    const version = made("v1", [
+      block("video", { generatedVideoJobId: JOB }),
+      design({ assets: [asset] }),
+    ]);
+    for (let turn = 0; turn < 3; turn += 1) {
+      expect(collector.isWorth(version)).toBe(true);
+      await collector.collect(version);
+    }
+    expect(keep).toHaveBeenCalledTimes(1);
+    files.set(HERO, { bytes: picture() });
+    await collector.collect(version);
+    expect(Object.keys(shown("v1"))).toEqual([`project-file:${HERO}`]);
+    expect(collector.isWorth(version)).toBe(false);
+    expect(store.isCollected(CANVAS, "v1")).toBe(false);
+    // It may be whole by the time that something else was finished.
+    keep.mockRestore();
+    collector.sourcesChanged();
+    await collector.collect(version);
+    expect(store.isCollected(CANVAS, "v1")).toBe(true);
+  });
+
+  it("is no video that is not there any more", async () => {
+    videos.set(JOB, randomBytes(3_000));
+    const keep = store.keepFile.bind(store);
+    vi.spyOn(store, "keepFile").mockImplementation(async (canvasId, path, what) => {
+      rmSync(path);
+      return await keep(canvasId, path, what);
+    });
+    freeBytes = 0;
+    await collector.collect(made("v1", [block("video", { generatedVideoJobId: JOB })]));
+    expect(collector.unkept(everything)).toEqual(none);
+  });
+
+  it("is counted also while it is being kept", async () => {
+    const waves = randomBytes(3_000);
+    videos.set(JOB, waves);
+    const version = made("v1", [block("video", { generatedVideoJobId: JOB })]);
+    const keep = vi.spyOn(store, "keepFile").mockResolvedValueOnce("no-room");
+    freeBytes = 0;
+    await collector.collect(version);
+    freeBytes = Number.MAX_SAFE_INTEGER;
+    const counted: unknown[] = [];
+    keep.mockImplementationOnce(async () => {
+      counted.push(collector.unkept(everything));
+      return "no-room";
+    });
+    await collector.collect(version);
+    expect(counted).toEqual([{ things: 1, bytes: waves.byteLength }]);
+    await collector.collect(version);
+    expect(collector.unkept(everything)).toEqual(none);
+    expect(store.isCollected(CANVAS, "v1")).toBe(true);
   });
 
   it("is never said to be what an earlier version showed, where it may be something else", async () => {
@@ -444,6 +689,95 @@ describe("what this computer has too little free space for", () => {
   });
 });
 
+describe("a font from Google", () => {
+  const face = (weight: number) => `google-font:inter|${weight}|normal`;
+  const inter = design({ fonts: [{ family: "Inter", source: { kind: "google-font" } }] });
+  const before = { canvasId: CANVAS, versionId: "v1", madeAt: 1 };
+  /** Another computer says that its version shows these faces, and sends them. */
+  const comes = (weight: number, bytes: Uint8Array) => {
+    store.came([before]);
+    const kept = store.keepBytes(CANVAS, bytes) ?? { sha256: "", bytes: 0 };
+    store.tell(before, [{ name: face(weight), ...kept }], CANVAS_SHOWN_BY.sender);
+  };
+
+  it("goes on with each face that comes along, also with one that does so later", async () => {
+    const [regular, bold] = [font(), font()];
+    comes(400, regular);
+    const version = made("v2", [inter]);
+    madeFrom.set("v2", ["v1"]);
+    await collector.collect(version);
+    expect(shown("v2")).toEqual({ [face(400)]: digestOf(regular) });
+    expect(collector.isWorth(version)).toBe(false);
+    comes(700, bold);
+    expect(collector.isWorth(version)).toBe(true);
+    await collector.collect(version);
+    const both = { [face(400)]: digestOf(regular), [face(700)]: digestOf(bold) };
+    expect(shown("v2")).toEqual(both);
+    expect(collector.isWorth(version)).toBe(false);
+    // Once it is downloaded to this computer all of it is known.
+    faces = [regular, font(), bold].map((bytes, at) => {
+      return { weight: ["400", "600", "700"][at] ?? "", style: "normal", bytes };
+    });
+    collector.sourcesChanged();
+    await collector.collect(version);
+    expect(shown("v2")).toMatchObject(both);
+    expect(Object.keys(shown("v2"))).toHaveLength(3);
+    expect(store.isCollected(CANVAS, "v2")).toBe(true);
+  });
+
+  it("goes by what was said of a face, also where this computer has another one of it", async () => {
+    const regular = font();
+    comes(400, regular);
+    const version = made("v2", [inter]);
+    madeFrom.set("v2", ["v1"]);
+    await collector.collect(version);
+    faces = [{ weight: "400", style: "normal", bytes: font() }];
+    collector.sourcesChanged();
+    await collector.collect(version);
+    expect(shown("v2")).toEqual({ [face(400)]: digestOf(regular) });
+    expect(store.isCollected(CANVAS, "v2")).toBe(true);
+  });
+
+  it("is looked for again after a restart also where one of its faces has the font's name", async () => {
+    const [regular, italic] = [Buffer.concat([font(), randomBytes(400)]), font()];
+    faces = [
+      { weight: "400", style: "normal", bytes: regular },
+      { weight: "400", style: "italic", bytes: italic },
+    ];
+    const source = { kind: "google-font", weights: [400], italic: true };
+    const version = made("v2", [design({ fonts: [{ family: "Inter", source }] })]);
+    const [its] = canvasEnclosures(version.definition);
+    freeBytes = 1024 ** 3 + italic.byteLength;
+    await collector.collect(version);
+    expect(shown("v2")).toEqual({ [its?.name ?? ""]: digestOf(italic) });
+    freeBytes = Number.MAX_SAFE_INTEGER;
+    begin();
+    await collector.collect(version);
+    expect(shown("v2")).toMatchObject({ [face(400)]: digestOf(regular) });
+    expect(store.isCollected(CANVAS, "v2")).toBe(true);
+  });
+
+  it("is looked for again where the disk did not take one of its faces", async () => {
+    const [regular, bold] = [font(), font()];
+    faces = [
+      { weight: "400", style: "normal", bytes: regular },
+      { weight: "700", style: "normal", bytes: bold },
+    ];
+    const version = made("v2", [inter]);
+    const keep = store.keepBytes.bind(store);
+    vi.spyOn(store, "keepBytes")
+      .mockImplementationOnce((...what) => keep(...what))
+      .mockReturnValueOnce(undefined);
+    await collector.collect(version);
+    expect(shown("v2")).toEqual({ [face(400)]: digestOf(regular) });
+    expect(collector.isWorth(version)).toBe(false);
+    collector.sourcesChanged();
+    await collector.collect(version);
+    expect(shown("v2")).toEqual({ [face(400)]: digestOf(regular), [face(700)]: digestOf(bold) });
+    expect(store.isCollected(CANVAS, "v2")).toBe(true);
+  });
+});
+
 describe("an artifact that came from another computer", () => {
   it("goes on with what came along, where a version was made here", async () => {
     const cover = picture();
@@ -503,6 +837,43 @@ describe("an artifact that came from another computer", () => {
     await collector.collect(version);
     expect(shown("v3")).toEqual({ [name]: cover.sha256 });
     expect(collector.isWorth(version)).toBe(false);
+  });
+
+  it("goes on with what an earlier version of this computer says only later", async () => {
+    const cover = picture();
+    images.set(IMAGE, cover);
+    freeBytes = 0;
+    const first = made("v1", [image()]);
+    await collector.collect(first);
+    // Restored without its being open in a thread, so that nothing is looked for in one.
+    const restored = { ...first, versionId: "v2", madeAt: 2_000 };
+    madeFrom.set("v2", ["v1"]);
+    await collector.collect(restored);
+    expect(collector.isWorth(restored)).toBe(false);
+    freeBytes = Number.MAX_SAFE_INTEGER;
+    await collector.collect(first);
+    expect(collector.isWorth(restored)).toBe(true);
+    await collector.collect(restored);
+    expect(shown("v2")).toEqual({ [`generated-image:${IMAGE}`]: digestOf(cover) });
+    expect(collector.isWorth(restored)).toBe(false);
+  });
+
+  it("is looked for here too while what came along is still on its way", async () => {
+    const waves = randomBytes(3_000);
+    const before = { canvasId: CANVAS, versionId: "v1", madeAt: 1 };
+    store.came([before]);
+    const what = { name: `video:${JOB}`, sha256: digestOf(waves), bytes: waves.byteLength };
+    store.tell(before, [what], CANVAS_SHOWN_BY.sender);
+    const version = made("v2", [block("video", { generatedVideoJobId: JOB })]);
+    madeFrom.set("v2", ["v1"]);
+    await collector.collect(version);
+    expect(store.ownWord(CANVAS, "v2", what.name)).toMatchObject({ sha256: what.sha256 });
+    expect([collector.isWorth(version), store.isCollected(CANVAS, "v2")]).toEqual([false, false]);
+    videos.set(JOB, waves);
+    collector.sourcesChanged();
+    await collector.collect(version);
+    expect(shown("v2")).toEqual({ [what.name]: what.sha256 });
+    expect(store.isCollected(CANVAS, "v2")).toBe(true);
   });
 
   it("goes on with what comes along while it is being looked for", async () => {

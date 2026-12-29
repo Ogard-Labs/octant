@@ -677,6 +677,9 @@ export class ConnectLibraryService {
         return { why, ...taken };
       });
       if (read === "off") return notConfigured();
+      // What waited may have room by now, here or there, or may be this computer's to send. A file
+      // may also be there that was not, which is looked for however little can be read just now.
+      this.#encloseSoon();
       // While there is more to read, what came so far is taken in already.
       const isRead = read !== "library-failed" && (read.why === "reading" || !isNotRead(read.why));
       if (!isRead) {
@@ -686,8 +689,6 @@ export class ConnectLibraryService {
           message: "Octant Connect cannot be read right now.",
         };
       }
-      // What waited may have room by now, here or there, or may be this computer's to send.
-      this.#encloseSoon();
       return {
         kind: "pulled",
         applied: 0,
@@ -949,8 +950,8 @@ export class ConnectLibraryService {
     if (!isQueued) return;
     const collecting = this.#options.enclosures.collector
       .collect(version)
-      .then(() => this.#encloseSoon())
       .catch(() => undefined)
+      .then(() => this.#encloseSoon())
       .finally(() => this.#collecting.delete(collecting));
     this.#collecting.add(collecting);
   }
@@ -974,8 +975,8 @@ export class ConnectLibraryService {
 
   /**
    * Sends what is here of them, and looks for those of one version after
-   * another, also where nothing has room there: a file may not be the same by
-   * the time that there is some.
+   * another, also where nothing can go there or has room: a file may not be
+   * the same by the time that it can.
    */
   async #encloseAll(): Promise<void> {
     const { artifacts } = this.#options;
@@ -984,19 +985,19 @@ export class ConnectLibraryService {
     for (;;) {
       const next = await this.#whileOn(() => this.#encloseNext());
       if (next === "sent") continue;
-      if (next !== "nothing") return;
-      const view = this.#viewNow();
+      const view = next === "waits" || next === "nothing" ? this.#viewNow() : undefined;
       const engine = this.#open()?.engine;
       if (view === undefined || engine === undefined) return;
       left ??= engine.enclosures.uncollected(view, artifacts.state());
       const { revision } = store;
-      while (store.revision === revision) {
+      while (next === "waits" || store.revision === revision) {
         const [version, ...others] = left;
         if (version === undefined || !this.isOn) return;
         left = others;
         // It may have been deleted for good since that list was made.
-        const isHere = artifacts.state().artifact(version.canvasId as CanvasId) !== undefined;
-        if (isHere) await collector.collect(version);
+        if (!this.#isKnown(version.canvasId)) continue;
+        // One that cannot be looked at just now keeps no other waiting.
+        await collector.collect(version).catch(() => undefined);
       }
     }
   }

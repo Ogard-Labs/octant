@@ -3,6 +3,7 @@
 // on one computer is tested with the store and the collector.
 
 import { randomBytes, randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
 import {
   CONNECT_LIBRARY_PIECE_BYTES,
   type ConnectLibraryPiece,
@@ -415,6 +416,90 @@ describe("what an artifact shows", SLOW, () => {
     studio.files.set(path, { bytes: hero.bytes, changedAt: Date.parse(studio.now()) });
     for (const host of [studio, laptop]) await host.looksByItself();
     expect(await seen(laptop, version, hero)).toBe(digestOf(hero.bytes));
+  });
+
+  it.each([
+    ["another text has no room there", "another"],
+    ["its own text has no room there", "own"],
+    ["nothing can be sent", "nothing"],
+  ] as const)("keeps a file that comes late as it was then, also while %s", async (_, waits) => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const most = service.mostBytes;
+    const path = "assets/hero.png";
+    const hero = projectFile(studio, path);
+    studio.files.delete(path);
+    const isFull = () => (service.mostBytes = service.bytes);
+    if (waits === "own") isFull();
+    const canvasId = randomUUID();
+    const version = await studio.write("Launch", { canvasId, shows: [hero.block] });
+    await settleHosts(studio, laptop);
+    if (waits === "another") isFull();
+    if (waits === "another") await studio.write("Other");
+    if (waits === "nothing") service.down = "unreachable";
+    await studio.looksByItself();
+    studio.files.set(path, { bytes: hero.bytes, changedAt: Date.parse(studio.now()) });
+    await studio.looksByItself();
+    // The next version shows it as it is by then.
+    const later = projectFile(studio, path);
+    const next = await studio.write("Later", { canvasId, shows: [later.block] });
+    service.mostBytes = most;
+    service.down = undefined;
+    await settleHosts(studio, laptop);
+    expect(await seen(laptop, version, hero)).toBe(digestOf(hero.bytes));
+    expect(await seen(laptop, next, later)).toBe(digestOf(later.bytes));
+  });
+
+  it("is looked for once more where the disk lost it before it went, while a video is made", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const [cover, waves] = [madePicture(studio), madeVideo(studio, randomBytes(9_000))];
+    studio.videos.delete(waves.name.slice("video:".length));
+    const canvasId = randomUUID();
+    service.down = "unreachable";
+    const version = await studio.write("Launch", { canvasId, shows: [cover.block, waves.block] });
+    await studio.library.idle();
+    rmSync((await studio.enclosures.pathOf(canvasId, digestOf(cover.bytes))) ?? "");
+    service.down = undefined;
+    await settleHosts(studio, laptop);
+    expect(await seen(laptop, version, cover)).toBe(digestOf(cover.bytes));
+    expect(studio.library.status().enclosures).toBeUndefined();
+  });
+
+  it("goes also where another version cannot be looked at just then", async () => {
+    const { hosts } = await testHosts("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const [first, last] = [madePicture(studio), madePicture(studio)];
+    const old = await studio.write("Old", { shows: [first.block] });
+    const later = await studio.write("New", { shows: [last.block] });
+    const tell = studio.enclosures.tell.bind(studio.enclosures);
+    const tells = vi.spyOn(studio.enclosures, "tell").mockImplementation((version, ...what) => {
+      if (version.versionId === later.versionId) throw new Error("The disk does not answer.");
+      tell(version, ...what);
+    });
+    for (const host of [studio, laptop]) await host.does(EVERYTHING);
+    await settleHosts(studio, laptop);
+    expect(await seen(laptop, old, first)).toBe(digestOf(first.bytes));
+    expect(await seen(laptop, later, last)).toBe("comes");
+    tells.mockRestore();
+    for (const host of [studio, laptop]) await host.looksByItself();
+    expect(await seen(laptop, later, last)).toBe(digestOf(last.bytes));
+  });
+
+  it("is looked for once more at once where that failed after the text had gone", async () => {
+    const { hosts } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const waves = madeVideo(studio, randomBytes(9_000));
+    const failed = Promise.withResolvers<never>();
+    vi.spyOn(studio.enclosures, "keepFile").mockReturnValueOnce(failed.promise);
+    const looks = vi.spyOn(studio.collector, "collect");
+    const version = await studio.write("Launch", { shows: [waves.block] });
+    // What sends the rest waits for the same look by now.
+    await vi.waitFor(() => expect(looks).toHaveBeenCalledTimes(2));
+    failed.reject(new Error("The disk does not answer."));
+    await studio.library.idle();
+    await laptop.look();
+    expect(await seen(laptop, version, waves)).toBe(digestOf(waves.bytes));
   });
 });
 

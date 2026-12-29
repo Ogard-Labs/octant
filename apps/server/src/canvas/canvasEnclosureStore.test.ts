@@ -18,11 +18,12 @@ import { libraryPieceStarts, type LibraryThing } from "@octant/domain/connect-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CANVAS_SHOWN_BY, CanvasEnclosureStore } from "./canvasEnclosureStore";
 
-const link = vi.hoisted(() => vi.fn());
+const { copyFile, link } = vi.hoisted(() => ({ copyFile: vi.fn(), link: vi.fn() }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
+  copyFile.mockImplementation(original.copyFile);
   link.mockImplementation(original.link);
-  return { ...original, link };
+  return { ...original, copyFile, link };
 });
 
 const CANVAS = "11111111-1111-4111-8111-111111111111";
@@ -157,22 +158,50 @@ describe("what is kept with an artifact", () => {
 
   it("is a video under a second name, and nothing where that is not what it was said to be", async () => {
     const { bytes, clip, what } = aVideo();
-    expect(await store.keepFile(CANVAS, clip, what)).toBe(true);
+    expect(await store.keepFile(CANVAS, clip, what)).toBe("kept");
     const path = await store.pathOf(CANVAS, what.sha256);
     expect(statSync(path ?? "").ino).toBe(statSync(clip).ino);
     rmSync(clip);
     expect(readFileSync(path ?? "").equals(bytes)).toBe(true);
     writeFileSync(clip, randomBytes(5_000));
     const other = { ...what, sha256: "0".repeat(64) };
-    expect(await store.keepFile(CANVAS, clip, other)).toBe(false);
-    expect(await store.keepFile(CANVAS, join(folder, "none"), other)).toBe(false);
+    expect(await store.keepFile(CANVAS, clip, other)).toBe("failed");
+    expect(await store.keepFile(CANVAS, join(folder, "none"), other)).toBe("failed");
     expect(readdirSync(join(folder, CANVAS))).toEqual([what.sha256]);
+  });
+
+  it("is not said to lack room where the video is gone or has another length", async () => {
+    const { clip, what } = aVideo();
+    freeBytes = 0;
+    link.mockRejectedValueOnce(new Error("This disk has none."));
+    expect(await store.keepFile(CANVAS, clip, what)).toBe("no-room");
+    writeFileSync(clip, randomBytes(what.bytes - 1));
+    expect(await store.keepFile(CANVAS, clip, what)).toBe("failed");
+    rmSync(clip);
+    expect(await store.keepFile(CANVAS, clip, what)).toBe("failed");
+  });
+
+  it("is said to lack room where somebody else took that while it was copied", async () => {
+    const { clip, what } = aVideo();
+    const fails = (left: number) => {
+      link.mockRejectedValueOnce(new Error("This disk has none."));
+      copyFile.mockImplementationOnce(async () => {
+        freeBytes = left;
+        throw new Error("It does not go on.");
+      });
+      return store.keepFile(CANVAS, clip, what);
+    };
+    expect(await fails(freeBytes)).toBe("failed");
+    expect(await fails(0)).toBe("no-room");
+    expect(readdirSync(join(folder, CANVAS))).toEqual([]);
   });
 
   it("is kept for each of several versions that show the same video and are looked at together", async () => {
     const { bytes, clip, what } = aVideo();
+    link.mockClear();
     const kept = [1, 2, 3].map(() => store.keepFile(CANVAS, clip, what));
-    expect(await Promise.all(kept)).toEqual([true, true, true]);
+    expect(await Promise.all(kept)).toEqual(["kept", "kept", "kept"]);
+    expect(link).toHaveBeenCalledTimes(1);
     expect(await store.isIntact(CANVAS, what.sha256)).toBe(true);
     expect(readFileSync(clip).equals(bytes)).toBe(true);
     expect(readdirSync(join(folder, CANVAS))).toEqual([what.sha256]);
@@ -184,7 +213,7 @@ describe("what is kept with an artifact", () => {
     const kept = store.keepFile(CANVAS, clip, what);
     while (!existsSync(beside)) await setImmediate();
     pieces(bytes);
-    expect(await kept).toBe(true);
+    expect(await kept).toBe("kept");
     expect(readdirSync(join(folder, CANVAS))).toEqual([what.sha256]);
   });
 
@@ -193,11 +222,11 @@ describe("what is kept with an artifact", () => {
     link.mockRejectedValueOnce(none).mockRejectedValueOnce(none);
     const { bytes, clip, what } = aVideo();
     freeBytes = 1024 ** 3 + what.bytes - 1;
-    expect(await store.keepFile(CANVAS, clip, what)).toBe(false);
+    expect(await store.keepFile(CANVAS, clip, what)).toBe("no-room");
     expect(store.couldKeep(CANVAS, what)).toBe(false);
     freeBytes += 1;
     expect(store.couldKeep(CANVAS, what)).toBe(true);
-    expect(await store.keepFile(CANVAS, clip, what)).toBe(true);
+    expect(await store.keepFile(CANVAS, clip, what)).toBe("kept");
     const path = (await store.pathOf(CANVAS, what.sha256)) ?? "";
     expect(statSync(path).ino).not.toBe(statSync(clip).ino);
     expect(readFileSync(path).equals(bytes)).toBe(true);
@@ -212,9 +241,9 @@ describe("what is kept with an artifact", () => {
       throw new Error("There was no answer.");
     });
     const { bytes, clip, what } = aVideo();
-    expect(await store.keepFile(CANVAS, clip, what)).toBe(false);
+    expect(await store.keepFile(CANVAS, clip, what)).toBe("failed");
     expect(readFileSync(clip).equals(bytes)).toBe(true);
-    expect(await store.keepFile(CANVAS, clip, what)).toBe(true);
+    expect(await store.keepFile(CANVAS, clip, what)).toBe("kept");
     expect(readdirSync(join(folder, CANVAS))).toEqual([what.sha256]);
   });
 
@@ -227,14 +256,14 @@ describe("what is kept with an artifact", () => {
     const first = store.keepFile(CANVAS, clip, what);
     const [wrong, again] = [other, what].map((each) => store.keepFile(CANVAS, clip, each));
     await expect(first).rejects.toThrow("does not cope");
-    expect([await wrong, await again]).toEqual([false, true]);
+    expect([await wrong, await again]).toEqual(["failed", "kept"]);
   });
 
   it("is none of those that still waited when Octant stopped", async () => {
     const { clip, what } = aVideo();
     const kept = [CANVAS, OTHER].map((canvasId) => store.keepFile(canvasId, clip, what));
     store.close();
-    expect(await Promise.all(kept)).toEqual([false, false]);
+    expect(await Promise.all(kept)).toEqual(["failed", "failed"]);
     expect([CANVAS, OTHER].filter((canvasId) => existsSync(join(folder, canvasId)))).toEqual([]);
     store = open();
   });
@@ -697,7 +726,7 @@ describe("what a version shows", () => {
     ]);
   });
 
-  it("was heard of once more only when whom it is from says something new of it", () => {
+  it("was heard of once more only when somebody who is believed says something new of it", () => {
     const [cover, hero] = [nameIt(PICTURE, randomBytes(20)), nameIt(HERO, randomBytes(20))];
     const heard = [store.heardOf(CANVAS)];
     const tells = (things: ReadonlyArray<LibraryThing>, by: 0 | 1 | 2) => {
@@ -711,8 +740,41 @@ describe("what a version shows", () => {
     expect(tells([cover], sender)).toBe(true);
     expect(tells([cover], sender)).toBe(false);
     expect(tells([cover, hero], sender)).toBe(true);
+    expect(tells([hero], here)).toBe(true);
     expect(tells([hero], here)).toBe(false);
     expect(store.heardOf(OTHER)).toBe(0);
+  });
+
+  it("is said by this computer itself, or it is not its own word", () => {
+    const [cover, hero] = [nameIt(PICTURE, randomBytes(20)), nameIt(HERO, randomBytes(20))];
+    store.tell(version("v1"), [cover], here);
+    store.tell(version("v1"), [hero], sender);
+    store.tell(version("v2"), [cover], another);
+    const own = ["v1", "v2"].flatMap((versionId) =>
+      [PICTURE, HERO].map((name) => store.ownWord(CANVAS, versionId, name)?.sha256),
+    );
+    expect(own).toEqual([cover.sha256, undefined, undefined, undefined]);
+    expect(store.ownWord(OTHER, "v1", PICTURE)).toBeUndefined();
+  });
+
+  it("was lost once more only when the disk lost some of it, or it began anew", async () => {
+    const [cover, other] = [randomBytes(300), randomBytes(300)];
+    expect(store.lostOf(CANVAS)).toBeUndefined();
+    store.wereMade([version("v1")]);
+    for (const bytes of [cover, other]) store.keepBytes(CANVAS, bytes);
+    store.tell(version("v1"), [nameIt(PICTURE, cover)], here);
+    const before = store.lostOf(CANVAS);
+    expect(before).toBeDefined();
+    expect(await store.read(CANVAS, digestOf(cover))).toBeDefined();
+    expect(store.lostOf(CANVAS)).toBe(before);
+    rmSync(join(folder, CANVAS, digestOf(cover)));
+    expect(await store.read(CANVAS, digestOf(cover))).toBeUndefined();
+    const after = store.lostOf(CANVAS);
+    expect(after).not.toBe(before);
+    store.forget([CANVAS]);
+    expect(store.lostOf(CANVAS)).toBeUndefined();
+    store.wereMade([version("v1")]);
+    expect([before, after]).not.toContain(store.lostOf(CANVAS));
   });
 });
 

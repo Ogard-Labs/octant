@@ -296,10 +296,10 @@ from before these kinds reads every text all the same, and says that something i
 - **What it does not have itself** and an earlier version brought along, it takes over from the
   versions that this one was made from, the nearest first, as the computer that each of those is
   from said it. That is so too when that computer says it only later, as of a video that was still
-  being made there. Of a file of the Project it is so only for the version that stands, and only
-  where no such file is here, since that may have become something else. A version that somebody put
-  beside those, or what a third computer said of them or of this one, is never passed on as this
-  computer's own word.
+  being made there or one more face of a font. Of a file of the Project it is so only for the
+  version that stands, and only where no such file is here, since that may have become something
+  else. A version that somebody put beside those, or what a third computer said of them or of this
+  one, is never passed on as this computer's own word.
 - **After all texts.** Lists go first, then pieces, and those of the newest version before others. A
   video has room or [waits](connect-allowances.md#when-a-number-is-reached) as a whole. What has no
   room keeps nothing smaller waiting, and pieces wait for the list of a version that shows them.
@@ -316,15 +316,18 @@ from before these kinds reads every text all the same, and says that something i
   once the thread is out of Plan. The same is done with what was signed of an artifact that was
   deleted for good here meanwhile, also when Octant stopped right then.
 - **What the disk gives back otherwise** than it was kept, or not at all, is not sent. It is looked
-  for anew, and passed over until Octant starts again when that brings the same. Nothing else waits
-  for it. A file is read through before any of it goes, and once more when something was written to
-  it since.
+  for anew, and only the very same takes its place, since the version was said to show that. Where
+  there is no such thing it is looked for once more when Octant starts again, if not before.
+  Nothing else waits for it. A file is read through before any of it goes, and once more when
+  something was written to it since.
 - **What was not there yet when the version was made** goes along with it once it is: a video that
   is finished by then, a font that was downloaded, and a file of the Project while that version
   stands and once nobody has written to it for ten seconds. What the version has already stays as it
   is, so a file that was changed without a new version goes along with the next one.
 - **What waits is looked for again** whenever something comes or goes, and with every
-  [look](#what-the-service-does) at the service, so after five minutes at the latest.
+  [look](#what-the-service-does) at the service, so after five minutes at the latest. That is so
+  too while the service cannot be reached or a text waits for room there, so a file is kept as it
+  was then, and not as it is once all can go.
 
 ### What a computer keeps
 

@@ -23,7 +23,7 @@ import {
   statSync,
   writeSync,
 } from "node:fs";
-import { copyFile, link, open, readFile, rename, rm } from "node:fs/promises";
+import { copyFile, link, open, readFile, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { connectLibraryPieceLength } from "@octant/contracts/connect-library";
 import {
@@ -63,6 +63,9 @@ export type CanvasEnclosureFound =
     })
   /** Which bytes it is was said and they are not here, or it may be said any moment. */
   | { readonly status: "comes"; readonly said?: CanvasEnclosedBytes };
+
+/** Whether something is kept, or this computer has no room for it, or it is not to be had. */
+export type CanvasEnclosureKept = "kept" | "no-room" | "failed";
 
 /** What a version shows that is here whole. */
 export interface CanvasEnclosureOffer extends CanvasEnclosedVersion {
@@ -175,8 +178,10 @@ interface Artifact {
   readonly whole: Map<string, number>;
   /** By digest and row. */
   readonly parts: Map<string, Part>;
-  /** The revision with which the computer that a version is from last said more of it. */
+  /** The revision with which the computer that a version is from last said more of it, or this one. */
   heardAt: number;
+  /** The one with which the disk last lost something of it, or with which it began here. */
+  lostAt: number;
 }
 
 const digestOf = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
@@ -409,7 +414,7 @@ export class CanvasEnclosureStore {
     if (this.#gone.has(canvasId) || !ID.test(canvasId)) return undefined;
     const at = this.#now();
     this.#database.prepare("INSERT OR REPLACE INTO artifacts VALUES (?, ?, 0)").run(canvasId, at);
-    const made = emptyArtifact(at);
+    const made = emptyArtifact(at, this.#revision);
     this.#artifacts.set(canvasId, made);
     return made;
   }
@@ -481,7 +486,14 @@ export class CanvasEnclosureStore {
     }
     for (const [, version] of madeHere) version.isCollected = false;
     this.#revision += 1;
+    artifact.lostAt = this.#revision;
   }
+
+  /**
+   * Changes when the disk loses something of an artifact, and when that begins
+   * here anew. There is nothing of one that is not here.
+   */
+  lostOf = (canvasId: string): number | undefined => this.#artifacts.get(canvasId)?.lostAt;
 
   /** Whether all of it is here. */
   has = (canvasId: string, sha256: string): boolean =>
@@ -524,17 +536,34 @@ export class CanvasEnclosureStore {
    * since Octant never writes to a finished one again. That is one after
    * another, as versions that were made in a row often show the same one.
    */
-  async keepFile(canvasId: string, from: string, what: CanvasEnclosedBytes): Promise<boolean> {
-    const kept = this.#keeping.then(() => this.#keepFile(canvasId, from, what));
-    this.#keeping = kept.catch(() => undefined);
+  async keepFile(
+    canvasId: string,
+    from: string,
+    what: CanvasEnclosedBytes,
+  ): Promise<CanvasEnclosureKept> {
+    const artifact = this.#artifacts.get(canvasId);
+    const keeping = this.#keeping.then(() => this.#keepFile(canvasId, from, what, artifact));
+    this.#keeping = keeping.catch(() => undefined);
+    const kept = await keeping;
     // It may also have come from another computer meanwhile.
-    return (await kept) || this.has(canvasId, what.sha256);
+    return this.has(canvasId, what.sha256) ? "kept" : kept;
   }
 
-  async #keepFile(canvasId: string, from: string, what: CanvasEnclosedBytes): Promise<boolean> {
-    if (this.has(canvasId, what.sha256)) return true;
-    if (this.#isClosed || !DIGEST.test(what.sha256)) return false;
-    if (this.#artifactOf(canvasId) === undefined) return false;
+  /** For the artifact as it was when that was asked, where there was one. */
+  async #keepFile(
+    canvasId: string,
+    from: string,
+    what: CanvasEnclosedBytes,
+    asked: Artifact | undefined,
+  ): Promise<CanvasEnclosureKept> {
+    if (this.has(canvasId, what.sha256)) return "kept";
+    if (!DIGEST.test(what.sha256)) return "failed";
+    // More room would not help where it is gone, or is not what it was.
+    const there = await stat(from).catch(() => undefined);
+    if (there?.size !== what.bytes) return "failed";
+    // It may have been deleted here for good meanwhile, and be here again since.
+    if (asked !== undefined && this.#artifacts.get(canvasId) !== asked) return "failed";
+    if (this.#isClosed || this.#artifactOf(canvasId) === undefined) return "failed";
     const path = this.#wholeAt(canvasId, what.sha256);
     const beside = `${path}.new`;
     try {
@@ -545,24 +574,24 @@ export class CanvasEnclosureStore {
         () => false,
       );
       if (!isLinked) {
-        if (!this.#hasRoomFor(what.bytes)) return false;
+        if (!this.#hasRoomFor(what.bytes)) return "no-room";
         // Never over a name that is there, which might be one of the video itself.
         const how = constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE;
         await copyFile(from, beside, how);
       }
       if ((await digestOfFile(beside)) !== what.sha256) {
         await rm(beside, { force: true });
-        return false;
+        return "failed";
       }
-      if (this.#isClosed || this.#gone.has(canvasId)) return false;
+      if (this.#isClosed || this.#gone.has(canvasId)) return "failed";
       await rename(beside, path);
     } catch {
       await rm(beside, { force: true }).catch(() => undefined);
-      return false;
+      return this.#hasRoomFor(what.bytes) ? "failed" : "no-room";
     }
-    if (this.#isClosed) return false;
+    if (this.#isClosed) return "failed";
     this.#setWhole(canvasId, what);
-    return true;
+    return "kept";
   }
 
   /** All of a picture or a font, checked, or nothing where it is not here any more. */
@@ -862,7 +891,7 @@ export class CanvasEnclosureStore {
     if (!isNew) return;
     this.#changed(canvasId);
     const artifact = this.#artifacts.get(canvasId);
-    if (artifact !== undefined && by === CANVAS_SHOWN_BY.sender) artifact.heardAt = this.#revision;
+    if (artifact !== undefined && by <= CANVAS_SHOWN_BY.sender) artifact.heardAt = this.#revision;
   }
 
   /** Whether a version was made here, and was not deleted here for good since. */
@@ -906,8 +935,14 @@ export class CanvasEnclosureStore {
     return { status: "comes", said: { sha256, bytes: found.bytes } };
   }
 
-  /** Changes when more is said of what a version shows, by the computer that it is from. */
+  /** Changes when more is said of what versions show, by whoever is believed for the next one. */
   heardOf = (canvasId: string): number => this.#artifacts.get(canvasId)?.heardAt ?? 0;
+
+  /** What this computer itself has said that a version shows by a name. */
+  ownWord(canvasId: string, versionId: string, name: string): CanvasEnclosedBytes | undefined {
+    const said = this.#artifacts.get(canvasId)?.versions.get(versionId)?.shown.get(name);
+    return said?.by === CANVAS_SHOWN_BY.here ? said : undefined;
+  }
 
   /** Every name that a version, or any of its artifact, shows something by. */
   namesOf(canvasId: string): ReadonlySet<string> {
@@ -1069,12 +1104,13 @@ function namesIn(folder: string): ReadonlyArray<string> {
   }
 }
 
-const emptyArtifact = (at: number): Artifact => ({
+const emptyArtifact = (at: number, lostAt = 0): Artifact => ({
   at,
   versions: new Map(),
   whole: new Map(),
   parts: new Map(),
   heardAt: 0,
+  lostAt,
 });
 
 const emptyPart = (bytes: number, isWrong: boolean): Part => ({

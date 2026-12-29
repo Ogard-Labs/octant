@@ -178,27 +178,40 @@ export class LibraryEnclosures {
 
   // What goes out.
 
-  /** Versions that were made here and whose pictures nobody looked for yet, newest first. */
+  /**
+   * Versions that were made here and whose pictures were not all found yet,
+   * newest first, also one whose text still waits to go.
+   */
   uncollected(
     view: LibraryView,
-    { artifacts }: ReplicaArtifactState,
+    { artifacts, outbox }: ReplicaArtifactState,
   ): ReadonlyArray<CanvasMadeVersion> {
     const isThere = this.#versionsThere(view);
-    return artifacts
-      .flatMap(({ canvasId, versions }) => {
-        const all = versions.map(({ bundle, local, versionId }) => ({
-          canvasId: String(canvasId),
-          versionId: String(versionId),
-          madeAt: Date.parse(bundle.octant.createdAt),
-          definition: bundle.definition,
-          local,
-        }));
-        const newest = Math.max(...all.map(({ madeAt }) => madeAt));
-        return all.flatMap(({ local, ...each }) => {
-          const version = { ...each, isNewest: each.madeAt === newest };
-          const isLeft = local && isThere.has(each.versionId) && this.#collector.isWorth(version);
-          return isLeft ? [version] : [];
-        });
+    const queued = outbox.filter(({ kind }) => kind === "artifact-version");
+    const all = [
+      ...artifacts.flatMap(({ canvasId, versions }) =>
+        versions.map(({ bundle, local, versionId }) => {
+          return { canvasId, bundle, isOurs: local && isThere.has(String(versionId)) };
+        }),
+      ),
+      ...queued.map(({ artifact, bundle }) => {
+        return { canvasId: artifact.canvasId, bundle, isOurs: true };
+      }),
+    ].map(({ bundle: { definition, octant }, canvasId, isOurs }) => ({
+      canvasId: String(canvasId),
+      versionId: String(octant.versionId),
+      madeAt: Date.parse(octant.createdAt),
+      definition,
+      isOurs,
+    }));
+    const newest = new Map<string, number>();
+    for (const { canvasId, madeAt } of all) {
+      newest.set(canvasId, Math.max(newest.get(canvasId) ?? madeAt, madeAt));
+    }
+    return all
+      .flatMap(({ isOurs, ...each }) => {
+        const version = { ...each, isNewest: each.madeAt === newest.get(each.canvasId) };
+        return isOurs && this.#collector.isWorth(version) ? [version] : [];
       })
       .sort((one, other) => other.madeAt - one.madeAt);
   }
