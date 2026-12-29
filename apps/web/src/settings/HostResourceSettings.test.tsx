@@ -294,13 +294,14 @@ describe("computer resource settings", () => {
 
   async function open(host: Pick<Computer, "current" | "update">) {
     const user = userEvent.setup();
-    render(<HostResourceSettings client={host} />);
+    const view = render(<HostResourceSettings client={host} />);
     const limits = screen.getByRole("switch", { name: "Automatic limits" });
     await waitFor(() =>
       expect(screen.getByRole("group", { name: "Computer resource limits" })).toBeEnabled(),
     );
     const commands = screen.getByRole("spinbutton", { name: "Concurrent commands" });
     return {
+      view,
       user,
       limits,
       commands,
@@ -324,7 +325,7 @@ describe("computer resource settings", () => {
     expect(save).toBeEnabled();
     expect(
       screen.getByText(
-        "Not saved yet; the four limits above apply to work that starts after you save.",
+        "Not saved yet; Save covers the four limits above, for work that starts after that.",
       ),
     ).toBeVisible();
   });
@@ -420,5 +421,109 @@ describe("computer resource settings", () => {
     );
     act(() => answers[1]?.());
     expect(await screen.findByRole("button", { name: "Resume automatic limits" })).toHaveFocus();
+  });
+
+  it("keeps a number typed back to the saved one while Save was on its way", async () => {
+    const host = computer({ maxCommands: 4 });
+    const answers: Array<() => void> = [];
+    const update = vi.fn(async (input) => {
+      await new Promise<void>((answer) => answers.push(answer));
+      return host.update(input);
+    });
+    const { user, limits, commands, save, type } = await open({ current: host.current, update });
+    // The switch is answered first, while Save waits behind it.
+    await user.click(limits);
+    await type("3");
+    await user.click(save);
+    await type("4");
+    act(() => answers[0]?.());
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    act(() => answers[1]?.());
+    await waitFor(() => expect(host.policy()?.maxCommands).toBe(3));
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(commands).toHaveValue(4);
+    await user.click(save);
+    act(() => answers[2]?.());
+    await waitFor(() => expect(host.policy()?.maxCommands).toBe(4));
+    await waitFor(() => expect(save).toBeDisabled());
+  });
+
+  it("drops a failure once the switch is back where it was saved", async () => {
+    const host = computer();
+    const refuse: Array<() => void> = [];
+    const update = vi.fn(
+      () =>
+        new Promise<never>((_, reject) =>
+          refuse.push(() => reject(new AgentRunSettingsClientFailure("unavailable", "Down."))),
+        ),
+    );
+    const { user, limits } = await open({ current: host.current, update });
+    await user.click(limits);
+    await user.click(limits);
+    await act(async () => refuse[0]?.());
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "Computer resource limits" })).not.toHaveAttribute(
+        "aria-busy",
+      ),
+    );
+    expect(limits).toBeChecked();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("stops asking to save again once no number is left to save", async () => {
+    const host = computer({ maxCommands: 4 });
+    const { user, save, type } = await open(host);
+    host.elsewhere({ maxWorkers: 8 });
+    await type("3");
+    await user.click(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("save again to use them");
+    await type("4");
+    expect(save).toBeDisabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says that the settings may be out of date when they cannot be read again, until they can", async () => {
+    const host = computer();
+    const { view, user, limits } = await open(host);
+    const current = vi.fn(host.current).mockRejectedValue(new Error("offline"));
+    view.rerender(<HostResourceSettings client={{ current, update: host.update }} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't read these settings again, so they may be out of date.",
+    );
+    expect(limits).toBeChecked();
+    const retry = screen.getByRole("button", { name: "Retry" });
+    await user.click(retry);
+    await waitFor(() => expect(current).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(retry).not.toHaveAttribute("aria-disabled", "true"));
+    expect(retry).toHaveFocus();
+    host.elsewhere({ mode: "manual" });
+    current.mockImplementation(host.current);
+    await user.click(retry);
+    await waitFor(() => expect(limits).not.toBeChecked());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // The button went with the notice, so focus goes to the first setting it read.
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "Automatic limits setting" })).toHaveFocus(),
+    );
+  });
+
+  it("does not claim to show what is saved when that could not be read", async () => {
+    const host = computer();
+    const current = vi.fn(host.current);
+    const { user, limits } = await open({ current, update: host.update });
+    host.elsewhere({ maxWorkers: 8 });
+    current.mockRejectedValueOnce(new Error("restarting"));
+    await user.click(limits);
+    expect(
+      await screen.findByText(
+        "Couldn't change “Automatic limits”. The settings were changed elsewhere.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/now show what is saved/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(screen.getByRole("spinbutton", { name: "Total test workers" })).toHaveValue(8),
+    );
   });
 });

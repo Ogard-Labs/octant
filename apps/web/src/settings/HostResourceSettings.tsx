@@ -84,13 +84,17 @@ function withoutSaved(edits: LimitEdits, saved: HostResourcePolicy): LimitEdits 
   );
 }
 
-function whyNotSaved(change: PolicyChange, failure: unknown): string {
+/** `read` says whether what is saved now could be read after the failure. */
+function whyNotSaved(change: PolicyChange, failure: unknown, read: boolean): string {
   const code = failure instanceof AgentRunSettingsClientFailure ? failure.code : undefined;
   if (code === "unavailable") return `${change.failed} Octant did not answer.`;
   if (code !== "conflict") return change.failed;
-  return change.row === "limits"
-    ? "These settings were changed elsewhere. Your numbers are kept here; save again to use them."
-    : `${change.failed} The settings were changed elsewhere and now show what is saved.`;
+  if (change.row === "limits") {
+    return "These settings were changed elsewhere. Your numbers are kept here; save again to use them.";
+  }
+  return read
+    ? `${change.failed} The settings were changed elsewhere and now show what is saved.`
+    : `${change.failed} The settings were changed elsewhere.`;
 }
 
 function keepAwakeStatusLine(status: KeepAwakeStatus | undefined): string {
@@ -137,6 +141,10 @@ export function HostResourceSettings({
   const newest = useRef<AgentRunPolicySettings>(undefined);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const modeAsks = useRef(0);
+  const savingLimits = useRef(false);
+  const group = useRef<HTMLFieldSetElement>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const retryHadFocus = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -170,13 +178,20 @@ export function HostResourceSettings({
     newest.current = current;
     if (!mounted.current) return;
     setSettings(current);
-    setEdits((typed) => withoutSaved(typed, policyOf(current)));
+    setLoadFailed(false);
+    // While Save is on its way, what is saved is about to change: a number
+    // typed back to it is an edit still, and is looked at again once it is.
+    if (!savingLimits.current) setEdits((typed) => withoutSaved(typed, policyOf(current)));
   }, []);
   const load = useCallback(async () => {
     setLoading(true);
-    setLoadFailed(false);
+    // Over settings already shown, the notice and its Retry stay until a read works.
+    if (newest.current === undefined) setLoadFailed(false);
     try {
-      accept(await client.current());
+      const current = await client.current();
+      retryHadFocus.current =
+        retryButton.current !== null && retryButton.current === document.activeElement;
+      accept(current);
       await refresh();
     } catch {
       if (mounted.current) setLoadFailed(true);
@@ -187,6 +202,19 @@ export function HostResourceSettings({
   useEffect(() => {
     void load();
   }, [load]);
+  // Retry goes with its notice, and the focus it had goes to the first of the
+  // settings it read, unless the person has moved on meanwhile.
+  useEffect(() => {
+    if (loading || !retryHadFocus.current) return;
+    retryHadFocus.current = false;
+    if (document.activeElement !== document.body) return;
+    group.current?.querySelector<HTMLElement>("[data-setting-id]")?.focus();
+  }, [loading]);
+  const edited = LIMIT_KEYS.some((key) => edits[key] !== undefined);
+  // With no number left to save there is nothing to say about saving them.
+  useEffect(() => {
+    if (!edited) setProblems(({ limits: _limits, ...others }) => others);
+  }, [edited]);
   const say = (row: ChangedRow, problem: string | undefined) => {
     if (!mounted.current) return;
     setProblems(({ [row]: _earlier, ...others }) =>
@@ -197,7 +225,12 @@ export function HostResourceSettings({
     const before = newest.current;
     if (before === undefined) return;
     const wanted = change.apply(policyOf(before));
-    if (wanted === undefined || samePolicy(wanted, policyOf(before))) return;
+    if (wanted === undefined) return;
+    if (samePolicy(wanted, policyOf(before))) {
+      // An earlier change of this row may have failed, and it is as asked now.
+      say(change.row, undefined);
+      return;
+    }
     try {
       accept(
         await client.update({
@@ -213,7 +246,10 @@ export function HostResourceSettings({
       if (now !== undefined) accept(now);
       const made = now === undefined ? undefined : change.apply(policyOf(now));
       if (made === undefined || !samePolicy(made, policyOf(now))) {
-        say(change.row, whyNotSaved(change, failure));
+        say(change.row, whyNotSaved(change, failure, now !== undefined));
+        const newer =
+          failure instanceof AgentRunSettingsClientFailure && failure.code === "conflict";
+        if (newer && now === undefined && mounted.current) setLoadFailed(true);
         return;
       }
     }
@@ -223,12 +259,16 @@ export function HostResourceSettings({
   };
   const change = (next: PolicyChange): Promise<void> => {
     say(next.row, undefined);
+    if (next.row === "limits") savingLimits.current = true;
     setSaving((rows) => [...rows, next.row]);
     const sent = queue.current
       .then(() => send(next))
       .finally(() => {
-        if (mounted.current) {
-          setSaving((rows) => rows.filter((_, index) => index !== rows.indexOf(next.row)));
+        if (next.row === "limits") savingLimits.current = false;
+        if (!mounted.current) return;
+        setSaving((rows) => rows.filter((_, index) => index !== rows.indexOf(next.row)));
+        if (next.row === "limits") {
+          setEdits((typed) => withoutSaved(typed, policyOf(newest.current)));
         }
       });
     queue.current = sent.catch(() => undefined);
@@ -268,7 +308,6 @@ export function HostResourceSettings({
   // every section under it, down the page.
   const savedPolicy = policyOf(settings);
   const paused = savedPolicy.mode === "paused";
-  const edited = LIMIT_KEYS.some((key) => edits[key] !== undefined);
   const problemIn = (row: ChangedRow) =>
     problems[row] === undefined ? null : (
       <OctantAlert layout="row" tone="danger">
@@ -333,12 +372,37 @@ export function HostResourceSettings({
       title="Computer resources"
       description="Limit new work using this computer's hardware and load. Running work finishes; use Stop to end it."
     >
+      {loadFailed ? (
+        <div className="setgroup">
+          {/* Its own button, not the notice's: it keeps focus while it reads. */}
+          <OctantAlert
+            action={
+              <OctantButton
+                disabled={loading}
+                focusableWhenDisabled
+                onClick={() => void load()}
+                ref={retryButton}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Retry
+              </OctantButton>
+            }
+            layout="row"
+            tone="danger"
+          >
+            Couldn't read these settings again, so they may be out of date.
+          </OctantAlert>
+        </div>
+      ) : null}
       <fieldset
         aria-busy={loading || saving.length > 0 || undefined}
         aria-label="Computer resource limits"
         className="setgroup"
         data-loading={loading ? "true" : undefined}
         disabled={loading}
+        ref={group}
       >
         <SettingRow
           label="Automatic limits"
@@ -380,9 +444,13 @@ export function HostResourceSettings({
               }
               value={edits[key] ?? savedPolicy[key]}
               saved={edits[key] === undefined}
-              onChange={(value) =>
-                setEdits((typed) => withoutSaved({ ...typed, [key]: value }, savedPolicy))
-              }
+              onChange={(value) => {
+                const saved = savingLimits.current ? undefined : savedPolicy;
+                setEdits((typed) => {
+                  const next = { ...typed, [key]: value };
+                  return saved === undefined ? next : withoutSaved(next, saved);
+                });
+              }}
             />
           </SettingRow>
         ))}
@@ -390,7 +458,7 @@ export function HostResourceSettings({
           label="Apply limits"
           description={
             edited
-              ? "Not saved yet; the four limits above apply to work that starts after you save."
+              ? "Not saved yet; Save covers the four limits above, for work that starts after that."
               : "The four limits above are saved together, for work that starts after that."
           }
           scope="host"
