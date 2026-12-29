@@ -526,7 +526,8 @@ const STEP_ASIDE = 32;
  * space's next card below the last ones and knows no window, and the whole desk
  * would be squeezed or tiled for that one. A card may stand over others, and
  * steps aside from one with its corner on that very spot, which it would hide:
- * right and up to the top right corner, then on from the left edge at the foot.
+ * right and up to the top right corner, then back along the top edge, so that
+ * each card before it still shows a corner to press.
  *
  * There are none where a card the window knows stands past the edge: that desk
  * was arranged in a larger window, and is fitted to this one. A new card keeps
@@ -549,11 +550,12 @@ export function placeArrivals(
     const at = (x: number, y: number) =>
       standWithin({ ...card, geometry: { ...card.geometry, x, y } }, room);
     let geometry = at(card.geometry.x, card.geometry.y);
+    let across = STEP_ASIDE;
     const taken = () => corners.some(({ x, y }) => x === geometry.x && y === geometry.y);
     for (let step = 0; step < elements.length && taken(); step += 1) {
-      const aside = at(geometry.x + STEP_ASIDE, geometry.y - STEP_ASIDE);
-      const stuck = aside.x === geometry.x && aside.y === geometry.y;
-      geometry = stuck ? at(0, room.height) : aside;
+      const aside = at(geometry.x + across, geometry.y - STEP_ASIDE);
+      if (aside.x === geometry.x && aside.y === geometry.y) across = -STEP_ASIDE;
+      geometry = at(geometry.x + across, geometry.y - STEP_ASIDE);
     }
     const placed = { ...card, geometry };
     // One larger than the window has no such place, and a locked one keeps its own.

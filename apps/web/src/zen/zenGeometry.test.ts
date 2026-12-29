@@ -519,6 +519,31 @@ describe("placeArrivals", () => {
     },
   );
 
+  it("leaves a corner to press of every conversation in a small window", () => {
+    const small = { width: 900, height: 600 };
+    let cards: ReadonlyArray<ZenElementPayload> = [];
+    for (let onDesk = 0; onDesk < 20; onDesk += 1) {
+      const { held: known } = fitDesk(cards, small, insets);
+      const next = pinned(onDesk);
+      cards = [...cards, placeArrivals([...cards, next], small, insets, known)[0] ?? next];
+    }
+    cards.forEach(({ geometry: { x, y, width, height } }, index) => {
+      const corners = [x, x + width].flatMap((left) => [y, y + height].map((top) => [left, top]));
+      const open = corners.filter(([left = 0, top = 0]) =>
+        cards
+          .slice(index + 1)
+          .every(
+            ({ geometry: later }) =>
+              left < later.x ||
+              left > later.x + later.width ||
+              top < later.y ||
+              top > later.y + later.height,
+          ),
+      );
+      expect(open, `conversation ${index + 1}`).not.toEqual([]);
+    });
+  });
+
   it("moves no card that is locked, and none too large to stand whole here", () => {
     const locked = { ...added(6), locked: true };
     const large = notesElement(id(7), 8, { x: 64, y: 96, width: 420, height: 1000 });

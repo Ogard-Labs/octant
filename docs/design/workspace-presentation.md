@@ -2598,8 +2598,8 @@ place can run past the edge. The window then gives that card the nearest place
 that stands whole inside, above the Navigator bar's row where the card is low
 enough, and stores it, once. A person's own drag still stops at the window's
 edge. The new card may stand over others, and steps 32px right and up where one
-has its corner on that very spot. From the top right corner it goes on from the
-left edge at the foot. No other card moves. On a desk arranged in a larger window
+has its corner on that very spot. From the top right corner it goes back along the
+top edge. No other card moves. On a desk arranged in a larger window
 it keeps the place it came with, until the window has room for the others and
 gives it one. A card already there when a window first draws the desk counts as
 part of the arrangement.
