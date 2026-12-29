@@ -2109,16 +2109,18 @@ An edit stays one text of exactly the opened rows and columns. That text is what
 the host compares, journals, writes and reads back, so every check in [One Save
 and its outcome](connectors.md#one-save-and-its-outcome) applies to it. A cell
 keeps what was typed, and the host alone decides whether it is a formula, a
-number, a truth value or text. No edit adds or removes a row or column: a typed
-tab or line break becomes a space, and a paste is taken whole or not at all. A
-paste that runs past the range, that holds a tab or a line break inside a cell,
-or that takes the range past 65,536 characters changes nothing and says why
-beside the actions, or right under the table when the current version stands
-below it, where the count and **Undo** then stand too. What was copied or cut in
-the table pastes back whole, quotation marks too. The apostrophe an artifact's
-sheet puts before text when it copies is dropped, except where the rest would
-become a formula or a number. A pasted formula is written as copied; its
-references never move.
+number, a truth value or text. It takes only a plain number as one, such as 1200
+or -12.5, so a date, a percentage or an amount such as 12.50 or 1,200 becomes
+text, and the copy form says so once a cell is changed. No edit adds or removes
+a row or column: a typed tab or line break becomes a space, and a paste is taken
+whole or not at all. A paste that runs past the range, that holds a tab or a
+line break inside a cell, or that takes the range past 65,536 characters changes
+nothing and says why beside the actions, or right under the table when the
+current version stands below it, where the count and **Undo** then stand too.
+What was copied or cut in the table pastes back whole, quotation marks too. The
+apostrophe an artifact's sheet puts before text when it copies is dropped,
+except where the rest would become a formula or a number. A pasted formula is
+written as copied; its references never move.
 
 Mark each cell that differs from the opened version, let the bar say what it was
 ("Was North"), and count the cells beside **Save a copy…** ("3 unsaved

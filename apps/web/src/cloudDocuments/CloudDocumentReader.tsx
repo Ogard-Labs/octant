@@ -550,6 +550,7 @@ function Selection(
         compare={compare}
         // How many cells of the copy get this version, whoever changed them.
         cells={asTable ? sheet.count : undefined}
+        changed={dirty}
         busy={busy}
         onCancel={() => setCopy(false)}
         onCopy={save}

@@ -146,6 +146,8 @@ export function CloudCopyForm(props: {
   readonly compare: boolean;
   /** For a range shown as a table: how many of its cells differ from the current version. */
   readonly cells: number | undefined;
+  /** The copy takes a change with it, and not only what was opened. */
+  readonly changed: boolean;
   readonly busy: boolean;
   readonly onCancel: () => void;
   readonly onCopy: (destination: CloudDocumentDestination) => void;
@@ -182,6 +184,12 @@ export function CloudCopyForm(props: {
       }}
     >
       <h3 className="oct-meta">Save a copy · {formats[props.format]}</h3>
+      {/* The host takes only a plain number as one, such as 1200 or -12.5. */}
+      {props.format === "sheets" && props.changed && (
+        <p className="oct-meta">
+          In changed cells, dates, percentages and amounts such as 12.50 or 1,200 are saved as text.
+        </p>
+      )}
       {props.compare && (
         <label className="flex items-baseline gap-2">
           <OctantCheckbox

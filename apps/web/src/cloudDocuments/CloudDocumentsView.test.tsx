@@ -734,11 +734,17 @@ describe("cloud documents in the Document tool", () => {
   it("holds the table while a copy is prepared and while another address is typed", async () => {
     const { user } = await openRange(costs);
     const cell = screen.getByRole("gridcell", { name: "C8 a" });
+    const asText =
+      "In changed cells, dates, percentages and amounts such as 12.50 or 1,200 are saved as text.";
+    await user.click(button("Save a copy…"));
+    expect(screen.queryByText(asText)).toBeNull();
+    await user.click(button("Cancel"));
     await user.click(cell);
     await user.keyboard("A{Enter}");
     const grid = screen.getByRole("grid");
     expect(grid).not.toHaveAttribute("aria-readonly");
     await user.click(button("Save a copy…"));
+    expect(screen.getByText(asText)).toBeVisible();
     const refusesTyping = async () => {
       expect(grid).toHaveAttribute("aria-readonly", "true");
       await user.click(cell);
