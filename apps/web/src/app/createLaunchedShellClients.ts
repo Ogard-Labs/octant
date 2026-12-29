@@ -447,7 +447,7 @@ export function createLaunchedShellClients(
     secretStoresClient = createSecretStoresClient(port);
   } catch {
     // Linking a secret store is host authority; a client on any other host
-    // leaves Settings › Secret stores saying so.
+    // leaves Settings › Password manager saying so.
     secretStoresClient = undefined;
   }
 
