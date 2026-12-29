@@ -249,19 +249,40 @@ new versions stop when less than 1 GB is free. The panel shows how much each acc
 has. [How it works, and what somebody with your server could
 do](../../docs/design/connect-artifact-library.md).
 
+## Shared artifacts
+
+People who use your service can share an artifact with each other, to read it or to write in
+it together. You cannot read that either, but you do see who shares with whom, so your
+privacy notice has to say it. It is off until you turn it on:
+
+```sh
+connect sharing on           # take new shares, people and versions
+connect sharing              # whether it is on, and how much there is
+connect sharing off          # take nothing new; what is there can be read, left and ended
+connect stop-share <name>    # end one share, by the name it has in a report
+```
+
+What is shared counts as room of whoever shares it, with what the others write in it, and
+`library-all` holds for this and the libraries together. The files are in the `shares` folder
+beside `library`. [How it works, and what somebody with your server could
+do](../../docs/design/connect-shared-artifacts.md).
+
 ## What each account may keep and share
 
-An account may keep 1 GB of artifacts and have 100 public links at once, and a link may
-last as long as its person chooses. That is the standard, which holds for everybody you give
-no other plan. A plan is a name you make up, with what it gives:
+An account may keep 1 GB of artifacts, share them with any number of people and have 100
+public links at once, and a link may last as long as its person chooses. That is the
+standard, which holds for everybody you give no other plan. A plan is a name you make up,
+with what it gives:
 
 ```sh
 connect allowance room 100MB                       # the standard
+connect allowance people 5
 connect allowance links 5
 connect allowance link-days 30
 connect plan rename standard Free                  # what the standard is called
 connect plan add Plus                              # a plan of your own
 connect plan Plus room 25GB
+connect plan Plus people none
 connect plan Plus links 100
 connect plan someone@example.com Plus --until 2027-12-31
 connect plan someone@example.com standard          # take it back
@@ -492,9 +513,9 @@ docker compose -f apps/connect/compose.yaml cp connect:/data/backup.sqlite .
 ```
 
 To take one every night, install the timer in [`backup/`](backup) on a server
-with systemd. It copies Connect's data, the artifact libraries and the published pages
-while both services run, and deletes backups older than 14 days. A file of an artifact
-library never changes, so each backup takes room only for the new ones:
+with systemd. It copies Connect's data, the files of artifact libraries and shares, and the
+published pages while both services run, and deletes backups older than 14 days. A file of a
+library or a share never changes, so each backup takes room only for the new ones:
 
 ```sh
 cd apps/connect/backup
@@ -513,12 +534,12 @@ copy them to another place too, with something that keeps hard links, such as
 `rsync -aH`. They leave out `.env`, which holds your mail
 password, so keep that where you keep passwords.
 
-To put one back, hand its `library` folder and then its `connect.sqlite` to the
+To put one back, hand its folders `library` and `shares` and then its `connect.sqlite` to the
 `connect` service, and restore it. Published pages are put back only on an empty share service, because one that
 was withdrawn since the backup would be public again:
 
 ```sh
-tar -C library -cf - . | docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'mkdir -p /data/library && tar -C /data/library --skip-old-files -xf -'
+tar -cf - library shares | docker compose -f apps/connect/compose.yaml exec -T connect tar -C /data --skip-old-files -xf -
 docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'cat > /data/restore.sqlite' < connect.sqlite
 connect restore /data/restore.sqlite
 docker compose -f apps/connect/compose.yaml exec connect rm /data/restore.sqlite
@@ -534,12 +555,15 @@ and locked artifacts. After you put one back:
   again.
 - **What came or went since is kept.** What the libraries got since stays, and computers send
   again what is missing. What was deleted since stays deleted, whole accounts too. An account
-  that is newer than the backup stays when it has a library, and has to be added with
+  that is newer than the backup stays when it has a library or a share, and has to be added with
   `connect add <address>` again. What one account may keep and share comes back with the backup,
   unless its address has an account there already.
+- **Shares that come from the backup wait for their owners.** The backup does not say who was let
+  go since. So those can be read, and nothing is written in them until their owners begin them
+  anew, which Octant asks about.
 - **A new server knows less.** Set the rules for everybody again: `connect library on`,
-  `connect library-all`, `connect allowance`, `connect sign-up`, `connect terms` and
-  `connect unused`. It cannot know which accounts were deleted since the backup, so delete those
+  `connect sharing on`, `connect library-all`, `connect allowance`, `connect sign-up`,
+  `connect terms` and `connect unused`. It cannot know which accounts were deleted since the backup, so delete those
   again. Nor can it know that someone signed out everywhere. Ask them to choose **Start over…**
   on one of their computers, in Settings › Computers & devices.
 - **After putting back a copy of the whole disk,** run `connect sign-out-everyone` yourself.

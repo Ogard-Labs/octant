@@ -723,6 +723,8 @@ export const ConnectReach = Schema.Struct({
   circle: Schema.optional(Schema.Literal(true)),
   /** It keeps an artifact library here. Only a service that answered about one may be told this. */
   library: Schema.optional(Schema.Literal(true)),
+  /** It knows about artifacts that people share. The same holds for this. */
+  shares: Schema.optional(Schema.Literal(true)),
 });
 export type ConnectReach = typeof ConnectReach.Type;
 

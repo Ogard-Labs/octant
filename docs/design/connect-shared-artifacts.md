@@ -201,7 +201,8 @@ up an Anna, and this is what stops it.
 
 - **A person has a number** in each share: the owner 0, and the others from 1 in the order
   they were given it. Somebody who is let in again later is a new one.
-- **A card is in once at a time**, for one person, and a person has at most 20 of them in.
+- **A card is in once at a time**, for one person, and a person has at most 20 of them in. The
+  service lets an account be one person at a time in a share, so nobody can be let in twice.
 - **Dropping a person's last card** is the same as leaving, and for the owner the same as
   closing. Nothing comes after a share is closed.
 - **A new key is due** after an `end`, a `left` and a `drop`. No version and no `give` is taken
@@ -328,7 +329,7 @@ once for each person. The code is written so that no mail or chat program makes 
 - **One invitation is for one person.** It ends when somebody is let in by it, when Anna takes it
   back, or after seven days. The service takes one `give` for each, so two of her computers cannot let
   in two people by one. Each account answers it once, at most twenty in all. One that got a **No** is
-  told so and cannot ask by it again.
+  told so and cannot ask by it again, and the service takes no `give` for that answer any more.
 - **The address is the service's word**, and the name is what Ben wrote. The question says so. The
   others in the share see the name as Anna's computer passed it on.
 - **Without an invitation** Anna can give another artifact only to somebody whose cards are in a
@@ -402,10 +403,11 @@ same cards and the same right. Then it closes the old one, and that says which o
 
 **After a restore.** A service that was put back from a backup lacks the newest entries. It does not
 know who was let go since. So it holds every share that came from the backup: such a share can be read,
-stopped and left, and takes nothing but its `close`. The owner is asked once for all of them whether to go
-on, with each artifact and who is in it, as that computer's own copy of the book says. On a yes each is
-begun anew. Somebody who came in after the backup was made is not known to the service, and the question
-says that they have to be invited again.
+and takes nothing but its `close`. Somebody who wants to be out of it [asks the
+service](#when-it-ends). The owner is asked once for all of them whether to go on, with each artifact
+and who is in it, as that computer's own copy of the book says. On a yes each is begun anew. Somebody who
+came in after the backup was made is not known to the service, and the question says that they have to be
+invited again.
 
 - **A `close` counts** from the owner's card also when the book on this computer goes on further than the
   one it was signed on.
@@ -517,8 +519,10 @@ made from, which it keeps for as long as something waits to be sent.
   changed stand twice. The second one's id is worked out from the first one's and what is in it.
 - A block that one deleted and the other changed stays, as it was changed.
 - The order is the one in the book, unless only the other moved something.
-- The person whose computer did this is told which blocks stand twice. Nobody has to choose between two
-  versions.
+- Where the two cannot stand in one artifact together, such as two decks of the same slides, the one in
+  the book stays.
+- The person whose computer did this is told which blocks stand twice, and which change of theirs is not in
+  it. Nobody has to choose between two versions.
 - When no artifact comes of it that Octant can take, the one in the book stands. The other stays where it was
   made: Ben's as [his own work](#what-a-person-sees), and Anna's as an earlier version of her artifact.
 
@@ -580,35 +584,41 @@ computer's own.
 | Request                         | Who may                                                                                               | What it checks beside the [rules of the book](#the-book)                                                                                                                                                                                                                       |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Hear what there is              | A computer that is in on its person's list                                                            | Nothing. It is told of its account's shares, invitations and cards, and of an address only the owner's or, as the owner, those of the others                                                                                                                                   |
-| State a card                    | The same, for itself                                                                                  | The statement, that it names the entry that let this computer in, and that its number is higher than any for that entry                                                                                                                                                        |
+| State a card                    | The same, for itself                                                                                  | The statement, that it names the entry that let this computer in, that its number is higher than any for that entry, and that no other account states the same card                                                                                                            |
 | Read a book, a file or a seal   | A computer whose card is in, each its own seals. Once it is out, the book alone, to where that stands | Nothing                                                                                                                                                                                                                                                                        |
 | Add to a book                   | A computer whose card signs                                                                           | That the files are there, that a seal is there for each card that needs one, that new cards are of the account they are said to be of and why they may be given it, the [room](connect-allowances.md), the number of people, and that the share is not [held](#beginning-anew) |
 | Send a file                     | A computer whose card is in, of the owner or of somebody who can edit                                 | Its size, the room and the limits below                                                                                                                                                                                                                                        |
 | Say that a seal is wrong        | A computer whose card is in, of its own                                                               | Nothing                                                                                                                                                                                                                                                                        |
 | Seal the present key once more  | A computer whose card is in                                                                           | That the card it is for is in and has asked. One from each                                                                                                                                                                                                                     |
 | Make or take back an invitation | A computer of the owner's whose card is in                                                            | The limits below                                                                                                                                                                                                                                                               |
-| Open an invitation, answer it   | Whoever is signed in and says its name                                                                | That it is not the owner's own, and the answer's first time for that account                                                                                                                                                                                                   |
+| Open an invitation, answer it   | A computer that is in on its person's list and says its name. To answer, it has stated its card       | That it is not the owner's own, that the account is not in the share already, and the answer's first time for it                                                                                                                                                               |
 | Stop a share, or ask to be out  | A computer that is in on the list of the owner, or of the guest                                       | Nothing                                                                                                                                                                                                                                                                        |
 
 - **It says that something is new** as for the library, and with nothing about what. It says so to a
   computer that has told it that it knows about shares.
-- **Off until the operator turns it on,** with `octant-connect sharing on`.
+- **Off until the operator turns it on,** with `octant-connect sharing on`. While it is off, it takes no
+  `open`, `give` or `version`, no file, and no new invitation or answer. All the rest goes on, so everybody
+  can still read, leave and end.
 - **A share that is closed** drops its files at once and keeps its book for 90 days. A person who was
   away for longer hears from the service alone that it is over, and [keeps the
   copy](#when-it-ends).
-- **Backups** are as for [the library](connect-artifact-library.md#backup-and-restore). A restore adds
-  the shares that are missing, [holds them](#beginning-anew), and opens none that was closed. A share that is
-  there already stays as it is.
+- **Backups** are as for [the library](connect-artifact-library.md#backup-and-restore), with the files in a
+  folder `shares` beside `library`. A restore adds the shares that are missing, [holds
+  them](#beginning-anew), and opens none that was closed. A share that is there already stays as it is, and
+  no invitation comes back.
 
-| Limit                                                                     | At most                                                                                                                       |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| People an account shares with                                             | As its [allowance](connect-allowances.md) says. Octant sets no number of its own (maintainer decision, 2026-12-28)            |
-| Open shares of one account, those it gives one person, and those it is in | 500, 200, and 2,000                                                                                                           |
-| Computers of one person in a share, and new ones in a day                 | 20, and 10                                                                                                                    |
-| New invitations of one account in a day, and open at once                 | 20, and 50                                                                                                                    |
-| Files one person other than the owner sends in a day, and new keys        | 1,000, and 50                                                                                                                 |
-| What others wrote, in all of an owner's shares                            | Half the owner's room, and one person an eighth                                                                               |
-| Entries in one book                                                       | 50,000, and a quarter of them by one person other than the owner. An `end`, `left`, `drop` and `close` still fit up to 60,000 |
+| Limit                                                                     | At most                                                                                                                              |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| People an account shares with                                             | As its [allowance](connect-allowances.md) says. Octant sets no number of its own (maintainer decision, 2026-12-28)                   |
+| Open shares of one account, those it gives one person, and those it is in | 500, 200, and 2,000                                                                                                                  |
+| Computers of one person in a share, and new ones in a day                 | 20, and 10                                                                                                                           |
+| New invitations of one account in a day, and open at once                 | 20, and 50                                                                                                                           |
+| Books kept of one account's shares, those that are over among them        | 10,000                                                                                                                               |
+| One file, and all files in one account's shares                           | 4 KB to 7 MB, and 200,000                                                                                                            |
+| Files one person other than the owner sends in a day, and new keys        | 1,000, and 50                                                                                                                        |
+| Times in a day that one computer says of a share that no seal opens       | 50                                                                                                                                   |
+| What others wrote, in all of an owner's shares                            | Half the owner's room, and one person an eighth                                                                                      |
+| Entries in one book                                                       | 50,000, and a quarter of them by one person other than the owner. An `end`, `left` and `drop` fit up to 60,000, and a `close` always |
 
 - **What many people cost.** After somebody goes, the next computer that writes seals the new key to
   each that stays, at about 250 bytes for one. That is half a megabyte for 1,000 people with two each,
@@ -616,7 +626,8 @@ computer's own.
   at its quickest with tens. For many who only read, a [public link](canvas-public-links.md) costs
   nothing of this.
 - **When the owner's room is full**, new versions, keys and people wait on the computers that made or
-  wanted them, and everybody who can edit is told.
+  wanted them, and nobody who can only view gets to edit. Everybody who can edit is told. The entries of a
+  book count as room too.
 
   _Hard line protected:_ full room never keeps anybody from ending something. An entry that takes away a
   person, a computer or a right, lets a person's own computers in, or closes the share is taken however full it is.
@@ -630,8 +641,8 @@ computer's own.
 
 **Misuse.** Whoever runs the service cannot read what is shared, and so cannot look for misuse.
 **Report…** in a shared artifact shows whom to write to, which the operator sets, and what the share is
-called at the service. It sends nothing by itself. The operator can close a share by that name, turn
-sharing off for the whole service, or block the account.
+called at the service. It sends nothing by itself. The operator can end a share by that name, with
+`octant-connect stop-share`, turn sharing off for the whole service, or block the account.
 
 ### What the service keeps
 
@@ -641,7 +652,8 @@ sharing off for the whole service, or block the account.
 | Which account each card in it is of                                                                                | The same, or the account goes                                    |
 | Each locked file                                                                                                   | Nothing that is kept shows it any more, or the share ends        |
 | A computer's card with its statement                                                                               | It has been off the signed list for 90 days, or the account goes |
-| An invitation and its answers, locked, with the accounts they came from                                            | It is answered or ends, seven days at most                       |
+| An invitation and its answers, locked, with the accounts they came from                                            | Somebody is let in by it, or it ends, seven days at most         |
+| Which accounts left a share themselves                                                                             | The book of the share goes, or the account                       |
 | The name of a share that is over, with nothing beside it                                                           | It does not go                                                   |
 
 ### When an account goes

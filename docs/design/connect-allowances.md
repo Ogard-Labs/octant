@@ -11,8 +11,8 @@ data](connect-terms-and-data.md) owns deleting an account. What one account may 
 [another limit](octant-connect.md#reaching-a-computer-when-away), and no allowance changes
 it.
 
-**Not built yet:** the number of people, since sharing with people is not built either. The
-rest of this page is.
+**Not built yet in Octant:** sharing with people, and so what it shows of their number and room. The
+service has it all.
 
 _Rationale (maintainer decision, 2026-12-28):_ an allowance is about room and numbers alone.
 Every feature is free on every service. Nothing in Octant sets how many people an account
@@ -83,6 +83,7 @@ they need it, numbers of their own. On the server:
 octant-connect plan                                         # the plans, and how many have each
 octant-connect plan add Plus                                # a new one, the same as the standard so far
 octant-connect plan Plus room 25GB                          # what it gives
+octant-connect plan Plus people none
 octant-connect plan rename standard Free
 octant-connect plan ben@example.org Plus --until 2027-12-31
 octant-connect plan ben@example.org standard                # take it back
@@ -94,8 +95,8 @@ octant-connect allowance ben@example.org room 25GB --until 2027-12-31
 octant-connect allowance ben@example.org links standard     # take its own number back
 ```
 
-- What can be set is `room`, `links` and `link-days`. Room is an amount such as `100MB` or
-  `5GB`, and a number alone is gigabytes. The others are whole numbers. `none` sets no limit.
+- What can be set is `room`, `people`, `links` and `link-days`. Room is an amount such as `100MB`
+  or `5GB`, and a number alone is gigabytes. The others are whole numbers. `none` sets no limit.
   The standard has no last day.
 - `library-each` goes on working and sets the same number as `allowance room`.
 - An address that has not signed in yet has no account to give a plan or numbers to.
@@ -129,12 +130,12 @@ octant-connect allowance ben@example.org links standard     # take its own numbe
 
 ## When a number is reached
 
-| Reached     | What waits or is refused                                                                                      | What goes on                                                        |
-| ----------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Room        | New versions wait on the computer that made them, also those of people it is shared with. Letting somebody in | Reading, key files, notes, letting somebody go, ending and deleting |
-| People      | Letting in or adding somebody new                                                                             | Sharing more with those who are in, and changing what they may do   |
-| Links       | Publishing one more                                                                                           | Updating, revoking and reading those there are                      |
-| The service | The same as for room, for every account                                                                       | The same                                                            |
+| Reached     | What waits or is refused                                                                                                                           | What goes on                                                        |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Room        | New versions wait on the computer that made them, also those of people it is shared with. Letting somebody in, and letting somebody who views edit | Reading, key files, notes, letting somebody go, ending and deleting |
+| People      | Letting in or adding somebody new                                                                                                                  | Sharing more with those who are in, and changing what they may do   |
+| Links       | Publishing one more                                                                                                                                | Updating, revoking and reading those there are                      |
+| The service | The same as for room, for every account                                                                                                            | The same                                                            |
 
 - **Pictures, videos and fonts wait a little before texts.** The last tenth of the room, and
   10 MB at most, is left for what artifacts say. A video goes only when there is room for all

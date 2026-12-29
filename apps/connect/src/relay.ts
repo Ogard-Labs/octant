@@ -36,7 +36,7 @@ const MAX_MESSAGE_BYTES = 128 * 1024;
 const MAX_QUEUED_BYTES = 2 * 1024 * 1024;
 /** What a computer in contact is told is short, so one with this much waiting reads nothing. */
 const CONTACT_QUEUED_BYTES = 256 * 1024;
-const LIBRARY_NEWS_MS = 1_000;
+const NEWS_MS = 1_000;
 
 export interface RelayLimits {
   /**
@@ -181,7 +181,7 @@ export class ConnectRelay {
   /** Those that have, for each account, the oldest first. */
   readonly #knownByAccount = new Map<string, Set<Socket>>();
   #known = 0;
-  /** Accounts whose library has something new, which is told a moment later and once for all of it. */
+  /** What there is news in, and for which account. It is told a moment later and once for all of it. */
   readonly #news = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(options: {
@@ -322,17 +322,27 @@ export class ConnectRelay {
 
   /** Every computer of an account that keeps a library here looks whether there is something new. */
   libraryChanged(accountId: string): void {
-    if (this.#news.has(accountId)) return;
-    const tell = () => {
-      this.#news.delete(accountId);
-      for (const { accountId: owner, reach, socket } of this.#contacts.values()) {
-        if (owner === accountId && reach.library === true) this.#tell(socket, { kind: "library" });
-      }
-    };
-    this.#news.set(accountId, setTimeout(tell, LIBRARY_NEWS_MS));
+    this.#changedIn("library", accountId);
   }
 
-  /** What an account's library takes of its share, beside its connections. */
+  /** The same for each that knows about what people share with each other. */
+  sharesChanged(accountId: string): void {
+    this.#changedIn("shares", accountId);
+  }
+
+  #changedIn(kind: "library" | "shares", accountId: string): void {
+    const news = `${kind} ${accountId}`;
+    if (this.#news.has(news)) return;
+    const tell = () => {
+      this.#news.delete(news);
+      for (const { accountId: owner, reach, socket } of this.#contacts.values()) {
+        if (owner === accountId && reach[kind] === true) this.#tell(socket, { kind });
+      }
+    };
+    this.#news.set(news, setTimeout(tell, NEWS_MS));
+  }
+
+  /** What an account's locked files take of its share, beside its connections. */
   spend(accountId: string, bytes: number): Promise<void> {
     return this.#carrier.spend(accountId, bytes);
   }

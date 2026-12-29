@@ -1,3 +1,4 @@
+import { SHARED_OWNER } from "@octant/domain/connect-shared-book";
 import { ALLOWANCE_NUMBERS, STANDARD_PLAN, typeMost } from "./allowances.ts";
 import type { ConnectStore } from "./store.ts";
 
@@ -13,6 +14,8 @@ const when = (at: number | undefined) => (at === undefined ? undefined : iso(at)
 
 const NOT_IN_IT = [
   "The files of your artifact library, and what the service notes from their outside to know which computer may delete them. They are locked, so nobody here can read them. Your computers have them and can export them.",
+  "The files of what you share and of what is shared with you, the signed book of each, and what stands in invitations. Files and invitations are locked, and a book says only which keys are in, what each may do and when. Your computers have all of it.",
+  "Who else is in a share. Octant shows you that on your computer.",
   "Your public links. The service that keeps those knows no accounts. Each link is on the computer that published it.",
   "Which of the people who run the service did what stands under what was done.",
   "Backups, which hold the same as this for as long as the privacy notice says.",
@@ -135,8 +138,45 @@ function accountPart(store: ConnectStore, accountId: string): Record<string, unk
       deletionsAsSigned: library.over(accountId),
       willBeDeletedAt: when(library.order(accountId)?.dueAt),
     }),
+    sharing: sharingPart(store, accountId),
     mailed: departures.allTold(accountId).map(({ at, what }) => ({ at: iso(at), about: what })),
   };
+}
+
+/** What the service knows of the shares that a person is in, and nothing of whom they share with. */
+function sharingPart({ shares }: ConnectStore, accountId: string): Record<string, unknown> {
+  return said({
+    computers: shares.statements(accountId).map(({ card, statement }) => ({
+      ofComputer: statement.entry,
+      card,
+      signsWith: statement.card.signs,
+      receivesWith: statement.card.receives,
+    })),
+    shares: shares.partsOf(accountId).map((part) => {
+      const { bytes, may, outAt, overAt, person, share, shareBytes, since } = part;
+      const isOwner = person === SHARED_OWNER;
+      return said({
+        share,
+        youAre: isOwner ? "who shares it" : "somebody it is shared with",
+        youMay: isOwner ? undefined : may,
+        since: iso(since),
+        youWereOutAt: when(outAt),
+        endedAt: when(overAt),
+        bytes: isOwner ? shareBytes : undefined,
+        bytesYouWrote: bytes,
+      });
+    }),
+    sharesYouLeft: shares.leftBy(accountId),
+    invitationsYouMade: shares
+      .invitations(accountId)
+      .map(({ invitation, share, until }) => ({ invitation, share, endsAt: iso(until) })),
+    invitationsYouAnswered: shares.answersBy(accountId).map(({ at, invitation, isNo, until }) => ({
+      invitation,
+      at: iso(at),
+      endsAt: iso(until),
+      wasNo: isNo,
+    })),
+  });
 }
 
 function planPart({ allowances }: ConnectStore, accountId: string): Record<string, unknown> {

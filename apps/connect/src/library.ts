@@ -31,6 +31,7 @@ import {
 import { keyFingerprint, sha256Hex, signatureHolds } from "./keys.ts";
 import type { KeptRoom } from "./keptRoom.ts";
 import { LIBRARY_KEY_FILE_CRYPTO } from "./libraryKeys.ts";
+import { type Listed, whoAsks } from "./listed.ts";
 import type {
   LibraryFact,
   LibraryRecords,
@@ -79,13 +80,6 @@ const DONE: Done = { status: "done" };
 const refused = (kind: ConnectRefusalKind): Refused => ({ status: "refused", kind });
 const notTaken = (why: ConnectLibraryNotTakenWhy): NotTaken => ({ status: "not-taken", why });
 const iso = (at: number) => new Date(at).toISOString();
-
-/** A computer that is in, by its acceptance on the list that stands. */
-interface Asker {
-  readonly accountId: string;
-  readonly own: LibraryAcceptance;
-  readonly list: LibraryList;
-}
 
 interface Sent {
   readonly row: string;
@@ -143,17 +137,8 @@ export class Library {
       : { status: "may", effort: this.effort(asking.accountId) };
   }
 
-  #asker({
-    accountId,
-    memberKey,
-  }: Pick<StoredEntry, "accountId" | "memberKey">): Asker | undefined {
-    const stands = this.#store.standingCircle(accountId);
-    if (memberKey === undefined || stands === undefined) return undefined;
-    const list = libraryListOf(readStoredCircle(stands), keyFingerprint);
-    const own = [...list.computers.values()].find(
-      ({ member, off }) => member === memberKey && off === undefined,
-    );
-    return own === undefined ? undefined : { accountId, own, list };
+  #asker(asking: Pick<StoredEntry, "accountId" | "memberKey">): Listed | undefined {
+    return whoAsks(this.#store, asking);
   }
 
   /** Those by which somebody has a right to anything. */
@@ -288,7 +273,7 @@ export class Library {
     return { status: "may", effort: effort + (sent.kind === "keys" ? bytes * 10 : 0) };
   }
 
-  #whyNoRoom(asker: Asker, { kind, row }: Sent, bytes: number): NotTaken | undefined {
+  #whyNoRoom(asker: Listed, { kind, row }: Sent, bytes: number): NotTaken | undefined {
     const { accountId } = asker;
     if (this.#records.isOver({ accountId, row })) return notTaken("over");
     const { takes } = this.#records.rules();
@@ -321,7 +306,7 @@ export class Library {
     });
   }
 
-  async #put(asker: Asker, sent: Sent, bytes: Uint8Array): Promise<Done | Refused | NotTaken> {
+  async #put(asker: Listed, sent: Sent, bytes: Uint8Array): Promise<Done | Refused | NotTaken> {
     const { kind, number, row } = sent;
     const { accountId } = asker;
     const held = this.#records.row({ accountId, row });
@@ -431,7 +416,7 @@ export class Library {
 
   /** Why another computer may not hand back a file there, or nothing. */
   async #whyNotBack(
-    { accountId, own }: Asker,
+    { accountId, own }: Listed,
     target: Target,
     held: StoredLibraryRow | undefined,
     number: number,

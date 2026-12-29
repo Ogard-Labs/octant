@@ -145,7 +145,11 @@ export const ConnectSharedSays = Schema.Union([
     person: PositiveInt,
     may: ConnectSharedRight,
     cards: Cards,
-    /** The digest of the answer that it follows. Without one, the two share something already. */
+    /**
+     * The digest of the answer that it follows, locked as it was sent, so that
+     * nobody learns from it what the answer says. Without one, the two share
+     * something already.
+     */
     answer: Schema.optional(Digest),
     name: ConnectSharedLockedName,
   }),
