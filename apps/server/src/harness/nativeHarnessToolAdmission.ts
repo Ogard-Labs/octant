@@ -5,6 +5,7 @@ import {
   type NativeHarnessToolName,
   type ToolActionRequest,
 } from "@octant/contracts";
+import { printable } from "../providers/approvalRequestText";
 import type { CreateNativeHarnessToolsOptions } from "./nativeHarnessTools";
 
 const STALE_AUTHORITY_MESSAGE =
@@ -120,25 +121,43 @@ function authorize(options: AdmissionOptions, request: ToolActionRequest, args: 
   });
 }
 
+/** What an approval shows of a call at most, and how it says that it was cut. */
+const MAX_INTENT_CHARACTERS = 2_048;
+const CUT = " [truncated]";
+
 const encoder = new TextEncoder();
 
+function fits(text: string): boolean {
+  return (
+    text.length <= MAX_INTENT_CHARACTERS &&
+    encoder.encode(text).byteLength <= MAX_TOOL_ACTION_INTENT_BYTES
+  );
+}
+
+/** Whether an approval shows all of a call's words, for one approved whole or not at all. */
+export function approvalShowsWhole(words: string): boolean {
+  return fits(printable(words.trim()));
+}
+
 /**
- * Fits a summary to the request's intent, which refuses surrounding space and
- * more than its byte bound. Callers cut a long command to 2,048 characters for
- * the approval summary; a cut landing on a space, or 2,048 wide characters,
- * otherwise failed the call as tool-authority-stale before anyone was asked.
+ * A call's words as its approval shows them: a mark that could draw another
+ * call is written out, and a call too long says where it was cut. The request
+ * refuses surrounding space and more than its byte bound, so words that were
+ * not fitted here failed the call as tool-authority-stale before anyone was
+ * asked.
  */
-function requestIntent(summary: string): string {
-  const text = summary.trim();
-  if (encoder.encode(text).byteLength <= MAX_TOOL_ACTION_INTENT_BYTES) return text;
-  let bytes = 0;
+function requestIntent(words: string): string {
+  const text = printable(words.trim());
+  if (fits(text)) return text;
+  let bytes = CUT.length;
   let end = 0;
   for (const character of text) {
     bytes += encoder.encode(character).byteLength;
-    if (bytes > MAX_TOOL_ACTION_INTENT_BYTES) break;
-    end += character.length;
+    const next = end + character.length;
+    if (bytes > MAX_TOOL_ACTION_INTENT_BYTES || next + CUT.length > MAX_INTENT_CHARACTERS) break;
+    end = next;
   }
-  return text.slice(0, end).trimEnd();
+  return `${text.slice(0, end).trimEnd()}${CUT}`;
 }
 
 function refused(error: string, message?: string) {

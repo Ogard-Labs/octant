@@ -32,7 +32,7 @@ import {
 } from "@octant/domain/forge-shell-change-policy";
 import { attributeProjectPush, type ThreadProjectForge } from "../shield/runtimeForgeChanges";
 import { admitNativeHarnessForgeCommand } from "./nativeHarnessForgeCommand";
-import { admitNativeHarnessTool } from "./nativeHarnessToolAdmission";
+import { admitNativeHarnessTool, approvalShowsWhole } from "./nativeHarnessToolAdmission";
 import { shieldCallFromHarness } from "@octant/domain/shield-judge-policy";
 import { remoteHostsNamedBy, type ShieldServerRule } from "@octant/domain/shield-server-policy";
 import {
@@ -377,9 +377,6 @@ function sameAuthority(left: ToolActionAuthority, right: ToolActionAuthority): b
   const plain = (authority: ToolActionAuthority): unknown => JSON.parse(JSON.stringify(authority));
   return isDeepStrictEqual(plain(left), plain(right));
 }
-
-/** What an approval shows of a call. */
-const MAX_INTENT_LENGTH = 2048;
 
 /** A command the thread's own rules let through, or why they did not. */
 export type PreparedThreadCommand =
@@ -1244,7 +1241,7 @@ export function createNativeHarnessComposition(
       return { status: "refused", reason: "tool-authority-stale" };
     const intent = `bash: ${input.hostNote === undefined ? "" : `(${input.hostNote}) `}${command}`;
     // A command given something of the person's is approved whole or not at all.
-    if (input.hostNote !== undefined && intent.length > MAX_INTENT_LENGTH)
+    if (input.hostNote !== undefined && !approvalShowsWhole(intent))
       return {
         status: "refused",
         reason: "command-too-long",
@@ -1262,7 +1259,7 @@ export function createNativeHarnessComposition(
       {
         name: "bash",
         args: { command },
-        intent: intent.slice(0, MAX_INTENT_LENGTH),
+        intent,
         ...(signal === undefined ? {} : { signal }),
       },
     );
@@ -1515,7 +1512,7 @@ export function createNativeHarnessComposition(
       }
       const child = childCommandContext(run, authority);
       const intent = `bash: ${hostNote === undefined ? "" : `(${hostNote}) `}${command}`;
-      if (hostNote !== undefined && intent.length > MAX_INTENT_LENGTH) {
+      if (hostNote !== undefined && !approvalShowsWhole(intent)) {
         return {
           status: "refused",
           reason: "command-too-long",
@@ -1544,7 +1541,7 @@ export function createNativeHarnessComposition(
         {
           name: "bash",
           args: { command },
-          intent: intent.slice(0, MAX_INTENT_LENGTH),
+          intent,
           ...(signal === undefined ? {} : { signal }),
         },
       );

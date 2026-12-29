@@ -134,7 +134,7 @@ function toolLabel(tool: string): string {
  * Text that draws as it reads. A control or direction mark could draw one
  * command and run another, so it is written out instead of taking effect.
  */
-function printable(text: string): string {
+export function printable(text: string): string {
   return text.replaceAll("\r\n", "\n").replace(
     // oxlint-disable-next-line no-control-regex -- the marks this function exists to show
     /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,

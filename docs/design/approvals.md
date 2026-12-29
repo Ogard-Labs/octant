@@ -2016,6 +2016,9 @@ is granted in place of what was taken away.
   approval is worded the same way, from the folder the helper works in, on the
   card where it is answered (2026-12-29). That card shows paths in Work too, as it
   already shows the helper's folder; a row in a list keeps its mode's own bounds.
+  Octant's harness words its own calls within the same bounds, and a command
+  given something of the person's is refused when an approval cannot show all of
+  it (2026-12-29).
 - **What an approval is headed with.** The first line says what wants to happen
   in plain words ("Run a shell command", "Change files", "Use a connector"),
   never a tool's or a provider's own name. An agent's request takes the kind of

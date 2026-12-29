@@ -390,9 +390,29 @@ describe("native harness tools", () => {
     expect(ran).toEqual([spaced, wide]);
     expect(summaries).toHaveLength(2);
     for (const summary of summaries) {
-      expect(summary).toBe(summary.trim());
+      expect(summary).toMatch(/\S \[truncated\]$/);
+      expect(summary.length).toBeLessThanOrEqual(2_048);
       expect(new TextEncoder().encode(summary).byteLength).toBeLessThanOrEqual(4_096);
     }
+  });
+
+  it("asks about a command as it reads, its line breaks kept and its marks written out", async () => {
+    const summaries: string[] = [];
+    const { tools } = await fixture(
+      { executionPolicy: "approval-gated", approvalSatisfied: false },
+      {
+        approvals: async (input) => {
+          summaries.push(input.summary);
+          return "denied";
+        },
+        shell: {
+          run: async () => ({ status: "ran", exitCode: 0, output: "", truncated: false }),
+        },
+      },
+    );
+    await call(tools, "bash", { command: "cat a\u202etxt.sh\u001b[2K\nls" });
+    await call(tools, "bash", { command: "ls" });
+    expect(summaries).toEqual(["bash: cat a\\u202etxt.sh\\u001b[2K\nls", "bash: ls"]);
   });
 
   it("runs a command through the shell port and reports its exit code and bounded output", async () => {
