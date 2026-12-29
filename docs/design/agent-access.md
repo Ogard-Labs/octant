@@ -541,24 +541,29 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
   options (`addProject`, `add_project`).
 - **Bounded continuation on `list_threads`.** `list_threads` reads existing
   mode summary endpoints (`/api/code/navigation`, `/api/work/threads/bootstrap`,
-  `/api/chat/navigation`) without loading per-thread transcripts, filters rows
-  against the caller's current grant before paging, and orders ties
-  deterministically by `updatedAt` descending, `mode` ascending, and
-  `threadId` ascending. When more eligible threads remain past `limit` (1–100,
-  default 20), it returns an HMAC-authenticated opaque `nextCursor` bound to
-  the caller identity and normalized query; tampered, expired, cross-caller,
-  or mismatched-query cursors fail with `invalid-argument`, and every page
-  rechecks current Project, mode, and thread grants. Each row includes its
-  current `status` (`running`, `waiting-for-answer` only when the summary
-  proves an external-caller-answerable question such as a Chat question,
-  `waiting-for-person` for approvals and Work/Code waits where the summary
-  cannot prove external answerability, `idle`, or `unknown` when the summary
-  lacks runtime state) and, for local stdio and loopback callers whose thread
-  id is a canonical UUID, a safe local deep link `openInOctant`
+  and paged `/api/chat/navigation?reads=pages`, following continuation pages so
+  older active Chats past the first page are never dropped) without loading
+  per-thread transcripts, filters rows against the caller's current grant before
+  paging, and orders ties deterministically by `updatedAt` descending, `mode`
+  ascending, and `threadId` ascending. When more eligible threads remain past
+  `limit` (1–100, default 20), it returns an HMAC-authenticated opaque
+  `nextCursor` bound to the caller identity and normalized query; tampered,
+  expired, cross-caller, or mismatched-query cursors fail with
+  `invalid-argument`, and every page rechecks current Project, mode, and thread
+  grants. Each row includes its current `status` (`running`,
+  `waiting-for-answer` only when the summary proves an
+  external-caller-answerable question, `waiting-for-person` for approvals and
+  waits where the summary cannot prove external answerability — including
+  Work/Code waits and Chat waits whose summary does not distinguish protected
+  secret or person-only questions from ordinary questions, leaving detailed
+  `read_thread` to classify ordinary Chat questions as `waiting-for-answer` and
+  protected ones as `waiting-for-person` — `idle`, or `unknown` when the summary
+  lacks runtime state) and, for local stdio and loopback callers whose thread id
+  is a canonical UUID, a safe local deep link `openInOctant`
   (`octant://<mode>/thread/<uuid>`) with no query parameters, credentials,
-  prompt text, or approval authority. If any applicable mode summary fails to
-  load, `list_threads` fails with a categorized error rather than returning a
-  partial page with a skipping cursor.
+  prompt text, or approval authority. If any applicable mode summary or
+  continuation page fails to load, `list_threads` fails with a categorized error
+  rather than returning a partial page with a skipping cursor.
 
 ### Local read-only client flow
 

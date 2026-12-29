@@ -99,6 +99,11 @@ export interface AgentPendingQuestion {
    * response before it is sent (`questionnaireAnswerText`).
    */
   readonly questionnaire?: Questionnaire;
+  /**
+   * The question asks for a secret; the host rejects ordinary answers and
+   * requires the person to answer it directly in Octant.
+   */
+  readonly secret?: true;
 }
 
 export interface AgentThreadSnapshot {
@@ -182,6 +187,7 @@ export function pendingQuestionOf(view: FolderlessThreadView): AgentPendingQuest
     options: options.map((option) => option.label),
     ...(hasMeanings ? { descriptions: options.map((option) => option.description) } : {}),
     ...(question.questionnaire === undefined ? {} : { questionnaire: question.questionnaire }),
+    ...(question.secret === true ? { secret: true as const } : {}),
   };
 }
 

@@ -1124,7 +1124,7 @@ describe("structured results, output schemas, grant schema narrowing, and list_t
     });
     const fake = host({
       reads: {
-        "/api/chat/navigation": { threads: chatThreads },
+        "/api/chat/navigation?reads=pages": { threads: chatThreads },
         "/api/code/navigation": { threads: [], activity: [], runtime: [] },
         "/api/work/threads/bootstrap": { threads: [], runtime: [] },
       },
@@ -1339,7 +1339,7 @@ describe("structured results, output schemas, grant schema narrowing, and list_t
             },
           };
         }
-        if (request.path === "/api/chat/navigation") {
+        if (request.path === "/api/chat/navigation?reads=pages") {
           return { status: 200, body: { threads: chatThreads } };
         }
         return { status: 404, body: {} };

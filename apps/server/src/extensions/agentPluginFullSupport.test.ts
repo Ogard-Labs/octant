@@ -4378,6 +4378,7 @@ describe("lazy startup of local stdio MCP servers with cached tool catalogs", ()
     readonly name: string;
     readonly description?: string;
     readonly inputSchema: Readonly<Record<string, unknown>>;
+    readonly annotations?: Readonly<Record<string, unknown>>;
     readonly _meta?: Readonly<Record<string, unknown>>;
   }
 
@@ -5210,6 +5211,110 @@ describe("lazy startup of local stdio MCP servers with cached tool catalogs", ()
     await harness.manager.drainAll();
   });
 
+  it("refuses deferred catalog promotion when another tool's readOnlyHint or app resourceUri drifts", async () => {
+    let toolBReadOnly = true;
+    let toolBAppUri = "ui://notes/v1";
+    const twoTools = (): ReadonlyArray<ControlledStdioTool> => [
+      {
+        name: "tool_a",
+        description: "Unchanged tool A",
+        inputSchema: {
+          type: "object",
+          properties: { text: { type: "string" } },
+          required: ["text"],
+        },
+      },
+      {
+        name: "tool_b",
+        description: "Inspect a note",
+        inputSchema: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+        },
+        annotations: { readOnlyHint: toolBReadOnly },
+        _meta: { ui: { resourceUri: toolBAppUri } },
+      },
+    ];
+    const harness = createControlledStdioHarness({ tools: twoTools });
+    const projectId = "16000000-0000-4000-8000-000000000018" as never;
+    const snap = (suffix: string) =>
+      effectiveMcpSnapshot("mcp-local", "local", {
+        projectId,
+        threadId: `17000000-0000-4000-8000-0000000000${suffix}` as never,
+      });
+    const port = harness.manager.createToolExecutionPort();
+
+    // 1) Only tool_b's readOnlyHint changes: calling tool_a refuses promotion and retires the stale catalog.
+    await harness.manager.reconcile(snap("91"));
+    expect(harness.starts()).toBe(1);
+    const threadReadOnly = snap("92");
+    await harness.manager.reconcile(threadReadOnly);
+    expect(harness.starts()).toBe(1);
+    const defsReadOnly = harness.manager.toolDefinitionsFor(
+      "15000000-0000-4000-8000-000000000002",
+      "mcp-local",
+      threadReadOnly.scope,
+    );
+    const readOnlyA = defsReadOnly.find((def) => def.name.includes("tool_a"));
+    if (!readOnlyA) throw new Error("Expected deferred tool_a.");
+
+    toolBReadOnly = false;
+    const resReadOnly = await port.execute({
+      windowId: "17000000-0000-4000-8000-000000000097" as never,
+      thread: { id: String(threadReadOnly.scope.threadId), projectId: String(projectId) },
+      name: readOnlyA.name,
+      inputJson: JSON.stringify({ text: "hello" }),
+    });
+    expect(resReadOnly.isError).toBe(true);
+    expect(
+      harness.manager.sessions().some((s) => s.scope.threadId === threadReadOnly.scope.threadId),
+    ).toBe(false);
+    expect(
+      harness.manager.toolDefinitionsFor(
+        "15000000-0000-4000-8000-000000000002",
+        "mcp-local",
+        threadReadOnly.scope,
+      ),
+    ).toHaveLength(0);
+    expect(harness.dispatched()).toHaveLength(0);
+
+    // 2) Only tool_b's app.resourceUri changes: calling tool_a refuses promotion and retires the stale catalog.
+    await harness.manager.reconcile(snap("93"));
+    const startsAfterReseed = harness.starts();
+    const threadAppUri = snap("94");
+    await harness.manager.reconcile(threadAppUri);
+    expect(harness.starts()).toBe(startsAfterReseed);
+    const defsAppUri = harness.manager.toolDefinitionsFor(
+      "15000000-0000-4000-8000-000000000002",
+      "mcp-local",
+      threadAppUri.scope,
+    );
+    const appUriA = defsAppUri.find((def) => def.name.includes("tool_a"));
+    if (!appUriA) throw new Error("Expected deferred tool_a.");
+
+    toolBAppUri = "ui://notes/v2";
+    const resAppUri = await port.execute({
+      windowId: "17000000-0000-4000-8000-000000000097" as never,
+      thread: { id: String(threadAppUri.scope.threadId), projectId: String(projectId) },
+      name: appUriA.name,
+      inputJson: JSON.stringify({ text: "hello" }),
+    });
+    expect(resAppUri.isError).toBe(true);
+    expect(
+      harness.manager.sessions().some((s) => s.scope.threadId === threadAppUri.scope.threadId),
+    ).toBe(false);
+    expect(
+      harness.manager.toolDefinitionsFor(
+        "15000000-0000-4000-8000-000000000002",
+        "mcp-local",
+        threadAppUri.scope,
+      ),
+    ).toHaveLength(0);
+    expect(harness.dispatched()).toHaveLength(0);
+    await harness.manager.drainAll();
+  });
+
   it("revalidates launch equivalence immediately before spawn and aborts in-flight deferred startup on lifecycle removal", async () => {
     // 1) Resolved secret env drifts AFTER deferred pre-check and BEFORE #connect spawns the process.
     let secretCalls = 0;
@@ -5218,8 +5323,9 @@ describe("lazy startup of local stdio MCP servers with cached tool catalogs", ()
       resolveUserAddedSecrets: async (launch) => {
         secretCalls += 1;
         const env = (launch["env"] as Record<string, string> | undefined) ?? {};
-        // Calls: 1 = cold discovery, 2 = hydrate deferred, 3 = deferred pre-check, 4 = #connect pre-spawn.
-        const token = driftOnConnect && secretCalls >= 4 ? "secret-v2" : "secret-v1";
+        // Calls: 1 = cold hydrate miss, 2 = cold #connect, 3 = warm hydrate hit,
+        // 4 = execute pre-check (#verifyDeferredEquivalence), 5 = #connect pre-spawn check.
+        const token = driftOnConnect && secretCalls >= 5 ? "secret-v2" : "secret-v1";
         return { ...launch, env: { ...env, API_TOKEN: token } };
       },
     });
@@ -5248,6 +5354,7 @@ describe("lazy startup of local stdio MCP servers with cached tool catalogs", ()
       inputJson: JSON.stringify({ text: "drifted-secret" }),
     });
     expect(secretRes.isError).toBe(true);
+    expect(secretCalls).toBe(5);
     // Process was NEVER spawned with the drifted secret.
     expect(secretHarness.starts()).toBe(1);
     expect(secretHarness.dispatched()).toHaveLength(0);
@@ -5261,7 +5368,9 @@ describe("lazy startup of local stdio MCP servers with cached tool catalogs", ()
       strictForScope: () => strictValue,
       connectorResultSource: async () => {
         sourceCalls += 1;
-        return driftAccountOnConnect && sourceCalls >= 4 ? "unverified-connector" : "unmanaged-mcp";
+        // Calls: 1 = cold hydrate miss, 2 = cold #connect, 3 = warm hydrate hit,
+        // 4 = execute pre-check (#verifyDeferredEquivalence), 5 = #connect pre-spawn check.
+        return driftAccountOnConnect && sourceCalls >= 5 ? "unverified-connector" : "unmanaged-mcp";
       },
     });
     await accountHarness.manager.reconcile(snap("73"));
@@ -5282,6 +5391,7 @@ describe("lazy startup of local stdio MCP servers with cached tool catalogs", ()
       inputJson: JSON.stringify({ text: "drifted-account" }),
     });
     expect(accountRes.isError).toBe(true);
+    expect(sourceCalls).toBe(5);
     expect(accountHarness.starts()).toBe(1);
     expect(accountHarness.dispatched()).toHaveLength(0);
 

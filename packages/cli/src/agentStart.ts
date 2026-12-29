@@ -193,23 +193,41 @@ export async function readAgentThreadState(
   const snapshot = await port.read();
   if (snapshot === undefined)
     return { kind: "refused", category: "unavailable", message: "The thread could not be read." };
+  const pendingQuestion = snapshot.pendingQuestion;
+  const pendingQuestionAnswerable =
+    pendingQuestion !== undefined &&
+    isPendingRequestAnswerableHere({
+      mode: opened.mode,
+      kind: "question",
+      ...(pendingQuestion.secret === true ? { secret: true } : {}),
+      ...(pendingQuestion.questionnaire === undefined
+        ? {}
+        : { questionnaire: pendingQuestion.questionnaire }),
+    });
   const questions = [
     ...(await harnessQuestions(session, opened.threadId)),
-    ...(snapshot.pendingQuestion === undefined
-      ? []
-      : [
+    ...(pendingQuestion !== undefined && pendingQuestionAnswerable
+      ? [
           {
-            questionId: snapshot.pendingQuestion.id,
-            prompt: snapshot.pendingQuestion.prompt,
-            options: snapshot.pendingQuestion.options,
-            ...(snapshot.pendingQuestion.questionnaire === undefined
+            questionId: pendingQuestion.id,
+            prompt: pendingQuestion.prompt,
+            options: pendingQuestion.options,
+            ...(pendingQuestion.questionnaire === undefined
               ? {}
-              : { questionnaire: snapshot.pendingQuestion.questionnaire }),
+              : { questionnaire: pendingQuestion.questionnaire }),
           },
-        ]),
+        ]
+      : []),
   ];
   const waiting = await personRequests(session, opened.threadId);
-  const waitingInOctant = waiting.requests;
+  const waitingInOctant =
+    pendingQuestion !== undefined &&
+    !pendingQuestionAnswerable &&
+    !waiting.requests.some(
+      (request) => request.kind === "question" && request.text === pendingQuestion.prompt,
+    )
+      ? [...waiting.requests, { kind: "question", text: pendingQuestion.prompt }]
+      : waiting.requests;
   return {
     kind: "read",
     state: {
@@ -442,6 +460,23 @@ export async function answerAgentQuestion(
   const port = agentThreadPort(session, opened.mode, input.threadId);
   const asked = (await port.read())?.pendingQuestion;
   if (asked !== undefined && asked.id === input.questionId && port.answerQuestion !== undefined) {
+    if (
+      !isPendingRequestAnswerableHere({
+        mode: opened.mode,
+        kind: "question",
+        ...(asked.secret === true ? { secret: true } : {}),
+        ...(asked.questionnaire === undefined ? {} : { questionnaire: asked.questionnaire }),
+      })
+    ) {
+      return {
+        kind: "refused",
+        category: "forbidden",
+        message:
+          asked.secret === true
+            ? "That question asks for a secret and must be answered by the person in Octant."
+            : "Only the person in Octant can answer that question.",
+      };
+    }
     return await port.answerQuestion(asked, input.answer);
   }
   return {
@@ -636,14 +671,18 @@ export function decodeAgentThreadListCursor(input: {
 
 /**
  * Whether a pending request can be answered by an external caller via
- * `answer_question` (a native-harness lead question or a Chat turn question).
- * Work and Code provider questions, approvals, decisions, and child requests
- * stay with the person in Octant.
+ * `answer_question` (a native-harness lead question or an ordinary, non-secret,
+ * non-person-only Chat turn question). Protected Chat questions (`secret: true`
+ * or `questionnaire.personOnly: true`), Work and Code provider questions,
+ * approvals, decisions, and child requests stay with the person in Octant.
  */
 export function isPendingRequestAnswerableHere(request: {
   readonly mode: ThreadRoute;
   readonly kind: string;
+  readonly secret?: boolean | undefined;
+  readonly questionnaire?: { readonly personOnly?: boolean | undefined } | undefined;
 }): boolean {
+  if (request.secret === true || request.questionnaire?.personOnly === true) return false;
   return (
     request.kind === "lead-question" ||
     (request.mode === THREAD_ROUTE.text && request.kind === "question")
@@ -661,7 +700,6 @@ function classifyThreadStatus(input: {
 }
 
 function runtimeSummaryStatus(
-  mode: ThreadRoute,
   runtime:
     | {
         readonly executing: boolean;
@@ -672,22 +710,23 @@ function runtimeSummaryStatus(
 ): AgentThreadSummaryStatus {
   if (runtime === undefined) return "unknown";
   // Navigation summaries carry only `awaitingKind: "approval" | "user-input"`.
-  // In Chat, `"user-input"` is always a Chat turn question answerable here. In
-  // Work and Code, `"user-input"` includes provider questions and child asks
-  // that stay with the person in Octant, so summary reads only claim
-  // `"waiting-for-answer"` when the mode proves answerability and otherwise
-  // report `"waiting-for-person"`, consistent with detailed thread reads.
+  // In Work and Code, `"user-input"` includes provider questions and child asks
+  // that stay with the person in Octant; in Chat, `"user-input"` does not
+  // distinguish ordinary questions from protected (`secret: true` or
+  // `personOnly`) questions that the host refuses to answer through ordinary
+  // answers. Summary reads therefore stay conservative (`"waiting-for-person"`)
+  // whenever a thread awaits input, while detailed `read_thread` / `list_waiting`
+  // reads report `"waiting-for-answer"` once external answerability is proved.
   const awaitingInput = runtime.awaitingInput === true;
-  const answerable =
-    awaitingInput &&
-    runtime.awaitingKind === "user-input" &&
-    isPendingRequestAnswerableHere({ mode, kind: "question" });
   return classifyThreadStatus({
-    hasAnswerableQuestion: answerable,
-    hasPersonRequest: awaitingInput && !answerable,
+    hasAnswerableQuestion: false,
+    hasPersonRequest: awaitingInput,
     running: runtime.executing,
   });
 }
+
+/** Safety bound on host Chat navigation continuation pages per `list_threads` read. */
+const MAX_CHAT_NAVIGATION_PAGES = 100;
 
 function rawRuntimeRowsPresent(body: unknown): boolean {
   if (typeof body !== "object" || body === null) return false;
@@ -781,7 +820,7 @@ export async function listRecentAgentThreads(
     for (const thread of navigation.threads) {
       if (thread.lifecycle === "active" && inScope(String(thread.projectId))) {
         const status = hasRuntime
-          ? runtimeSummaryStatus(THREAD_ROUTE.checkout, runtimeByThread.get(String(thread.id)))
+          ? runtimeSummaryStatus(runtimeByThread.get(String(thread.id)))
           : "unknown";
         rows.push(
           row(
@@ -807,7 +846,7 @@ export async function listRecentAgentThreads(
     for (const thread of bootstrap.threads) {
       if (thread.lifecycle === "active" && inScope(String(thread.projectId))) {
         const status = hasRuntime
-          ? runtimeSummaryStatus(THREAD_ROUTE.folder, runtimeByThread.get(String(thread.id)))
+          ? runtimeSummaryStatus(runtimeByThread.get(String(thread.id)))
           : "unknown";
         rows.push(
           row(
@@ -820,20 +859,56 @@ export async function listRecentAgentThreads(
     }
   }
   if (modeAllowed(THREAD_ROUTE.text)) {
-    const response = await session.send({ path: "/api/chat/navigation", method: "GET" });
-    if (response.status !== 200) {
-      return hostRefusalFromResponse(response, "Chat threads are unavailable on this host.");
-    }
-    const knownStateIds = rawChatThreadsWithKnownState(response.body);
-    const navigation = decodeHostAnswer(FolderlessThreadNavigation)(response.body);
-    for (const thread of navigation.threads) {
-      const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
-      if (inScope(projectId)) {
-        const status = knownStateIds.has(String(thread.id))
-          ? runtimeSummaryStatus(THREAD_ROUTE.text, thread)
-          : "unknown";
-        rows.push(row(THREAD_ROUTE.text, thread, status));
+    const seenCursors = new Set<string>();
+    const seenChatIds = new Set<string>();
+    let before: string | undefined;
+    let pages = 0;
+    for (;;) {
+      pages += 1;
+      const path =
+        before === undefined
+          ? "/api/chat/navigation?reads=pages"
+          : `/api/chat/navigation?reads=pages&before=${encodeURIComponent(before)}`;
+      const response = await session.send({ path, method: "GET" });
+      if (response.status !== 200) {
+        return hostRefusalFromResponse(response, "Chat threads are unavailable on this host.");
       }
+      const knownStateIds = rawChatThreadsWithKnownState(response.body);
+      const navigation = decodeHostAnswer(FolderlessThreadNavigation)(response.body);
+      for (const thread of navigation.threads) {
+        const threadId = String(thread.id);
+        if (seenChatIds.has(threadId)) continue;
+        seenChatIds.add(threadId);
+        const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
+        if (inScope(projectId)) {
+          const status = knownStateIds.has(threadId) ? runtimeSummaryStatus(thread) : "unknown";
+          rows.push(row(THREAD_ROUTE.text, thread, status));
+        }
+      }
+      const nextCursor = navigation.nextCursor;
+      if (nextCursor === undefined) {
+        if (navigation.truncated === true) {
+          return {
+            kind: "refused",
+            category: "unavailable",
+            message: "Chat threads were truncated without a continuation cursor on this host.",
+          };
+        }
+        break;
+      }
+      if (
+        nextCursor.length === 0 ||
+        seenCursors.has(nextCursor) ||
+        pages >= MAX_CHAT_NAVIGATION_PAGES
+      ) {
+        return {
+          kind: "refused",
+          category: "unavailable",
+          message: "Chat thread paging did not advance on this host.",
+        };
+      }
+      seenCursors.add(nextCursor);
+      before = nextCursor;
     }
   }
   return { kind: "read", threads: rows.toSorted(compareAgentThreadRows) };

@@ -2458,6 +2458,13 @@ export class AgentPluginMcpSessionManager {
     ) {
       return false;
     }
+    const liveCatalogDigest = stdioToolCatalogDigest({
+      serverName: record.serverName,
+      reach: record.reach,
+      tools: record.tools.map((tool) => tool.listed),
+    });
+    if (liveCatalogDigest !== deferred.catalogDigest) return false;
+    if (record.tools.length !== deferred.tools.length) return false;
     const liveByName = new Map(record.tools.map((tool) => [tool.listed.name, tool]));
     const deferredModelCount = deferred.tools.filter((tool) =>
       offeredTo(tool.listed, "model"),
@@ -2472,6 +2479,15 @@ export class AgentPluginMcpSessionManager {
         return false;
       }
       if (offeredTo(liveTool.listed, "app") !== offeredTo(deferredTool.listed, "app")) {
+        return false;
+      }
+      if ((liveTool.listed.readOnly === true) !== (deferredTool.listed.readOnly === true)) {
+        return false;
+      }
+      if (
+        (liveTool.listed.app?.resourceUri ?? undefined) !==
+        (deferredTool.listed.app?.resourceUri ?? undefined)
+      ) {
         return false;
       }
       if (

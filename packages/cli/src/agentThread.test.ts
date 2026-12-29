@@ -8,6 +8,7 @@ import {
   createAgentThread,
   openAgentThreadById,
   attachAgentThread,
+  pendingQuestionOf,
 } from "./agentThread";
 import { changeAgentThreadModel, listAgentModels } from "./agentHost";
 import { statusLineFrom, transcriptFrom } from "./agentTuiModel";
@@ -1833,4 +1834,37 @@ describe("coding provider selection from the terminal", () => {
       });
     },
   );
+
+  it("preserves secret: true when reading a waiting Chat question", () => {
+    const baseView = (secret?: true) =>
+      ({
+        turns: [
+          {
+            attempts: [
+              {
+                outcome: "waiting",
+                pendingQuestion: {
+                  requestId: "req-1",
+                  prompt: secret === true ? "Paste API key" : "Continue?",
+                  options: [],
+                  ...(secret === true ? { secret: true } : {}),
+                },
+              },
+            ],
+          },
+        ],
+      }) as never;
+
+    expect(pendingQuestionOf(baseView(true))).toEqual({
+      id: "req-1",
+      prompt: "Paste API key",
+      options: [],
+      secret: true,
+    });
+    expect(pendingQuestionOf(baseView())).toEqual({
+      id: "req-1",
+      prompt: "Continue?",
+      options: [],
+    });
+  });
 });

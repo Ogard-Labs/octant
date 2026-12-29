@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as agentThreads from "./agentThread";
 import type { AgentThreadSnapshot } from "./agentThread";
 import {
+  answerAgentQuestion,
   comesAfterAgentThreadCursor,
   decodeAgentThreadListCursor,
   encodeAgentThreadListCursor,
@@ -350,7 +351,7 @@ describe("recent threads in the terminal", () => {
             },
           };
         }
-        if (request.path === "/api/chat/navigation") {
+        if (request.path === "/api/chat/navigation?reads=pages") {
           return {
             status: 200,
             body: {
@@ -387,13 +388,15 @@ describe("recent threads in the terminal", () => {
     expect(requests).toEqual([
       "/api/code/navigation",
       "/api/work/threads/bootstrap",
-      "/api/chat/navigation",
+      "/api/chat/navigation?reads=pages",
     ]);
     const statusById = new Map(rows.map((row) => [row.threadId, row.status]));
     expect(statusById.get(runningId)).toBe("running");
     expect(statusById.get(waitingPersonId)).toBe("waiting-for-person");
     expect(statusById.get(workQuestionId)).toBe("waiting-for-person");
-    expect(statusById.get(chatQuestionId)).toBe("waiting-for-answer");
+    // Navigation summaries do not prove whether a Chat user-input ask is
+    // protected (`secret: true` / `personOnly`), so list_threads stays conservative.
+    expect(statusById.get(chatQuestionId)).toBe("waiting-for-person");
     expect(statusById.get(idleId)).toBe("idle");
     expect(statusById.get(unknownId)).toBe("unknown");
     expect(rows.find((row) => row.threadId === runningId)?.openInOctant).toBe(
@@ -569,7 +572,7 @@ describe("recent threads in the terminal", () => {
             },
           };
         }
-        if (request.path === "/api/chat/navigation") {
+        if (request.path === "/api/chat/navigation?reads=pages") {
           return {
             status: 200,
             body: {
@@ -707,9 +710,9 @@ describe("recent threads in the terminal", () => {
       expect(codeProviderRead.state.status).toBe("waiting-for-person");
       expect(listStatus.get(codeProviderQuestionThread)).toBe(codeProviderRead.state.status);
 
-      // Chat answerable question agrees 100% between list_threads and read_thread: waiting-for-answer.
+      // Ordinary Chat question is answerable in read_thread & list_waiting; list_threads stays conservative.
       expect(chatRead.state.status).toBe("waiting-for-answer");
-      expect(listStatus.get(chatQuestionThread)).toBe(chatRead.state.status);
+      expect(listStatus.get(chatQuestionThread)).toBe("waiting-for-person");
 
       // Work harness lead-question is answerable in read_thread & list_waiting; list_threads stays conservative.
       expect(workHarnessRead.state.status).toBe("waiting-for-answer");
@@ -833,7 +836,7 @@ describe("recent threads in the terminal", () => {
             },
           };
         }
-        if (request.path === "/api/chat/navigation") {
+        if (request.path === "/api/chat/navigation?reads=pages") {
           return { status: 200, body: { threads: chatThreads } };
         }
         return { status: 404, body: {} };
@@ -972,5 +975,345 @@ describe("recent threads in the terminal", () => {
         query,
       }),
     ).toBeUndefined();
+  });
+
+  it("paginates /api/chat/navigation?reads=pages beyond row 1,000 and fails closed on continuation errors or cursor loops", async () => {
+    const allowedChatProject = "00000000-0000-4000-8000-000000000401";
+    const otherChatProject = "00000000-0000-4000-8000-000000000402";
+    const projects = [{ id: allowedChatProject, name: "Scoped Chat", type: "chat" }] as never;
+    const mkChat = (index: number, chatProjectId: string) => ({
+      id: `40000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      projectId: chatProjectId,
+      title: `Chat ${index}`,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000006",
+      modelId: "model",
+      version: 1,
+      createdAt: "2026-11-16T12:00:00.000Z",
+      updatedAt: "2026-11-16T12:00:00.000Z",
+      lastSequence: 1,
+      followUpOpen: false,
+      executing: false,
+    });
+    // Page 1 holds 1,000 rows belonging to another Project; the scoped grant's
+    // eligible Chat is row 1,001 on page 2.
+    const page1Threads = Array.from({ length: 1_000 }, (_, idx) =>
+      mkChat(idx + 1, otherChatProject),
+    );
+    const eligibleChat = mkChat(1_001, allowedChatProject);
+    const requestedPaths: string[] = [];
+    const session: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      close: async () => undefined,
+      send: async (request) => {
+        requestedPaths.push(request.path);
+        if (request.path === "/api/chat/navigation?reads=pages") {
+          return {
+            status: 200,
+            body: {
+              threads: page1Threads,
+              truncated: true,
+              nextCursor: "cursor-page-2",
+            },
+          };
+        }
+        if (request.path === "/api/chat/navigation?reads=pages&before=cursor-page-2") {
+          return {
+            status: 200,
+            body: { threads: [eligibleChat] },
+          };
+        }
+        return { status: 404, body: {} };
+      },
+    };
+
+    const listed = await listRecentAgentThreads(session, {
+      projects,
+      project: { id: allowedChatProject, name: "Scoped Chat", type: "chat" } as never,
+      modes: new Set(["chat"]),
+    });
+    if (listed.kind !== "read") throw new Error("Expected multi-page Chat list read.");
+    expect(requestedPaths).toEqual([
+      "/api/chat/navigation?reads=pages",
+      "/api/chat/navigation?reads=pages&before=cursor-page-2",
+    ]);
+    expect(listed.threads).toHaveLength(1);
+    expect(listed.threads[0]?.threadId).toBe(eligibleChat.id);
+    expect(listed.threads[0]?.projectName).toBe("Scoped Chat");
+
+    // Failing continuation page fails closed with typed refusal instead of returning partial page 1.
+    const failingSession: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      close: async () => undefined,
+      send: async (request) => {
+        if (request.path === "/api/chat/navigation?reads=pages") {
+          return {
+            status: 200,
+            body: {
+              threads: [eligibleChat],
+              truncated: true,
+              nextCursor: "cursor-broken",
+            },
+          };
+        }
+        return { status: 503, body: { message: "Continuation unavailable" } };
+      },
+    };
+    const failed = await listRecentAgentThreads(failingSession, {
+      projects,
+      modes: new Set(["chat"]),
+    });
+    expect(failed).toEqual({
+      kind: "refused",
+      category: "unavailable",
+      message: "Continuation unavailable",
+    });
+
+    // Repeated continuation cursor trips loop guard and fails closed.
+    const loopingSession: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      close: async () => undefined,
+      send: async () => ({
+        status: 200,
+        body: {
+          threads: [eligibleChat],
+          truncated: true,
+          nextCursor: "cursor-stuck",
+        },
+      }),
+    };
+    const looped = await listRecentAgentThreads(loopingSession, {
+      projects,
+      modes: new Set(["chat"]),
+    });
+    expect(looped).toMatchObject({ kind: "refused", category: "unavailable" });
+  });
+
+  it("classifies protected secret Chat questions as waiting-for-person in both list_threads and read_thread while ordinary Chat questions return waiting-for-answer on detailed read", async () => {
+    const at = "2026-11-16T12:00:00.000Z";
+    const secretChatId = "00000000-0000-4000-8000-000000000501";
+    const ordinaryChatId = "00000000-0000-4000-8000-000000000502";
+    const mkChatView = (id: string, prompt: string, secret?: true) => ({
+      thread: {
+        id,
+        title: secret === true ? "Secret ask" : "Ordinary ask",
+        lifecycle: "active",
+        providerInstanceId: "00000000-0000-4000-8000-000000000006",
+        modelId: "model",
+        researchEnabled: false,
+        researchRouting: "automatic",
+        personalityInstructions: "Be concise.",
+        version: 1,
+        createdAt: at,
+        updatedAt: at,
+      },
+      turns: [
+        {
+          id: "50000000-0000-4000-8000-000000000001",
+          threadId: id,
+          sequence: 1,
+          userMessageRef: {
+            contentId: "60000000-0000-4000-8000-000000000001",
+            role: "user",
+            digest: "a".repeat(64),
+            byteLength: 11,
+          },
+          attachmentIds: [],
+          createdAt: at,
+          attempts: [
+            {
+              id: "51000000-0000-4000-8000-000000000001",
+              turnId: "50000000-0000-4000-8000-000000000001",
+              threadId: id,
+              providerInstanceId: "00000000-0000-4000-8000-000000000006",
+              providerSessionId: "52000000-0000-4000-8000-000000000001",
+              modelId: "model",
+              contextManifestId: "53000000-0000-4000-8000-000000000001",
+              outcome: "waiting",
+              responseRefs: [],
+              citationIds: [],
+              createdAt: at,
+              updatedAt: at,
+              pendingQuestion: {
+                requestId: secret === true ? "req-secret" : "req-ordinary",
+                prompt,
+                options: [],
+                ...(secret === true ? { secret: true } : {}),
+              },
+            },
+          ],
+        },
+      ],
+      lastSequence: 1,
+      contents: [
+        {
+          contentId: "60000000-0000-4000-8000-000000000001",
+          role: "user",
+          body: "Please help",
+          digest: "a".repeat(64),
+          byteLength: 11,
+        },
+      ],
+      attachments: [],
+      citations: [],
+      workItems: [],
+      workListVersion: 0,
+      followUpVersion: 0,
+    });
+
+    const session: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      workspace: "none",
+      close: async () => undefined,
+      send: async (request) => {
+        if (request.path === "/api/projects/bootstrap") {
+          return {
+            status: 200,
+            body: { active: [], archived: [], availability: [], memory: [] },
+          };
+        }
+        if (request.path === "/api/chat/navigation?reads=pages") {
+          return {
+            status: 200,
+            body: {
+              threads: [
+                {
+                  id: secretChatId,
+                  title: "Secret ask",
+                  lifecycle: "active",
+                  providerInstanceId: "00000000-0000-4000-8000-000000000006",
+                  modelId: "model",
+                  version: 1,
+                  createdAt: at,
+                  updatedAt: at,
+                  lastSequence: 1,
+                  followUpOpen: false,
+                  executing: false,
+                  awaitingInput: true,
+                  awaitingKind: "user-input",
+                },
+                {
+                  id: ordinaryChatId,
+                  title: "Ordinary ask",
+                  lifecycle: "active",
+                  providerInstanceId: "00000000-0000-4000-8000-000000000006",
+                  modelId: "model",
+                  version: 1,
+                  createdAt: at,
+                  updatedAt: at,
+                  lastSequence: 1,
+                  followUpOpen: false,
+                  executing: false,
+                  awaitingInput: true,
+                  awaitingKind: "user-input",
+                },
+              ],
+            },
+          };
+        }
+        if (request.path === `/api/chat/threads/${secretChatId}`) {
+          return { status: 200, body: mkChatView(secretChatId, "Paste your API key", true) };
+        }
+        if (request.path === `/api/chat/threads/${ordinaryChatId}`) {
+          return { status: 200, body: mkChatView(ordinaryChatId, "Short or detailed?") };
+        }
+        if (request.path === "/api/pending-requests") {
+          return {
+            status: 200,
+            body: {
+              truncated: false,
+              requests: [
+                {
+                  kind: "question",
+                  mode: "chat",
+                  threadId: secretChatId,
+                  threadTitle: "Secret ask",
+                  requestedAt: at,
+                  text: "Paste your API key",
+                  options: [],
+                  secret: true,
+                  answer: {
+                    threadId: secretChatId,
+                    expectedVersion: 1,
+                    turnId: "50000000-0000-4000-8000-000000000001",
+                    attemptId: "51000000-0000-4000-8000-000000000001",
+                    requestId: "req-secret",
+                  },
+                },
+                {
+                  kind: "question",
+                  mode: "chat",
+                  threadId: ordinaryChatId,
+                  threadTitle: "Ordinary ask",
+                  requestedAt: at,
+                  text: "Short or detailed?",
+                  options: [],
+                  answer: {
+                    threadId: ordinaryChatId,
+                    expectedVersion: 1,
+                    turnId: "50000000-0000-4000-8000-000000000001",
+                    attemptId: "51000000-0000-4000-8000-000000000001",
+                    requestId: "req-ordinary",
+                  },
+                },
+              ],
+            },
+          };
+        }
+        return { status: 404, body: {} };
+      },
+    };
+
+    const listed = await listRecentAgentThreads(session, {
+      projects: [],
+      modes: new Set(["chat"]),
+    });
+    const secretRead = await readAgentThreadState(session, {
+      threadId: secretChatId,
+      mode: "chat",
+    });
+    const ordinaryRead = await readAgentThreadState(session, {
+      threadId: ordinaryChatId,
+      mode: "chat",
+    });
+    const waiting = await listWaitingRequests(session);
+    const answerRefusal = await answerAgentQuestion(session, {
+      threadId: secretChatId,
+      questionId: "req-secret",
+      answer: "sk-test-secret",
+    });
+
+    if (
+      listed.kind !== "read" ||
+      secretRead.kind !== "read" ||
+      ordinaryRead.kind !== "read" ||
+      waiting.kind !== "read"
+    ) {
+      throw new Error("Expected reads to succeed.");
+    }
+    const listStatus = new Map(listed.threads.map((row) => [row.threadId, row.status]));
+    // Both list_threads and read_thread classify the secret Chat question as waiting-for-person.
+    expect(listStatus.get(secretChatId)).toBe("waiting-for-person");
+    expect(secretRead.state.status).toBe("waiting-for-person");
+    expect(secretRead.state.questions).toEqual([]);
+    expect(secretRead.state.waitingInOctant).toEqual([
+      { kind: "question", text: "Paste your API key" },
+    ]);
+
+    // Ordinary non-secret Chat question returns waiting-for-answer on detailed read.
+    expect(listStatus.get(ordinaryChatId)).toBe("waiting-for-person");
+    expect(ordinaryRead.state.status).toBe("waiting-for-answer");
+    expect(ordinaryRead.state.questions).toEqual([
+      { questionId: "req-ordinary", prompt: "Short or detailed?", options: [] },
+    ]);
+
+    const waitingByThread = new Map(waiting.requests.map((entry) => [entry.threadId, entry]));
+    expect(waitingByThread.get(secretChatId)?.answerableHere).toBe(false);
+    expect(waitingByThread.get(ordinaryChatId)?.answerableHere).toBe(true);
+    expect(answerRefusal).toMatchObject({ kind: "refused", category: "forbidden" });
   });
 });
