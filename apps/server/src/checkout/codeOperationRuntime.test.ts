@@ -20838,6 +20838,34 @@ describe("settling one operation a restart cut off", () => {
     }
   });
 
+  it("ends a turn left waiting on an agent that had already gone as failed, with how to go on", async () => {
+    const fixture = runtimeFixture({});
+    try {
+      const turn = operationId(79);
+      journalTurn(fixture, turn, [
+        turnStarted(fixture),
+        runningResult(turn),
+        { kind: "operation-state", state: "waiting" },
+      ]);
+
+      await expect(
+        fixture.runtime.settleCutOffOperation?.(String(threadId), String(turn), {
+          agentGone: true,
+        }),
+      ).resolves.toEqual({ status: "settled" });
+
+      const last = journaledEvents(fixture, turn).at(-1);
+      expect(last).toMatchObject({
+        kind: "operation-state",
+        state: "failed",
+        failure: { message: expect.stringContaining("send a message to go on") },
+      });
+      expect(JSON.stringify(last)).not.toContain('"cause":"restart"');
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("a turn that never recorded running is answered unlaunched and gets a failed result with the restart cause", async () => {
     const fixture = runtimeFixture({});
     try {

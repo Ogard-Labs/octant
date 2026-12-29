@@ -1501,7 +1501,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           />
         )}
         {props.attempt.outcome === "failed" || props.attempt.failure !== undefined ? (
-          <SupportCorrelationControl correlationId={String(props.attempt.id)} />
+          <SupportReferenceControl reference={String(props.attempt.id)} />
         ) : null}
         {props.citations.length > 0 ? <CitationList citations={props.citations} /> : null}
         {/* A viewer who cannot answer reads the question here; one who can
@@ -1683,21 +1683,19 @@ function QuoteableAssistantBody(props: {
   );
 }
 
-function SupportCorrelationControl({ correlationId }: { readonly correlationId: string }) {
+/** A failed answer's reference, to give to whoever helps; its value says nothing to the person. */
+function SupportReferenceControl({ reference }: { readonly reference: string }) {
   return (
-    <div aria-label="Support correlation" className="conversation-transcript__support-correlation">
-      <p>
-        Support correlation ID: <code>{correlationId}</code>
-      </p>
+    <div className="conversation-transcript__support-reference">
       <OctantButton
         onClick={() => {
-          void navigator.clipboard?.writeText(correlationId);
+          void navigator.clipboard?.writeText(reference);
         }}
         size="sm"
         type="button"
         variant="ghost"
       >
-        Copy support ID
+        Copy support reference
       </OctantButton>
     </div>
   );

@@ -151,9 +151,9 @@ its queue for good with nothing to answer and nothing that Stop could reach.
 
 Only three things keep a turn waiting: an open question or approval, a usage
 limit, and a refused resume, which is over but keeps its record so the thread
-can offer the way on. At each start the host settles a turn an earlier host
-left waiting for anything else as cut off by a restart, so an old stuck thread
-takes messages again.
+can offer the way on. At each start the host ends a turn an earlier host left
+waiting for anything else as failed in the same way, so an old stuck thread
+says so and takes messages again.
 
 The folder route rechecks admission after asynchronous preparation. An exact retry
 returns the journaled turn. When a local scripted caller waits for dispatch,

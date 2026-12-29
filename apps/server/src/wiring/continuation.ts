@@ -1489,7 +1489,9 @@ export async function settleStrandedCheckoutTurns(
       ).status !== "not-owned"
     )
       continue;
-    await codeOperationRuntime?.settleCutOffOperation?.(String(threadId), operationId);
+    await codeOperationRuntime?.settleCutOffOperation?.(String(threadId), operationId, {
+      agentGone: true,
+    });
   }
 }
 

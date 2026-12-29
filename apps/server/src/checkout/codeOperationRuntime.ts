@@ -216,7 +216,7 @@ import {
   type PullRequestTemplateRead,
 } from "./pullRequestTemplate";
 import { withLinkedIssueReferences } from "@octant/domain/tracker-issue-write-policy";
-import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
+import { agentStoppedEarly, STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
@@ -1776,10 +1776,13 @@ export interface CodeOperationRuntime {
    * Settles one operation a host restart cut off, by its id alone, for the
    * host caller that owns it. Every other operation on the thread, and its
    * open asks, are left as they are. Repeatable: a second call appends nothing.
+   * With `agentGone` the turn's agent had ended before the restart, so the turn
+   * reads as failed, not as cut off.
    */
   settleCutOffOperation?(
     threadId: string,
     operationId: string,
+    options?: { readonly agentGone?: boolean },
   ): Promise<CodeCutOffOperationSettlement>;
   /** The operation is running or being prepared in this process. */
   operationLive?(operationId: string): boolean;
@@ -3482,8 +3485,8 @@ export function createCodeOperationRuntime(
     turnAwaiting: (threadId) => turns.awaiting(threadId),
     recordShieldReview: (input) => turns.recordShieldReview(input),
     settleCutOffTurns: (threadId) => turns.settleCutOffTurns(threadId),
-    settleCutOffOperation: async (threadId, operationId) =>
-      turns.settleCutOffOperation(threadId, operationId),
+    settleCutOffOperation: async (threadId, operationId, settle) =>
+      turns.settleCutOffOperation(threadId, operationId, settle),
     operationLive: (operationId) => ownership.operationLive(operationId),
     observeOperation: (operationId) => service.observeOperation(operationId),
     interruptOperation: (input) => service.interruptOperation(input),
@@ -8816,6 +8819,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   settleCutOffOperation(
     threadIdInput: string,
     operationIdInput: string,
+    options: { readonly agentGone?: boolean } = {},
   ): CodeCutOffOperationSettlement {
     let threadId: ThreadId;
     let operationId: CodeOperationId;
@@ -8881,8 +8885,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       );
       return { status: "unlaunched" };
     }
-    return this.#interruptOwner(threadId, { operationId, cursor: turn.cursor }, RESTART_FAILURE) ===
-      "interrupted"
+    const owner = { operationId, cursor: turn.cursor };
+    const settled =
+      options.agentGone === true
+        ? this.#interruptOwner(threadId, owner, AGENT_GONE_FAILURE, "failed")
+        : this.#interruptOwner(threadId, owner, RESTART_FAILURE);
+    return settled === "interrupted"
       ? { status: "settled" }
       : { status: "append-failed" };
   }
@@ -8965,15 +8973,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   /**
-   * Journals the turn interrupted with the reason and closes its runtime work
-   * record. `unrecorded`: the interruption itself was refused, so nothing
-   * changed. `asks-open`: the turn reads interrupted, but an ask it held could
+   * Journals the turn interrupted (or failed, when its agent had already gone)
+   * with the reason and closes its runtime work record. `unrecorded`: the
+   * interruption itself was refused, so nothing changed. `asks-open`: the turn reads interrupted, but an ask it held could
    * not be settled.
    */
   #interruptOwner(
     threadId: ThreadId,
     owner: { readonly operationId: CodeOperationId; readonly cursor: number },
     failure: { readonly category: "failed"; readonly message: string },
+    state: "interrupted" | "failed" = "interrupted",
   ): "interrupted" | "asks-open" | "unrecorded" {
     const open = this.#operationAsks(threadId, owner.operationId)?.asks ?? [];
     let cursor: number;
@@ -8982,7 +8991,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         threadId,
         operationId: owner.operationId,
         expectedCursor: owner.cursor,
-        event: { kind: "operation-state", state: "interrupted", failure },
+        event: { kind: "operation-state", state, failure },
         // The restart, not the turn's starter, ended it.
         journaledAs: "host",
       }).cursor;
@@ -8995,7 +9004,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         id: owner.operationId,
         threadId,
         kind: "provider-turn",
-        state: "interrupted",
+        state,
       }),
     );
     return settled === undefined ? "asks-open" : "interrupted";
@@ -11871,6 +11880,9 @@ const DEAD_TURN_FAILURE = {
   message:
     "The provider session that asked ended when Octant stopped. Send a new message to continue.",
 } as const;
+
+/** The end of an old turn that waited on an agent that had already gone. */
+const AGENT_GONE_FAILURE = { category: "failed", message: agentStoppedEarly() } as const;
 
 /** The end of a turn a restart cut off before it reached its provider. */
 const RESTART_UNLAUNCHED_FAILURE = {

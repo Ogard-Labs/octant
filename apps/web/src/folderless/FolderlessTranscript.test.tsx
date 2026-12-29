@@ -985,8 +985,8 @@ describe("FolderlessTranscript", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Support correlation")).toHaveTextContent(ids.firstAttempt);
-    expect(screen.getByRole("button", { name: "Copy support ID" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy support reference" })).toBeVisible();
+    expect(screen.queryByText(ids.firstAttempt, { exact: false })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -1010,7 +1010,7 @@ describe("FolderlessTranscript", () => {
 
     expect(screen.getByText(sentence)).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Support correlation")).toHaveTextContent(ids.firstAttempt);
+    expect(screen.getByRole("button", { name: "Copy support reference" })).toBeVisible();
   });
 
   it("states the timeout cause on an interrupted attempt too", () => {
