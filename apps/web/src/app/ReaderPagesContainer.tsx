@@ -16,7 +16,7 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID, type HostPlatform } from "@octant/contracts/host";
-import { memo, useMemo, useSyncExternalStore } from "react";
+import { memo, useMemo, useState, useSyncExternalStore } from "react";
 import type { RefreshTicks } from "../host/usePairedComputerReads";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
@@ -65,7 +65,8 @@ import { githubLoginsByProject } from "../home/forgeLogins";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { buildReviewEntries, ReviewEntry } from "../review/reviewModel";
 import type { createReviewSource } from "../review/reviewSource";
-import type { OctantHostBridge } from "../shell/hostBridge";
+import type { ConnectSharedPageTarget } from "@octant/contracts/connect-shared-host";
+import { hubAdministrationOf, type OctantHostBridge } from "../shell/hostBridge";
 import type { useShellController } from "../shell/useShellController";
 import { WorkspaceRailLayers, type WorkspaceRailLayersProps } from "../shell/WorkspaceRailLayers";
 import type { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
@@ -300,6 +301,15 @@ function startDraftFromPage(
 export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   props: ReaderPagesContainerProps,
 ) {
+  const connectHub = useMemo(
+    () =>
+      props.hostBridge?.managedInOctant === true
+        ? undefined
+        : hubAdministrationOf(props.hostBridge),
+    [props.hostBridge],
+  );
+  const [openedSharedTarget, setOpenedSharedTarget] = useState<ConnectSharedPageTarget>();
+
   const {
     actions,
     threadBoardAvailable,
@@ -1286,6 +1296,30 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         onOpenArchivedThread={actions.openArchivedThread}
         onRestoreArchivedThread={actions.restoreArchivedThread}
         artifactLibraryOpen={artifactLibraryOpen}
+        {...(connectHub === undefined ? {} : { connectHub })}
+        {...(openedSharedTarget === undefined ? {} : { openedSharedTarget })}
+        onOpenShared={(target) => {
+          actions.setArtifactLibraryOpen(false);
+          setOpenedSharedTarget(target);
+        }}
+        onCloseShared={() => {
+          setOpenedSharedTarget(undefined);
+          actions.setArtifactLibraryOpen(true);
+        }}
+        onOpenCopiedShared={(copied) => {
+          setOpenedSharedTarget(undefined);
+          actions.setArtifactLibraryOpen(false);
+          void actions.openCanvas({
+            mode: THREAD_ROUTE.text,
+            title: copied.title,
+            canvasId: copied.canvasId,
+            projectId: null,
+          });
+        }}
+        onOpenConnectSettings={() => {
+          setOpenedSharedTarget(undefined);
+          void actions.openSettings({ section: "octant-connect", setting: "connect-address" });
+        }}
         canvasRevisionsById={props.canvasRevisionsById}
         imageLibraryOpen={imageLibraryOpen}
         // The Image generator lives under Artifacts, so leaving it lands there.

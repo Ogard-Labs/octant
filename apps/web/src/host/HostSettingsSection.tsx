@@ -36,6 +36,8 @@ import {
   useHostPrivacyExport,
 } from "./HostPrivacyExport";
 import { driverLabel } from "../providers/providerSettingsPresentation";
+import { useConnectShares } from "../connect/useConnectShares";
+import { getInjectedHostBridge, hubAdministrationOf } from "../shell/hostBridge";
 import { THREAD_SCOPE_LABELS, THREAD_SCOPE_OPTIONS } from "../shell/threadScopeLabels";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -945,6 +947,19 @@ function ThreadRetention({
   if (savedWindow !== undefined && !windowChoices.some((choice) => choice.id === savedWindow))
     windowChoices.push({ id: savedWindow, label: `${savedWindow} days` });
 
+  const bridge = getInjectedHostBridge();
+  const connectShares = useConnectShares(
+    bridge?.managedInOctant === true ? undefined : hubAdministrationOf(bridge),
+    { for: "notice" },
+  );
+  const sharedPeopleTotal = (connectShares?.status?.own ?? []).reduce(
+    (sum, item) => sum + item.people,
+    0,
+  );
+  const sharedArtifactsCount = (connectShares?.status?.own ?? []).filter(
+    (item) => item.people > 0,
+  ).length;
+
   const purgeTarget =
     selectedScope === undefined
       ? undefined
@@ -1185,6 +1200,9 @@ function ThreadRetention({
             >
               {purgeTarget.sentence} This cannot be undone. Backups made before it still hold the
               history.
+              {sharedPeopleTotal > 0
+                ? ` If any of your ${sharedArtifactsCount === 1 ? "1 shared artifact" : `${String(sharedArtifactsCount)} shared artifacts`} are deleted, ${sharedPeopleTotal === 1 ? "1 person" : `${String(sharedPeopleTotal)} people`} will lose access.`
+                : ""}
             </OctantConfirmDialog>
           ) : null}
         </OctantDialogPresence>

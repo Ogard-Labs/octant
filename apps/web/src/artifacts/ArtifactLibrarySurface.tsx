@@ -9,7 +9,14 @@ import type {
 } from "@octant/contracts/canvas-tags";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { createCanvasClient, type CanvasClient } from "@octant/client-runtime/canvas-client";
+import type { ConnectSharedPageTarget } from "@octant/contracts/connect-shared-host";
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ConnectSharedSection,
+  type ConnectSharedCopyTarget,
+} from "../connect/ConnectSharedSection";
+import { useConnectShares } from "../connect/useConnectShares";
+import type { HubAdministrationBridge } from "../shell/hostBridge";
 import { CanvasExportPanel } from "../canvas/CanvasExportPanel";
 import { useCanvasGenerator } from "../canvas/canvasGeneratorContext";
 import { withWorkspaceFrameTheme } from "../canvas/blocks/designDocument";
@@ -59,6 +66,14 @@ export interface ArtifactLibrarySurfaceProps {
   readonly copyToCanvas?: typeof copyClaudePageToCanvas;
   /** Injected in tests; the renderer's local storage otherwise. */
   readonly storage?: Pick<Storage, "getItem" | "setItem">;
+  /** Local desktop hub bridge for Connect shared artifacts; absent on remote clients. */
+  readonly connectHub?: HubAdministrationBridge | undefined;
+  /** Opens a shared artifact or 30-day kept work on its dedicated page. */
+  readonly onOpenShared?: ((target: ConnectSharedPageTarget) => void) | undefined;
+  /** Opens a standalone copy created via Keep a copy. */
+  readonly onOpenCopied?: ((copied: ConnectSharedCopyTarget) => void) | undefined;
+  /** Opens Settings › Computers & devices › Octant Connect. */
+  readonly onOpenConnectSettings?: (() => void) | undefined;
 }
 
 /**
@@ -77,6 +92,15 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
     fetch: transportFetch,
   });
+  const connectShares = useConnectShares(props.connectHub, {
+    for: "notice",
+  });
+  const hasSharedPeopleItems =
+    (connectShares?.status?.own.length ?? 0) > 0 ||
+    (connectShares?.status?.others.length ?? 0) > 0 ||
+    (connectShares?.status?.asks.length ?? 0) > 0 ||
+    (connectShares?.status?.asked.length ?? 0) > 0 ||
+    (connectShares?.status?.work?.length ?? 0) > 0;
   // The window's look and template generator; a paired device offers none.
   const generator = useCanvasGenerator();
   const library = useArtifactLibrary({
@@ -217,6 +241,29 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
         }}
         onFiltersChange={library.setFilters}
         onOpen={props.onOpen}
+        {...(props.connectHub !== undefined && props.onOpenShared !== undefined
+          ? {
+              hasConnectShares: true,
+              hasSharedPeopleItems,
+              sharedPeopleContent: (
+                <ConnectSharedSection
+                  hub={props.connectHub}
+                  onOpenConnectSettings={props.onOpenConnectSettings}
+                  onOpenCopied={(copied) => {
+                    library.refresh();
+                    props.onOpenCopied?.(copied);
+                  }}
+                  onOpenOwnCanvas={(canvasId) => {
+                    const entry = library.listing?.entries.find(
+                      (candidate) => candidate.canvasId === canvasId,
+                    );
+                    if (entry !== undefined) props.onOpen(entry);
+                  }}
+                  onOpenShared={props.onOpenShared}
+                />
+              ),
+            }
+          : {})}
         {...starts}
         {...(exportClient?.exportOffers === undefined
           ? {}

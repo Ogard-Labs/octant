@@ -1,0 +1,601 @@
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasActor,
+  decodeCanvasBlock,
+  decodeCanvasId,
+  decodeCanvasVersion,
+  decodeCanvasVersionId,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
+  decodeThreadId,
+  decodeUtcTimestamp,
+  LOCAL_HOST_ID,
+} from "@octant/contracts";
+import type { ConnectInvitationName, ConnectSharedId } from "@octant/contracts/connect-shared";
+import type {
+  ConnectSharedHostCommand,
+  ConnectSharedHostStatus,
+  ConnectSharedPageEditRequest,
+  ConnectSharedPageGetAnswer,
+  ConnectSharedPageHistoryAnswer,
+} from "@octant/contracts/connect-shared-host";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { HubAdministrationBridge } from "../shell/hostBridge";
+import { ConnectShareArtifactDialog } from "./ConnectShareArtifactDialog";
+import { ConnectSharedInWindow } from "./ConnectSharedPrompts";
+import { ConnectSharedSection } from "./ConnectSharedSection";
+import { SharedArtifactPage } from "./SharedArtifactPage";
+
+const SHARE_ID = "a".repeat(32) as ConnectSharedId;
+const NEXT_SHARE_ID = "b".repeat(32) as ConnectSharedId;
+const INVITATION_ID = "c".repeat(32) as ConnectInvitationName;
+const ANSWER_DIGEST = "d".repeat(64);
+const ANNA_CARD = "1".repeat(64);
+const BEN_CARD = "2".repeat(64);
+const CANVAS_ID = decodeCanvasId("11111111-1111-4111-8111-111111111111");
+const VERSION_1 = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
+const VERSION_2 = decodeCanvasVersionId("33333333-3333-4333-8333-333333333333");
+const COPIED_CANVAS_ID = decodeCanvasId("44444444-4444-4444-8444-444444444444");
+const COPIED_THREAD_ID = decodeThreadId("55555555-5555-4555-8555-555555555555");
+const NOW_ISO = decodeUtcTimestamp("2026-12-29T12:00:00.000Z");
+
+function sampleVersion(title = "Quarterly Plan", text = "Hello from Anna.") {
+  return decodeCanvasVersion({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    canvasId: CANVAS_ID,
+    versionId: VERSION_2,
+    sequence: 2,
+    definition: {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      title,
+      blocks: [
+        decodeCanvasBlock({
+          blockId: "intro-1",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "rich-text",
+          text,
+        }),
+      ],
+      sourceManifest: [],
+      provenance: {
+        mode: THREAD_ROUTE.text,
+        hostId: LOCAL_HOST_ID,
+        projectId: null,
+        threadId: COPIED_THREAD_ID,
+        actor: decodeCanvasActor({
+          kind: "local-user",
+          actorId: "00000000-0000-4000-8000-000000000000",
+        }),
+        providerInstanceId: decodeProviderInstanceId("00000000-0000-4000-8000-000000000003"),
+        modelId: decodeProviderModelId("octant-local"),
+        createdAt: NOW_ISO,
+      },
+    },
+    createdBy: decodeCanvasActor({
+      kind: "local-user",
+      actorId: "00000000-0000-4000-8000-000000000000",
+    }),
+    createdAt: NOW_ISO,
+  });
+}
+
+function emptyStatus(change: Partial<ConnectSharedHostStatus> = {}): ConnectSharedHostStatus {
+  return {
+    address: "https://connect.example.org",
+    takes: true,
+    name: "Anna",
+    card: ANNA_CARD,
+    reportTo: "abuse@connect.example.org",
+    own: [],
+    others: [],
+    asks: [],
+    asked: [],
+    work: [],
+    ...change,
+  };
+}
+
+function makeSharesHub(options: {
+  readonly status: ConnectSharedHostStatus;
+  readonly onCommand?: (
+    command: ConnectSharedHostCommand,
+    current: ConnectSharedHostStatus,
+  ) => Readonly<Record<string, unknown>> | undefined;
+  readonly pageGet?: () => ConnectSharedPageGetAnswer;
+  readonly pageHistory?: () => ConnectSharedPageHistoryAnswer;
+  readonly onEdit?: (request: ConnectSharedPageEditRequest) => unknown;
+}) {
+  let status = options.status;
+  const commands: ConnectSharedHostCommand[] = [];
+  const edits: ConnectSharedPageEditRequest[] = [];
+  const hub: HubAdministrationBridge = {
+    hubAdministrationRequest: async (operation, body) => {
+      switch (operation) {
+        case "connect-shares":
+          return { status: 200, body: status };
+        case "connect-shares-command": {
+          const command = body as ConnectSharedHostCommand;
+          commands.push(command);
+          if (command.kind === "numbers") {
+            return {
+              status: 200,
+              body: {
+                status: "ok",
+                shares: status,
+                numbers: command.cards.map((_, idx) =>
+                  idx === 0 ? "1111 2222 3333 4444 5555" : "6666 7777 8888 9999 0000",
+                ),
+              },
+            };
+          }
+          const custom = options.onCommand?.(command, status);
+          const reply = { status: "ok", shares: status, ...custom };
+          if ("shares" in reply && reply.shares !== undefined) {
+            status = reply.shares as ConnectSharedHostStatus;
+          }
+          return { status: 200, body: reply };
+        }
+        case "connect-shares-page-get":
+          return {
+            status: 200,
+            body:
+              options.pageGet?.() ??
+              ({
+                outcome: { kind: "ready", version: sampleVersion() },
+                meta: {
+                  share: SHARE_ID,
+                  may: "edit",
+                  standing: { kind: "in-step" },
+                  from: { name: "Anna", address: "anna@example.org" },
+                  title: "Quarterly Plan",
+                  reportTo: "abuse@connect.example.org",
+                  passedOver: [],
+                },
+              } satisfies ConnectSharedPageGetAnswer),
+          };
+        case "connect-shares-page-history":
+          return {
+            status: 200,
+            body:
+              options.pageHistory?.() ??
+              ({
+                outcome: {
+                  kind: "ready",
+                  history: {
+                    canvasId: CANVAS_ID,
+                    currentVersionId: VERSION_2,
+                    entries: [
+                      {
+                        versionId: VERSION_2,
+                        sequence: 2,
+                        title: "Quarterly Plan",
+                        createdAt: NOW_ISO,
+                        createdBy: decodeCanvasActor({
+                          kind: "local-user",
+                          actorId: "00000000-0000-4000-8000-000000000000",
+                        }),
+                        providerInstanceId: decodeProviderInstanceId(
+                          "00000000-0000-4000-8000-000000000003",
+                        ),
+                        modelId: decodeProviderModelId("octant-local"),
+                        schemaVersion: CANVAS_SCHEMA_VERSION,
+                      },
+                      {
+                        versionId: VERSION_1,
+                        sequence: 1,
+                        title: "Quarterly Plan (draft)",
+                        createdAt: NOW_ISO,
+                        createdBy: decodeCanvasActor({
+                          kind: "local-user",
+                          actorId: "00000000-0000-4000-8000-000000000000",
+                        }),
+                        providerInstanceId: decodeProviderInstanceId(
+                          "00000000-0000-4000-8000-000000000003",
+                        ),
+                        modelId: decodeProviderModelId("octant-local"),
+                        schemaVersion: CANVAS_SCHEMA_VERSION,
+                      },
+                    ],
+                  },
+                },
+                isCapped: true,
+                passedOver: [
+                  {
+                    place: 2,
+                    person: 1,
+                    name: "Cara",
+                    at: NOW_ISO,
+                  },
+                ],
+                authors: {
+                  [String(VERSION_2)]: { person: 0, name: "Anna" },
+                  [String(VERSION_1)]: { person: 1, name: "Ben", isOwn: true },
+                },
+              } satisfies ConnectSharedPageHistoryAnswer),
+          };
+        case "connect-shares-page-edit": {
+          const req = body as ConnectSharedPageEditRequest;
+          edits.push(req);
+          const result = options.onEdit?.(req) ?? {
+            kind: "accepted",
+            canvasId: CANVAS_ID,
+            versionId: VERSION_2,
+            sequence: 3,
+          };
+          return { status: 200, body: { result, shares: status } };
+        }
+        default:
+          return { status: 404, body: undefined };
+      }
+    },
+  };
+  return { hub, commands, edits };
+}
+
+describe("Connect shared artifacts UI", () => {
+  it("prompts for incoming invitation asks, requires 20-digit confirmation when mustCompare is set, and lets the owner begin held shares anew", async () => {
+    const { commands, hub } = makeSharesHub({
+      status: emptyStatus({
+        asks: [
+          {
+            invitation: INVITATION_ID,
+            answer: ANSWER_DIGEST,
+            share: SHARE_ID,
+            title: "Quarterly Plan",
+            name: "Ben",
+            address: "ben@example.org",
+            card: BEN_CARD,
+            may: "edit",
+            at: NOW_ISO,
+            mustCompare: true,
+          },
+        ],
+        own: [
+          {
+            share: SHARE_ID,
+            canvasId: CANVAS_ID,
+            title: "Quarterly Plan",
+            people: 1,
+            standing: { kind: "held" },
+          },
+        ],
+      }),
+      onCommand: (command, current) => {
+        if (command.kind === "let-in") {
+          return { shares: { ...current, asks: [] } };
+        }
+        if (command.kind === "list") {
+          return {
+            list: {
+              share: SHARE_ID,
+              people: [
+                { person: 0, name: "Anna", may: "own", own: true, cards: [ANNA_CARD] },
+                {
+                  person: 1,
+                  name: "Ben",
+                  address: "ben@example.org",
+                  may: "edit",
+                  cards: [BEN_CARD],
+                },
+              ],
+              invitations: [],
+            },
+          };
+        }
+        if (command.kind === "begin-anew") {
+          return {
+            shares: { ...current, own: [] },
+            begunAnew: [
+              {
+                from: SHARE_ID,
+                next: NEXT_SHARE_ID,
+                reinvite: [{ name: "Cara", address: "cara@example.org" }],
+              },
+            ],
+          };
+        }
+        return undefined;
+      },
+    });
+
+    render(<ConnectSharedInWindow hub={hub} />);
+
+    // Open the incoming ask review dialog.
+    fireEvent.click(await screen.findByRole("button", { name: "Compare numbers…" }));
+    const askDialog = await screen.findByRole("dialog", { name: /Let Ben in/i });
+    expect(await within(askDialog).findByText("1111 2222 3333 4444 5555")).toBeVisible();
+    expect(within(askDialog).getByText("6666 7777 8888 9999 0000")).toBeVisible();
+
+    // Let in stays disabled until the person checks the 20-digit comparison box.
+    const letInButton = within(askDialog).getByRole("button", { name: "Let in" });
+    expect(letInButton).toBeDisabled();
+    fireEvent.click(within(askDialog).getByRole("checkbox"));
+    expect(letInButton).toBeEnabled();
+    fireEvent.click(letInButton);
+
+    await waitFor(() =>
+      expect(commands).toContainEqual({
+        kind: "let-in",
+        invitation: INVITATION_ID,
+        answer: ANSWER_DIGEST,
+        may: "edit",
+        hasCompared: true,
+      }),
+    );
+
+    // Open the held-after-restore prompt and begin anew.
+    fireEvent.click(await screen.findByRole("button", { name: "Review & begin anew…" }));
+    const restoreDialog = await screen.findByRole("dialog", { name: /Begin shares anew\?/i });
+    fireEvent.click(within(restoreDialog).getByRole("button", { name: "Begin anew" }));
+    expect(await within(restoreDialog).findByText(/Cara \(cara@example.org\)/)).toBeVisible();
+    expect(commands).toContainEqual({ kind: "begin-anew", shares: [SHARE_ID] });
+  });
+
+  it("lets an owner preview disclosures, copy an invitation, and stop sharing with close-preview", async () => {
+    const { commands, hub } = makeSharesHub({
+      status: emptyStatus({
+        own: [
+          {
+            share: SHARE_ID,
+            canvasId: CANVAS_ID,
+            title: "Quarterly Plan",
+            people: 1,
+            standing: { kind: "in-step" },
+          },
+        ],
+      }),
+      onCommand: (command, current) => {
+        if (command.kind === "preview") {
+          return {
+            preview: {
+              leaves: { kind: "ready", sources: 2, links: 1 },
+              known: [
+                {
+                  share: NEXT_SHARE_ID,
+                  person: 1,
+                  name: "Cara",
+                  address: "cara@example.org",
+                },
+              ],
+            },
+          };
+        }
+        if (command.kind === "list") {
+          return {
+            list: {
+              share: SHARE_ID,
+              people: [
+                { person: 0, name: "Anna", may: "own", own: true, cards: [ANNA_CARD] },
+                {
+                  person: 1,
+                  name: "Ben",
+                  address: "ben@example.org",
+                  may: "view",
+                  cards: [BEN_CARD],
+                },
+              ],
+              invitations: [],
+            },
+          };
+        }
+        if (command.kind === "share") {
+          return { share: SHARE_ID, code: "[octant-share testcode1234]" };
+        }
+        if (command.kind === "close-preview") {
+          return {
+            closePreview: {
+              mayLack: true,
+              writers: [{ name: "Ben", address: "ben@example.org" }],
+            },
+          };
+        }
+        if (command.kind === "stop") {
+          return { shares: { ...current, own: [] } };
+        }
+        return undefined;
+      },
+    });
+
+    const onClose = vi.fn();
+    render(
+      <ConnectShareArtifactDialog
+        artifactTitle="Quarterly Plan"
+        canvasId={CANVAS_ID}
+        hub={hub}
+        onClose={onClose}
+      />,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Share with a person" });
+    expect(await within(dialog).findByText("Cara")).toBeVisible();
+    expect(within(dialog).getByText("Ben")).toBeVisible();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy an invitation" }));
+    expect(await within(dialog).findByText(/\[octant-share testcode1234\]/)).toBeVisible();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop sharing for everybody…" }));
+    const confirmDialog = await screen.findByRole("dialog", {
+      name: "Stop sharing with everybody?",
+    });
+    expect(within(confirmDialog).getByText(/changes by Ben/i)).toBeVisible();
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Stop sharing" }));
+    await waitFor(() => expect(commands).toContainEqual({ kind: "stop", share: SHARE_ID }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("lets a guest paste an invitation, open Shared with me, and keep a copy of 30-day kept work", async () => {
+    const { commands, hub } = makeSharesHub({
+      status: emptyStatus({
+        name: "Ben",
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Quarterly Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may: "edit",
+            standing: { kind: "in-step" },
+            unsent: true,
+          },
+        ],
+        work: [
+          {
+            workId: "work-1",
+            share: NEXT_SHARE_ID,
+            kind: "unsent",
+            title: "Old Notes",
+            from: { name: "Anna", address: "anna@example.org" },
+            writtenAt: NOW_ISO,
+            keptUntil: decodeUtcTimestamp("2027-01-28T12:00:00.000Z"),
+          },
+        ],
+      }),
+      onCommand: (command) => {
+        if (command.kind === "find") {
+          return {
+            found: {
+              name: "Anna",
+              address: "anna@example.org",
+              card: ANNA_CARD,
+              may: "view",
+              until: decodeUtcTimestamp("2027-01-05T12:00:00.000Z"),
+              mustCompare: true,
+            },
+          };
+        }
+        if (command.kind === "keep-copy") {
+          return {
+            copied: {
+              canvasId: COPIED_CANVAS_ID,
+              threadId: COPIED_THREAD_ID,
+              title: "Old Notes",
+            },
+          };
+        }
+        return undefined;
+      },
+    });
+
+    const onOpenShared = vi.fn();
+    const onOpenCopied = vi.fn();
+    render(
+      <ConnectSharedSection hub={hub} onOpenCopied={onOpenCopied} onOpenShared={onOpenShared} />,
+    );
+
+    expect(await screen.findByText("Quarterly Plan")).toBeVisible();
+    expect(screen.getByText("Sending changes…")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(onOpenShared).toHaveBeenCalledWith({ kind: "share", share: SHARE_ID });
+
+    // Keep a copy of 30-day kept work.
+    fireEvent.click(screen.getByRole("button", { name: "Keep a copy" }));
+    await waitFor(() =>
+      expect(onOpenCopied).toHaveBeenCalledWith({
+        canvasId: COPIED_CANVAS_ID,
+        threadId: COPIED_THREAD_ID,
+        title: "Old Notes",
+      }),
+    );
+
+    // Paste an invitation and confirm 20-digit comparison before asking.
+    fireEvent.click(screen.getByRole("button", { name: "Paste an invitation…" }));
+    const pasteDialog = await screen.findByRole("dialog", { name: "Paste an invitation" });
+    fireEvent.change(within(pasteDialog).getByLabelText("Invitation message or code"), {
+      target: { value: "[octant-share pastedcode]" },
+    });
+    fireEvent.click(within(pasteDialog).getByRole("button", { name: "Check invitation" }));
+    const askBtn = await within(pasteDialog).findByRole("button", { name: "Ask to be let in" });
+    expect(askBtn).toBeDisabled();
+    fireEvent.click(within(pasteDialog).getByRole("checkbox"));
+    expect(askBtn).toBeEnabled();
+    fireEvent.click(askBtn);
+    await waitFor(() =>
+      expect(commands).toContainEqual({
+        kind: "ask",
+        pasted: "[octant-share pastedcode]",
+        name: "Ben",
+        hasCompared: true,
+      }),
+    );
+  });
+
+  it("renders a shared artifact on its own page with history authors, people numbers, report info, and keep a copy", async () => {
+    const { commands, edits, hub } = makeSharesHub({
+      status: emptyStatus({ name: "Ben", card: BEN_CARD }),
+      onCommand: (command) => {
+        if (command.kind === "list") {
+          return {
+            list: {
+              share: SHARE_ID,
+              people: [
+                {
+                  person: 0,
+                  name: "Anna",
+                  address: "anna@example.org",
+                  may: "own",
+                  cards: [ANNA_CARD],
+                },
+                { person: 1, name: "Ben", may: "edit", own: true, cards: [BEN_CARD] },
+              ],
+              invitations: [],
+            },
+          };
+        }
+        if (command.kind === "keep-copy") {
+          return {
+            copied: {
+              canvasId: COPIED_CANVAS_ID,
+              threadId: COPIED_THREAD_ID,
+              title: "Quarterly Plan",
+            },
+          };
+        }
+        return undefined;
+      },
+    });
+
+    const onClose = vi.fn();
+    const onOpenCopied = vi.fn();
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={onClose}
+        onOpenCopied={onOpenCopied}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    expect(await screen.findByText("Quarterly Plan")).toBeVisible();
+    expect(screen.getByText(/Shared by Anna/)).toBeVisible();
+    // Comments, Export, and Share-on must not be offered on the shared artifact page.
+    expect(screen.queryByRole("button", { name: "Comments" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
+
+    // History drawer shows authors, 50-version cap note, and Restore.
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    expect(await screen.findByText(/Only the newest 50 versions/)).toBeVisible();
+    expect(screen.getByText("Ben (you)")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(edits.some((req) => req.edit.kind === "restore")).toBe(true));
+
+    // People dialog shows names and 20-digit numbers.
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    const peopleDialog = await screen.findByRole("dialog", { name: "People in this share" });
+    expect(await within(peopleDialog).findByText("Anna")).toBeVisible();
+    fireEvent.click(within(peopleDialog).getByRole("button", { name: "Compare numbers" }));
+    expect(await within(peopleDialog).findByText("1111 2222 3333 4444 5555")).toBeVisible();
+    fireEvent.click(within(peopleDialog).getByRole("button", { name: "Done" }));
+
+    // Keep a copy creates a standalone artifact.
+    fireEvent.click(screen.getByRole("button", { name: "Keep a copy" }));
+    await waitFor(() =>
+      expect(commands).toContainEqual({
+        kind: "keep-copy",
+        from: { kind: "share", share: SHARE_ID },
+      }),
+    );
+    expect(onOpenCopied).toHaveBeenCalled();
+  });
+});

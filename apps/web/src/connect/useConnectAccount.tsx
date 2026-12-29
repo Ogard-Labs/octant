@@ -239,11 +239,16 @@ export function useConnectAccount(props: {
     { kind, refused }: ConnectOutcome,
     { title, confirm, name, act }: Pick<Question, "title" | "confirm" | "act"> & { name: string },
   ): boolean => {
-    if (kind !== "library-no-end" && kind !== "library-short-end" && kind !== "library-last") {
+    if (
+      kind !== "library-no-end" &&
+      kind !== "library-short-end" &&
+      kind !== "library-last" &&
+      kind !== "shares-last"
+    ) {
       return false;
     }
     const lost =
-      kind === "library-last"
+      kind === "library-last" || kind === "shares-last"
         ? ""
         : ` If you go on here, the last artifacts ${name} sent may be left out on your other computers.`;
     hold({

@@ -34,6 +34,7 @@ import { ConnectDataRows, ConnectGoesRow, ConnectTermsRow } from "./ConnectTerms
 import { connectSignedOutWords } from "./connectWindowWords";
 import { useConnectAccount, type ConnectAccountParts } from "./useConnectAccount";
 import { useConnectPage, type ConnectHost } from "./useConnectHost";
+import { useConnectShares } from "./useConnectShares";
 
 /**
  * Octant Connect on Settings › Computers & devices: sign this computer in to a
@@ -151,7 +152,7 @@ export function OctantConnect(
                 scope="host"
                 settingId="connect-account"
               >
-                <SignOutButton connect={connect} onSignedOut={setEnded} />
+                <SignOutButton connect={connect} hub={props.hub} onSignedOut={setEnded} />
               </SettingRow>
             )}
           </div>
@@ -274,14 +275,17 @@ function Accept(
 
 function SignOutButton(props: {
   readonly connect: ConnectHost;
+  readonly hub: HubAdministrationBridge;
   /** Then nobody is left to accept it again. */
   readonly onlyComputer?: boolean;
   /** What is left to say once nothing is signed in. */
   readonly onSignedOut: (reason: string | undefined) => void;
 }) {
   const { connect } = props;
+  const shares = useConnectShares(props.hub, { for: "notice" });
   const [asking, setAsking] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
+  const openSharesCount = (shares?.status?.own.length ?? 0) + (shares?.status?.others.length ?? 0);
   return (
     <>
       <OctantButton
@@ -318,6 +322,9 @@ function SignOutButton(props: {
             {props.onlyComputer === true
               ? "This is the only computer on your list. If you sign in again, it starts a new list, and you accept your other devices again."
               : "If you sign in again, you accept it again."}
+            {openSharesCount > 0
+              ? " Any shared artifact where this is your only computer will be closed or left, and nobody can come back to those shares afterwards."
+              : ""}
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
@@ -378,6 +385,7 @@ function SignedIn(
         >
           <SignOutButton
             connect={connect}
+            hub={props.hub}
             onSignedOut={props.onSignedOut}
             onlyComputer={props.account?.onlyComputer === true}
           />

@@ -28,6 +28,7 @@ import { saveFile } from "../ui/saveFile";
 import { connectCalendarDay, connectDay, connectMoment } from "./connectWindowWords";
 import type { ConnectHost, ConnectOutcome } from "./useConnectHost";
 import { useConnectLibrary } from "./useConnectLibrary";
+import { useConnectShares } from "./useConnectShares";
 
 // What a person is told and can do about themselves on an Octant Connect: the
 // terms they accept by signing in, a copy of what is kept about them, and the
@@ -287,6 +288,7 @@ function ConnectDeleteDialog(props: {
   const { run } = connect;
   const id = useId();
   const library = useConnectLibrary(props.hub, { for: "notice" });
+  const shares = useConnectShares(props.hub, { for: "notice" });
   const [may, setMay] = useState<ConnectLeaving>();
   const [typed, setTyped] = useState("");
   const [refused, setRefused] = useState<string>();
@@ -307,6 +309,27 @@ function ConnectDeleteDialog(props: {
   const when = may === "no" ? undefined : may;
   const isRead = library?.status !== undefined || library?.unread === true;
   const notHere = isRead ? connectLibraryNotHereWords(library?.status) : undefined;
+  const ownShares = shares?.status?.own ?? [];
+  const otherShares = shares?.status?.others ?? [];
+  const shareSummary = (() => {
+    const parts: string[] = [];
+    if (ownShares.length > 0) {
+      const names = ownShares
+        .slice(0, 5)
+        .map((item) => item.title ?? "Untitled artifact")
+        .join(", ");
+      const rest = ownShares.length > 5 ? ` and ${String(ownShares.length - 5)} more` : "";
+      parts.push(
+        `People you share ${ownShares.length === 1 ? "an artifact" : `${String(ownShares.length)} artifacts`} with (${names}${rest}) will lose access.`,
+      );
+    }
+    if (otherShares.length > 0) {
+      parts.push(
+        `You will leave ${otherShares.length === 1 ? "1 artifact" : `${String(otherShares.length)} artifacts`} shared with you.`,
+      );
+    }
+    return parts.length === 0 ? undefined : parts.join(" ");
+  })();
   // Enter asks as the button does, so neither comes before what would be lost is said.
   const canDelete = when !== undefined && isRead && isTyped;
   const remove = async () => {
@@ -350,6 +373,9 @@ function ConnectDeleteDialog(props: {
           )}
           {when === undefined || notHere === undefined ? null : (
             <OctantAlert tone="warning">{notHere}</OctantAlert>
+          )}
+          {when === undefined || shareSummary === undefined ? null : (
+            <OctantAlert tone="warning">{shareSummary}</OctantAlert>
           )}
           {when === undefined ? null : (
             <OctantField>
