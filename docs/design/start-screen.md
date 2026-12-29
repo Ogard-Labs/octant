@@ -39,6 +39,10 @@ select, under its label and sentence and as wide as its row. It takes one
 Project or thirty, and a long name ends in an ellipsis, without taking any
 width from the sentence. A Project added from the step becomes the chosen one.
 
+On every step a group's name stands 24px below what is above it and 12px above
+its own rows, as a section's does in Settings (2026-12-29): an even 12px on both
+sides tied the name to neither. In a dialog under 20rem it is 16px above.
+
 The readiness view is drawn in Settings' grouped rows. What a thread needs
 is one group of rows: the Project, the model, which names its provider, and the
 access new threads start with, each ending in **Change**, or in **Set up** while
