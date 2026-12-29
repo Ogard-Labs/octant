@@ -188,10 +188,14 @@ export class SharingHost {
       after: (ms, run) => this.#after(ms, run),
       goesAt: () => this.#now,
       designRunTickets: this.designRunTickets,
-      createCopy: async ({ definition, title }) => {
+      createCopy: async ({ copyEnclosures, definition, title }) => {
+        const canvasId = randomUUID() as CanvasId;
+        const versionId = randomUUID() as CanvasVersionId;
+        const copied = await copyEnclosures?.(String(canvasId), String(versionId));
+        if (copied?.status === "failed") return undefined;
         const created = {
-          canvasId: randomUUID() as CanvasId,
-          versionId: randomUUID() as CanvasVersionId,
+          canvasId,
+          versionId,
           threadId: randomUUID() as ThreadId,
           title,
           definition,

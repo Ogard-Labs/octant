@@ -971,4 +971,124 @@ describe("Connect shared artifacts UI", () => {
     expect(events.indexOf("edit:document")).toBeGreaterThanOrEqual(0);
     expect(events.indexOf("command:leave")).toBeGreaterThan(events.indexOf("edit:document"));
   });
+
+  it("preserves unsaved edits as local 30-day work when edit access is revoked before autosave, and Keep a copy rescues them", async () => {
+    let currentMay: "view" | "edit" = "edit";
+    const statusFor = (
+      may: "view" | "edit",
+      work: ConnectSharedHostStatus["work"] = [],
+    ): ConnectSharedHostStatus =>
+      emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Quarterly Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may,
+            changedAt: NOW_ISO,
+            standing: { kind: "in-step" },
+          },
+        ],
+        work,
+      });
+
+    const onOpenCopied = vi.fn();
+    const { commands, edits, hub, setStatus } = makeSharesHub({
+      status: statusFor("edit"),
+      pageGet: () => ({
+        outcome: {
+          kind: "ready",
+          version: sampleVersion("Quarterly Plan", "- [ ] Draft before downgrade"),
+        },
+        meta: {
+          share: SHARE_ID,
+          may: currentMay,
+          standing: { kind: "in-step" },
+          from: { name: "Anna", address: "anna@example.org" },
+          title: "Quarterly Plan",
+          passedOver: [],
+        },
+      }),
+      onEdit: (req) => {
+        if (req.edit.kind === "preserve-work") {
+          setStatus(
+            statusFor("view", [
+              {
+                workId: "work-preserved-1",
+                share: SHARE_ID,
+                kind: "unsent",
+                title: "Quarterly Plan",
+                from: { name: "Anna", address: "anna@example.org" },
+                writtenAt: NOW_ISO,
+                keptUntil: decodeUtcTimestamp("2027-01-28T12:00:00.000Z"),
+              },
+            ]),
+          );
+        }
+        return {
+          kind: "accepted",
+          canvasId: CANVAS_ID,
+          versionId: VERSION_2,
+          sequence: 2,
+        };
+      },
+      onCommand: (command) => {
+        if (command.kind === "keep-copy") {
+          return {
+            copied: {
+              canvasId: COPIED_CANVAS_ID,
+              threadId: COPIED_THREAD_ID,
+              title: "Quarterly Plan",
+            },
+          };
+        }
+        return undefined;
+      },
+    });
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        onOpenCopied={onOpenCopied}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    const checkbox = await screen.findByRole("checkbox", {}, { timeout: 5_000 });
+    fireEvent.click(checkbox);
+    expect(await screen.findByText("Unsaved changes")).toBeVisible();
+
+    // Owner downgrades Ben to view-only before autosave settles.
+    currentMay = "view";
+    setStatus(statusFor("view"));
+    await connectSharesOf(hub).refresh();
+
+    // Dirty buffer is immediately preserved via preserve-work without granting further edit authority.
+    expect(
+      await screen.findByText(
+        "Editing access ended. Your unsaved edits were saved to this computer for 30 days.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("Can view")).toBeVisible();
+    expect(edits).toHaveLength(1);
+    expect(edits[0]?.edit.kind).toBe("preserve-work");
+    if (edits[0]?.edit.kind === "preserve-work") {
+      expect(edits[0].edit.command.blocks[0]).toMatchObject({
+        kind: "rich-text",
+        text: "- [x] Draft before downgrade",
+      });
+    }
+
+    // Keep a copy rescues the preserved 30-day work item rather than copying the older share version.
+    fireEvent.click(screen.getByRole("button", { name: "Keep a copy" }));
+    await waitFor(() => expect(onOpenCopied).toHaveBeenCalledTimes(1));
+    expect(commands).toContainEqual({
+      kind: "keep-copy",
+      from: { kind: "work", workId: "work-preserved-1" },
+    });
+  });
 });

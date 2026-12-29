@@ -624,14 +624,19 @@ export function wireReplica(deps: ReplicaDependencies) {
             }),
         }),
     createCopy: async ({ copyEnclosures, definition, occurredAt, title }) => {
+      const canvasId = decodeCanvasId(randomUUID());
+      const versionId = decodeCanvasVersionId(randomUUID());
+      const enclosureOutcome = await copyEnclosures?.(String(canvasId), String(versionId));
+      if (enclosureOutcome?.status === "failed") return undefined;
       const created = await folderlessThreadService.execute({
         kind: THREAD_COMMAND.text.create,
         title,
       });
-      if (!("thread" in created) || created.thread === undefined) return undefined;
+      if (!("thread" in created) || created.thread === undefined) {
+        canvasEnclosures.forget([String(canvasId)]);
+        return undefined;
+      }
       const threadId = created.thread.id;
-      const canvasId = decodeCanvasId(randomUUID());
-      const versionId = decodeCanvasVersionId(randomUUID());
       const schemaVersion = Math.max(definition.schemaVersion, CANVAS_SCHEMA_VERSION);
       const version = decodeCanvasVersion({
         schemaVersion,
@@ -655,7 +660,6 @@ export function wireReplica(deps: ReplicaDependencies) {
         createdBy: decodeCanvasActor({ kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID }),
         createdAt: occurredAt,
       });
-      await copyEnclosures?.(String(canvasId), String(versionId));
       canvasEventStore.appendCreate({
         canvasId,
         version,

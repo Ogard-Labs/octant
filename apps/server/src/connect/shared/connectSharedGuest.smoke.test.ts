@@ -550,4 +550,97 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     });
     expect(restored.result.kind).toBe("accepted");
   });
+
+  it("refuses Keep a copy when an uncached asset cannot be fetched or local enclosures have no room", async () => {
+    const png = picture(4_000);
+    const { ben, share } = await shareBetweenHosts("view", (anna) => {
+      const pic = madePicture(anna.has, png);
+      return { shows: [pic.block] };
+    });
+
+    // Block fetching the uncached encrypted asset from Connect.
+    ben.instead.file = async () => ({ status: "refused" as const, kind: "unavailable" as const });
+    const missingCopy = await ben.shares.command({
+      kind: "keep-copy",
+      from: { kind: "share", share },
+    });
+    expect(missingCopy.status).toBe("refused");
+    if (missingCopy.status === "refused") {
+      expect(missingCopy.kind).toBe("unavailable");
+    }
+    expect(ben.copies).toHaveLength(0);
+
+    // Allow fetching, but simulate insufficient space in Ben's local enclosure store.
+    delete ben.instead.file;
+    const origKeepBytes = ben.has.enclosures.keepBytes.bind(ben.has.enclosures);
+    ben.has.enclosures.keepBytes = () => undefined;
+    try {
+      const noRoomCopy = await ben.shares.command({
+        kind: "keep-copy",
+        from: { kind: "share", share },
+      });
+      expect(noRoomCopy.status).toBe("refused");
+      if (noRoomCopy.status === "refused") {
+        expect(noRoomCopy.kind).toBe("shares-failed");
+      }
+      expect(ben.copies).toHaveLength(0);
+    } finally {
+      ben.has.enclosures.keepBytes = origKeepBytes;
+    }
+
+    // Once fetching and local storage both work, Keep a copy succeeds completely.
+    const okCopy = await ben.does({ kind: "keep-copy", from: { kind: "share", share } });
+    expect(okCopy.copied).toBeDefined();
+    expect(ben.copies).toHaveLength(1);
+  });
+
+  it("preserves an unsent editor buffer as 30-day kept work when edit right is revoked, without mutating the share", async () => {
+    const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    const canvasIdStr = String(got.outcome.version.canvasId);
+
+    // While live edit right still holds, preserve-work is refused (use normal document edit).
+    const whileEditable = await ben.shares.pageEdit(share, {
+      kind: "preserve-work",
+      command: docEdit(canvasIdStr, got.outcome.version.sequence, [
+        paragraph("t1", "Still editable"),
+      ]).command,
+    });
+    expect(whileEditable.result.kind).toBe("denied");
+
+    // Anna downgrades Ben to view-only before Ben's local autosave fires.
+    const list = await anna.does({ kind: "list", share });
+    const benPerson = list.list?.people.find((each) => each.own !== true);
+    if (benPerson === undefined) throw new Error("expected Ben in share");
+    await anna.does({ kind: "change-right", share, person: benPerson.person, may: "view" });
+    await ben.looks();
+
+    // Preserving the pending buffer saves 30-day local work without touching the share.
+    const preserved = await ben.shares.pageEdit(share, {
+      kind: "preserve-work",
+      command: docEdit(canvasIdStr, got.outcome.version.sequence, [
+        paragraph("t1", "Ben unsent local draft"),
+      ]).command,
+    });
+    expect(preserved.result.kind).toBe("accepted");
+    const savedWork = preserved.shares.work?.find(
+      (entry) => entry.share === share && entry.kind === "unsent",
+    );
+    expect(savedWork).toBeDefined();
+
+    // Anna's artifact is completely untouched.
+    await ben.passes(70_000);
+    await anna.looks();
+    expect(texts(anna.head(canvasId).definition)).toMatchObject({ t1: "Lighthouse" });
+
+    // Ben can Keep a copy from the preserved 30-day work with his unsaved text intact.
+    const keptCopy = await ben.does({
+      kind: "keep-copy",
+      from: { kind: "work", workId: savedWork!.workId },
+    });
+    expect(keptCopy.copied).toBeDefined();
+    expect(texts(ben.copies.at(-1)!.definition)).toMatchObject({ t1: "Ben unsent local draft" });
+  });
 });

@@ -654,6 +654,7 @@ export const decodeConnectSharedPageVideoTicketRequest = Schema.decodeUnknownSyn
 
 export const ConnectSharedPageEditCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("document"), command: CanvasDocumentReviseCommand }),
+  Schema.Struct({ kind: Schema.Literal("preserve-work"), command: CanvasDocumentReviseCommand }),
   Schema.Struct({ kind: Schema.Literal("layout"), command: CanvasDiagramLayoutReviseCommand }),
   Schema.Struct({ kind: Schema.Literal("plan"), command: CanvasPlanTaskReviseCommand }),
   Schema.Struct({ kind: Schema.Literal("deck"), command: CanvasDeckProposeCommand }),

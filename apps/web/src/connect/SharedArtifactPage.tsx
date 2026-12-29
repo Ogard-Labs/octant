@@ -153,6 +153,15 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [actionMessage, setActionMessage] = useState<string>();
   const [actionError, setActionError] = useState<string>();
+  const [preservedWorkId, setPreservedWorkId] = useState<string>();
+  const preservedWorkIdRef = useRef<string | undefined>(undefined);
+  const preserveInFlightRef = useRef<Promise<
+    { readonly ok: true; readonly workId?: string } | { readonly ok: false }
+  > | null>(null);
+  const setPreservedWork = useCallback((next: string | undefined) => {
+    preservedWorkIdRef.current = next;
+    setPreservedWorkId(next);
+  }, []);
 
   const loadTokenRef = useRef(0);
   const isWork = props.target.kind === "work";
@@ -229,7 +238,9 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   useEffect(() => {
     setSelectedVersionId(props.target.kind === "share" ? props.target.versionId : undefined);
     updateHeadSequence(undefined);
-  }, [targetIdentity, updateHeadSequence]);
+    setPreservedWork(undefined);
+    preserveInFlightRef.current = null;
+  }, [targetIdentity, setPreservedWork, updateHeadSequence]);
 
   useEffect(() => {
     if (shares === undefined) return;
@@ -349,6 +360,101 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     editable: canEdit,
     onCommit: commitDocument,
   });
+
+  const preserveDirtyDraft = useCallback(
+    (
+      draftToSave: CanvasDefinition,
+    ): Promise<{ readonly ok: true; readonly workId?: string } | { readonly ok: false }> => {
+      if (preserveInFlightRef.current !== null) return preserveInFlightRef.current;
+      if (shares === undefined || props.target.kind !== "share" || canvasId === undefined) {
+        return Promise.resolve({ ok: false });
+      }
+      const share = props.target.share;
+      const run = (async (): Promise<
+        { readonly ok: true; readonly workId?: string } | { readonly ok: false }
+      > => {
+        try {
+          const answer = await shares.pageEdit({
+            share,
+            edit: {
+              kind: "preserve-work",
+              command: {
+                kind: "canvas-document-revise",
+                canvasId,
+                versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+                title: draftToSave.title,
+                blocks: draftToSave.blocks,
+                ...(draftToSave.directions === undefined
+                  ? {}
+                  : { directions: draftToSave.directions }),
+                ...(draftToSave.document === undefined ? {} : { document: draftToSave.document }),
+                actor: SHARED_GUEST_ACTOR,
+                expectedSequence: headSequenceRef.current ?? sequence,
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+              },
+            },
+          });
+          if (answer.result.kind === "accepted") {
+            const saved = answer.shares.work?.findLast(
+              (entry) => entry.share === share && entry.kind === "unsent",
+            );
+            setPreservedWork(saved?.workId);
+            editSession.discard();
+            setActionError(undefined);
+            setActionMessage(
+              "Editing access ended. Your unsaved edits were saved to this computer for 30 days.",
+            );
+            return saved?.workId === undefined ? { ok: true } : { ok: true, workId: saved.workId };
+          }
+          setActionError(
+            editFailureMessage(
+              answer.result,
+              "Editing access ended and your unsaved edits could not be saved.",
+            ),
+          );
+          return { ok: false };
+        } catch {
+          setActionError("Editing access ended and your unsaved edits could not be saved.");
+          return { ok: false };
+        } finally {
+          preserveInFlightRef.current = null;
+        }
+      })();
+      preserveInFlightRef.current = run;
+      return run;
+    },
+    [canvasId, editSession.discard, props.target, sequence, setPreservedWork, shares],
+  );
+
+  // If editing permission is lost (or the share ends/holds) before autosave settles,
+  // immediately preserve the dirty buffer locally as 30-day kept work without granting
+  // any further editing authority on the share.
+  const prevCanEditRef = useRef(canEdit);
+  useEffect(() => {
+    const wasEditable = prevCanEditRef.current;
+    prevCanEditRef.current = canEdit;
+    if (canEdit && preservedWorkIdRef.current !== undefined && editSession.dirty) {
+      setPreservedWork(undefined);
+      return;
+    }
+    if (
+      wasEditable &&
+      !canEdit &&
+      isCurrentVersion &&
+      editSession.dirty &&
+      editSession.draft !== undefined
+    ) {
+      void preserveDirtyDraft(editSession.draft);
+    }
+  }, [
+    canEdit,
+    editSession.dirty,
+    editSession.draft,
+    isCurrentVersion,
+    preserveDirtyDraft,
+    setPreservedWork,
+  ]);
 
   const displayedDefinition = isCurrentVersion ? (editSession.draft ?? definition) : definition;
 
@@ -663,7 +769,20 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   ]);
 
   const flushPendingEdits = async (failureMessage: string): Promise<boolean> => {
+    if (preserveInFlightRef.current !== null) {
+      const preserved = await preserveInFlightRef.current;
+      if (preserved.ok) return true;
+      setActionError(failureMessage);
+      return false;
+    }
     if (!isCurrentVersion || (!editSession.dirty && !editSession.saving)) return true;
+    if (!canEdit) {
+      if (editSession.draft === undefined) return true;
+      const preserved = await preserveDirtyDraft(editSession.draft);
+      if (preserved.ok) return true;
+      setActionError(failureMessage);
+      return false;
+    }
     const saved = await editSession.flush();
     if (!saved) {
       setActionError(failureMessage);
@@ -742,7 +861,12 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     if (!(await flushPendingEdits("Could not save your latest edits before keeping a copy."))) {
       return;
     }
-    const outcome = await shares.run({ kind: "keep-copy", from: activeTarget });
+    const savedWorkId = isCurrentVersion
+      ? (preservedWorkIdRef.current ?? preservedWorkId)
+      : undefined;
+    const copyFrom: ConnectSharedPageTarget =
+      savedWorkId === undefined ? activeTarget : { kind: "work", workId: savedWorkId };
+    const outcome = await shares.run({ kind: "keep-copy", from: copyFrom });
     if (outcome.refused !== undefined) {
       setActionError(outcome.refused);
       return;

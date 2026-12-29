@@ -317,7 +317,32 @@ export async function readSharedVideoFile(input: {
   return { path, size: bytes.byteLength };
 }
 
-/** Copies every shown picture, video, and font into the person's own enclosure store for Keep a copy. */
+export type SharedEnclosureCopyOutcome =
+  | { readonly status: "ok" }
+  | { readonly status: "failed"; readonly reason: "missing-asset" | "no-room" };
+
+/**
+ * Reads and verifies every shown picture, video, and font declared by a shared artifact
+ * source. Returns `undefined` if any declared asset is missing or fails to fetch.
+ */
+export async function readAllSharedShownBytes(
+  deps: SharedAssetDeps,
+  source: SharedAssetSource,
+): Promise<ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array }> | undefined> {
+  const fetched: Array<{ readonly name: string; readonly bytes: Uint8Array }> = [];
+  for (const [name, shown] of source.shows) {
+    const bytes = await readSharedShownBytes(deps, source, shown);
+    if (bytes === undefined) return undefined;
+    fetched.push({ name, bytes });
+  }
+  return fetched;
+}
+
+/**
+ * Copies every shown picture, video, and font into the person's own enclosure store
+ * for Keep a copy. Refuses without marking the copy complete if any declared asset
+ * cannot be fetched or cannot be stored locally.
+ */
 export async function copySharedEnclosuresToLocal(input: {
   readonly deps: SharedAssetDeps;
   readonly source: SharedAssetSource;
@@ -325,18 +350,26 @@ export async function copySharedEnclosuresToLocal(input: {
   readonly targetVersionId: string;
   readonly madeAt: number;
   readonly enclosures: CanvasEnclosureStore;
-}): Promise<void> {
-  const { deps, enclosures, madeAt, source, targetCanvasId, targetVersionId } = input;
+  readonly prefetched?: ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array }>;
+}): Promise<SharedEnclosureCopyOutcome> {
+  const { deps, enclosures, madeAt, prefetched, source, targetCanvasId, targetVersionId } = input;
+  const fetched = prefetched ?? (await readAllSharedShownBytes(deps, source));
+  if (fetched === undefined) {
+    return { status: "failed", reason: "missing-asset" };
+  }
   const things: LibraryThing[] = [];
-  for (const [name, shown] of source.shows) {
-    const bytes = await readSharedShownBytes(deps, source, shown);
-    if (bytes === undefined) continue;
+  for (const { bytes, name } of fetched) {
     const kept = enclosures.keepBytes(targetCanvasId, bytes);
-    if (kept !== undefined) things.push({ name, sha256: kept.sha256, bytes: kept.bytes });
+    if (kept === undefined) {
+      enclosures.forget([targetCanvasId]);
+      return { status: "failed", reason: "no-room" };
+    }
+    things.push({ name, sha256: kept.sha256, bytes: kept.bytes });
   }
   const version = { canvasId: targetCanvasId, versionId: targetVersionId, madeAt };
   enclosures.wereMade([version]);
   enclosures.tell(version, things, CANVAS_SHOWN_BY.here, { isAll: true });
+  return { status: "ok" };
 }
 
 function fitFontsToBudget(

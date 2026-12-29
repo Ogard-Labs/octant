@@ -12,6 +12,7 @@ import {
   decodeCanvasActor,
   decodeCanvasId,
   decodeCanvasVersion,
+  decodeCanvasVersionId,
   decodeUtcTimestamp,
   isCanvasShareSafeText,
   type CanvasBlock,
@@ -89,10 +90,12 @@ import type { ClientPrincipal } from "../../clientPrincipal";
 import {
   copySharedEnclosuresToLocal,
   issueSharedDesignRunTicket,
+  readAllSharedShownBytes,
   readSharedVideoFile,
   resolveSharedDesignAssets,
   resolveSharedLookFonts,
   type SharedAssetSource,
+  type SharedEnclosureCopyOutcome,
 } from "./connectSharedAssets";
 import type { ConnectSharedClient } from "./connectSharedClient";
 import { SHARED_END_COUNTS_MS, type SharedComputer } from "./connectSharedComputer";
@@ -165,7 +168,7 @@ export interface SharedGuestOptions {
         readonly copyEnclosures?: (
           targetCanvasId: string,
           targetVersionId: string,
-        ) => Promise<void>;
+        ) => Promise<SharedEnclosureCopyOutcome>;
       }) => Promise<SharedGuestCopyCreated | undefined>)
     | undefined;
 }
@@ -830,6 +833,10 @@ export class SharedGuest {
       return { result: { kind: "denied", denialCode, message } };
     };
 
+    if (edit.kind === "preserve-work") {
+      return this.#preserveWork(share, edit.command);
+    }
+
     const kept = computer.share(share);
     if (kept === undefined || kept.isMet !== true || kept.end !== undefined) {
       return denied("unavailable", "This shared artifact is no longer open.");
@@ -1207,20 +1214,33 @@ export class SharedGuest {
       return { status: "refused", kind: "share-over" };
     }
     const at = now();
-    let enclosuresCopied = false;
-    const copyEnclosures = async (targetCanvasId: string, targetVersionId: string) => {
-      if (enclosuresCopied) return;
-      enclosuresCopied = true;
-      if (enclosures !== undefined && resolved.source.shows.size > 0) {
-        await copySharedEnclosuresToLocal({
-          deps: { store, client },
-          source: resolved.source,
-          targetCanvasId,
-          targetVersionId,
-          madeAt: at,
-          enclosures,
-        });
+    const prefetched =
+      enclosures !== undefined && resolved.source.shows.size > 0
+        ? await readAllSharedShownBytes({ store, client }, resolved.source)
+        : [];
+    if (prefetched === undefined) {
+      return { status: "refused", kind: "unavailable" };
+    }
+    let enclosureResult: SharedEnclosureCopyOutcome | undefined;
+    const copyEnclosures = async (
+      targetCanvasId: string,
+      targetVersionId: string,
+    ): Promise<SharedEnclosureCopyOutcome> => {
+      if (enclosureResult !== undefined) return enclosureResult;
+      if (enclosures === undefined || resolved.source.shows.size === 0) {
+        enclosureResult = { status: "ok" };
+        return enclosureResult;
       }
+      enclosureResult = await copySharedEnclosuresToLocal({
+        deps: { store, client },
+        source: resolved.source,
+        targetCanvasId,
+        targetVersionId,
+        madeAt: at,
+        enclosures,
+        prefetched,
+      });
+      return enclosureResult;
     };
     const created = await createCopy({
       title: resolved.artifact.title,
@@ -1228,9 +1248,157 @@ export class SharedGuest {
       occurredAt: new Date(at).toISOString() as UtcTimestamp,
       copyEnclosures,
     });
+    if (enclosureResult?.status === "failed") {
+      return {
+        status: "refused",
+        kind: enclosureResult.reason === "no-room" ? "shares-failed" : "unavailable",
+      };
+    }
     if (created === undefined) return { status: "refused", kind: "unavailable" };
-    await copyEnclosures(String(created.canvasId), String(created.versionId));
+    const copied = await copyEnclosures(String(created.canvasId), String(created.versionId));
+    if (copied.status === "failed") {
+      return {
+        status: "refused",
+        kind: copied.reason === "no-room" ? "shares-failed" : "unavailable",
+      };
+    }
     return { status: "copied", copied: created };
+  }
+
+  /**
+   * Preserves an unsent local editor buffer as 30-day kept work when editing access
+   * ends before autosave settles. Never modifies the share book or queues anything to send.
+   */
+  #preserveWork(
+    share: string,
+    command: Extract<ConnectSharedPageEditCommand, { readonly kind: "preserve-work" }>["command"],
+  ): { readonly result: SharedGuestEditResult } {
+    const { computer, now, people, store, sync } = this.#options;
+    const denied = (
+      denialCode: "unauthorized" | "unavailable" | "stale-version" | "malformed-request",
+      message: string,
+    ): { readonly result: SharedGuestEditResult } => ({
+      result: { kind: "denied", denialCode, message },
+    });
+
+    const kept = computer.share(share);
+    const existingWork = [...store.works.values()].findLast((entry) => entry.share === share);
+    if ((kept === undefined || kept.isMet !== true) && existingWork === undefined) {
+      return denied("unavailable", "This shared artifact is no longer on this computer.");
+    }
+
+    if (kept !== undefined && kept.isMet === true) {
+      const person = computer.personIn(kept);
+      const { head, trouble } = sync.there(share);
+      const canStillEdit =
+        kept.end === undefined &&
+        person !== undefined &&
+        kept.book.people[person]?.may === "edit" &&
+        trouble === undefined &&
+        head?.stopped !== true &&
+        head?.held !== true;
+      if (canStillEdit) {
+        return denied("malformed-request", "This shared artifact can still be edited directly.");
+      }
+    }
+
+    let beforeArtifact: ConnectSharedArtifact | undefined;
+    let baseSequence = 1;
+    const availableShows = new Map<string, SharedKeptShown>();
+    let from:
+      | { readonly name?: string | undefined; readonly address?: string | undefined }
+      | undefined;
+
+    if (kept !== undefined && kept.isMet === true) {
+      from = people.who(kept, SHARED_OWNER);
+      const standing = computer.standing(kept).standing;
+      if (standing.kind === "stands") {
+        beforeArtifact = standing.text.artifact;
+        baseSequence = standing.text.at.place;
+        for (const shown of keptShowsFrom(kept.book, standing.text.shows.values())) {
+          availableShows.set(shown.name, shown);
+        }
+      }
+      if (kept.guest?.draft !== undefined) {
+        beforeArtifact = kept.guest.draft.artifact;
+        baseSequence = kept.guest.draft.sequence;
+        for (const shown of kept.guest.draft.shows) availableShows.set(shown.name, shown);
+      } else if (beforeArtifact === undefined && kept.guest?.lastSent !== undefined) {
+        beforeArtifact = kept.guest.lastSent.artifact;
+        baseSequence = kept.guest.lastSent.place;
+        for (const shown of kept.guest.lastSent.shows) availableShows.set(shown.name, shown);
+      }
+    }
+    if (beforeArtifact === undefined && existingWork !== undefined) {
+      beforeArtifact = existingWork.artifact;
+      from ??= existingWork.from;
+      for (const shown of existingWork.shows) availableShows.set(shown.name, shown);
+    }
+    if (beforeArtifact === undefined) {
+      return denied("unavailable", "This shared artifact could not be read.");
+    }
+    const beforeDef = readConnectSharedArtifact(beforeArtifact);
+    if (beforeDef === undefined) {
+      return denied("unavailable", "This shared artifact could not be read.");
+    }
+
+    const canvasId = sharedCanvasIdOf(share);
+    const nowIso = new Date(now()).toISOString() as UtcTimestamp;
+    const currentVersionId = decodeCanvasVersionId(randomUUID());
+    const nextVersionId = decodeCanvasVersionId(randomUUID());
+    const currentVersion = decodeCanvasVersion({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      canvasId,
+      versionId: currentVersionId,
+      sequence: baseSequence,
+      definition: beforeDef,
+      createdBy: GUEST_ACTOR,
+      createdAt: nowIso,
+    });
+    const admitted = admitCanvasDocumentRevision(
+      {
+        ...command,
+        canvasId,
+        actor: GUEST_ACTOR,
+        expectedSequence: baseSequence,
+        versionId: nextVersionId,
+      },
+      currentVersion,
+      nextVersionId,
+      nowIso,
+    );
+    if (admitted.kind === "rejected") {
+      return denied("malformed-request", admitted.message);
+    }
+
+    const checked = validateGuestEdit({
+      share,
+      before: beforeArtifact,
+      beforeDef,
+      candidateDef: admitted.next.definition,
+      availableShows,
+    });
+    if ("refused" in checked) {
+      return denied("malformed-request", checked.refused);
+    }
+
+    this.#saveWork({
+      share,
+      kind: "unsent",
+      ...(from === undefined ? {} : { from }),
+      writtenAt: nowIso,
+      keptAt: nowIso,
+      artifact: checked.artifact,
+      shows: checked.shows,
+    });
+    return {
+      result: {
+        kind: "accepted",
+        canvasId,
+        versionId: nextVersionId,
+        sequence: baseSequence,
+      },
+    };
   }
 
   // Internal helpers.
