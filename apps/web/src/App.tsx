@@ -1776,14 +1776,16 @@ function LaunchedShell(
   const [requestedThreadAsk, setRequestedThreadAsk] = useState<RequestedThreadAsk | undefined>(
     undefined,
   );
+  const requestedThreadAskSeqRef = useRef(0);
   const focusNavigatorThreadRequest = useCallback(
     (mode: ThreadRoute, threadId: string, requestId: string) => {
-      setRequestedThreadAsk((current) => ({
+      requestedThreadAskSeqRef.current += 1;
+      setRequestedThreadAsk({
         mode,
         threadId,
         requestId,
-        sequence: (current?.sequence ?? 0) + 1,
-      }));
+        sequence: requestedThreadAskSeqRef.current,
+      });
     },
     [],
   );

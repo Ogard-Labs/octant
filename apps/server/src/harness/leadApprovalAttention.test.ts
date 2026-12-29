@@ -389,6 +389,7 @@ describe("the rows a window lists for a waiting harness approval", () => {
     const stores = fixture();
     void stores.ask({ mode: "code" });
     const requests = await listLeadApprovalRequests(rowSources(stores), windowId);
+    const pending = stores.sessions.read(thread)?.approvals?.[0];
     expect(requests).toEqual([
       {
         mode: "code",
@@ -396,6 +397,7 @@ describe("the rows a window lists for a waiting harness approval", () => {
         projectId,
         threadId: thread,
         threadTitle: "Quarterly report",
+        requestId: String(pending?.id),
         text: "Run a shell command: bun run test",
         requestedAt: now,
       },
@@ -520,6 +522,7 @@ describe("the rows a window lists for a Work lead's waiting question", () => {
     const stores = fixture();
     const outcome = askQuestion(stores);
     const requests = await listLeadQuestionRequests(rowSources(stores), windowId);
+    const pending = stores.sessions.read(thread)?.questions[0];
     expect(requests).toEqual([
       {
         mode: "work",
@@ -527,13 +530,13 @@ describe("the rows a window lists for a Work lead's waiting question", () => {
         projectId,
         threadId: thread,
         threadTitle: "Quarterly report",
+        requestId: String(pending?.id),
         text: "Which report should I update?",
         requestedAt: now,
       },
     ]);
     expect(requests[0]).not.toHaveProperty("answer");
     expect(requests[0]).not.toHaveProperty("options");
-    const pending = stores.sessions.read(thread)?.questions[0];
     expect(stores.questions.answer(thread, String(pending?.id), "Q4")).toBe("answered");
     await outcome;
     expect(await listLeadQuestionRequests(rowSources(stores), windowId)).toEqual([]);

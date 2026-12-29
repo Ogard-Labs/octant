@@ -1,5 +1,6 @@
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { NavigatorAssistantClient } from "@octant/client-runtime/navigator-assistant-client";
 import {
   LOCAL_HOST_ID,
@@ -46,14 +47,19 @@ const CODE_PROPOSAL_ID = "aa000000-0000-4000-8000-000000000002";
 const WORK_REQ_1 = "bb000000-0000-4000-8000-000000000001";
 const WORK_REQ_2 = "bb000000-0000-4000-8000-000000000002";
 const CHILD_RUN_ID = decodeAgentRunId("30000000-0000-4000-8000-000000000077");
+const CHILD_QUESTION_1 = "cc000000-0000-4000-8000-000000000001";
+const CHILD_QUESTION_2 = "cc000000-0000-4000-8000-000000000002";
 const PROVIDER_ID = "90000000-0000-4000-8000-000000000001";
 const DOCK_WAIT = { timeout: 5_000 };
 
 function makeNavigatorClient(input: {
   readonly target: NavigatorSavedTarget;
-  readonly decision: NavigatorBriefingDecision;
+  readonly decision?: NavigatorBriefingDecision;
+  readonly decisions?: ReadonlyArray<NavigatorBriefingDecision>;
   readonly entryTitle: string;
 }) {
+  const decisions = input.decisions ?? (input.decision === undefined ? [] : [input.decision]);
+  const primaryDecision = decisions[0]!;
   const selectionId = navigatorSavedSelectionId(input.target);
   const state: NavigatorSavedFollowingState = {
     kind: "navigator-saved-following-state",
@@ -67,26 +73,26 @@ function makeNavigatorClient(input: {
         hostId: LOCAL_HOST_ID,
         hostName: "This Mac",
         projectId: input.target.projectId,
-        ...(input.decision.origin.projectName === undefined
+        ...(primaryDecision.origin.projectName === undefined
           ? {}
-          : { projectName: input.decision.origin.projectName }),
+          : { projectName: primaryDecision.origin.projectName }),
         title: input.entryTitle,
         state: "needs-you",
-        pendingDecisionCount: 1,
+        pendingDecisionCount: decisions.length,
         openTarget: {
           kind: "thread",
           hostId: LOCAL_HOST_ID,
-          mode: input.decision.origin.mode,
-          threadId: input.decision.origin.threadId,
-          projectId: input.decision.origin.projectId,
+          mode: primaryDecision.origin.mode,
+          threadId: primaryDecision.origin.threadId,
+          projectId: primaryDecision.origin.projectId,
         },
         updatedAt: TS,
       },
     ],
-    uniqueDecisionCount: 1,
+    uniqueDecisionCount: decisions.length,
     briefing: {
       generatedAt: TS,
-      decisions: [input.decision],
+      decisions,
       blockers: [],
       updates: [],
       unavailableCount: 0,
@@ -135,14 +141,17 @@ function makeNavigatorClient(input: {
   return { navigatorClient, resolveSavedFollowingOpen };
 }
 
-async function openNavigatorAndClickOriginalRequest(user: ReturnType<typeof userEvent.setup>) {
+async function openNavigatorAndClickOriginalRequest(
+  user: ReturnType<typeof userEvent.setup>,
+  index = 0,
+) {
   await user.click(await screen.findByRole("button", { name: "Account menu, Set your name" }));
   await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
   const navigator = await screen.findByRole("region", { name: "Navigator" });
-  const openOriginal = await within(navigator).findByRole("button", {
+  const buttons = await within(navigator).findAllByRole("button", {
     name: "Open original request",
   });
-  await user.click(openOriginal);
+  await user.click(buttons[index]!);
 }
 
 beforeAll(async () => {
@@ -153,6 +162,7 @@ beforeAll(async () => {
     import("./navigator/NavigatorPanel"),
     import("./shell/RightUtilityDock"),
     import("./dockModules/AgentsModule"),
+    import("./agents/ChildRunRequests"),
     import("./transcript/ProviderQuestionCard"),
   ]);
 }, 30_000);
@@ -760,5 +770,322 @@ describe("App openSaved forwards requestId from Navigator Open original request"
     const memoryCard = await within(pane).findByRole("group", { name: "Project memory change" });
     expect(memoryCard).toBeVisible();
     expect(memoryCard).toHaveTextContent("2 of 2 waiting on you");
+  });
+
+  it("re-selects and focuses request 2 when Open original request is used repeatedly after switching back to request 1", async () => {
+    const user = userEvent.setup();
+    const target: NavigatorSavedTarget = {
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId,
+      threadId: checkoutThreadId,
+    };
+    const selectionId = navigatorSavedSelectionId(target);
+    const { navigatorClient } = makeNavigatorClient({
+      target,
+      entryTitle: "Controller foundation",
+      decisions: [
+        {
+          decisionId: `ask:code:${String(checkoutThreadId)}:${CODE_APPROVAL_ID}`,
+          kind: "ask",
+          prompt: "Approve deploy_preview call?",
+          requestedAt: TS,
+          origin: {
+            hostId: LOCAL_HOST_ID,
+            hostName: "This Mac",
+            mode: "code",
+            projectId,
+            projectName: "Octant",
+            threadId: checkoutThreadId,
+            threadTitle: "Controller foundation",
+            requestId: CODE_APPROVAL_ID,
+          },
+          sourceSelectionIds: [selectionId],
+        },
+        {
+          decisionId: `ask:code:${String(checkoutThreadId)}:${CODE_PROPOSAL_ID}`,
+          kind: "ask",
+          prompt: "Save release rule to Project memory?",
+          requestedAt: TS,
+          origin: {
+            hostId: LOCAL_HOST_ID,
+            hostName: "This Mac",
+            mode: "code",
+            projectId,
+            projectName: "Octant",
+            threadId: checkoutThreadId,
+            threadTitle: "Controller foundation",
+            requestId: CODE_PROPOSAL_ID,
+          },
+          sourceSelectionIds: [selectionId],
+        },
+      ],
+    });
+
+    const projectClient = {
+      ...availableCodeProjects(),
+      listMemoryProposals: vi.fn(async () => [
+        decodeProjectMemoryProposal({
+          proposalId: CODE_PROPOSAL_ID,
+          projectId: String(projectId),
+          mode: "code",
+          threadId: String(checkoutThreadId),
+          change: {
+            kind: "create",
+            memoryKind: "decision",
+            content: "Releases ship from main only.",
+          },
+          expectedVersion: 0,
+          requestedAt: TS,
+        }),
+      ]),
+    };
+
+    const extensionClient = {
+      snapshot: vi.fn(async () => ({ packages: [], skills: [] })),
+      listToolApprovals: vi.fn(async () => [
+        {
+          approvalId: CODE_APPROVAL_ID,
+          packageId: decodeExtensionPackageId("a0000000-0000-4000-8000-0000000006b3"),
+          extensionId: "a0000000-0000-4000-8000-0000000006b2",
+          componentId: "deploy-server",
+          serverName: "test-server",
+          providerToolName: "plugin__test__deploy_preview",
+          mcpToolName: "deploy_preview",
+          inputJson: "{}",
+          threadId: String(checkoutThreadId),
+          projectId: String(projectId),
+          requestedAt: TS,
+          rememberable: false,
+          answerCovers: "call",
+        },
+      ]),
+      decideToolApproval: vi.fn(async () => undefined),
+      toolGrantsAvailable: false,
+    } as unknown as ExtensionClient;
+
+    render(
+      <App
+        checkoutThreadClient={codes()}
+        extensionClient={extensionClient}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        navigatorAssistantClient={navigatorClient}
+        projectClient={projectClient}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client({ ...checkoutShellBootstrap(), settings: settingsPastFirstRun() })}
+      />,
+    );
+
+    const pane = await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+    expect(
+      await within(pane).findByRole("group", { name: "Extension tool approval" }),
+    ).toBeVisible();
+
+    // 1. Open request 2 -> selected and focused.
+    await openNavigatorAndClickOriginalRequest(user, 1);
+    const memoryCardFirst = await within(pane).findByRole("group", {
+      name: "Project memory change",
+    });
+    expect(memoryCardFirst).toBeVisible();
+    expect(memoryCardFirst).toHaveTextContent("2 of 2 waiting on you");
+    await waitFor(() => expect(memoryCardFirst.contains(document.activeElement)).toBe(true));
+
+    // 2. Open request 1 -> switches back to request 1 and focuses it.
+    await openNavigatorAndClickOriginalRequest(user, 0);
+    const approvalCard = await within(pane).findByRole("group", {
+      name: "Extension tool approval",
+    });
+    expect(approvalCard).toBeVisible();
+    expect(approvalCard).toHaveTextContent("1 of 2 waiting on you");
+    await waitFor(() => expect(approvalCard.contains(document.activeElement)).toBe(true));
+
+    // 3. Reopen request 2 -> MUST select and focus request 2 again (not stay stuck on request 1).
+    await openNavigatorAndClickOriginalRequest(user, 1);
+    const memoryCardAgain = await within(pane).findByRole("group", {
+      name: "Project memory change",
+    });
+    expect(memoryCardAgain).toBeVisible();
+    expect(memoryCardAgain).toHaveTextContent("2 of 2 waiting on you");
+    await waitFor(() => expect(memoryCardAgain.contains(document.activeElement)).toBe(true));
+    expect(within(pane).queryByRole("group", { name: "Extension tool approval" })).toBeNull();
+  });
+
+  it("unambiguously selects and focuses the second pending question when two pending questions share the same childRunId", async () => {
+    const user = userEvent.setup();
+    const target: NavigatorSavedTarget = {
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId,
+      threadId: checkoutThreadId,
+    };
+    const selectionId = navigatorSavedSelectionId(target);
+    const { navigatorClient, resolveSavedFollowingOpen } = makeNavigatorClient({
+      target,
+      entryTitle: "Controller foundation",
+      decisions: [
+        {
+          decisionId: `child-question:code:${String(checkoutThreadId)}:${String(CHILD_RUN_ID)}:${CHILD_QUESTION_1}`,
+          kind: "question",
+          prompt: "Choose parser strictness",
+          requestedAt: TS,
+          origin: {
+            hostId: LOCAL_HOST_ID,
+            hostName: "This Mac",
+            mode: "code",
+            projectId,
+            projectName: "Octant",
+            threadId: checkoutThreadId,
+            threadTitle: "Controller foundation",
+            requestId: CHILD_QUESTION_1,
+            childRunId: CHILD_RUN_ID,
+          },
+          sourceSelectionIds: [selectionId],
+        },
+        {
+          decisionId: `child-question:code:${String(checkoutThreadId)}:${String(CHILD_RUN_ID)}:${CHILD_QUESTION_2}`,
+          kind: "question",
+          prompt: "Choose output format",
+          requestedAt: TS,
+          origin: {
+            hostId: LOCAL_HOST_ID,
+            hostName: "This Mac",
+            mode: "code",
+            projectId,
+            projectName: "Octant",
+            threadId: checkoutThreadId,
+            threadTitle: "Controller foundation",
+            requestId: CHILD_QUESTION_2,
+            childRunId: CHILD_RUN_ID,
+          },
+          sourceSelectionIds: [selectionId],
+        },
+      ],
+    });
+
+    const agentRunClient = {
+      parentSummary: vi.fn(async (parentThreadId) => ({
+        parentThreadId,
+        entries: [
+          {
+            runId: CHILD_RUN_ID,
+            task: "Inspect parser",
+            lifecycleStatus: "running",
+            parentThreadId,
+            requestId: String(CHILD_RUN_ID),
+            role: "review",
+            executionKind: "octant-managed",
+            usageQuality: "unavailable",
+            resultAcknowledgement: { required: false, acknowledged: false },
+            version: 1,
+            updatedAt: TS,
+          },
+        ],
+      })),
+      conversation: vi.fn(async () => {
+        throw new Error("No live transcript in this fixture");
+      }),
+      center: vi.fn(),
+      snapshotCanvas: vi.fn(),
+      acknowledge: vi.fn(),
+      cancel: vi.fn(),
+      steer: vi.fn(),
+      retry: vi.fn(),
+      resume: vi.fn(),
+      usageResume: vi.fn(),
+    } as unknown as AgentRunClient;
+
+    const childSource = {
+      runId: CHILD_RUN_ID,
+      providerInstanceId: PROVIDER_ID,
+      providerName: "Worker",
+      modelId: "gpt-5",
+      targetFolder: "/checkout/child",
+    };
+    const childQuestions = [
+      {
+        id: CHILD_QUESTION_1,
+        status: "pending",
+        source: childSource,
+        prompt: "Choose parser strictness",
+        options: ["Strict", "Lenient"],
+        askedAt: TS,
+      },
+      {
+        id: CHILD_QUESTION_2,
+        status: "pending",
+        source: childSource,
+        prompt: "Choose output format",
+        options: ["JSON", "Markdown"],
+        askedAt: TS,
+      },
+    ];
+    const nativeHarnessClient = {
+      session: vi.fn(async () => null),
+      childRequests: vi.fn(async () => ({
+        kind: "child-requests",
+        approvals: [],
+        questions: childQuestions,
+      })),
+      decideApproval: vi.fn(),
+      answerQuestion: vi.fn(),
+      command: vi.fn(),
+      routing: vi.fn(async () => {
+        throw new Error("Unused routing in fixture");
+      }),
+    } as unknown as NativeHarnessClient;
+
+    render(
+      <App
+        agentRunClient={agentRunClient}
+        checkoutThreadClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        nativeHarnessClient={nativeHarnessClient}
+        navigatorAssistantClient={navigatorClient}
+        projectClient={availableCodeProjects()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client({ ...checkoutShellBootstrap(), settings: settingsPastFirstRun() })}
+      />,
+    );
+
+    const pane = await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+
+    // Initially the first child question is shown (1 of 2), and the second is hidden.
+    await waitFor(() => {
+      expect(within(pane).getByText("Choose parser strictness")).toBeVisible();
+    }, DOCK_WAIT);
+    expect(within(pane).getByText("1 of 2 waiting on you")).toBeInTheDocument();
+    expect(within(pane).queryByText("Choose output format")).not.toBeVisible();
+
+    // Open Navigator and choose Open original request for the SECOND question on the SAME childRunId.
+    await openNavigatorAndClickOriginalRequest(user, 1);
+
+    expect(resolveSavedFollowingOpen).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: expect.objectContaining({
+          mode: "code",
+          threadId: checkoutThreadId,
+          requestId: CHILD_QUESTION_2,
+          childRunId: CHILD_RUN_ID,
+        }),
+      }),
+    );
+
+    await waitFor(() => {
+      expect(within(pane).getByText("Choose output format")).toBeVisible();
+    });
+    expect(within(pane).getByText("2 of 2 waiting on you")).toBeInTheDocument();
+    expect(within(pane).queryByText("Choose parser strictness")).not.toBeVisible();
+
+    const secondQuestionCard = within(pane).getByText("Choose output format").closest("section");
+    expect(secondQuestionCard).not.toBeNull();
+    await waitFor(() => expect(secondQuestionCard?.contains(document.activeElement)).toBe(true));
   });
 });

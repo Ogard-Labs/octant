@@ -246,9 +246,11 @@ function fixture() {
 
 describe("subagent pending requests", () => {
   it("lists a waiting subagent approval and question with the parent title and the subagent's facts", async () => {
-    const { askApproval, askQuestion, list } = fixture();
+    const { approvals, questions, askApproval, askQuestion, list } = fixture();
     void askApproval({ child: true });
     void askQuestion();
+    const approvalId = approvals.waiting()[0]?.approvalId;
+    const questionId = questions.waiting()[0]?.questionId;
     const requests = await list();
     expect(requests).toHaveLength(2);
     expect(requests).toEqual([
@@ -258,6 +260,7 @@ describe("subagent pending requests", () => {
         projectId,
         threadId: parentThread,
         threadTitle: "Quarterly report",
+        requestId: approvalId,
         text: "Take an action: shell: bun run test",
         requestedAt: now,
         child: {
@@ -270,6 +273,7 @@ describe("subagent pending requests", () => {
       }),
       expect.objectContaining({
         kind: "child-question",
+        requestId: questionId,
         text: "Which fixture should I use?",
       }),
     ]);

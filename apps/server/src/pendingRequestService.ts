@@ -361,9 +361,9 @@ function requestKey(request: PendingRequest): string {
     return `${request.mode}:${request.kind}:${String(request.runId)}:${request.requestId}:${request.attempt}`;
   const handle =
     request.kind === "child-approval" || request.kind === "child-question"
-      ? `${request.kind}:${String(request.child.runId)}:${request.text}`
+      ? `${request.kind}:${String(request.child.runId)}:${request.requestId ?? request.text}`
       : request.kind === "lead-approval" || request.kind === "lead-question"
-        ? `${request.kind}:${request.text}`
+        ? `${request.kind}:${request.requestId ?? request.text}`
         : JSON.stringify(request.answer);
   return `${request.mode}:${String(request.threadId)}:${handle}`;
 }

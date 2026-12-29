@@ -87,6 +87,20 @@ function withoutApprovalSubject(request: PendingRequest): PendingRequest {
   return rest;
 }
 
+function withoutHarnessRequestId(request: PendingRequest): PendingRequest {
+  if (
+    request.kind !== "child-approval" &&
+    request.kind !== "child-question" &&
+    request.kind !== "lead-approval" &&
+    request.kind !== "lead-question"
+  ) {
+    return request;
+  }
+  if (request.requestId === undefined) return request;
+  const { requestId: _requestId, ...rest } = request;
+  return rest;
+}
+
 export function createPendingRequestRouteHandler(dependencies: PendingRequestRouteDependencies) {
   const read = createLocalWindowReadRoute({
     path: PENDING_REQUESTS_PATH,
@@ -148,6 +162,7 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
       const { offerHostRun: _offerHostRun, asks, ...rest } = list;
       return decodePendingRequestList({
         ...rest,
+        requests: rest.requests.map(withoutHarnessRequestId),
         ...(asks === undefined
           ? {}
           : {

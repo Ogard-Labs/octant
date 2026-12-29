@@ -153,19 +153,26 @@ export function NavigatorFollowing(props: {
   const revision = useThreadActivityRevision("toolApprovals");
   const accessRevision = following?.accessRevision;
   const client = following?.client;
+  const activeWorkRef = useRef(following?.activeWork);
+  activeWorkRef.current = following?.activeWork;
   const clientRef = useRef(client);
   const browseEpochRef = useRef(0);
   const browseAbortRef = useRef<AbortController | null>(null);
+  const recentEpochRef = useRef(0);
+  const recentAbortRef = useRef<AbortController | null>(null);
   const browseAccessRevisionRef = useRef(accessRevision);
   const authInvalidationEpoch = saved.authInvalidationEpoch ?? 0;
   const prevAuthInvalidationEpochRef = useRef(authInvalidationEpoch);
   const notifyAuthFailureRef = useRef(saved.notifyAuthFailure);
   notifyAuthFailureRef.current = saved.notifyAuthFailure;
 
-  const invalidateBrowseOnAuthChange = useCallback(() => {
+  const invalidateAuthScopedReads = useCallback(() => {
     browseEpochRef.current += 1;
     browseAbortRef.current?.abort();
     browseAbortRef.current = null;
+    recentEpochRef.current += 1;
+    recentAbortRef.current?.abort();
+    recentAbortRef.current = null;
     setCandidates([]);
     setCandidatesLoading(false);
     setRecentThreads([]);
@@ -178,20 +185,35 @@ export function NavigatorFollowing(props: {
       browseEpochRef.current += 1;
       browseAbortRef.current?.abort();
       browseAbortRef.current = null;
+      recentEpochRef.current += 1;
+      recentAbortRef.current?.abort();
+      recentAbortRef.current = null;
     }
   }, [client]);
 
   useLayoutEffect(() => {
     if (saved.subscribeAuthInvalidation === undefined) return;
-    return saved.subscribeAuthInvalidation(invalidateBrowseOnAuthChange);
-  }, [invalidateBrowseOnAuthChange, saved.subscribeAuthInvalidation]);
+    return saved.subscribeAuthInvalidation(invalidateAuthScopedReads);
+  }, [invalidateAuthScopedReads, saved.subscribeAuthInvalidation]);
 
   useLayoutEffect(() => {
     if (prevAuthInvalidationEpochRef.current !== authInvalidationEpoch) {
       prevAuthInvalidationEpochRef.current = authInvalidationEpoch;
-      invalidateBrowseOnAuthChange();
+      invalidateAuthScopedReads();
     }
-  }, [authInvalidationEpoch, invalidateBrowseOnAuthChange]);
+  }, [authInvalidationEpoch, invalidateAuthScopedReads]);
+
+  useEffect(
+    () => () => {
+      browseEpochRef.current += 1;
+      browseAbortRef.current?.abort();
+      browseAbortRef.current = null;
+      recentEpochRef.current += 1;
+      recentAbortRef.current?.abort();
+      recentAbortRef.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     setRecentThreads([]);
@@ -205,34 +227,62 @@ export function NavigatorFollowing(props: {
   }, [client]);
 
   const refreshRecent = useCallback(
-    async (signal: AbortSignal) => {
-      if (following === undefined) return;
-      let listed: ReadonlyArray<NavigatorFollowedThread>;
-      try {
-        listed = await following.client.listFollowed(signal);
-      } catch (caught) {
-        if (!signal.aborted && isNavigatorAuthFailure(caught)) {
-          setRecentThreads([]);
-          setRecentStates({});
-          notifyAuthFailureRef.current?.(
-            caught instanceof Error && caught.message.trim().length > 0
-              ? caught.message
-              : "Navigator is not authorized for this window.",
-          );
-        }
-        return;
+    async (outerSignal: AbortSignal) => {
+      if (client === undefined) return;
+      const requestClient = client;
+      const requestEpoch = ++recentEpochRef.current;
+      const controller = new AbortController();
+      recentAbortRef.current?.abort();
+      recentAbortRef.current = controller;
+      const onOuterAbort = () => controller.abort();
+      if (outerSignal.aborted) {
+        controller.abort();
+      } else {
+        outerSignal.addEventListener("abort", onOuterAbort, { once: true });
       }
-      if (signal.aborted) return;
-      setRecentThreads((current) => (samePollingData(current, listed) ? current : listed));
-      if (listed.length === 0) return;
-      const answer = await following.activeWork.read(signal);
-      if (signal.aborted) return;
-      const next = followedStates(listed, answer.status === "answered" ? answer.work : undefined);
-      setRecentStates((current) => (samePollingData(current, next) ? current : next));
+      const isStale = () =>
+        controller.signal.aborted ||
+        outerSignal.aborted ||
+        requestEpoch !== recentEpochRef.current ||
+        clientRef.current !== requestClient;
+      try {
+        let listed: ReadonlyArray<NavigatorFollowedThread>;
+        try {
+          listed = await requestClient.listFollowed(controller.signal);
+        } catch (caught) {
+          if (isStale()) return;
+          if (isNavigatorAuthFailure(caught)) {
+            invalidateAuthScopedReads();
+            notifyAuthFailureRef.current?.(
+              caught instanceof Error && caught.message.trim().length > 0
+                ? caught.message
+                : "Navigator is not authorized for this window.",
+            );
+          }
+          return;
+        }
+        if (isStale()) return;
+        setRecentThreads((current) => (samePollingData(current, listed) ? current : listed));
+        if (listed.length === 0) {
+          setRecentStates((current) => (Object.keys(current).length === 0 ? current : {}));
+          return;
+        }
+        const activeWork = activeWorkRef.current;
+        if (activeWork === undefined) return;
+        const answer = await activeWork.read(controller.signal);
+        if (isStale()) return;
+        const next = followedStates(listed, answer.status === "answered" ? answer.work : undefined);
+        setRecentStates((current) => (samePollingData(current, next) ? current : next));
+      } finally {
+        outerSignal.removeEventListener("abort", onOuterAbort);
+        if (recentAbortRef.current === controller) {
+          recentAbortRef.current = null;
+        }
+      }
     },
-    [following],
+    [client, invalidateAuthScopedReads],
   );
-  useVisibleRefresh(refreshRecent, revision, FOLLOWING_POLL_MS);
+  useVisibleRefresh(client === undefined ? undefined : refreshRecent, revision, FOLLOWING_POLL_MS);
 
   // If the person has only window-local Recent entries and no Saved selections yet
   // (and has not explicitly chosen a tab), show Recent immediately so existing
@@ -296,7 +346,7 @@ export function NavigatorFollowing(props: {
             ? caught.message
             : "Could not load available conversations. Try again.";
         if (isNavigatorAuthFailure(caught)) {
-          setCandidates([]);
+          invalidateAuthScopedReads();
           notifyAuthFailureRef.current?.(message);
         }
         setCandidatesError(message);
@@ -315,7 +365,7 @@ export function NavigatorFollowing(props: {
         browseAbortRef.current = null;
       }
     };
-  }, [accessRevision, browseOpen, client, revision]);
+  }, [accessRevision, browseOpen, client, invalidateAuthScopedReads, revision]);
 
   const groupedSaved = useMemo(
     () => groupNavigatorSavedEntries(saved.state.entries),
@@ -498,11 +548,23 @@ export function NavigatorFollowing(props: {
 
   async function clearRecent() {
     if (following === undefined || recentBusy) return;
+    const requestClient = following.client;
+    const requestEpoch = ++recentEpochRef.current;
     setRecentMessage(undefined);
     try {
-      const left = await following.client.clearFollowed();
+      const left = await requestClient.clearFollowed();
+      if (requestEpoch !== recentEpochRef.current || clientRef.current !== requestClient) return;
       setRecentThreads(left);
-    } catch {
+    } catch (caught) {
+      if (requestEpoch !== recentEpochRef.current || clientRef.current !== requestClient) return;
+      if (isNavigatorAuthFailure(caught)) {
+        invalidateAuthScopedReads();
+        notifyAuthFailureRef.current?.(
+          caught instanceof Error && caught.message.trim().length > 0
+            ? caught.message
+            : "Navigator is not authorized for this window.",
+        );
+      }
       setRecentMessage("The list could not be cleared. Try again.");
     }
   }

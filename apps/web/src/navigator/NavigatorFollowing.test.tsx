@@ -20,10 +20,11 @@ import {
   type NavigatorSavedTarget,
 } from "@octant/contracts";
 import { navigatorSavedSelectionId, scrubNavigatorBriefing } from "@octant/domain";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavigatorFollowing, type NavigatorFollowingClients } from "./NavigatorFollowing";
+import { useNavigatorSavedFollowing } from "./useNavigatorSavedFollowing";
 
 afterEach(cleanup);
 
@@ -1480,4 +1481,198 @@ describe("Navigator Saved following and on-demand briefings", () => {
     const browse = screen.getByLabelText("Browse conversations to follow");
     expect(within(browse).getByText(/not authorized/i)).toBeVisible();
   });
+
+  it.each([401, 403] as const)(
+    "preserves the 5-second listFollowed polling cadence when authorization fails with %d instead of entering an immediate retry loop",
+    async (status) => {
+      vi.useFakeTimers();
+      try {
+        const emptyState: NavigatorSavedFollowingState = {
+          kind: "navigator-saved-following-state",
+          entries: [],
+          uniqueDecisionCount: 0,
+          briefing: null,
+        };
+        const listFollowed = vi.fn(async () => {
+          throw new NavigatorAssistantClientFailure(
+            `Navigator is not authorized (${String(status)}).`,
+            status,
+          );
+        });
+        const sharedClient: NavigatorFollowingClients["client"] = {
+          listFollowed,
+          clearFollowed: vi.fn(async () => []),
+          readSavedFollowing: vi.fn(async () => emptyState),
+          listSavedFollowingCandidates: vi.fn(async () => []),
+          saveFollowing: vi.fn(async () => emptyState),
+          removeSavedFollowing: vi.fn(async () => emptyState),
+          clearSavedFollowing: vi.fn(async () => emptyState),
+          requestFollowingBriefing: vi.fn(async () => emptyState),
+          dismissFollowingBriefing: vi.fn(async () => emptyState),
+        };
+        const activeWork = {
+          read: vi.fn(async () => ({
+            status: "answered" as const,
+            work: { rows: [], truncated: false },
+          })),
+        };
+
+        // Mirrors App.tsx where navigatorConversation recreates the `following`
+        // wrapper object whenever useNavigatorSavedFollowing updates (including
+        // when authInvalidationEpoch increments on a 401/403 failure).
+        function AppLikeHarness() {
+          const savedController = useNavigatorSavedFollowing(sharedClient);
+          const wrappedFollowing: NavigatorFollowingClients = {
+            client: sharedClient,
+            activeWork,
+            savedController,
+            openThread: vi.fn(),
+          };
+          return (
+            <NavigatorFollowing
+              following={wrappedFollowing}
+              onReport={vi.fn(async () => true)}
+              turnActive={false}
+            />
+          );
+        }
+
+        render(<AppLikeHarness />);
+
+        // Flush the initial poll and any synchronous/microtask re-renders over 200 ms.
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(200);
+        });
+        expect(listFollowed).toHaveBeenCalledTimes(1);
+
+        // Almost a full 5-second cadence later: still ZERO retries.
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(4_700);
+        });
+        expect(listFollowed).toHaveBeenCalledTimes(1);
+
+        // Crossing 5,000 ms triggers exactly the next scheduled poll.
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(150);
+        });
+        expect(listFollowed).toHaveBeenCalledTimes(2);
+
+        // That 401/403 also stays quiet for the next cadence instead of looping.
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(200);
+        });
+        expect(listFollowed).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each([401, 403] as const)(
+    "aborts and discards a delayed in-flight listFollowed (Recent) response when Browse hits %d so zero revoked titles appear",
+    async (status) => {
+      const user = userEvent.setup();
+      const { release } = section11Targets();
+      const releaseId = navigatorSavedSelectionId(release);
+
+      const savedState: NavigatorSavedFollowingState = {
+        kind: "navigator-saved-following-state",
+        entries: [
+          {
+            access: "accessible",
+            selectionId: releaseId,
+            target: release,
+            savedAt: TS,
+            role: "coordinator",
+            hostId: LOCAL_HOST_ID,
+            hostName: "This Mac",
+            projectId: PROJECT_OCTANT,
+            projectName: "Octant",
+            title: "Release 2.0",
+            state: "working",
+            pendingDecisionCount: 0,
+            openTarget: {
+              kind: "thread",
+              hostId: LOCAL_HOST_ID,
+              mode: "code",
+              threadId: THREAD_RELEASE,
+              projectId: PROJECT_OCTANT,
+            },
+          },
+        ],
+        uniqueDecisionCount: 0,
+        briefing: null,
+      };
+
+      const revokedRecent = decodeNavigatorFollowedThread({
+        mode: "code",
+        threadId: String(THREAD_NOTES),
+        title: "Revoked Recent Secret Thread",
+        act: "started",
+        actedAt: "2026-12-29T09:50:00.000Z",
+      });
+
+      let resolveDelayedRecent!: (threads: ReadonlyArray<NavigatorFollowedThread>) => void;
+      let recentSignal: AbortSignal | undefined;
+
+      const sharedClient: NavigatorFollowingClients["client"] = {
+        listFollowed: vi.fn((signal?: AbortSignal) => {
+          recentSignal = signal;
+          return new Promise<ReadonlyArray<NavigatorFollowedThread>>((resolve) => {
+            resolveDelayedRecent = resolve;
+          });
+        }),
+        clearFollowed: vi.fn(async () => []),
+        readSavedFollowing: vi.fn(async () => savedState),
+        listSavedFollowingCandidates: vi.fn(async () => {
+          throw new NavigatorAssistantClientFailure(
+            `Navigator is not authorized (${String(status)}).`,
+            status,
+          );
+        }),
+        saveFollowing: vi.fn(async () => savedState),
+        removeSavedFollowing: vi.fn(async () => savedState),
+        clearSavedFollowing: vi.fn(async () => savedState),
+        requestFollowingBriefing: vi.fn(async () => savedState),
+        dismissFollowingBriefing: vi.fn(async () => savedState),
+      };
+      const activeWork = {
+        read: vi.fn(async () => ({
+          status: "answered" as const,
+          work: { rows: [], truncated: false },
+        })),
+      };
+
+      render(
+        <NavigatorFollowing
+          following={{ client: sharedClient, activeWork, openThread: vi.fn(), accessRevision: 1 }}
+          onReport={vi.fn(async () => true)}
+          turnActive={false}
+        />,
+      );
+
+      // Saved renders while listFollowed (Recent) is still in flight.
+      expect(await screen.findByText("Release 2.0")).toBeVisible();
+      expect(recentSignal).toBeDefined();
+      expect(recentSignal?.aborted).toBe(false);
+
+      // Browse hits 401/403 -> Saved clears AND the in-flight listFollowed signal aborts.
+      await user.click(screen.getByRole("button", { name: "Browse" }));
+      await waitFor(() => {
+        expect(screen.queryByText("Release 2.0")).toBeNull();
+        expect(recentSignal?.aborted).toBe(true);
+      });
+
+      // Release the delayed listFollowed response AFTER the auth failure.
+      resolveDelayedRecent([revokedRecent]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      // Zero revoked titles may appear in Saved OR Recent!
+      expect(screen.queryByText("Release 2.0")).toBeNull();
+      expect(screen.queryByText("Revoked Recent Secret Thread")).toBeNull();
+      expect(screen.getByRole("tab", { name: "Recent" })).toBeInTheDocument();
+      await user.click(screen.getByRole("tab", { name: "Recent" }));
+      expect(screen.queryByText("Revoked Recent Secret Thread")).toBeNull();
+    },
+  );
 });

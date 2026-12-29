@@ -1955,12 +1955,12 @@ function pendingRequestOriginIdentity(request: ThreadPendingRequest): {
     case "child-approval":
     case "child-question":
       return {
-        requestId: canonicalPendingRequestKey(request),
+        requestId: request.requestId ?? canonicalPendingRequestKey(request),
         childRunId: request.child.runId,
       };
     case "lead-approval":
     case "lead-question":
-      return { requestId: canonicalPendingRequestKey(request) };
+      return { requestId: request.requestId ?? canonicalPendingRequestKey(request) };
     case "approval":
       return {
         requestId:
@@ -1985,10 +1985,12 @@ function canonicalPendingRequestKey(request: ThreadPendingRequest): string {
     return `decision:${request.mode}:${String(request.threadId)}:${request.deferralKey}`;
   }
   if (request.kind === "child-approval" || request.kind === "child-question") {
-    return `${request.kind}:${request.mode}:${String(request.threadId)}:${String(request.child.runId)}:${request.text}`;
+    const uniquePart = request.requestId ?? request.text;
+    return `${request.kind}:${request.mode}:${String(request.threadId)}:${String(request.child.runId)}:${uniquePart}`;
   }
   if (request.kind === "lead-approval" || request.kind === "lead-question") {
-    return `${request.kind}:${request.mode}:${String(request.threadId)}:${request.text}`;
+    const uniquePart = request.requestId ?? request.text;
+    return `${request.kind}:${request.mode}:${String(request.threadId)}:${uniquePart}`;
   }
   return `${request.kind}:${request.mode}:${String(request.threadId)}:${JSON.stringify(request.answer)}`;
 }

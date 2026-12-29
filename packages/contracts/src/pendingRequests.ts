@@ -273,6 +273,8 @@ const ChildPendingRequestFields = {
   projectId: Schema.optional(ProjectId),
   /** The parent thread the subagent works under. */
   threadId: AgentRunParentThreadId,
+  /** Underlying harness approval or question ID so navigation disambiguates multiple asks on one child run. */
+  requestId: Schema.optional(NonEmptyTrimmedString),
   child: Schema.Struct({
     runId: AgentRunId,
     role: AgentRunRole,
@@ -331,6 +333,8 @@ const LeadApprovalFields = {
   /** Absent for a text thread filed under no Project. */
   projectId: Schema.optional(ProjectId),
   threadId: AgentRunParentThreadId,
+  /** Underlying harness approval ID so deep links match the exact ask card. */
+  requestId: Schema.optional(NonEmptyTrimmedString),
   text: NonEmptyTrimmedString,
   lostInRestart: Schema.optional(Schema.Literal(true)),
 } as const;
@@ -371,6 +375,8 @@ const LeadQuestionFields = {
   kind: Schema.Literal("lead-question"),
   projectId: ProjectId,
   threadId: ThreadId,
+  /** Underlying harness question ID so deep links match the exact ask card. */
+  requestId: Schema.optional(NonEmptyTrimmedString),
   text: WorkRequestSanitizedText,
   /** The whole set when the lead asked several things at once, so the row can count them. */
   questionnaire: Schema.optional(WorkQuestionnaire),

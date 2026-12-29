@@ -1148,4 +1148,123 @@ describe("NavigatorSavedFollowingService", () => {
       host.connection.close();
     }
   });
+
+  it("preserves exact distinct requestIds for two pending questions from the same childRunId", async () => {
+    const db = createJournalDb();
+    const CHILD_RUN_ID = decodeAgentRunId("50000000-0000-4000-8000-000000000088");
+    const PARENT_THREAD = decodeAgentRunParentThreadId(String(THREAD_NOTES));
+
+    const world: MutableWorld = {
+      projects: [
+        { id: PROJECT_OCTANT, name: "Octant", type: "code", lifecycle: "active", accessible: true },
+      ],
+      codeThreads: [
+        {
+          threadId: THREAD_NOTES,
+          mode: "code",
+          projectId: PROJECT_OCTANT,
+          title: "Draft release notes",
+          lifecycle: "active",
+          coordinator: false,
+          projectConversation: false,
+          awaitingKind: "user-input",
+          updatedAt: T2,
+        },
+      ],
+      workThreads: [],
+      chatThreads: [],
+      projectConversations: new Map(),
+      pendingRequests: {
+        requests: [
+          {
+            kind: "child-question",
+            mode: "code",
+            projectId: PROJECT_OCTANT,
+            threadId: PARENT_THREAD,
+            threadTitle: "Draft release notes",
+            requestId: "child-q-1",
+            text: "Choose parser strictness",
+            requestedAt: T2,
+            child: {
+              runId: CHILD_RUN_ID,
+              role: "review",
+              task: "Inspect parser",
+            },
+          },
+          {
+            kind: "child-question",
+            mode: "code",
+            projectId: PROJECT_OCTANT,
+            threadId: PARENT_THREAD,
+            threadTitle: "Draft release notes",
+            requestId: "child-q-2",
+            text: "Choose output format",
+            requestedAt: T2,
+            child: {
+              runId: CHILD_RUN_ID,
+              role: "review",
+              task: "Inspect parser",
+            },
+          },
+        ],
+        truncated: false,
+      },
+      remoteHosts: [],
+    };
+
+    const host = db.open();
+    try {
+      const store = new JournalNavigatorSavedFollowingStore({ journal: host.journal });
+      const service = new NavigatorSavedFollowingService({
+        store,
+        data: () => makePort(world),
+        clock: () => T3,
+      });
+
+      await service.save(WINDOW_A, {
+        kind: "thread",
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        projectId: PROJECT_OCTANT,
+        threadId: THREAD_NOTES,
+      });
+
+      const reported = await service.requestBriefing(WINDOW_A);
+      const decisions = reported.briefing?.decisions ?? [];
+      expect(decisions).toHaveLength(2);
+      expect(decisions.map((decision) => decision.origin.requestId)).toEqual([
+        "child-q-1",
+        "child-q-2",
+      ]);
+      expect(decisions.map((decision) => decision.origin.childRunId)).toEqual([
+        CHILD_RUN_ID,
+        CHILD_RUN_ID,
+      ]);
+
+      const second = decisions[1]!;
+      const resolved = await service.resolveOpen(WINDOW_A, {
+        target: {
+          kind: "thread",
+          hostId: LOCAL_HOST_ID,
+          mode: "code",
+          threadId: THREAD_NOTES,
+          projectId: PROJECT_OCTANT,
+          requestId: second.origin.requestId,
+          childRunId: second.origin.childRunId,
+        },
+        decisionId: second.decisionId,
+      });
+      expect(resolved).toMatchObject({
+        kind: "navigator-saved-open-authorized",
+        openTarget: {
+          kind: "thread",
+          threadId: THREAD_NOTES,
+          requestId: "child-q-2",
+          childRunId: CHILD_RUN_ID,
+        },
+      });
+    } finally {
+      host.connection.close();
+    }
+  });
 });

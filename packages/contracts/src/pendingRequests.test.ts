@@ -445,6 +445,11 @@ describe("pending request contract", () => {
       "code:child-approval",
       "work:child-question",
     ]);
+    expect(decodePendingRequest({ ...childQuestion, requestId: "child-q-2" })).toMatchObject({
+      kind: "child-question",
+      requestId: "child-q-2",
+    });
+    expect(() => decodePendingRequest({ ...childQuestion, requestId: " " })).toThrow();
   });
 
   it("refuses a subagent row that carries an answer, options, or a run detail it was not given", () => {
