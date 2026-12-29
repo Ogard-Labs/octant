@@ -231,15 +231,14 @@ export function createPushRegistrationBook(
   const readPendingNativeForgets = async (): Promise<ReadonlyArray<string>> => {
     const raw = await storage.getItem(PENDING_NATIVE_FORGET_KEY);
     if (raw === null || raw.length === 0) return [];
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      return Array.isArray(parsed) &&
-        parsed.every((value): value is string => typeof value === "string" && value.length > 0)
-        ? parsed
-        : [];
-    } catch {
-      return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      !Array.isArray(parsed) ||
+      !parsed.every((value): value is string => typeof value === "string" && value.length > 0)
+    ) {
+      throw new Error("Unreadable pending native forget markers.");
     }
+    return parsed;
   };
   const writePendingNativeForgets = async (hostIds: ReadonlyArray<string>): Promise<void> => {
     if (hostIds.length === 0) {
@@ -375,20 +374,20 @@ export function createPushRegistrationBook(
       serialized(async () => {
         const recordedGen = pendingForgetGenerations.get(hostId) ?? 0;
         if (generation !== undefined && recordedGen !== generation) return;
-        const hadMemory = inMemoryPendingNativeForgets.delete(hostId);
-        pendingForgetGenerations.delete(hostId);
         const current = await readPendingNativeForgets();
         const next = current.filter((id) => id !== hostId);
         if (next.length !== current.length) {
           await writePendingNativeForgets(next);
-          notifySubscribers({ kind: "pending-native-forget", hostId });
-        } else if (hadMemory) {
+        }
+        const hadMemory = inMemoryPendingNativeForgets.delete(hostId);
+        pendingForgetGenerations.delete(hostId);
+        if (next.length !== current.length || hadMemory) {
           notifySubscribers({ kind: "pending-native-forget", hostId });
         }
       }),
     listPendingNativeForgets: () =>
       serialized(async () => {
-        const persisted = await readPendingNativeForgets().catch(() => [] as const);
+        const persisted = await readPendingNativeForgets();
         const merged = new Set([...persisted, ...inMemoryPendingNativeForgets]);
         const active: PendingNativeForget[] = [];
         for (const hostId of merged) {

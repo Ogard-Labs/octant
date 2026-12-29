@@ -69,6 +69,10 @@ async function registerWithComputer(input: {
   /** What the computer just answered, when it was already asked. */
   readonly hostStatus?: MobilePushStatusResult;
   readonly hostGeneration?: number | undefined;
+  /** True when an earlier pending native forget was already drained for this opt-in. */
+  readonly mustAllowHost?: boolean;
+  /** Drains any pending native forget immediately before unblocking the host. */
+  readonly resolvePendingNativeForget?: () => Promise<"none" | "resolved" | "cancelled">;
 }): Promise<EnablePhoneNotificationsResult> {
   let allowedNativeHost = false;
   const abortIfCancelled = async (): Promise<boolean> => {
@@ -117,11 +121,22 @@ async function registerWithComputer(input: {
   }
   const tokenDigest = await digestPlatformToken(input.token);
   if (input.isCancelled()) return { status: "cancelled" };
+  let resolvedPendingNativeForget = input.mustAllowHost === true;
+  if (input.resolvePendingNativeForget !== undefined) {
+    const pendingOutcome = await input.resolvePendingNativeForget();
+    if (pendingOutcome === "cancelled") return { status: "cancelled" };
+    if (pendingOutcome === "resolved") resolvedPendingNativeForget = true;
+  }
+  if (input.isCancelled()) return { status: "cancelled" };
   if (input.existing) {
     // A focus change cannot turn notifications back on after the computer
     // has cleared this registration. A rotated token still needs registering.
     if (hostStatus.push.viewProfiles === null && input.existing.tokenDigest === tokenDigest) {
       return { status: "refused", reason: "host-rejected" };
+    }
+    if (resolvedPendingNativeForget) {
+      await input.permission.allowHost?.(input.transport.hostId);
+      allowedNativeHost = true;
     }
     if (
       (input.existing.focus === "decisions") !== input.decisionsOnly &&
@@ -220,6 +235,26 @@ export async function enablePhoneNotifications(input: {
         input.book.getHostGeneration !== undefined &&
         input.book.getHostGeneration(hostId) !== hostGeneration);
     if (isStopped()) return { status: "cancelled" };
+    const resolvePendingNativeForget = async (): Promise<"none" | "resolved" | "cancelled"> => {
+      if (input.book.listPendingNativeForgets === undefined) return "none";
+      const pendingForgets = await input.book.listPendingNativeForgets();
+      if (isStopped()) return "cancelled";
+      const pending = pendingForgets.find((entry) => entry.hostId === hostId);
+      if (pending === undefined) return "none";
+      if (
+        input.book.getHostGeneration !== undefined &&
+        input.book.getHostGeneration(hostId) !== pending.generation
+      ) {
+        await input.book.clearPendingNativeForget?.(hostId, pending.generation);
+        return isStopped() ? "cancelled" : "none";
+      }
+      if (input.book.clearPendingNativeForget === undefined) {
+        throw new Error("Cannot clear pending native forget before enabling notifications.");
+      }
+      await input.permission.forgetHost(hostId);
+      await input.book.clearPendingNativeForget(hostId, pending.generation);
+      return isStopped() ? "cancelled" : "resolved";
+    };
     const findEarlier = async () =>
       (await input.book.list()).find(
         (entry) => entry.hostId === hostId && entry.deviceId === deviceId && !entry.forgetPending,
@@ -230,6 +265,8 @@ export async function enablePhoneNotifications(input: {
       }
       if (isStopped()) return { status: "cancelled" };
     }
+    const initialPending = await resolvePendingNativeForget();
+    if (initialPending === "cancelled") return { status: "cancelled" };
     if ((await input.permission.request()) !== "granted") {
       return { status: "refused", reason: "permission-denied" };
     }
@@ -260,6 +297,8 @@ export async function enablePhoneNotifications(input: {
       book: input.book,
       isCancelled: isStopped,
       hostGeneration,
+      mustAllowHost: initialPending === "resolved",
+      resolvePendingNativeForget,
     });
   });
 }
@@ -537,28 +576,33 @@ export async function rollbackAndroidLiveStatusHost(input: {
   readonly expectedKeyId?: string | undefined;
 }): Promise<"rolled-back" | "superseded" | "retry-pending"> {
   if (input.permission.platform !== "android") return "rolled-back";
+  const generationSuperseded = (): boolean =>
+    input.generation !== undefined &&
+    input.book?.getHostGeneration !== undefined &&
+    input.book.getHostGeneration(input.hostId) !== input.generation;
   const isSuperseded = async (): Promise<boolean> => {
-    if (
-      input.generation !== undefined &&
-      input.book?.getHostGeneration !== undefined &&
-      input.book.getHostGeneration(input.hostId) !== input.generation
-    ) {
+    if (generationSuperseded()) {
       return true;
     }
     if (input.registry !== undefined && input.expectedKeyId !== undefined) {
       const current = await input.registry.get(input.hostId).catch(() => undefined);
+      if (generationSuperseded()) {
+        return true;
+      }
       if (current !== undefined && current.keyId !== input.expectedKeyId) {
         return true;
       }
     }
-    return false;
+    return generationSuperseded();
   };
   if (await isSuperseded()) return "superseded";
+  if (generationSuperseded()) return "superseded";
   try {
     await input.permission.forgetHost(input.hostId);
     return "rolled-back";
   } catch {
     if (await isSuperseded()) return "superseded";
+    if (generationSuperseded()) return "superseded";
     await input.book
       ?.markPendingNativeForget?.(input.hostId, input.generation)
       .catch(() => undefined);
@@ -588,20 +632,21 @@ export async function drainPendingNativeForgets(input: {
   if (input.book.listPendingNativeForgets === undefined) {
     return { drained: [], failed: [] };
   }
-  const pending = await input.book.listPendingNativeForgets().catch(() => [] as const);
-  if (pending.length === 0) return { drained: [], failed: [] };
+  const pending = await input.book.listPendingNativeForgets().catch(() => undefined);
+  if (pending === undefined || pending.length === 0) return { drained: [], failed: [] };
   const drained: string[] = [];
   const failed: string[] = [];
   for (const entry of pending) {
     const { hostId } = entry;
     const outcome = await input.book.lifecycle.run(hostId, async () => {
-      const currentList = await input.book.listPendingNativeForgets?.().catch(() => [] as const);
-      const current = currentList?.find((item) => item.hostId === hostId);
+      const currentList = await input.book.listPendingNativeForgets?.().catch(() => undefined);
+      if (currentList === undefined) return "failed" as const;
+      const current = currentList.find((item) => item.hostId === hostId);
       if (current === undefined) return "already-cleared" as const;
-      if (
+      const generationSuperseded = () =>
         input.book.getHostGeneration !== undefined &&
-        input.book.getHostGeneration(hostId) !== current.generation
-      ) {
+        input.book.getHostGeneration(hostId) !== current.generation;
+      if (generationSuperseded()) {
         await input.book
           .clearPendingNativeForget?.(hostId, current.generation)
           .catch(() => undefined);
@@ -612,9 +657,14 @@ export async function drainPendingNativeForgets(input: {
       } catch {
         return "failed" as const;
       }
-      await input.book
-        .clearPendingNativeForget?.(hostId, current.generation)
-        .catch(() => undefined);
+      if (generationSuperseded()) {
+        return "superseded" as const;
+      }
+      try {
+        await input.book.clearPendingNativeForget?.(hostId, current.generation);
+      } catch {
+        return "failed" as const;
+      }
       return "drained" as const;
     });
     if (outcome === "drained") drained.push(hostId);

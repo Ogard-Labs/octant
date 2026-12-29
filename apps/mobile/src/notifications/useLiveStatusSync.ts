@@ -306,10 +306,8 @@ export function useLiveStatusSync(input: {
       return;
     }
     let live = true;
-    void registrations
-      .list()
-      .catch(() => [] as const)
-      .then((entries) => {
+    void registrations.list().then(
+      (entries) => {
         if (!live) return;
         const pending = new Set(
           entries.filter((entry) => entry.forgetPending === true).map((entry) => entry.hostId),
@@ -321,7 +319,12 @@ export function useLiveStatusSync(input: {
             ? current
             : pending,
         );
-      });
+      },
+      () => {
+        if (!live) return;
+        setForgetPendingHosts(undefined);
+      },
+    );
     return () => {
       live = false;
     };
@@ -333,10 +336,8 @@ export function useLiveStatusSync(input: {
       return;
     }
     let live = true;
-    void registrations
-      .listPendingNativeForgets()
-      .catch(() => [] as const)
-      .then((entries) => {
+    void registrations.listPendingNativeForgets().then(
+      (entries) => {
         if (!live) return;
         const pending = new Set(entries.map((entry) => entry.hostId));
         setPendingNativeForgetHosts((current) =>
@@ -346,7 +347,12 @@ export function useLiveStatusSync(input: {
             ? current
             : pending,
         );
-      });
+      },
+      () => {
+        if (!live) return;
+        setPendingNativeForgetHosts(undefined);
+      },
+    );
     return () => {
       live = false;
     };

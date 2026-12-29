@@ -189,4 +189,58 @@ describe("the record of computers this phone registered notifications with", () 
     expect(await restarted.markPendingNativeForget?.("one", 0)).toBe(false);
     expect(await restarted.listPendingNativeForgets?.()).toEqual([]);
   });
+
+  it("propagates storage read and corruption errors for pending native forgets and preserves in-memory markers when clearing fails", async () => {
+    const values = new Map<string, string>();
+    let failRead = false;
+    let failWrite = false;
+    const flakyStorage = {
+      getItem: async (key: string) => {
+        if (failRead && key === "octant.mobile.pending-native-forgets.v1") {
+          throw new Error("storage locked");
+        }
+        return values.get(key) ?? null;
+      },
+      setItem: async (key: string, value: string) => {
+        if (failWrite && key === "octant.mobile.pending-native-forgets.v1") {
+          throw new Error("storage write failed");
+        }
+        values.set(key, value);
+      },
+      deleteItem: async (key: string) => {
+        if (failWrite && key === "octant.mobile.pending-native-forgets.v1") {
+          throw new Error("storage delete failed");
+        }
+        values.delete(key);
+      },
+    };
+
+    const book = createPushRegistrationBook(flakyStorage);
+    expect(await book.markPendingNativeForget?.("one", 0)).toBe(true);
+
+    const restarted = createPushRegistrationBook(flakyStorage);
+    failRead = true;
+    await expect(restarted.listPendingNativeForgets?.()).rejects.toThrow("storage locked");
+
+    failRead = false;
+    for (const corrupted of ["not json", "{}", JSON.stringify([""]), JSON.stringify([123])]) {
+      values.set("octant.mobile.pending-native-forgets.v1", corrupted);
+      await expect(restarted.listPendingNativeForgets?.()).rejects.toThrow();
+    }
+
+    values.set("octant.mobile.pending-native-forgets.v1", JSON.stringify(["one"]));
+    expect(await restarted.listPendingNativeForgets?.()).toEqual([
+      { hostId: "one", generation: 0 },
+    ]);
+
+    // If clearing storage fails, the marker must stay intact for future retries.
+    failWrite = true;
+    await expect(restarted.clearPendingNativeForget?.("one", 0)).rejects.toThrow(
+      "storage delete failed",
+    );
+    failWrite = false;
+    expect(await restarted.listPendingNativeForgets?.()).toEqual([
+      { hostId: "one", generation: 0 },
+    ]);
+  });
 });
