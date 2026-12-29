@@ -9,8 +9,9 @@ import {
   type ExtensionLanguageServerClass,
   type SettingsSettingId,
 } from "@octant/contracts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { SettingRow, SettingsSection } from "../settings/primitives";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -77,17 +78,66 @@ function whereToolIs(entry: {
   return entry.executablePath ?? "Installed";
 }
 
+type ToolList = "languageServers" | "debugAdapters";
+
+interface ListedTool {
+  readonly available: boolean;
+  readonly displayName: string;
+  readonly source: "preset" | "custom";
+}
+
 /**
- * A built-in tool that is not on this computer has nothing to turn on: a lit
- * switch beside "Not found on PATH" said that it worked and that it did not.
+ * A built-in tool that is not on this computer has nothing to turn on, so it is
+ * named in one row with the others that are missing. One the person added keeps
+ * its own row, where it can still be switched off or removed.
  */
-function offersSwitch(entry: { readonly available: boolean; readonly source: string }): boolean {
-  return entry.available || entry.source === "custom";
+function isMissing(tool: ListedTool): boolean {
+  return !tool.available && tool.source === "preset";
+}
+
+const NAMES = new Intl.ListFormat("en", { type: "conjunction" });
+
+function MissingToolsRow(props: {
+  readonly settingId: string;
+  readonly tools: ReadonlyArray<ListedTool>;
+  readonly more: string;
+  readonly checkLabel: string;
+  /** The check this row's own button started is under way. */
+  readonly checking: boolean;
+  /** Some check is under way, this row's or the other section's. */
+  readonly held: boolean;
+  readonly buttonRef: Ref<HTMLButtonElement>;
+  readonly onCheckAgain: () => void;
+}) {
+  return (
+    <SettingRow
+      description={`${NAMES.format(props.tools.map((tool) => tool.displayName))}.`}
+      label="Not installed"
+      more={props.more}
+      scope="host"
+      settingId={props.settingId}
+    >
+      <OctantButton
+        aria-busy={props.checking || undefined}
+        aria-label={props.checkLabel}
+        disabled={props.held}
+        focusableWhenDisabled
+        onClick={props.onCheckAgain}
+        ref={props.buttonRef}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        {props.checking ? "Checking…" : "Check again"}
+      </OctantButton>
+    </SettingRow>
+  );
 }
 
 export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
   const [inventory, setInventory] = useState<CodeToolchainInventory>();
-  const [loadError, setLoadError] = useState<string>();
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [checking, setChecking] = useState<ToolList>();
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string>();
 
@@ -106,24 +156,46 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
   const [dapImportTypes, setDapImportTypes] = useState("node");
   const [dapLaunchJson, setDapLaunchJson] = useState(DEFAULT_DEBUG_LAUNCH_JSON);
 
+  const checkButtons = {
+    languageServers: useRef<HTMLButtonElement>(null),
+    debugAdapters: useRef<HTMLButtonElement>(null),
+  };
+  const addButtons = {
+    languageServers: useRef<HTMLButtonElement>(null),
+    debugAdapters: useRef<HTMLButtonElement>(null),
+  };
+
   const readInventory = props.readInventory;
   const refresh = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, beforeShown?: (next: CodeToolchainInventory) => void) => {
       if (readInventory === undefined) return;
       try {
         const next = await readInventory(signal);
-        if (!signal?.aborted) {
-          setInventory(next);
-          setLoadError(undefined);
-        }
+        if (signal?.aborted) return;
+        beforeShown?.(next);
+        setInventory(next);
+        setLoadFailed(false);
       } catch {
-        if (!signal?.aborted) {
-          setLoadError("Could not inspect local language servers and debug adapters.");
-        }
+        if (!signal?.aborted) setLoadFailed(true);
       }
     },
     [readInventory],
   );
+
+  /** Looks once more for both lists, whichever section it was asked in. */
+  async function checkAgain(list: ToolList) {
+    setChecking(list);
+    await refresh(undefined, (next) => {
+      // With nothing missing any more the pressed button goes, and focus with it.
+      if (
+        !next[list].some(isMissing) &&
+        checkButtons[list].current?.contains(document.activeElement) === true
+      ) {
+        addButtons[list].current?.focus();
+      }
+    });
+    setChecking(undefined);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -313,6 +385,23 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
     return null;
   }
 
+  const languageServers = inventory?.languageServers.filter((entry) => !isMissing(entry)) ?? [];
+  const debugAdapters = inventory?.debugAdapters.filter((entry) => !isMissing(entry)) ?? [];
+  const missing = (list: ToolList): ReadonlyArray<ListedTool> =>
+    inventory?.[list].filter(isMissing) ?? [];
+  const lookFailed = (list: ToolList, words: string) =>
+    loadFailed ? (
+      <OctantAlert
+        layout="row"
+        tone="danger"
+        {...(missing(list).length > 0
+          ? {}
+          : { onRetry: () => void checkAgain(list), retryDisabled: checking !== undefined })}
+      >
+        {words}
+      </OctantAlert>
+    ) : null;
+
   return (
     <>
       <SettingsSection
@@ -320,7 +409,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
         title="Language servers"
       >
         <div className="setgroup" id="code-toolchains-language-servers">
-          {inventory?.languageServers.map((entry) => {
+          {languageServers.map((entry) => {
             const checked =
               entry.source === "preset" ? !disabledPresets.has(entry.id) : entry.enabled;
             return (
@@ -332,26 +421,23 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                     ? ["Asks before it starts"]
                     : []),
                 ].join(" · ")}
-                focused={props.focusedSetting === "code-toolchains-language-servers"}
                 label={entry.displayName}
                 scope="host"
-                settingId="code-toolchains-language-servers"
+                settingId={`code-toolchains-language-servers-${entry.id}`}
               >
                 <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                  {offersSwitch(entry) ? (
-                    <OctantSwitch
-                      checked={checked}
-                      disabled={saving}
-                      label={entry.displayName}
-                      onCheckedChange={(next) => {
-                        if (entry.source === "preset") {
-                          togglePreset(entry.id as CodeToolchainPresetId, next);
-                        } else {
-                          toggleCustomLsp(entry.id, next);
-                        }
-                      }}
-                    />
-                  ) : null}
+                  <OctantSwitch
+                    checked={checked}
+                    disabled={saving}
+                    label={entry.displayName}
+                    onCheckedChange={(next) => {
+                      if (entry.source === "preset") {
+                        togglePreset(entry.id as CodeToolchainPresetId, next);
+                      } else {
+                        toggleCustomLsp(entry.id, next);
+                      }
+                    }}
+                  />
                   {entry.source === "custom" ? (
                     <OctantButton
                       disabled={saving}
@@ -365,8 +451,22 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
               </SettingRow>
             );
           })}
+          {missing("languageServers").length === 0 ? null : (
+            <MissingToolsRow
+              buttonRef={checkButtons.languageServers}
+              checkLabel="Check for language servers again"
+              checking={checking === "languageServers"}
+              held={checking !== undefined}
+              more="Install one yourself, then choose Check again. Octant also looks each time you open this page."
+              onCheckAgain={() => void checkAgain("languageServers")}
+              settingId="code-toolchains-language-servers-missing"
+              tools={missing("languageServers")}
+            />
+          )}
+          {lookFailed("languageServers", "Couldn't look for language servers on this computer.")}
           <SettingRow
             description="Adds a language server of your own, by the full path of its program."
+            focused={props.focusedSetting === "code-toolchains-language-servers"}
             label="Custom language server"
             scope="host"
             settingId="code-toolchains-language-servers"
@@ -374,6 +474,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
             <OctantButton
               disabled={saving}
               onClick={() => setShowAddLsp((open) => !open)}
+              ref={addButtons.languageServers}
               variant="secondary"
             >
               {showAddLsp ? "Cancel" : "Add language server"}
@@ -466,33 +567,30 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
         title="Debug adapters"
       >
         <div className="setgroup" id="code-toolchains-debug-adapters">
-          {inventory?.debugAdapters.map((entry) => {
+          {debugAdapters.map((entry) => {
             const checked =
               entry.source === "preset" ? !disabledPresets.has(entry.id) : entry.enabled;
             return (
               <SettingRow
                 key={`${entry.source}:${entry.id}`}
                 description={whereToolIs(entry)}
-                focused={props.focusedSetting === "code-toolchains-debug-adapters"}
                 label={entry.displayName}
                 scope="host"
-                settingId="code-toolchains-debug-adapters"
+                settingId={`code-toolchains-debug-adapters-${entry.id}`}
               >
                 <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                  {offersSwitch(entry) ? (
-                    <OctantSwitch
-                      checked={checked}
-                      disabled={saving}
-                      label={entry.displayName}
-                      onCheckedChange={(next) => {
-                        if (entry.source === "preset") {
-                          togglePreset(entry.id as CodeToolchainPresetId, next);
-                        } else {
-                          toggleCustomDap(entry.id, next);
-                        }
-                      }}
-                    />
-                  ) : null}
+                  <OctantSwitch
+                    checked={checked}
+                    disabled={saving}
+                    label={entry.displayName}
+                    onCheckedChange={(next) => {
+                      if (entry.source === "preset") {
+                        togglePreset(entry.id as CodeToolchainPresetId, next);
+                      } else {
+                        toggleCustomDap(entry.id, next);
+                      }
+                    }}
+                  />
                   {entry.source === "custom" ? (
                     <OctantButton
                       disabled={saving}
@@ -506,8 +604,22 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
               </SettingRow>
             );
           })}
+          {missing("debugAdapters").length === 0 ? null : (
+            <MissingToolsRow
+              buttonRef={checkButtons.debugAdapters}
+              checkLabel="Check for debug adapters again"
+              checking={checking === "debugAdapters"}
+              held={checking !== undefined}
+              more="Octant installs none of them. Install one yourself, then choose Check again. Octant also looks each time you open this page."
+              onCheckAgain={() => void checkAgain("debugAdapters")}
+              settingId="code-toolchains-debug-adapters-missing"
+              tools={missing("debugAdapters")}
+            />
+          )}
+          {lookFailed("debugAdapters", "Couldn't look for debug adapters on this computer.")}
           <SettingRow
             description="Adds a debug adapter of your own, by the full path of its program."
+            focused={props.focusedSetting === "code-toolchains-debug-adapters"}
             label="Custom debug adapter"
             scope="host"
             settingId="code-toolchains-debug-adapters"
@@ -515,6 +627,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
             <OctantButton
               disabled={saving}
               onClick={() => setShowAddDap((open) => !open)}
+              ref={addButtons.debugAdapters}
               variant="secondary"
             >
               {showAddDap ? "Cancel" : "Add debug adapter"}
@@ -613,7 +726,6 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
             </div>
           ) : null}
         </div>
-        {loadError !== undefined ? <OctantFieldError>{loadError}</OctantFieldError> : null}
         {feedback !== undefined ? <OctantFieldError>{feedback}</OctantFieldError> : null}
       </SettingsSection>
     </>

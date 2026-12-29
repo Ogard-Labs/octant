@@ -233,6 +233,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "settings-data", narrow: true, waitFor: '[data-setting-id="host-backup"]' },
   // This computer's limits with one number typed and not saved yet.
   { id: "settings-computer-limits", narrow: true },
+  // Language servers of which some are on this computer, and debug adapters of
+  // which none is.
+  { id: "settings-code-tools", narrow: true },
   // Orchestration scrolled to its review flows: the four example flows as
   // strips, with the last flow's last stage pressed open under its strip.
   {

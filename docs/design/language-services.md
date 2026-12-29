@@ -111,6 +111,8 @@ behind its own approval and confinement rules.
   `sourcekit-lsp`) without auto-installing anything and resolve host-owner
   custom language servers configured in **Settings › Editor & terminal**
   (mutating `CheckoutSettings.codeToolchains` requires a local window on the host).
+  The known servers that were not found are named together in one row there, with
+  **Check again**, which looks on this computer once more and starts nothing.
   Legacy stored `language-server` extension packages (`octant-language-server.json`)
   are retired: historical journal records decode losslessly and resolve as
   `host-prohibited`. `packages/domain/src/languageServerLaunchPolicy.ts`

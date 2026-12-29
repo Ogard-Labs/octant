@@ -1,4 +1,5 @@
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
+import type { CodeToolchainInventory } from "@octant/contracts";
 import { DEFAULT_HOST_RESOURCE_POLICY } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ComponentProps } from "react";
@@ -19,6 +20,70 @@ const LIMITS: AgentRunSettingsClient = {
     throw new Error("This scene saves nothing.");
   },
 };
+
+const languageServer = (id: string, displayName: string, executablePath?: string) => ({
+  id,
+  source: "preset",
+  displayName,
+  languages: ["python"],
+  launchClass: "static",
+  ...(executablePath === undefined ? {} : { executablePath }),
+  args: [],
+  available: executablePath !== undefined,
+  enabled: true,
+});
+
+const debugAdapter = (id: string, displayName: string) => ({
+  id,
+  adapterId: `10000000-0000-4000-8000-00000000d001/${id}`,
+  source: "preset",
+  displayName,
+  runtimes: ["go"],
+  importTypes: ["go"],
+  args: [],
+  available: false,
+  enabled: true,
+  declaration: { runtimes: ["go"], importTypes: ["go"], debugPorts: 0, launchArguments: {} },
+});
+
+/** One known language server is on this computer, and one the person added; no debug adapter is. */
+const TOOLCHAINS = {
+  bundledTypeScript: { enabled: true, available: true, languages: ["typescript"] },
+  languageServers: [
+    languageServer("pyright", "Pyright (Python)"),
+    languageServer("rust-analyzer", "rust-analyzer (Rust)"),
+    languageServer("gopls", "gopls (Go)"),
+    languageServer("sourcekit-lsp", "sourcekit-lsp (Swift)", "/usr/bin/sourcekit-lsp"),
+    {
+      ...languageServer(
+        "20000000-0000-4000-8000-000000000001",
+        "Lua",
+        "/opt/homebrew/bin/lua-language-server",
+      ),
+      source: "custom",
+    },
+  ],
+  debugAdapters: [
+    debugAdapter("python-debugpy", "Python (debugpy)"),
+    debugAdapter("node-js-debug", "Node.js (js-debug)"),
+    debugAdapter("go-delve", "Go (Delve)"),
+    debugAdapter("lldb-dap", "LLDB (lldb-dap)"),
+  ],
+} as unknown as CodeToolchainInventory;
+
+const CODE_SETTINGS = {
+  bootstrap: {
+    settings: {
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+      worktrees: { cleanup: {} },
+      version: 1,
+      updatedAt: "2026-08-17T21:30:00.000Z",
+    },
+  },
+  readCodeToolchains: async () => TOOLCHAINS,
+  updateSettings: async () => true,
+} as never;
 
 function Settings(props: Partial<ComponentProps<typeof SettingsView>>) {
   return (
@@ -54,5 +119,12 @@ export const HOST_SETTINGS_RENDERERS = [
       <Settings agentRunSettingsClient={LIMITS} initialDeepLink={{ section: "host" }} />
     ),
     settled: limitEdited,
+  },
+  {
+    id: "settings-code-tools",
+    render: () => (
+      <Settings checkoutThreadController={CODE_SETTINGS} initialDeepLink={{ section: "editor" }} />
+    ),
+    settled: drawn('[data-setting-id^="code-toolchains-language-servers"] [role="switch"]'),
   },
 ];

@@ -70,7 +70,9 @@ person confirms it.
 presets are still never bundled or auto-installed by Octant; they detect
 standard adapters already installed on host `PATH`, and users may configure
 custom absolute binary paths directly in **Settings › Editor & terminal**
-without authoring an extension package.
+without authoring an extension package. The known adapters that were not found
+are named together in one row there, with **Check again**, which looks on this
+computer once more and starts nothing.
 
 ## Debug configurations
 

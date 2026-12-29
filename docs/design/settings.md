@@ -265,7 +265,12 @@ something, and a row whose control is not ready takes focus itself.
   columns wide and more for wider ones, which is why it is a setting. **Ask
   before stopping a busy terminal**, on by default, asks before Stop terminal,
   Close or Restart ends a terminal while a program runs in it, naming the
-  program; a terminal at its prompt never asks.
+  program; a terminal at its prompt never asks. The known language servers and
+  debug adapters that are not on this computer share one **Not installed** row
+  in their section, which names them and holds **Check again**; those that are
+  here, and every one the person added, have a row each. A row for each missing
+  one, eight of them with nothing to press, pushed the terminal's settings a
+  screen down (2026-12-29).
 - **Computers & devices** joins what were Remote access, Octant Connect and
   Sync ([below](#computers--devices)).
 

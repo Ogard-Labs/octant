@@ -1322,6 +1322,10 @@ const UNLISTED_SETTING_ROWS = new Set([
   // lands on the lists they choose between.
   "safe-networks-project",
   "shield-servers-project",
+  // The built-in language servers and debug adapters this computer lacks, found
+  // by name through their section's Custom row.
+  "code-toolchains-language-servers-missing",
+  "code-toolchains-debug-adapters-missing",
   // Permissions' way to the servers it governs, and Computers & devices' way
   // to the public entrance's switch: search lands on the list and the switch.
   "servers-set-up",
@@ -1399,6 +1403,8 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "endpoint-*-data-*": "model-endpoints",
   "harness-slot-*": "model-roles",
   "open-in-*": "open-in-applications",
+  "code-toolchains-language-servers-*": "code-toolchains-language-servers",
+  "code-toolchains-debug-adapters-*": "code-toolchains-debug-adapters",
   "managed-tool-*": "managed-tools-automatic-updates",
   "paired-computer-*": "computers-list",
   "paired-device-*": "computers-list",
