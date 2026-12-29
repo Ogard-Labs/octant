@@ -1724,7 +1724,11 @@ describe("Agent mutation retry keys end-to-end", () => {
         idempotencyKey: "admit-key-0003",
       });
       const k3Checked = k3Promise.then((res) => {
-        if (res.status !== 200 || res.body.result?.isError === true) {
+        if (
+          res.status !== 200 ||
+          res.body.error !== undefined ||
+          res.body.result?.isError === true
+        ) {
           throw new Error(
             `Expected k3 to be admitted and start turn 3, got: ${JSON.stringify(res)}`,
           );

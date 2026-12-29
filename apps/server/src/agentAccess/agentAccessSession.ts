@@ -11,6 +11,8 @@ import {
   DeviceId,
   RemoteSessionId,
   StableHostId,
+  THREAD_RESPONSE_MESSAGES,
+  threadFailureWords,
   type AgentGrant,
   type AgentGrantLevel,
   type AgentGrantMode,
@@ -273,7 +275,8 @@ export function agentToolPolicy(
   deps: Pick<
     AgentSessionDependencies,
     "service" | "threadProject" | "threadAccess" | "outsideAgentProviderRefusal"
-  >,
+  > &
+    Partial<Pick<AgentSessionDependencies, "dispatch" | "hostId">>,
 ): AgentToolPolicy {
   const grantId = String(grant.grantId);
   let fallbackAdmissionQueue: Promise<void> = Promise.resolve();
@@ -305,11 +308,20 @@ export function agentToolPolicy(
     | { readonly kind: "inactive"; readonly deleted: boolean }
     | { readonly kind: "unavailable"; readonly message: string };
 
+  const isMissingThreadResponse = (status: number, body: unknown): boolean => {
+    if (status === 404) return true;
+    if (status !== 400 || typeof body !== "object" || body === null) return false;
+    const message = (body as { readonly message?: unknown }).message;
+    return (
+      typeof message === "string" &&
+      threadFailureWords(message) === THREAD_RESPONSE_MESSAGES.missing
+    );
+  };
+
   const probeThreadRunning = async (
     session: OpenedLocalControlSession,
     mode: AgentGrantMode,
     threadId: string,
-    current: AgentGrant | undefined,
   ): Promise<ThreadRunningProbe> => {
     let unavailableStatus: number | undefined;
     let sawForbidden = false;
@@ -325,15 +337,40 @@ export function agentToolPolicy(
         path === `/api/code/threads/${encodedId}`
       );
     };
+    // Probe owned and previously turned threads via a read-only stopOnly
+    // session when product dispatch is available so narrowing a grant (e.g.
+    // `project` -> `own` or removing a Project/mode) never hides a turn that is
+    // still running or forgets it from revoke-and-stop.
+    const probeBaseSession: OpenedLocalControlSession =
+      deps.dispatch !== undefined && deps.hostId !== undefined
+        ? createAgentSession({
+            grant,
+            signal: new AbortController().signal,
+            deps: {
+              service: deps.service,
+              dispatch: deps.dispatch,
+              hostId: deps.hostId,
+              threadProject: deps.threadProject,
+              threadAccess: deps.threadAccess,
+              ...(deps.outsideAgentProviderRefusal === undefined
+                ? {}
+                : { outsideAgentProviderRefusal: deps.outsideAgentProviderRefusal }),
+              markOutsideContent: () => {
+                throw new Error("Running-turn status probes are read-only.");
+              },
+            },
+            stopOnly: true,
+          })
+        : session;
     const observingSession: OpenedLocalControlSession = {
-      ...session,
+      ...probeBaseSession,
       send: async (request) => {
         try {
-          const response = await session.send(request);
+          const response = await probeBaseSession.send(request);
           const isWindowProbe = request.path.includes("/conversation/window");
           if (response.status === 200) {
             if (isThreadViewPath(request.path)) threadViewFound = true;
-          } else if (response.status === 404) {
+          } else if (isMissingThreadResponse(response.status, response.body)) {
             if (!isWindowProbe) sawNotFound = true;
           } else if (response.status === 403) {
             sawForbidden = true;
@@ -369,11 +406,10 @@ export function agentToolPolicy(
           "Octant could not verify this agent's running turns because a thread status read failed.",
       };
     }
+    // Never classify 403 as inactive or deleted: a narrowed scope or a
+    // persistence lookup failure converted to undefined must fail closed and
+    // preserve tracked threads for runningTurns and revoke-and-stop.
     if (sawForbidden) {
-      const deleted = deps.threadProject(threadId) === undefined;
-      if (deleted || (current !== undefined && !threadInScope(current, threadId, deps))) {
-        return { kind: "inactive", deleted };
-      }
       return {
         kind: "unavailable",
         message:
@@ -395,7 +431,6 @@ export function agentToolPolicy(
     limit: number,
   ): Promise<LiveRunningScanResult> => {
     const running: string[] = [];
-    const current = currentGrant();
     const pendingSet = new Set(deps.service.pendingMutationThreadIds?.(grantId) ?? []);
     // Scan every thread the grant started plus every non-owned thread it ran
     // a turn on until observed inactive (no 20-thread cap).
@@ -410,7 +445,7 @@ export function agentToolPolicy(
     }
     for (const [threadId, mode] of threads) {
       if (running.length >= limit) break;
-      const probe = await probeThreadRunning(session, mode, threadId, current);
+      const probe = await probeThreadRunning(session, mode, threadId);
       if (probe.kind === "unavailable") return probe;
       if (probe.kind === "running") {
         running.push(threadId);
