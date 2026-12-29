@@ -192,6 +192,10 @@
   min-height: 28px;
 }
 
+.extensions-settings__installed-filter input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
 .extensions-settings__installed-filter input {
   width: 100%;
   padding-right: 36px;
@@ -297,13 +301,17 @@
 }
 
 .extensions-settings__skill-id {
-  display: block;
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
-  overflow: hidden;
-  color: var(--oct-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+/* What an opened skill is doing here, in one sentence, over its Details. */
+.extensions-settings__standing {
+  margin: 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 
 /* Expanded details are facts over hairlines, not a grey well inside the row. */
@@ -314,68 +322,8 @@
   margin-top: var(--oct-space-3);
 }
 
-.extensions-settings__technical-source {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
-.extensions-settings__components {
-  grid-column: 2 / -1;
-  display: grid;
-  gap: var(--oct-space-2);
-  margin: var(--oct-space-3) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.extensions-settings__preview .extensions-settings__components {
-  margin: 0;
-}
-
-.extensions-settings__component {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
-  align-items: center;
-  column-gap: var(--oct-space-4);
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface-warm);
-}
-
 /* On a phone a reviewed component's kind line goes under its name. Beside it,
    at 390px the two shared too little width and were drawn over each other. */
-@container settings-content (max-width: 640px) {
-  .extensions-settings__preview .extensions-settings__component {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.extensions-settings__component > button {
-  grid-column: 2;
-  grid-row: 1 / -1;
-}
-
-.extensions-settings__component > .extensions-settings__instruction-review {
-  grid-column: 1 / -1;
-}
-
-.extensions-settings__component-name {
-  margin: 0;
-  font-size: var(--oct-text-sm);
-  color: var(--oct-fg);
-}
-
-.extensions-settings__effective {
-  margin: 0;
-  font-size: var(--oct-text-xs);
-  color: var(--oct-meta);
-}
-
-.extensions-settings__effective[data-blocked="true"] {
-  color: var(--oct-fg);
-}
-
 .extensions-settings__preview {
   grid-column: 2 / -1;
   display: grid;
@@ -396,52 +344,6 @@
   color: var(--oct-meta);
 }
 
-.extensions-settings__compatibility {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  margin: 0;
-}
-
-.extcard > .extensions-settings__compatibility {
-  grid-column: 2 / -1;
-  margin-top: var(--oct-space-3);
-}
-
-/* The label keeps its own width and the value takes the rest. With the value
-   column on auto, a digest at 390px took the whole row, left the label column
-   0px wide, and "Binary digest" was drawn over the digest. */
-.extensions-settings__compatibility > div {
-  display: grid;
-  min-width: 0;
-  min-height: 36px;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--oct-space-4);
-  padding: 8px 0;
-  border-top: 1px solid var(--oct-hairline);
-}
-
-.extensions-settings__compatibility dt {
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--oct-fg);
-}
-
-.extensions-settings__compatibility dd {
-  margin: 0;
-  font-size: var(--oct-text-detail);
-  color: var(--oct-muted);
-  text-align: end;
-  overflow-wrap: anywhere;
-}
-
-.extensions-settings__compatibility dd[data-blocked="true"] {
-  color: var(--oct-fg);
-}
-
 /* An outside driver's publisher keys, and the actions that change its pin. */
 .extcard > .extensions-settings__publisher {
   grid-column: 2 / -1;
@@ -454,7 +356,7 @@
   justify-self: start;
 }
 
-/* A failure is one sentence in the warning colour: "code: message". */
+/* A failure is one sentence in the warning colour. */
 .extensions-settings__failure {
   grid-column: 2 / -1;
   display: block;
@@ -463,10 +365,6 @@
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
-}
-
-.extensions-settings__failure span:first-child::after {
-  content: ": ";
 }
 
 .extensions-settings__diagnostics {
@@ -531,45 +429,167 @@
   margin-bottom: var(--oct-space-3);
 }
 
-/* Found on this Mac: one row per server or plugin another tool knows. */
-.discovered-tooling {
+/* MCP servers: every server is one row of a Settings group. Its text column
+   takes the room, and the state, the one action and the switch end the row on
+   one line, so the switches stand in a column. */
+.mcp-servers__head {
   display: grid;
+  gap: var(--oct-space-3);
+}
+
+.mcp-servers__summary,
+.mcp-servers__note {
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+.mcp-servers__groups {
+  display: grid;
+  gap: 28px;
+}
+
+.mcp-servers__groups:empty {
+  display: none;
+}
+
+.mcp-servers__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.discovered-tooling__row {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-2) 0;
-  border-top: 1px solid var(--oct-hairline);
+.mcp-server-row + .mcp-server-row,
+.mcp-servers__list + .mcp-servers__left-out {
+  background: linear-gradient(var(--oct-hairline), var(--oct-hairline))
+    var(--oct-settings-row-inset) 0 / calc(100% - 2 * var(--oct-settings-row-inset)) 1px no-repeat;
 }
 
-.discovered-tooling__text {
+.mcp-server-row__line {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-4);
+  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
+}
+
+.mcp-server-row__text {
   display: grid;
-  flex: 1;
+  flex: 1 1 auto;
+  gap: 2px;
+  justify-items: start;
   min-width: 0;
 }
 
-.discovered-tooling__name {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-regular);
+/* The name's press area grows past its text without moving the text, so the
+   quiet line under it starts at the name. */
+.settings-view .mcp-server-row__toggle,
+.remote-shell .mcp-server-row__toggle {
+  height: auto;
+  min-height: 24px;
+  max-width: 100%;
 }
 
-.discovered-tooling__detail {
+.mcp-server-row__meta,
+.mcp-server-row__reason {
+  max-width: 100%;
+  padding-inline-start: 20px;
+  font-size: var(--oct-text-xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mcp-server-row__meta {
   color: var(--oct-meta);
+}
+
+.mcp-server-row__reason {
+  color: var(--oct-fg-2);
+}
+
+.mcp-server-row__end {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--oct-space-3);
+}
+
+.mcp-server-row__detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-3);
+  padding: 0 var(--oct-settings-row-inset) var(--oct-space-4)
+    calc(var(--oct-settings-row-inset) + 20px);
+}
+
+/* A command runs over several lines, so a fact's name stands by its first. */
+.mcp-server-row__detail .settings-fact-list__row {
+  align-items: start;
+}
+
+/* At phone width the state, the action and the switch take their own line
+   under the text; beside it they left the name a few letters. */
+@container settings-content (max-width: 520px) {
+  .mcp-server-row__line {
+    flex-wrap: wrap;
+    row-gap: var(--oct-space-2);
+  }
+
+  .mcp-server-row__text {
+    flex-basis: 100%;
+  }
+
+  .mcp-server-row__end {
+    width: 100%;
+    padding-inline-start: 20px;
+  }
+
+  .mcp-server-row__end > :last-child {
+    margin-inline-start: auto;
+  }
+}
+
+/* The command or address in full: it wraps, and is never cut. */
+.mcp-servers__command {
+  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   overflow-wrap: anywhere;
 }
 
-.discovered-tooling__notes {
-  margin: var(--oct-space-2) 0 0;
-  padding-left: var(--oct-space-4);
+.mcp-servers__left-out {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+  line-height: 1.45;
+  list-style: none;
+}
+
+.mcp-server-row__detail > .mcp-servers__left-out {
+  padding: 0;
+}
+
+.mcp-servers__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+/* Claude and Codex: an account's name and its program fit in the field, and
+   the note about the account keeps the section's 12px from the rows over it. */
+.settings-view .provider-tooling__account,
+.remote-shell .provider-tooling__account {
+  width: calc(1.6 * var(--oct-settings-control, 180px));
+  max-width: 100%;
+}
+
+.provider-tooling__reach {
+  margin-top: var(--oct-space-3);
 }
 
 /* The Installed / Connectors toggle drops under the title when
@@ -670,12 +690,6 @@
   min-width: 0;
 }
 
-/* The card is a three-column grid; without a column the disclosure fell into
-   the 16px icon track and wrapped one word a line. */
-.extcard > .extensions-settings__pins-disclosure {
-  grid-column: 2 / -1;
-}
-
 /* Use in a Project: one switch per Project a plugin can be pinned to. */
 .extensions-settings__pins {
   display: grid;
@@ -694,20 +708,6 @@
 .extensions-settings__pin-name {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-}
-
-/* Where a package works, under its source line. */
-.extcard-fit {
-  grid-column: 2 / -1;
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-.extcard-fit__limit {
-  color: var(--oct-meta);
 }
 
 /* Settings > Permissions > Network limits: rows over hairlines like every

@@ -102,7 +102,8 @@ With the setup on, Claude Code starts with `settingSources: ["user"]` (plus
 and Plan. With its tool servers on (every level but Plan) it starts with
 `strictMcpConfig: false` in every Project, so the account's own MCP servers,
 its claude.ai connectors, and its plugins' servers start
-(maintainer decision, 2026-11-14). In Plan, with tool servers off, a session
+(maintainer decision, 2026-11-14), apart from the servers the person switched off for
+Octant ([MCP servers page](connectors.md#mcp-servers-page)). In Plan, with tool servers off, a session
 whose person marked some of the account's servers "Read-only — allowed with
 Plan access" also starts with `strictMcpConfig: false` and `user`, under a flag
 `allowedMcpServers` list of those servers and Octant's own and

@@ -133,7 +133,7 @@ const ENTRIES: ReadonlyArray<ConnectorCatalogEntry> = [
   ...GOOGLE_WORKSPACE_SERVICES.map((service): ConnectorCatalogEntry => ({
     id: service.id,
     displayName: service.displayName,
-    description: service.writeLabel,
+    description: `${service.writeLabel}.`,
     category: "business",
     url: service.resource,
     docs: service.setupGuide ?? GOOGLE_SETUP_GUIDE,

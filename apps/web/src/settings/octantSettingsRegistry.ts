@@ -1644,7 +1644,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.connectors,
       keywords:
-        "mcp connectors servers curated catalog oauth sign-in cloud documents google drive onedrive outlook paper linear slack github discovered local tools claude codex offer in every new thread project pins package downloads",
+        "connectors curated catalog oauth sign-in cloud documents google drive onedrive outlook paper linear slack github offer in every new thread package downloads",
       settings: [
         {
           id: settingId("connectors-catalog"),
@@ -1652,20 +1652,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "connectors catalog curated linear slack github google drive onedrive outlook paper oauth sign-in offer in every new thread marketplace",
-        },
-        {
-          id: settingId("mcp-servers"),
-          label: "MCP servers",
-          scope: "host",
-          keywords:
-            "mcp servers stdio streamable http sse add server connection health reconnect project pins trust enable",
-        },
-        {
-          id: settingId("discovered-mcp-servers"),
-          label: "Found on this computer",
-          scope: "host",
-          keywords:
-            "discovered mcp servers found on this computer claude code codex opencode cursor copilot gemini import copy",
         },
         {
           id: settingId("cloud-documents"),
@@ -1681,17 +1667,26 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords:
             "package downloads providers connectors npm github registry check install privacy off",
         },
+      ],
+    },
+    {
+      ...octantSettingsNavigation["mcp-servers"],
+      keywords:
+        "mcp servers list on off switch enable disable running connected add stdio hosted tools found on this computer claude code codex",
+      settings: [
         {
-          id: settingId("provider-tooling-account"),
-          label: "Claude and Codex account",
+          id: settingId("mcp-servers"),
+          label: "MCP servers",
           scope: "host",
-          keywords: "claude codex account add own folder run as itself",
+          keywords:
+            "mcp servers stdio streamable http sse add server connection health reconnect project pins trust enable disable turn on off switch",
         },
         {
-          id: settingId("provider-tooling-configured"),
-          label: "Tools already added to Claude and Codex",
+          id: settingId("discovered-mcp-servers"),
+          label: "Found on this computer",
           scope: "host",
-          keywords: "claude codex configured list remove",
+          keywords:
+            "discovered mcp servers found on this computer claude code codex opencode cursor copilot gemini import copy",
         },
       ],
     },
@@ -1826,6 +1821,25 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           contributedSection: "linear",
           keywords: "disconnect log out logout sign out remove credentials",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation["claude-codex"],
+      keywords:
+        "claude code codex plugins marketplaces own tools mcp add remove run as itself plan",
+      settings: [
+        {
+          id: settingId("provider-tooling-account"),
+          label: "Claude and Codex account",
+          scope: "host",
+          keywords: "claude codex account add own folder run as itself",
+        },
+        {
+          id: settingId("provider-tooling-configured"),
+          label: "Tools already added to Claude and Codex",
+          scope: "host",
+          keywords: "claude codex configured list remove",
         },
       ],
     },

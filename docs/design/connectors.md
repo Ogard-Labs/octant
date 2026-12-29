@@ -696,7 +696,7 @@ with the call and draws it under the tool row
 ## Connectors and user-added MCP servers
 
 **Connectors and user-added MCP servers.** A person connects an MCP server
-from **Settings › MCP & Connectors** without writing a package: Add MCP server
+from **Settings › MCP servers** without writing a package: Add MCP server
 takes a command Octant starts (with arguments, environment, and optional
 outbound network opt-in outside Strict) or an address
 it connects to over Streamable HTTP (with headers). Environment values
@@ -735,7 +735,7 @@ On a host without a broker the add is refused when it carries a secret, with
 the Octant app named as the way to do it. One sign-in in Octant reaches every
 agent that can carry Octant's tools, and no token is written into those agents'
 own files. **Found on this computer** ("Found
-on this Mac" on a macOS host). The same Settings section lists MCP servers
+on this Mac" on a macOS host). The same [page](#mcp-servers-page) lists MCP servers
 other agent tools on the host already know, read-only, from the documented
 files those tools write: Claude Code (`~/.claude.json`, a Project's `.mcp.json`),
 Codex (`~/.codex/config.toml` `[mcp_servers.*]`), OpenCode
@@ -770,18 +770,17 @@ an argument or the address is never expanded, so no host value reaches the
 listing or the saved package; the row names it (`unsupportedPlaceholders`).
 A variable the environment lacks is named on the row rather than invented
 (`needsValues`). The server refuses to add either kind before writing
-anything, and the row's button is off with the reason; the person adds such
+anything, and the row's switch is held with the reason beside it; the person adds such
 a server by hand. Active local Work and Code Projects' root `.mcp.json` files
 are read the same way (`origin: "project-mcp-json"`, carrying the Project's
 name, symlink-confined inside the Project root, bounded at 256 KiB): listing
-starts nothing and grants no authority, and clicking **Add to Octant** imports
+starts nothing and grants no authority, and turning its switch on imports
 the server through the normal user-added server path (secrets in the credential
 broker, refusing unresolved placeholders in command/args/url and refusing
 silent overwrite). Legacy `.codex-plugin` and `.claude-plugin` folder package
 importing is retired; Claude Code and Codex run their own native plugins when
 _Run as itself_ is on. **Tools on a Claude Code or Codex account.**
-**Settings › MCP & Connectors › Claude and Codex**
-lets the person add or remove an MCP server, a plugin marketplace, or a plugin
+**Settings › Claude and Codex** lets the person add or remove an MCP server, a plugin marketplace, or a plugin
 on one Claude Code or Codex account by running that program's own commands
 against the account's own folder (`claude mcp add|remove`, `claude plugin
 marketplace add|remove`, `claude plugin install|uninstall`; `codex mcp
@@ -932,16 +931,14 @@ rationale and the hard line the refusal holds are in
 person paired sets a pin; any other paired device
 may read the list. Uninstalling a package forgets its pins everywhere.
 
-**Where a package works, on its card.** Each installed package's card says in
-words where it works, derived from the same data and rules the host applies
+**Where a package works, in its details.** Each installed server's details say in words where it works, derived from the same data and rules the host applies
 at activation: the manifest's modes, narrowed per mode to the components that
 `isExtensionComponentModeSafe` allows there, and the provider families it
 names, or every provider when it names none; a package with MCP servers adds
 that a provider which cannot carry Octant's tools refuses a turn that selects
-them. The card never claims more than the activation ladder would grant.
+them. The sentence never claims more than the activation ladder would grant.
 
-**Connectors view.** **Settings › MCP & Connectors** opens on the Connectors
-view, a searchable grid over bundled Connectors, connected MCP servers, and
+**Connectors view.** **Settings › Connectors** is a searchable grid over bundled Connectors, connected MCP servers, and
 read-only local discovery from Project `.mcp.json` files and other agent tools
 on this computer. It adds no external network fetch when opened. Each card shows its source, provider and one next step: a connector that is not installed shows
 Connect (Add key… when the vendor issues a key), a found server
@@ -971,8 +968,10 @@ the detail. More than ten uninstalled items show the first eight with "Show
 all N"; everything installed is always drawn, and items awaiting a decision
 (blocked, awaiting trust, not connecting) lead.
 
-Library, Connectors and Server connections open the same detail for a catalog
-connector. The detail states its reach before the person confirms Connect and
+Connectors and the MCP servers page open the same detail for a catalog connector.
+GitHub and Linear also stand on **Settings › Integrations**, where Octant itself reads
+their issues and pull requests; a connector gives the same service's tools to agents. Each
+place says so and opens the other. The detail states its reach before the person confirms Connect and
 collects the key or starts the sign-in the entry requires. Select another
 credential option for GitHub or Airtable from that service’s detail. An
 installed connector offers sign-in and connection recovery there. Connecting
@@ -980,7 +979,9 @@ installs, trusts and turns on the package as one act, from the Octant window
 of the host or a device the host's own person paired (maintainer decision,
 2026-11-12).
 The detail keeps the authority statement in view before the person connects.
-Found tools and blocked items still open Installed, which keeps their flows.
+**Other connection options** are buttons. The steps Install, Trust and Turn on are drawn
+only for a server where each is still a press of its own, since Connect does all three.
+Found tools and blocked items open the MCP servers page, which keeps their flows.
 A connector with a bundled mark shows it (`connectorLogos.ts`; each is a
 CC0 Simple Icons path with its source recorded beside it and noticed in
 `PROVIDER-LOGOS-LICENSE.txt`, drawn in the text colour so the theme owns the
@@ -989,7 +990,7 @@ Stripe, Sentry and Supabase differ. Rationale: a card that says the same
 thing on every item hides the one thing that differs, and install belongs where
 the person decided to.
 
-**Connectors catalog.** **Settings › MCP & Connectors** shows a
+**Connectors catalog.** **Settings › Connectors** shows a
 bundled, first-party list of hosted MCP servers (`connectorCatalog` in
 `@octant/domain`), each with a name, one line, a category, search keywords,
 the vendor's own address and setup page, and how it is reached: sign-in
@@ -1398,14 +1399,53 @@ adopted as current authenticated content. Unrelated components stay usable.
 Only later authoritative task reconciliation initializes and lists again with
 the current broker grant; Settings does not probe tools.
 
-**Settings › MCP & Connectors › MCP servers** opens with **Server
-connections**: every installed MCP server and connector with its package,
-transport, state, last error sentence and when the host last saw it connect or
-fail. **Add MCP server…** is the last row of that list, and its empty row's own
-action while there is none. Below it sits **Found on this computer** (Project
-`.mcp.json` files and MCP servers configured in other agent CLIs). Skill
-folders live on **Settings › Skills**. The
-listing (`/api/extensions/connections`, `list`) is composed on the host from
+### MCP servers page
+
+**Settings › MCP servers** is one list of every MCP server an agent in Octant can
+reach, one row each: its name, a quiet line with where it runs and where it comes from, its
+state in one word, a sentence under the line when it needs something, and a switch as the
+last thing on the row. The name opens the details: the command or address, the names of the
+tools an open connection listed, when the host last saw it connect, sign-in, Use in a
+Project, Remembered tool approvals, Revoke trust and Remove. A connector's details open the
+connector's own dialog for sign-in and access.
+
+- **Groups.** **On**, what needs a person first; **Off**; **Started by** the programs that
+  bring servers of their own; **Found on this computer**. A line above counts the first two
+  by state ("3 connected, 1 needs sign-in"). **Add MCP server…** is the last row of the
+  installed servers. With none installed the page says so once, with that button beside it.
+  From nine servers up a field narrows the list. The page reads the states again every five
+  seconds while it is in view.
+- **Off** sends the same `set-plugin-desired` command as before, or
+  `set-component-desired` for one server of a package that holds several. The host stops
+  the server, and its tools are gone from every thread from the next tool call. Its settings,
+  sign-in and remembered approvals stay.
+- **On** sends the switches back. A server that is not trusted is off whatever was asked
+  for it, and turning it on asks for trust first, naming the command or address. Turning on
+  a found server is the same act as Add to Octant and asks the same way. A server that
+  cannot run holds its switch, with the reason on the row.
+- **Remove** takes the server out of Octant with its settings, stored keys, sign-in, Project
+  choices and remembered approvals, so the same name can be added again. A removal that
+  still waits for the server to stop keeps them for the next try.
+- **Blocked** says what helps. One the host holds back after a failed start or changed files
+  stays held until it is removed and added again, and its details name the problem in a few
+  words.
+- **Reading starts nothing** and grants nothing: no server is started, contacted or signed
+  in to for the list.
+- **Who may switch.** Only a window or device that may change the server today: the
+  Octant window on the host, or a device its own person paired. Any other sees the states
+  and a line saying where they are changed, with no switch, command, address or found server.
+- **Servers Claude Code, Codex and OpenCode bring themselves** are listed where an account
+  runs as itself, from the same files as the found ones. Octant does not know how they are
+  connecting, so their word is only On or Off. The switch leaves the server out of the
+  sessions Octant starts with Claude Code or Codex, from the next start, and writes none of
+  that program's files ([Approvals](approvals.md)). OpenCode's are shown with the switch
+  held, since Octant cannot leave one out. Servers a program gets from its own plugins or
+  account are not in those files and are not listed, and the page says so for plugins.
+
+Rationale: servers stood in two lists, one of states and one of cards, with their switches
+on neither line, and the page said "nothing yet" twice while there was none.
+
+Skill folders live on **Settings › Skills**. The listing (`/api/extensions/connections`, `list`) is composed on the host from
 retained facts only: the lifecycle snapshot's switches and blocks, the stored
 sign-in record's status read as a reader (a pending attempt reports its last
 view and is never polled, so a listing cannot finish a sign-in), the session
@@ -1852,7 +1892,7 @@ and the
 
 ## Cloud document access
 
-Choose **Settings → MCP & Connectors → Connectors → Cloud documents**
+Choose **Settings → Connectors → Cloud documents**
 in an active local Work or Code thread. A sign-in that is waiting, refused or
 cancelled is said above the list of services, with **Cancel sign-in** while
 it waits. The connect dialog asks for the account type, the access and the client ID;

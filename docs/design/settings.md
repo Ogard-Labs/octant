@@ -178,7 +178,7 @@ the search results it had as a page of the list:
 | Threads             | Threads · Instructions · Compaction                                       |
 | Agents & limits     | Orchestration · Limits                                                    |
 | Code & worktrees    | Worktrees · Editor & terminal                                             |
-| Skills & connectors | MCP & Connectors · Skills · Integrations                                  |
+| Skills & connectors | Connectors · MCP servers · Skills · Integrations · Claude and Codex       |
 | Browser & apps      | Browser · Computer use                                                    |
 | Permissions         | Permissions · Secret stores                                               |
 | This computer       | This computer · Data & storage · Diagnostics                              |
@@ -351,9 +351,10 @@ delivery, second-model pull-request reviewer, and pull-request review guide) so
 turning GitHub or GitLab off keeps its switch visible to turn back on. Below
 them it draws one section per enabled integration (GitHub, then GitLab, then
 Linear), and web search last (the data policy, then the backends), since a
-service is what a person comes here to connect. A service is headed by its own mark and name. Its row says
-whose account Octant reads, with the connection's state word (Connected in green,
-Not connected plain, a failed read in red); it offers one
+service is what a person comes here to connect. A service is headed by its own mark and name. Its row says whose account
+Octant reads, with the connection's state word (Connected in green,
+Not connected plain, a failed read in red), and GitLab's says at once when `glab` is
+missing or too old; it offers one
 main action (**Connect** while nothing is connected) and **Manage**. Manage
 opens the account's rows in the card's own group, under the account and on
 the page's edges, with no section head inside the card and at most one fold
@@ -1862,9 +1863,9 @@ sub-pages, and Add provider) follow
 [Providers and model endpoints](model-endpoints.md): one link per
 row named with its state, the state in words beside a dot whose shape carries
 it, one plain fix per problem, and precise protocol terms only in Diagnostics.
-Skill rows show the source class and one effective state;
-filesystem paths, qualified identifiers, hashes, requested/effective
-breakdowns, and content size live behind Details. Usage opens on requests,
+Skill rows show the source class and one state. An opened skill says in one sentence
+whether it is in use and where it comes from; whether the person reviewed and trusted it,
+its size and its identifier live behind Details, and no line repeats its own label. Usage opens on requests,
 input, output, and measurement quality. When activity rows exist, the Activity
 section draws a compact accent SVG bar chart directly above the daily, weekly,
 or cumulative breakdown table. Centre dates beneath their calendar slots.
@@ -1929,16 +1930,19 @@ controls sit above kit sections (overview, token totals, provider limits,
 breakdown), each a heading, its hairline and its rows on the page's ground,
 and the Settings header is the only title.
 
-## MCP & Connectors, Skills, and Usage cards
+## Skills & connectors, and Usage cards
 
 Usage totals stand on the page's ground inside Settings, in the kit's flat
 section. Provider create forms and artifact cards use the flat card recipe; in
-Settings, **MCP & Connectors** and **Skills** are separate pages in the Tools
-group. **MCP & Connectors** switches cleanly between **Connectors** (curated
-catalog and Cloud documents), **MCP servers** (connected servers, manual setup,
-1-click import from other agent tools on this computer, and a link to
-remembered tool approvals), and **Claude and Codex** (each account's own tools)
-using the same segmented control as Usage. **Skills** renders discovered
+Settings, **Skills & connectors** has one row of tabs and no second one under it:
+**Connectors** (the curated catalog, Cloud documents and package downloads),
+**MCP servers** ([every server with its switch](connectors.md#mcp-servers-page)),
+**Skills**, **Integrations**, and **Claude and Codex** (what a person adds to those
+programs themselves). Claude and Codex is a tab of its own because opening it asks each
+program for its list, and Claude Code starts its servers to answer. Removing or signing in
+to something listed there asks in a dialog over the list, with the command and both
+answers. A link to a setting that stood on MCP & Connectors opens the tab that
+holds it now. **Skills** renders discovered
 `SKILL.md` skills directly above **Skill folders** without sub-tabs or a
 Marketplace view. A connector row names its item at the row label's 14px medium
 weight (15px semibold was the heaviest text in Settings) and says after it what the

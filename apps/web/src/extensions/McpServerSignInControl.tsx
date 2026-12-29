@@ -307,7 +307,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
         onClick={() => void ask({ kind: "begin", ...target })}
         size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         {props.googleWriteLabel !== undefined
           ? "Sign in for read-only access"
@@ -426,7 +426,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
               onClick={() => void submitRelay(view.attemptId)}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Finish sign-in
             </OctantButton>
@@ -443,7 +443,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
             onClick={() => void ask({ kind: "status", ...target })}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Check sign-in
           </OctantButton>

@@ -2963,7 +2963,7 @@ describe("SettingsView", () => {
       },
     } as const;
     const browser = renderSettings(props);
-    fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
+    expectOpen("Connectors");
     expect(screen.queryByRole("button", { name: "Choose files…" })).toBeNull();
     expect(list).not.toHaveBeenCalled();
     browser.unmount();
@@ -2980,8 +2980,24 @@ describe("SettingsView", () => {
 
   it("sends a link to a setting's old page to the page it moved to", () => {
     renderSettings({ initialDeepLink: { section: "general", setting: "marketplace-fetches" } });
-    expectOpen("MCP & Connectors");
+    expectOpen("Connectors");
     expect(screen.getByRole("switch", { name: /package downloads/i })).toHaveFocus();
+  });
+
+  it("sends a link written for the old connectors page to the tab that holds the setting now", () => {
+    renderSettings({
+      initialDeepLink: { section: "connectors", setting: "mcp-servers" },
+    });
+    expectOpen("MCP servers");
+  });
+
+  it("asks Claude Code and Codex for their lists only on their own tab", () => {
+    const list = vi.fn(async () => ({ status: "refused" }));
+    renderSettings({
+      initialDeepLink: { section: "mcp-servers" },
+      providerToolingClient: { list } as never,
+    });
+    expect(list).not.toHaveBeenCalled();
   });
 
   it("opens Appearance on the background's source for a link written when Background was a page", () => {
@@ -3664,7 +3680,7 @@ describe("SettingsView", () => {
     expect(onSettingsChange).not.toHaveBeenCalled();
   });
 
-  it("mounts the Skills and MCP & Connectors settings views when an extension client is provided", async () => {
+  it("mounts the Skills, Connectors and MCP servers settings views when an extension client is provided", async () => {
     const onSettingsChange = vi.fn(async () => true);
     const pickSkillFolder = vi.fn(async () => "/tmp/selected-skills");
     const extensionClient = {
@@ -3714,8 +3730,11 @@ describe("SettingsView", () => {
       onSettingsChange,
       pickSkillFolder,
     });
-    navigateTo("MCP & Connectors");
-    expectOpen("MCP & Connectors");
+    navigateTo("Connectors");
+    expectOpen("Connectors");
+    navigateTo("MCP servers");
+    expectOpen("MCP servers");
+    expect(await screen.findByText("No MCP servers in Octant yet.")).toBeVisible();
     navigateTo("Skills");
     expectOpen("Skills");
     expect(await screen.findByText(/missing-skills: This folder does not exist yet/)).toBeVisible();

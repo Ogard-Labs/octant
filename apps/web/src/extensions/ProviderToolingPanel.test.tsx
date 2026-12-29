@@ -229,9 +229,11 @@ describe("ProviderToolingPanel", () => {
     const { user, onOpenRunAsItself } = setup();
     await screen.findByText("None added yet.", {}, { timeout: 3000 }).catch(() => undefined);
     expect(
-      await screen.findByText(/reaches Octant threads only when Claude work runs as itself/),
+      await screen.findByText(
+        /This account does not run as itself. Claude Code gets what you add here/,
+      ),
     ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Open the Run as itself setting" }));
+    await user.click(screen.getByRole("button", { name: "Open Run as itself" }));
     expect(onOpenRunAsItself).toHaveBeenCalledWith(CLAUDE.id);
   });
 
@@ -249,7 +251,9 @@ describe("ProviderToolingPanel", () => {
     expect(await screen.findByText("node a - Connected")).toBeTruthy();
     expect(screen.getByText(/has no command for plugins/)).toBeTruthy();
     expect(screen.getByText("odd answer").closest('[role="status"]')).toBeNull();
-    expect(screen.getByText(/Run Claude Code as itself is on for Claude work/)).toBeTruthy();
+    expect(
+      screen.getByText(/This account runs as itself, so threads in Octant use what you add here/),
+    ).toBeTruthy();
   });
 
   it("offers nothing for plugins when the installed tool has no command for them", async () => {
@@ -301,18 +305,63 @@ describe("ProviderToolingPanel", () => {
     const slow = new Promise<ProviderToolingPlanResult>((resolve) => {
       answer = resolve;
     });
+    const { user, plan, apply, cancel } = setup({ accounts: [CLAUDE, CODEX] });
+    plan.mockImplementationOnce(() => slow as never);
+    await screen.findAllByText(/None added yet/);
+    await user.type(screen.getByLabelText("Name"), "files");
+    await user.type(screen.getByLabelText("Command"), "npx");
+    await user.click(screen.getByRole("button", { name: "Review command" }));
+    await user.click(screen.getByRole("combobox", { name: "Account" }));
+    await user.click(await screen.findByRole("option", { name: /Codex home/ }));
+    answer(planFor("claude mcp add --scope user -- files npx"));
+    await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+    expect(screen.queryByLabelText("The command")).toBeNull();
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it("asks about a listed plugin in a dialog over its row, and gives the focus back", async () => {
+    const { user, apply, list } = setup({
+      list: listing([
+        section("mcp-servers"),
+        section("plugins", { entries: [{ name: "hello", marketplace: "market" }] }),
+        section("marketplaces"),
+      ]),
+      plan: planFor("claude plugin uninstall hello@market", { commandKind: "plugin-uninstall" }),
+    });
+    const remove = await screen.findByRole("button", { name: "Remove hello" });
+    await user.click(remove);
+    const question = await screen.findByRole("dialog", { name: "Remove hello?" });
+    expect((await within(question).findByLabelText("The command")).textContent).toContain(
+      "plugin uninstall",
+    );
+    // The form at the page's foot stays as it was: the question is asked once.
+    expect(screen.getAllByLabelText("The command")).toHaveLength(1);
+    await user.click(within(question).getByRole("button", { name: "Run this command" }));
+    await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
+    expect(await within(question).findByText(/Done\. The provider reported/)).toBeTruthy();
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(1));
+    await user.click(within(question).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("drops a removal the person closed before its command was ready", async () => {
+    let answer: (value: ProviderToolingPlanResult) => void = () => undefined;
     const { user, plan, apply, cancel } = setup({
-      accounts: [CLAUDE, CODEX],
       list: listing([
         section("mcp-servers", { entries: [{ name: "files" }] }),
         section("plugins"),
         section("marketplaces"),
       ]),
     });
-    plan.mockImplementationOnce(() => slow as never);
+    plan.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }) as never,
+    );
     await user.click(await screen.findByRole("button", { name: "Remove files" }));
-    await user.click(screen.getByRole("combobox", { name: "Account" }));
-    await user.click(await screen.findByRole("option", { name: /Codex home/ }));
+    await screen.findByRole("dialog", { name: "Remove files?" });
+    await user.keyboard("{Escape}");
     answer(planFor("claude mcp remove --scope user files", { commandKind: "mcp-remove" }));
     await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
     expect(screen.queryByLabelText("The command")).toBeNull();

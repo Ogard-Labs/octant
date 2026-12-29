@@ -243,6 +243,8 @@ import { settingsPageScope } from "../settings/pageScope";
 import { useSettingsRoute } from "../settings/useSettingsRoute";
 import { CloudDocumentSettings } from "../settings/CloudDocumentSettings";
 import { ExtensionsSettingsView } from "../extensions/ExtensionsSettingsView";
+import { McpServersSettings } from "../extensions/McpServersSettings";
+import { providersRunningAsThemselves } from "../extensions/mcpServerList";
 import { ProviderToolingPanel } from "../extensions/ProviderToolingPanel";
 import type { ThemeController } from "../theme/useThemeController";
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
@@ -418,7 +420,7 @@ export interface SettingsViewProps {
   readonly secretStoresClient?: SecretStoresClient;
   /** Settings › Computers & devices › Your servers; absent off this computer. */
   readonly shieldServersClient?: ShieldServersClient;
-  /** Settings › MCP & Connectors › Claude and Codex; absent off this computer. */
+  /** Settings › Claude and Codex; absent off this computer. */
   readonly providerToolingClient?: ProviderToolingClient;
   /** Checkout Projects on a registered server; absent off this computer. */
   readonly serverProjectsClient?: ServerProjectsClient;
@@ -513,7 +515,9 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   compaction: "How and when a long thread is compacted to make room.",
   worktrees: "Where worktrees are made, and when Octant cleans them up.",
   editor: "Where files open, how changes are drawn, and what terminals keep.",
-  connectors: "Connect services and MCP servers, and choose which tools agents can use.",
+  connectors: "Connect services, and choose which of their tools agents can use.",
+  "mcp-servers": "Every MCP server agents can use here, and a switch for each.",
+  "claude-codex": "Tools you add to Claude Code and Codex themselves, not to Octant.",
   skills: "Skills are instructions that teach agents a job. Choose which ones agents may use.",
   integrations: "The services Octant connects to on this computer.",
   browser: "What the agent's Browser keeps: extensions, sign-ins, and what it may fetch or send.",
@@ -1353,6 +1357,7 @@ function ActiveSectionContent({
           <BuiltInIntegrationsSection
             client={props.extensionClient}
             focusedSetting={focusedSetting}
+            onOpenConnectors={() => onApplyDeepLink({ section: "connectors" })}
           />
           {integrationEntryPoints.map((entryPoint) => (
             <PluginSettingsSection
@@ -2255,6 +2260,10 @@ function ActiveSectionContent({
           props={props}
         />
       );
+    case "mcp-servers":
+      return <McpServersSection onApplyDeepLink={onApplyDeepLink} props={props} />;
+    case "claude-codex":
+      return <ClaudeAndCodexSection onApplyDeepLink={onApplyDeepLink} props={props} />;
     case "skills":
       return <SkillsSection focusedSetting={focusedSetting} props={props} />;
     default:
@@ -2925,7 +2934,7 @@ function NotificationsSection({
   );
 }
 
-/** Settings › MCP & Connectors: curated connectors, MCP servers, package downloads, and Claude/Codex own tools. */
+/** Settings › Connectors: the services agents can use, cloud documents and package downloads. */
 function ConnectorsSection({
   focusedSetting,
   onApplyDeepLink,
@@ -2935,23 +2944,18 @@ function ConnectorsSection({
   return (
     <div className="settings-section-stack" id="settings-connectors">
       {props.extensionClient === undefined ? (
-        <SettingsSection title="MCP & Connectors">
-          <SettingsEmptyRow>
-            MCP &amp; Connectors are set up on the computer running Octant.
-          </SettingsEmptyRow>
+        <SettingsSection title="Connectors">
+          <SettingsEmptyRow>Connectors are set up on the computer running Octant.</SettingsEmptyRow>
         </SettingsSection>
       ) : (
         <ExtensionsSettingsView
           client={props.extensionClient}
-          {...(focusedSetting === undefined ? {} : { focusedSetting: String(focusedSetting) })}
-          onOpenToolApprovals={() =>
-            onApplyDeepLink({ section: "permissions", setting: settingId("tool-approvals") })
-          }
+          onOpenIntegrations={() => onApplyDeepLink({ section: "integrations" })}
+          onOpenServers={() => onApplyDeepLink({ section: "mcp-servers" })}
           {...(props.cloudDocumentSetupClient === undefined ||
           props.hostBridge?.openBrowserExternal === undefined
             ? {}
             : {
-                focusCloudDocuments: focusedSetting === "cloud-documents",
                 cloudDocuments: (
                   <CloudDocumentSettings
                     client={props.cloudDocumentSetupClient}
@@ -2963,34 +2967,6 @@ function ConnectorsSection({
           {...(otherComputers === undefined ? {} : { otherComputers })}
           showHeading={false}
           surface="connectors"
-          {...(props.providerToolingClient === undefined || props.providerController === undefined
-            ? {}
-            : {
-                accountTools: (
-                  <ProviderToolingPanel
-                    accounts={props.providerController.instances.flatMap((instance) =>
-                      instance.driverKind === "claude" || instance.driverKind === "codex"
-                        ? [
-                            {
-                              id: String(instance.id),
-                              displayName: instance.displayName,
-                              driverKind: instance.driverKind,
-                              nativeSetup: instance.nativeSetup !== false,
-                            },
-                          ]
-                        : [],
-                    )}
-                    client={props.providerToolingClient}
-                    localHost
-                    onOpenRunAsItself={(accountId) =>
-                      onApplyDeepLink({
-                        section: "providers",
-                        setting: `provider-${accountId}-native-setup`,
-                      })
-                    }
-                  />
-                ),
-              })}
         />
       )}
       <SettingsSection title="Downloads">
@@ -3012,6 +2988,93 @@ function ConnectorsSection({
           <PackageDownloadDisclosure />
         </div>
       </SettingsSection>
+    </div>
+  );
+}
+
+/** The Claude Code and Codex accounts on this host, as the tooling page lists them. */
+function toolingAccounts(controller: SettingsViewProps["providerController"]) {
+  return (controller?.instances ?? []).flatMap((instance) =>
+    instance.driverKind === "claude" || instance.driverKind === "codex"
+      ? [
+          {
+            id: String(instance.id),
+            displayName: instance.displayName,
+            driverKind: instance.driverKind,
+            nativeSetup: instance.nativeSetup !== false,
+          },
+        ]
+      : [],
+  );
+}
+
+/** Settings › MCP servers: every server agents can use here, with a switch each. */
+function McpServersSection({
+  onApplyDeepLink,
+  props,
+}: Pick<SectionProps, "props"> & {
+  readonly onApplyDeepLink: (link: SettingsDeepLink) => void;
+}) {
+  const otherComputers = useHostFederationStack()?.transports;
+  const instances = props.providerController?.instances;
+  const ownProviders = useMemo(() => providersRunningAsThemselves(instances ?? []), [instances]);
+  return (
+    <div className="settings-section-stack" id="settings-mcp-servers">
+      {props.extensionClient === undefined ? (
+        <SettingsSection title="MCP servers">
+          <SettingsEmptyRow>
+            MCP servers are set up on the computer running Octant.
+          </SettingsEmptyRow>
+        </SettingsSection>
+      ) : (
+        <McpServersSettings
+          blockedTools={props.blockedToolsClient}
+          client={props.extensionClient}
+          onOpenClaudeAndCodex={() => onApplyDeepLink({ section: "claude-codex" })}
+          onOpenIntegrations={() => onApplyDeepLink({ section: "integrations" })}
+          onOpenToolApprovals={() =>
+            onApplyDeepLink({ section: "permissions", setting: settingId("tool-approvals") })
+          }
+          {...(otherComputers === undefined ? {} : { otherComputers })}
+          ownProviders={ownProviders}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Settings › Claude and Codex: what a person adds to those programs
+ * themselves. It is a page of its own because opening it asks each program for
+ * its list, and Claude Code starts its servers to answer.
+ */
+function ClaudeAndCodexSection({
+  onApplyDeepLink,
+  props,
+}: Pick<SectionProps, "props"> & {
+  readonly onApplyDeepLink: (link: SettingsDeepLink) => void;
+}) {
+  return (
+    <div className="settings-section-stack" id="settings-claude-codex">
+      {props.providerToolingClient === undefined || props.providerController === undefined ? (
+        <SettingsSection title="Claude and Codex">
+          <SettingsEmptyRow>
+            Tools for Claude Code and Codex are added on the computer running Octant.
+          </SettingsEmptyRow>
+        </SettingsSection>
+      ) : (
+        <ProviderToolingPanel
+          accounts={toolingAccounts(props.providerController)}
+          client={props.providerToolingClient}
+          localHost
+          onOpenRunAsItself={(accountId) =>
+            onApplyDeepLink({
+              section: "providers",
+              setting: `provider-${accountId}-native-setup`,
+            })
+          }
+        />
+      )}
     </div>
   );
 }

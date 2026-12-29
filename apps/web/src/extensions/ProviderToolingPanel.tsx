@@ -17,10 +17,12 @@ import {
   useState,
   type FormEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   SettingGroup,
   SettingRow,
+  SettingsDisclosure,
   SettingsOutputWell,
   SettingsSection,
   SettingsSkeletonRows,
@@ -28,6 +30,9 @@ import {
 } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -74,6 +79,11 @@ type Step =
       readonly message: string;
       readonly output: string;
     };
+/** The listed tool a question is about; absent while the form at the foot asks. */
+interface AskedRow {
+  readonly name: string;
+  readonly what: "remove" | "sign-in";
+}
 type Loaded =
   | { readonly kind: "loading" }
   | { readonly kind: "unavailable"; readonly message: string }
@@ -97,6 +107,8 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
   const [addKind, setAddKind] = useState<AddKind>("mcp");
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [refusal, setRefusal] = useState<ProviderToolingRefusal>();
+  const [asked, setAsked] = useState<AskedRow>();
+  const opener = useRef<HTMLElement | null>(null);
   const generation = useRef(0);
   /** Counts plan requests; an answer for an earlier one, or another account, is dropped. */
   const planRequest = useRef(0);
@@ -132,13 +144,15 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
     planRequest.current += 1;
     setStep({ kind: "idle" });
     setRefusal(undefined);
+    setAsked(undefined);
     void refresh();
   }, [refresh]);
 
   const plan = useCallback(
-    async (request: ProviderToolingRequest) => {
+    async (request: ProviderToolingRequest, row?: AskedRow) => {
       if (account === undefined) return;
       setRefusal(undefined);
+      setAsked(row);
       setStep({ kind: "planning" });
       const token = ++planRequest.current;
       try {
@@ -223,7 +237,7 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
     return (
       <>
         <SettingsSection
-          description="Add MCP servers and plugins to a Claude Code or Codex account through that program's own commands."
+          description="Add MCP servers and plugins to Claude Code or Codex themselves."
           title="Claude and Codex"
         >
           <SettingsState kind="empty">
@@ -244,31 +258,91 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
   const sectionOf = (kind: ProviderToolingSectionKind) =>
     sections.find((section) => section.kind === kind);
   const busy = step.kind === "planning" || step.kind === "running";
+  const closeRow = () => {
+    // Drops a plan nobody answered on the host too.
+    if (step.kind === "confirm") void client.cancel(step.plan.planId).catch(() => undefined);
+    planRequest.current += 1;
+    setStep({ kind: "idle" });
+    setRefusal(undefined);
+    setAsked(undefined);
+  };
+  const confirmCommand = (current: Extract<Step, { readonly kind: "confirm" | "running" }>) => (
+    <ConfirmCommand
+      onCancel={() => {
+        if (asked !== undefined) return closeRow();
+        // Drops the plan on the host too, which deletes any secret held for it.
+        void client.cancel(current.plan.planId).catch(() => undefined);
+        setStep({ kind: "idle" });
+      }}
+      onRun={() => void run(current.plan)}
+      plan={current.plan}
+      running={current.kind === "running"}
+    />
+  );
+  const progress = (
+    <>
+      {step.kind === "planning" ? (
+        <SettingsState kind="loading">Checking the command…</SettingsState>
+      ) : null}
+      {refusal === undefined ? null : <OctantAlert tone="warning">{refusal.message}</OctantAlert>}
+      {step.kind === "done" ? (
+        <OctantAlert
+          {...(asked === undefined
+            ? {
+                action: (
+                  <OctantButton
+                    onClick={() => setStep({ kind: "idle" })}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Dismiss
+                  </OctantButton>
+                ),
+              }
+            : {})}
+          tone={step.ok ? "success" : "danger"}
+        >
+          {step.message}
+          {step.output.trim() === "" ? null : (
+            <SettingsOutputWell summary="Show the output">{step.output}</SettingsOutputWell>
+          )}
+        </OctantAlert>
+      ) : null}
+    </>
+  );
 
   return (
     <>
       <SettingsSection
-        description="Add MCP servers and plugins to an account through the program's own commands. Octant shows the exact command first and runs it only when you say so. It never edits Claude's or Codex's files itself."
+        description="Add or remove MCP servers and plugins in these programs themselves. Octant shows you the exact command first and runs it only when you say so."
         title="Claude and Codex"
       >
-        <SettingRow
-          description="The account whose own folder these commands change."
-          htmlFor={`${ids}-account`}
-          label="Account"
-          scope="host"
-          settingId="provider-tooling-account"
-        >
-          <OctantSelectField
-            aria-label="Account"
-            id={`${ids}-account`}
-            onValueChange={setAccountId}
-            options={props.accounts.map((candidate) => ({
-              id: candidate.id,
-              label: `${candidate.displayName} (${PRODUCT[candidate.driverKind]})`,
-            }))}
-            value={account.id}
-          />
-        </SettingRow>
+        <div className="setgroup">
+          <SettingRow
+            description={
+              listing?.accountDirectory === undefined
+                ? "Whose tools you see and change here."
+                : `Its tools are kept in ${listing.accountDirectory}.`
+            }
+            htmlFor={`${ids}-account`}
+            label="Account"
+            scope="host"
+            settingId="provider-tooling-account"
+          >
+            <OctantSelectField
+              aria-label="Account"
+              className="provider-tooling__account"
+              id={`${ids}-account`}
+              onValueChange={setAccountId}
+              options={props.accounts.map((candidate) => ({
+                id: candidate.id,
+                label: accountLabel(candidate),
+              }))}
+              value={account.id}
+            />
+          </SettingRow>
+        </div>
         <OctantAlert
           action={
             <OctantButton
@@ -277,30 +351,26 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
               type="button"
               variant="secondary"
             >
-              Open the Run as itself setting
+              Open Run as itself
             </OctantButton>
           }
+          className="provider-tooling__reach"
           tone={runsAsItself ? "neutral" : "warning"}
         >
           {runsAsItself
-            ? `Run ${product} as itself is on for ${account.displayName}, so Octant threads on this account load what you add here.`
-            : `A tool added here reaches Octant threads only when ${account.displayName} runs as itself. That switch is off, so ${product} will have it in its own app but Octant threads will not load it.`}
+            ? "This account runs as itself, so threads in Octant use what you add here."
+            : `This account does not run as itself. ${product} gets what you add here, but threads in Octant do not use it.`}
         </OctantAlert>
-        {PROVIDER_TOOLING_NOTES[account.driverKind].map((note) => (
-          <p className="endpoint-flow__hint" key={note}>
-            {note}
-          </p>
-        ))}
-        {listing?.accountDirectory === undefined ? null : (
-          <p className="endpoint-flow__hint">Folder: {listing.accountDirectory}</p>
-        )}
       </SettingsSection>
 
       <ConfiguredSection
         busy={busy}
         loaded={loaded}
         onRefresh={() => void refresh()}
-        onReviewCommand={(request) => void plan(request)}
+        onReviewCommand={(request, row, element) => {
+          opener.current = element;
+          void plan(request, row);
+        }}
         product={product}
       />
 
@@ -314,24 +384,10 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
 
       <SettingsSection
         description={`Each form builds one ${product} command. You review it before it runs.`}
-        title={
-          (step.kind === "confirm" || step.kind === "running") &&
-          step.plan.commandKind === "mcp-login"
-            ? "Sign in to MCP"
-            : "Add to this account"
-        }
+        title="Add to this account"
       >
-        {step.kind === "confirm" || step.kind === "running" ? (
-          <ConfirmCommand
-            onCancel={() => {
-              // Drops the plan on the host too, which deletes any secret held for it.
-              void props.client.cancel(step.plan.planId).catch(() => undefined);
-              setStep({ kind: "idle" });
-            }}
-            onRun={() => void run(step.plan)}
-            plan={step.plan}
-            running={step.kind === "running"}
-          />
+        {asked === undefined && (step.kind === "confirm" || step.kind === "running") ? (
+          confirmCommand(step)
         ) : (
           <>
             <div className="endpoint-flow__field">
@@ -382,33 +438,79 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
             )}
           </>
         )}
-        {step.kind === "planning" ? (
-          <SettingsState kind="loading">Checking the command…</SettingsState>
-        ) : null}
-        {refusal === undefined ? null : <OctantAlert tone="warning">{refusal.message}</OctantAlert>}
-        {step.kind === "done" ? (
-          <OctantAlert
-            action={
-              <OctantButton
-                onClick={() => setStep({ kind: "idle" })}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Dismiss
-              </OctantButton>
-            }
-            tone={step.ok ? "success" : "danger"}
-          >
-            {step.message}
-            {step.output.trim() === "" ? null : (
-              <SettingsOutputWell summary="Show the output">{step.output}</SettingsOutputWell>
-            )}
-          </OctantAlert>
-        ) : null}
+        {asked === undefined ? progress : null}
+        <SettingsDisclosure title="Keys and secrets" variant="inline">
+          {PROVIDER_TOOLING_NOTES[account.driverKind].map((note) => (
+            <p className="endpoint-flow__hint" key={note}>
+              {note}
+            </p>
+          ))}
+        </SettingsDisclosure>
       </SettingsSection>
+      <OctantDialogPresence>
+        {asked === undefined || (step.kind === "idle" && refusal === undefined) ? null : (
+          <RowQuestion
+            asked={asked}
+            onClose={closeRow}
+            restoreFocus={opener}
+            settled={step.kind === "done" || refusal !== undefined}
+            running={step.kind === "running"}
+          >
+            {step.kind === "confirm" || step.kind === "running" ? confirmCommand(step) : null}
+            {progress}
+          </RowQuestion>
+        )}
+      </OctantDialogPresence>
     </>
   );
+}
+
+/**
+ * The question a listed tool's own button asks, over the list it was pressed
+ * in: the command, the two answers, and then what the program said. It keeps
+ * the focus until it is answered.
+ */
+function RowQuestion(props: {
+  readonly asked: AskedRow;
+  readonly running: boolean;
+  /** The command has run, or the host refused it: only closing is left. */
+  readonly settled: boolean;
+  readonly restoreFocus: RefObject<HTMLElement | null>;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}) {
+  const titleId = useId();
+  const title =
+    props.asked.what === "remove"
+      ? `Remove ${props.asked.name}?`
+      : `Sign in to ${props.asked.name}`;
+  return (
+    <OctantDialog
+      className="endpoint-add"
+      label={title}
+      labelledBy={titleId}
+      onClose={() => {
+        if (!props.running) props.onClose();
+      }}
+      open
+      restoreFocus={props.restoreFocus}
+    >
+      <OctantDialogHeader title={title} titleId={titleId} />
+      {props.children}
+      {props.settled ? (
+        <div className="endpoint-flow__actions">
+          <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">
+            Close
+          </OctantButton>
+        </div>
+      ) : null}
+    </OctantDialog>
+  );
+}
+
+function accountLabel(account: ProviderToolingPanelProps["accounts"][number]): string {
+  const product = PRODUCT[account.driverKind];
+  return account.displayName === product ? product : `${account.displayName} (${product})`;
 }
 
 function ConfiguredSection(props: {
@@ -416,7 +518,11 @@ function ConfiguredSection(props: {
   readonly product: string;
   readonly busy: boolean;
   readonly onRefresh: () => void;
-  readonly onReviewCommand: (request: ProviderToolingRequest) => void;
+  readonly onReviewCommand: (
+    request: ProviderToolingRequest,
+    row: AskedRow,
+    element: HTMLElement,
+  ) => void;
 }) {
   const { loaded } = props;
   return (
@@ -432,7 +538,7 @@ function ConfiguredSection(props: {
           Refresh
         </OctantButton>
       }
-      description={`What ${props.product} reports for this account. Listing asks ${props.product} to check each server, which can take a few seconds.`}
+      description={`What ${props.product} has now. It checks each server before it answers, which can take a few seconds.`}
       title="Already configured"
     >
       {loaded.kind === "loading" ? (
@@ -458,7 +564,11 @@ function SectionList(props: {
   readonly section: ProviderToolingSection;
   readonly product: string;
   readonly busy: boolean;
-  readonly onReviewCommand: (request: ProviderToolingRequest) => void;
+  readonly onReviewCommand: (
+    request: ProviderToolingRequest,
+    row: AskedRow,
+    element: HTMLElement,
+  ) => void;
 }) {
   const { section } = props;
   return (
@@ -508,7 +618,11 @@ function EntryRow(props: {
   readonly entry: ProviderToolingEntry;
   readonly kind: ProviderToolingSectionKind;
   readonly busy: boolean;
-  readonly onReviewCommand: (request: ProviderToolingRequest) => void;
+  readonly onReviewCommand: (
+    request: ProviderToolingRequest,
+    row: AskedRow,
+    element: HTMLElement,
+  ) => void;
 }) {
   const { entry } = props;
   const detail = [
@@ -541,7 +655,13 @@ function EntryRow(props: {
         <OctantButton
           aria-label={`Sign in to ${entry.name}`}
           disabled={props.busy}
-          onClick={() => props.onReviewCommand({ kind: "mcp-login", name: entry.name })}
+          onClick={(event) =>
+            props.onReviewCommand(
+              { kind: "mcp-login", name: entry.name },
+              { name: entry.name, what: "sign-in" },
+              event.currentTarget,
+            )
+          }
           size="sm"
           type="button"
           variant="secondary"
@@ -552,12 +672,14 @@ function EntryRow(props: {
       <OctantButton
         aria-label={`Remove ${entry.name}`}
         disabled={props.busy}
-        onClick={() => props.onReviewCommand(request)}
+        onClick={(event) =>
+          props.onReviewCommand(request, { name: entry.name, what: "remove" }, event.currentTarget)
+        }
         size="sm"
         type="button"
         variant="secondary"
       >
-        Remove
+        Remove…
       </OctantButton>
     </SettingRow>
   );
@@ -625,7 +747,7 @@ function ConfirmCommand(props: {
           onClick={props.onCancel}
           size="sm"
           type="button"
-          variant="ghost"
+          variant="outline"
         >
           Cancel
         </OctantButton>

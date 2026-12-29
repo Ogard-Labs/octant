@@ -151,7 +151,7 @@ assume package files on disk:
   GitLab, Git branch delivery, PR reviewer, and PR review guide under
   **Settings › Integrations**; Thread board and Zen under **Settings ›
   General**; Boat.dev cloud machines under **Settings › Experimental**) rather
-  than in MCP & Connectors or Skills.
+  than in Connectors, MCP servers or Skills.
 - **Off keeps data.** Switching a plugin off changes what it contributes and
   deletes nothing; its credentials, projections, and settings stay for when it
   is switched on again.

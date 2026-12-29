@@ -310,11 +310,6 @@
   background: transparent;
 }
 
-.settings-view .extensions-settings__component {
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface-warm);
-}
-
 /* Host, integrations, and usage use the same fact/list grammar. */
 .settings-view .host-settings,
 .settings-view .github-settings,

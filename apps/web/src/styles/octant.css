@@ -7549,15 +7549,6 @@ html[data-octant-desktop-window="true"]
   font-size: var(--oct-text-sm);
   color: var(--oct-muted);
 }
-/* what it can reach. This is the part a user actually has to read, so it
-   is a list of named capabilities rather than a count. */
-.extcard-scopes {
-  grid-column: 2 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-3);
-}
 .extcard-right {
   grid-row: span 2;
 }

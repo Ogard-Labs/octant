@@ -406,10 +406,9 @@ code's word (2026-12-29). It shows:
   a removal, an added backend) is saved as it is made, as every other Settings
   row is, and a refusal puts the saved list back with the host's reason. A lone
   Save under the add row did not say what it saved;
-- a line saying the policy covers only these backends, while a provider's own
-  search and a vendor runtime's own web tools run as they do on their own,
-  with a button, **Search used for research**, that opens that row in
-  Settings › Threads.
+- a line saying some providers search the web themselves and the policy does not change
+  that, with a button, **Choose search for research**, that opens the row Search used for
+  research in Settings › Threads.
 
 Settings › Threads keeps the research route; its SearXNG address field moves here as the first backend
 entry, and a link to the old field opens this page.

@@ -354,7 +354,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
             ))}
           </ul>
         )}
-        <OctantButton onClick={addRow} size="sm" type="button" variant="outline">
+        <OctantButton onClick={addRow} size="sm" type="button" variant="secondary">
           <Plus aria-hidden="true" size={16} />
           {kind === "stdio" ? "Add variable" : "Add header"}
         </OctantButton>
@@ -384,7 +384,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
             installOnly.current = true;
           }}
           type="submit"
-          variant="outline"
+          variant="secondary"
         >
           Add only
         </OctantButton>

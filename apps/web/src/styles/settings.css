@@ -389,20 +389,20 @@
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
-  ):not(.crow__line > *) {
+  ):not(.crow__line > *, .mcp-server-row__text > *) {
   background-color: var(--oct-fill-4);
 }
 
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
-  ):not(.crow__line > *):hover {
+  ):not(.crow__line > *, .mcp-server-row__text > *):hover {
   background-color: var(--oct-fill-3);
 }
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
-  ):not(.crow__line > *):active {
+  ):not(.crow__line > *, .mcp-server-row__text > *):active {
   background-color: var(--oct-wash-pressed);
 }
 

@@ -317,7 +317,7 @@ export interface LaunchedShellClients {
   readonly secretStoresClient: SecretStoresClient | undefined;
   /** Absent when the base URL is one the client refuses; the registry is local-window only. */
   readonly shieldServersClient: ShieldServersClient | undefined;
-  /** Settings › MCP & Connectors › Claude and Codex; absent off this computer. */
+  /** Settings › Claude and Codex; absent off this computer. */
   readonly providerToolingClient: ProviderToolingClient | undefined;
   /** Absent when the base URL is one the client refuses; the catalog is local-window only. */
   readonly serverProjectsClient: ServerProjectsClient | undefined;

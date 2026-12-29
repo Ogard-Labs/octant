@@ -36,7 +36,15 @@ import type { RemoteProductPort } from "./remoteProductClients";
 
 const RemoteDiagnostics = lazy(() => import("./RemoteDiagnostics"));
 
-// Loaded when the Claude and Codex tab is opened, from the desktop Settings view it is made of.
+// Loaded when the section is opened.
+const LazyMcpServersSettings = lazy(async () => ({
+  default: (await import("../extensions/McpServersSettings")).McpServersSettings,
+}));
+const LazyRemoteMcpServers = lazy(async () => ({
+  default: (await import("./RemoteMcpServers")).RemoteMcpServers,
+}));
+
+// Loaded when the Claude and Codex section is opened, from the desktop Settings view it is made of.
 const LazyProviderTooling = lazy(async () => ({
   default: (await import("../shell/SettingsView")).RemoteProviderTooling,
 }));
@@ -69,7 +77,9 @@ const LazyRemoteHostDesktopRecipes = lazy(async () => ({
 
 export type HostSettingsSection =
   | "connectors"
+  | "mcp-servers"
   | "skills"
+  | "claude-codex"
   | "providers"
   | "threads"
   | "compaction"
@@ -92,8 +102,10 @@ const SECTIONS: ReadonlyArray<{
    */
   readonly surface?: RemoteShellSurfaceKind;
 }> = [
-  { id: "connectors", label: "MCP & Connectors", surface: "extension-install" },
+  { id: "connectors", label: "Connectors", surface: "extension-install" },
+  { id: "mcp-servers", label: "MCP servers", surface: "extension-install" },
   { id: "skills", label: "Skills", surface: "extension-install" },
+  { id: "claude-codex", label: "Claude and Codex", surface: "extension-install" },
   { id: "providers", label: "Providers", surface: "provider-setup" },
   { id: "orchestration", label: "Orchestration" },
   { id: "automatic-models", label: "Navigator & background tasks" },
@@ -198,6 +210,7 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
     if (section.id === "permissions" || section.id === "compaction" || section.id === "threads")
       return canAdminister;
     if (section.id === "updates" && !canAdminister) return false;
+    if (section.id === "claude-codex" && !canAdminister) return false;
     if (section.id === "orchestration") return canAdminister;
     if (section.id === "automatic-models") {
       return canAdminister && props.checkoutThreadClient !== undefined;
@@ -241,11 +254,31 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
         ))}
       </div>
       {activeOpen === "connectors" ? (
-        <RemoteConnectors
+        <ExtensionsSettingsView
           client={props.extensionClient}
-          providerClient={props.providerClient}
-          personPort={canAdminister ? props.personPort : undefined}
+          onOpenServers={() => setOpen("mcp-servers")}
+          surface="connectors"
+        />
+      ) : null}
+      {activeOpen === "mcp-servers" ? (
+        <Suspense fallback={null}>
+          {canAdminister && props.personPort !== undefined ? (
+            <LazyRemoteMcpServers
+              client={props.extensionClient}
+              onOpenClaudeAndCodex={() => setOpen("claude-codex")}
+              port={props.personPort}
+              providerClient={props.providerClient}
+            />
+          ) : (
+            <LazyMcpServersSettings client={props.extensionClient} />
+          )}
+        </Suspense>
+      ) : null}
+      {activeOpen === "claude-codex" && canAdminister && props.personPort !== undefined ? (
+        <RemoteClaudeAndCodex
           onOpenProviders={() => setOpen("providers")}
+          port={props.personPort}
+          providerClient={props.providerClient}
         />
       ) : null}
       {activeOpen === "skills" ? (
@@ -387,32 +420,11 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
 }
 
 /**
- * MCP & Connectors, with the Claude and Codex tab where the host's own person
- * paired this browser: the host's accounts come from its provider list, and
- * the commands run on the host through the session.
+ * Claude and Codex where the host's own person paired this browser: the host's
+ * accounts come from its provider list, and the commands run on the host
+ * through the session.
  */
-function RemoteConnectors(props: {
-  readonly client: ExtensionClient;
-  readonly providerClient: ProviderClient;
-  readonly personPort: RemoteProductPort | undefined;
-  readonly onOpenProviders: () => void;
-}) {
-  const { personPort } = props;
-  if (personPort === undefined) {
-    return <ExtensionsSettingsView client={props.client} surface="connectors" />;
-  }
-  return (
-    <RemoteConnectorsWithAccountTools
-      client={props.client}
-      onOpenProviders={props.onOpenProviders}
-      providerClient={props.providerClient}
-      port={personPort}
-    />
-  );
-}
-
-function RemoteConnectorsWithAccountTools(props: {
-  readonly client: ExtensionClient;
+function RemoteClaudeAndCodex(props: {
   readonly providerClient: ProviderClient;
   readonly port: RemoteProductPort;
   readonly onOpenProviders: () => void;
@@ -431,19 +443,13 @@ function RemoteConnectorsWithAccountTools(props: {
       : [],
   );
   return (
-    <ExtensionsSettingsView
-      accountTools={
-        <Suspense fallback={null}>
-          <LazyProviderTooling
-            accounts={accounts}
-            port={props.port}
-            onOpenRunAsItself={props.onOpenProviders}
-          />
-        </Suspense>
-      }
-      client={props.client}
-      surface="connectors"
-    />
+    <Suspense fallback={null}>
+      <LazyProviderTooling
+        accounts={accounts}
+        port={props.port}
+        onOpenRunAsItself={props.onOpenProviders}
+      />
+    </Suspense>
   );
 }
 

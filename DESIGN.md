@@ -3463,7 +3463,7 @@ The kit is `settings/primitives.tsx`; contents are in
 - **Header**: the `h1` in the page title role; at most one line of 12px
   secondary description at full width, which wraps in a narrow window and is
   never cut. The header is the same on every sub-tab and in every
-  load state: a page with sub-tabs (MCP & Connectors) draws its switch in
+  load state: a page with sub-tabs (Skills & connectors) draws its tabs in
   one strip under the header, and the views below take no actions of their
   own. Content that loads reserves its space (`SettingsSkeletonRows`, rows at a
   Settings row's height); a command's raw output is a `SettingsOutputWell`,
