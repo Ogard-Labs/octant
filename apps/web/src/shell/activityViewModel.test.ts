@@ -771,4 +771,53 @@ describe("Activity view with Project conversations, multi-Project coordinators, 
       ["Earlier", ["finished-thread"]],
     ]);
   });
+
+  it("fails closed when the authorized Project catalog is empty while preserving standalone unbound threads", () => {
+    const multiCoord = thread({
+      threadId: "coord-no-catalog",
+      title: "Release",
+      projectId: "secret-a",
+      coordinator: true,
+      coordinatorScopeProjectIds: ["secret-a", "secret-b"],
+      updatedAt: "2026-08-14T12:00:00.000Z",
+    });
+    const inaccessibleWorker = thread({
+      threadId: "worker-secret",
+      title: "Approve confidential transfer",
+      projectId: "secret-a",
+      coordinatorThreadId: "coord-no-catalog",
+      activity: "attention",
+      awaitingKind: "approval",
+      updatedAt: "2026-08-14T11:30:00.000Z",
+    });
+    const standalone = thread({
+      threadId: "standalone-note",
+      title: "Standalone brainstorm",
+      updatedAt: "2026-08-14T11:00:00.000Z",
+    });
+
+    const status = buildSidebarStatusView({
+      projects: [],
+      threads: [multiCoord, inaccessibleWorker, standalone],
+    });
+    expect(status.groups.flatMap((g) => g.threads.map((t) => t.threadId))).toEqual([
+      "coord-no-catalog",
+      "standalone-note",
+    ]);
+    expect(status.groups[0]?.threads[0]?.coordinatorScopeLabel).toBeUndefined();
+    expect(status.groups.find((g) => g.label === "Needs you")).toBeUndefined();
+    expect(status.groups[1]?.threads[0]).toMatchObject({
+      threadId: "standalone-note",
+      projectName: "No Project",
+    });
+
+    const folders = buildSidebarFolderView({
+      projects: [],
+      threads: [multiCoord, inaccessibleWorker, standalone],
+    });
+    expect(folders.groups.flatMap((g) => g.threads.map((t) => t.threadId))).toEqual([
+      "coord-no-catalog",
+      "standalone-note",
+    ]);
+  });
 });

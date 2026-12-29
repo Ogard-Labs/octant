@@ -336,8 +336,21 @@ export interface ThreadNavigationItem {
   readonly planner?: boolean;
   /** Code and Work: the coordinator that started this worker. */
   readonly coordinatorThreadId?: string;
+  /**
+   * Optional mode of the owning coordinator when a worker is coordinated across
+   * modes. Defaults to this thread's own `mode` so raw IDs in different modes
+   * never collide across combined lists.
+   */
+  readonly coordinatorMode?: ThreadRoute;
   /** The worker's coordinator's title, when that coordinator is still listed. */
   readonly coordinatorTitle?: string;
+  /**
+   * Internal sidebar hint for an unlisted attention worker: names the Project
+   * whose `hiddenProjectWorkers` bucket counted this worker (permanent Project
+   * conversation owner), or `null` when owned by a named coordinator that is
+   * not tallied in `hiddenProjectWorkers`.
+   */
+  readonly hiddenWorkerOwnerProjectId?: string | null;
   /**
    * On a coordinator: how many of its workers the sidebar leaves out (Show
    * workers is off for the worker's destination Project) and how they stand,

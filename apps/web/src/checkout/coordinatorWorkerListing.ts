@@ -2,6 +2,7 @@ import type {
   CoordinatorWorkerListing,
   CoordinatorWorkerListingByProject,
 } from "@octant/contracts";
+import { coordinatorOwnerKey, sidebarThreadKey } from "../projects/projectThreadGrouping";
 import { threadRowStatusInput, type ThreadNavigationItem } from "../shell/navigationModel";
 
 /** Both off: a coordinator's workers live inside the coordinator's own thread. */
@@ -34,9 +35,12 @@ export function workerListingFor(
 }
 
 /**
- * The rows the sidebar lists for Code or Work. With Show workers off for a
- * worker's destination Project, routine workers are left out of the list under
- * their coordinator and among the other threads alike. A coordinator row carries
+ * The rows the sidebar lists for Code and Work (individually or combined).
+ * Ownership is matched by unambiguous mode-qualified thread identity so mixed
+ * Code + Work lists resolve cross-mode owners accurately while preventing raw
+ * thread ID collisions across modes. With Show workers off for a worker's
+ * destination Project, routine workers are left out of the list under their
+ * coordinator and among the other threads alike. A coordinator row carries
  * both its hidden worker counts (for Projects folding) and total active worker
  * counts (for Activity summaries), and hidden workers that currently need a
  * decision are returned separately in `hiddenAttentionWorkers` so Activity
@@ -62,68 +66,83 @@ export function sidebarThreadsWithWorkers(
   // Only a real coordinator the sidebar lists can hold its workers: a settled
   // coordinator sits on the Settled shelf, and a read-only shortcut never
   // takes ownership of a worker.
-  const coordinatorIds = new Set(
-    threads
-      .filter(
-        (thread) =>
-          thread.projectConversationShortcut !== true &&
-          (thread.coordinator === true || thread.projectConversation === true) &&
-          thread.shelf !== "completed",
-      )
-      .map((thread) => thread.threadId),
-  );
+  const coordinatorKeys = new Set<string>();
   const conversations = new Set(projectConversationIds);
-  const projectConversationProjectById = new Map<string, string>();
+  const projectConversationProjectByKey = new Map<string, string>();
+  const ownerTitleByKey = new Map<string, string>();
   for (const thread of threads) {
-    if (thread.projectConversation === true && thread.projectConversationShortcut !== true) {
-      conversations.add(thread.threadId);
-      if (thread.projectId !== undefined) {
-        projectConversationProjectById.set(thread.threadId, thread.projectId);
+    if (
+      thread.projectConversationShortcut !== true &&
+      (thread.coordinator === true || thread.projectConversation === true) &&
+      thread.shelf !== "completed"
+    ) {
+      const key = sidebarThreadKey(thread.mode, thread.threadId);
+      coordinatorKeys.add(key);
+      ownerTitleByKey.set(
+        key,
+        thread.projectConversation === true ? "Project conversation" : thread.title,
+      );
+      if (thread.projectConversation === true) {
+        conversations.add(key);
+        if (thread.projectId !== undefined) {
+          projectConversationProjectByKey.set(key, thread.projectId);
+        }
       }
     }
   }
-  for (const id of conversations) coordinatorIds.add(id);
+  for (const id of conversations) coordinatorKeys.add(id);
   const hiddenProjectWorkers = new Map<string, { working: number; attention: number }>();
   const coordinatorWorkerCounts = new Map<string, { working: number; attention: number }>();
   const hiddenAttentionWorkers: ThreadNavigationItem[] = [];
-  if (coordinatorIds.size === 0) {
+  if (coordinatorKeys.size === 0) {
     return { threads, hiddenProjectWorkers, hiddenAttentionWorkers, coordinatorWorkerCounts };
   }
   const hidden = new Map<string, { working: number; attention: number }>();
   const listed: ThreadNavigationItem[] = [];
   for (const thread of threads) {
-    const coordinatorId = thread.coordinatorThreadId;
+    const ownerKey = coordinatorOwnerKey(thread);
     const isCoordinatorRow = thread.coordinator === true || thread.projectConversation === true;
     const isManagedWorker =
       !isCoordinatorRow &&
-      coordinatorId !== undefined &&
-      coordinatorIds.has(coordinatorId) &&
+      ownerKey !== undefined &&
+      coordinatorKeys.has(ownerKey) &&
       thread.shelf !== "completed";
     if (isManagedWorker) {
       const facts = threadRowStatusInput(thread);
       if (facts.working || facts.attention) {
-        const totals = coordinatorWorkerCounts.get(coordinatorId) ?? { working: 0, attention: 0 };
+        const totals = coordinatorWorkerCounts.get(ownerKey) ?? { working: 0, attention: 0 };
         if (facts.working) totals.working += 1;
         if (facts.attention) totals.attention += 1;
-        coordinatorWorkerCounts.set(coordinatorId, totals);
+        coordinatorWorkerCounts.set(ownerKey, totals);
       }
     }
     if (
       isCoordinatorRow ||
-      coordinatorId === undefined ||
-      !coordinatorIds.has(coordinatorId) ||
+      ownerKey === undefined ||
+      !coordinatorKeys.has(ownerKey) ||
       workerListingFor(settings, thread.projectId).sidebar
     ) {
-      listed.push(thread);
+      const resolvedTitle =
+        !isCoordinatorRow && ownerKey !== undefined && thread.coordinatorTitle === undefined
+          ? ownerTitleByKey.get(ownerKey)
+          : undefined;
+      listed.push(
+        resolvedTitle === undefined ? thread : { ...thread, coordinatorTitle: resolvedTitle },
+      );
       continue;
     }
-    const projectConversation = conversations.has(coordinatorId);
+    const projectConversation = conversations.has(ownerKey);
     const facts = threadRowStatusInput(thread);
     if (thread.shelf === "completed") continue;
+    const ownerProjectId = projectConversationProjectByKey.get(ownerKey) ?? thread.projectId;
     if (facts.attention && thread.shelf === undefined) {
-      hiddenAttentionWorkers.push(thread);
+      const resolvedTitle = thread.coordinatorTitle ?? ownerTitleByKey.get(ownerKey);
+      hiddenAttentionWorkers.push({
+        ...thread,
+        ...(resolvedTitle === undefined ? {} : { coordinatorTitle: resolvedTitle }),
+        hiddenWorkerOwnerProjectId: projectConversation ? (ownerProjectId ?? null) : null,
+      });
     }
-    const ownerProjectId = projectConversationProjectById.get(coordinatorId) ?? thread.projectId;
     if (projectConversation && ownerProjectId !== undefined) {
       const projectCounts = hiddenProjectWorkers.get(ownerProjectId) ?? {
         working: 0,
@@ -133,10 +152,10 @@ export function sidebarThreadsWithWorkers(
       if (facts.attention) projectCounts.attention += 1;
       hiddenProjectWorkers.set(ownerProjectId, projectCounts);
     }
-    const counts = hidden.get(coordinatorId) ?? { working: 0, attention: 0 };
+    const counts = hidden.get(ownerKey) ?? { working: 0, attention: 0 };
     if (facts.working) counts.working += 1;
     if (facts.attention) counts.attention += 1;
-    hidden.set(coordinatorId, counts);
+    hidden.set(ownerKey, counts);
   }
   const needsAnnotation = hidden.size > 0 || coordinatorWorkerCounts.size > 0;
   return {
@@ -144,8 +163,9 @@ export function sidebarThreadsWithWorkers(
       listed.length === threads.length && !needsAnnotation
         ? threads
         : listed.map((thread) => {
-            const counts = hidden.get(thread.threadId);
-            const totalCounts = coordinatorWorkerCounts.get(thread.threadId);
+            const threadKey = sidebarThreadKey(thread.mode, thread.threadId);
+            const counts = hidden.get(threadKey);
+            const totalCounts = coordinatorWorkerCounts.get(threadKey);
             if (counts === undefined && totalCounts === undefined) return thread;
             return {
               ...thread,

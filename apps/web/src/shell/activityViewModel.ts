@@ -309,12 +309,17 @@ export const EARLIER_GROUP_ID = "idle";
  */
 export function buildSidebarFolderView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
+  readonly scratchProjectIds?: ReadonlySet<string>;
   readonly unfiledLabel?: "No Project" | "Recents";
   readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
   const rows = dedupeActivityThreads(input.threads)
-    .filter((thread) => !isUnusedProjectConversation(thread))
+    .filter(
+      (thread) =>
+        !isUnusedProjectConversation(thread) &&
+        !isInaccessibleProjectBoundWorker(thread, projectNames, input.scratchProjectIds),
+    )
     .map((thread) => toActivityThread(thread, projectNames, input.unfiledLabel ?? "No Project"))
     .sort(compareActivityThreads);
   const working = rows.filter(isListedWorking);
@@ -353,12 +358,17 @@ export function buildSidebarFolderView(input: {
  */
 export function buildSidebarStatusView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
+  readonly scratchProjectIds?: ReadonlySet<string>;
   readonly unfiledLabel?: "No Project" | "Recents";
   readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
   const rows = dedupeActivityThreads(input.threads)
-    .filter((thread) => !isUnusedProjectConversation(thread))
+    .filter(
+      (thread) =>
+        !isUnusedProjectConversation(thread) &&
+        !isInaccessibleProjectBoundWorker(thread, projectNames, input.scratchProjectIds),
+    )
     .map((thread) => toActivityThread(thread, projectNames, input.unfiledLabel ?? "No Project"))
     .sort(compareActivityThreads);
   const groupIdFor = (thread: SidebarActivityThread): string => {
@@ -419,6 +429,20 @@ export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActi
     ],
     working: [...view.working, ...watches],
   };
+}
+
+/**
+ * Project-bound workers targeting a Project absent from the authorized catalog
+ * fail closed so inaccessible titles or counts never fall back into No Project.
+ */
+function isInaccessibleProjectBoundWorker(
+  thread: Pick<ThreadNavigationItem, "coordinatorThreadId" | "projectId">,
+  authorizedProjectNames: ReadonlyMap<string, string>,
+  scratchProjectIds?: ReadonlySet<string>,
+): boolean {
+  if (thread.coordinatorThreadId === undefined || thread.projectId === undefined) return false;
+  if (scratchProjectIds?.has(thread.projectId) === true) return false;
+  return !authorizedProjectNames.has(thread.projectId);
 }
 
 function dedupeActivityThreads(

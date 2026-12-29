@@ -54,7 +54,9 @@ direct a different coordinator’s worker.
 The Project conversation has no delivery or Done action, while still allowing
 host-checked **Done when** watches on pull requests and worker threads. Its
 backing Code thread carries checkout and delivery defaults for the workers it
-starts. The Project owns its lifecycle. Workers assigned from a detached
+starts. The Project owns its lifecycle (archive, settle, snooze, rename, move,
+and Done remain refused), while Activity pinning and unpinning remain allowed
+independently of the icon rail. Workers assigned from a detached
 Project checkout start at the commit recorded when the conversation opened.
 Work Projects support the same lasting Project conversation binding
 (`work-project-conversation` / `folder.project-conversation-bound@1`, opened via

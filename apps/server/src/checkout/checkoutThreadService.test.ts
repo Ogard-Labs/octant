@@ -4373,6 +4373,128 @@ describe("CheckoutThreadService commands", () => {
     }
   });
 
+  it("pins and unpins a permanent Code Project conversation across journal reload while still refusing lifecycle mutations", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-project-conv-pin-"));
+    const path = join(directory, "journal.sqlite3");
+    const project = approvalGatedProject as Project;
+    const model = { providerInstanceId: ids.provider, modelId: "model-a" };
+    const openHost = () => {
+      const connection = openSqlite(path);
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const registries = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: registries.events,
+        projections: registries.projections,
+        clock: () => now,
+      });
+      const fixture = serviceFixture({
+        project,
+        uuid: randomUUID,
+        threads: [],
+        reports: projectReportsReader(connection),
+      });
+      Object.assign(fixture.persistence, {
+        journal,
+        readThreadWithCheckout: (id: ThreadId) => readThreadWithCheckout(connection, id),
+        readCheckoutThreadActivity: () => readCheckoutThreadActivity(connection),
+        readCheckoutRuntimeWorksForThreads: (threadIds: ReadonlyArray<ThreadId>) =>
+          readCheckoutRuntimeWorksForThreads(connection, threadIds),
+        readThreadsWithCheckout: () => readThreadsWithCheckout(connection),
+        readListedThreadsWithCheckout: () => readListedThreadsWithCheckout(connection),
+        readProject: (id: ProjectId) => ({ ...project, id }),
+      });
+      return { ...fixture, connection, journal };
+    };
+    let host = openHost();
+    try {
+      const opened = await host.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.openProjectConversation,
+        projectId: ids.project,
+        model,
+      });
+      if (opened.kind !== "project-conversation-opened") {
+        throw new Error("Expected opened permanent Project conversation.");
+      }
+      const conversationId = opened.thread.id;
+
+      // Pin succeeds and persists across a full host reload from the journal.
+      const pinned = await host.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.pin,
+        threadId: conversationId,
+        expectedVersion: opened.thread.version,
+        pinned: true,
+      });
+      expect(pinned).toMatchObject({
+        kind: "thread-updated",
+        thread: { id: conversationId, pinned: true, coordinator: true, version: 2 },
+      });
+
+      host.connection.close();
+      host = openHost();
+      expect(readThreadWithCheckout(host.connection, conversationId)).toMatchObject({
+        id: conversationId,
+        pinned: true,
+        coordinator: true,
+        version: 2,
+      });
+      const booted = await host.service.bootstrap(ids.window);
+      expect(booted.projectConversationIds).toContain(conversationId);
+      expect(booted.threads.find((row) => row.id === conversationId)?.pinned).toBe(true);
+      const navAfterReload = await host.service.navigation(ids.window);
+      expect(navAfterReload.projectConversationIds).toContain(conversationId);
+      expect(navAfterReload.threads.find((row) => row.id === conversationId)?.pinned).toBe(true);
+
+      // Unpin succeeds and clears the pin across reload.
+      const unpinned = await host.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.pin,
+        threadId: conversationId,
+        expectedVersion: 2,
+        pinned: false,
+      });
+      expect(unpinned).toMatchObject({
+        kind: "thread-updated",
+        thread: { id: conversationId, coordinator: true, version: 3 },
+      });
+      if (unpinned.kind !== "thread-updated") throw new Error("Expected thread-updated.");
+      expect("pinned" in unpinned.thread).toBe(false);
+
+      host.connection.close();
+      host = openHost();
+      const reloadedUnpinned = readThreadWithCheckout(host.connection, conversationId);
+      expect(reloadedUnpinned?.version).toBe(3);
+      expect(reloadedUnpinned !== undefined && "pinned" in reloadedUnpinned).toBe(false);
+
+      // All permanent Project conversation lifecycle, naming, role, and placement
+      // mutations remain strictly refused.
+      for (const command of [
+        { kind: THREAD_COMMAND.checkout.changeLifecycle, lifecycle: "archived" },
+        { kind: THREAD_COMMAND.checkout.complete },
+        { kind: THREAD_COMMAND.checkout.markDone },
+        { kind: THREAD_COMMAND.checkout.snooze, until: "2027-01-01T00:00:00.000Z" },
+        { kind: THREAD_COMMAND.checkout.rename, title: "Renamed" },
+        { kind: THREAD_COMMAND.checkout.move, projectId: decodeProjectId(randomUUID()) },
+        { kind: THREAD_COMMAND.checkout.setCoordinator, coordinator: false },
+      ]) {
+        await expect(
+          host.service.execute(ids.window, {
+            ...command,
+            threadId: conversationId,
+            expectedVersion: 3,
+          }),
+        ).rejects.toMatchObject({
+          failure: {
+            category: "invalid",
+            message: "The Project owns this conversation and its lifecycle.",
+          },
+        });
+      }
+    } finally {
+      host.connection.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("prepares a paired device checkout and lists its thread without granting desktop workspace authority", async () => {
     const fixture = serviceFixture();
     const access = new CodeProjectAccess({

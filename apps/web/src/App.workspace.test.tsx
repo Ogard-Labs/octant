@@ -848,7 +848,7 @@ describe("App", () => {
     const conversation = decodeThreadWithFolderGrant({
       id: folderThreadId,
       projectId: folderProjectId,
-      title: "Docs",
+      title: "Strategy Docs",
       lifecycle: "active",
       providerInstanceId: "90000000-0000-4000-8000-000000000001" as never,
       modelId: "gpt-5" as never,
@@ -858,9 +858,16 @@ describe("App", () => {
       createdAt: "2026-07-26T09:30:00.000Z" as never,
       updatedAt: "2026-07-26T09:30:00.000Z" as never,
     });
+    let openedConversation = false;
     const folderThreadClient = {
-      bootstrap: vi.fn(async () => ({ threads: [] })),
-      navigation: vi.fn(async () => ({ threads: [] })),
+      bootstrap: vi.fn(async () => ({
+        threads: openedConversation ? [conversation] : [],
+        ...(openedConversation ? { projectConversationIds: [conversation.id] } : {}),
+      })),
+      navigation: vi.fn(async () => ({
+        threads: openedConversation ? [conversation] : [],
+        ...(openedConversation ? { projectConversationIds: [conversation.id] } : {}),
+      })),
       thread: vi.fn(async () => ({
         thread: conversation,
         turns: [],
@@ -869,7 +876,8 @@ describe("App", () => {
       })),
       execute: vi.fn(async (command: { readonly kind: string }) => {
         if (command.kind === THREAD_COMMAND.folder.openProjectConversation) {
-          return { kind: "project-conversation-opened", thread: conversation };
+          openedConversation = true;
+          return { kind: "work-project-conversation-opened", thread: conversation };
         }
         return { kind: "ok" };
       }),
@@ -905,7 +913,16 @@ describe("App", () => {
       expect(folderThreadClient.execute).not.toHaveBeenCalled();
       expect(folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
 
-      // Clicking the shortcut explicitly opens the permanent Project conversation even though Work defaults to Overview.
+      // Opening the Work Project opens Overview without creating or opening its conversation.
+      await user.click(
+        within(list).getByRole("button", { name: "Project actions for Strategy Docs" }),
+      );
+      await user.click(await screen.findByRole("menuitem", { name: "Open Project" }));
+      expect(await screen.findByRole("region", { name: "Project overview" })).toBeVisible();
+      expect(folderThreadClient.execute).not.toHaveBeenCalled();
+      expect(folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
+
+      // Clicking the shortcut explicitly opens the permanent Project conversation pane even though Work defaults to Overview.
       await user.click(shortcut);
       await waitFor(() =>
         expect(folderThreadClient.execute).toHaveBeenCalledWith(
@@ -915,6 +932,10 @@ describe("App", () => {
           }),
         ),
       );
+      expect(
+        await screen.findByRole("region", { name: "Workspace pane: Strategy Docs" }),
+      ).toBeVisible();
+      expect(screen.queryByText(/Could not open Strategy Docs/i)).toBeNull();
       expect(folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
     } finally {
       window.localStorage.removeItem("octant.sidebar.activity-view.v1.work");
@@ -1018,47 +1039,164 @@ describe("App", () => {
     );
   });
 
-  it("pins a used Code Project conversation in Activity independently of the icon rail", async () => {
+  it("pins and unpins a used Code Project conversation in Activity across reload and filter hide/restore independently of the icon rail", async () => {
     const user = userEvent.setup();
-    const codeApi = await projectConversationCodes();
-    const shellApi = client(checkoutShellBootstrap());
-    render(
-      <App
-        folderlessThreadClient={chats()}
-        checkoutThreadClient={codeApi}
-        isNarrow={false}
-        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects()}
-        projectWindowCapability={projectWindowCapability}
-        providerClient={providers()}
-        shellClient={shellApi}
-      />,
-    );
-
-    const list = await screen.findByRole("navigation", { name: "Projects" });
-    const convRow = await within(list).findByRole("button", {
-      name: /Project conversation, Octant/,
+    const baseApi = await projectConversationCodes();
+    const initialBoot = await baseApi.bootstrap();
+    const initialNav = await baseApi.navigation();
+    const conversationId = "00000000-0000-4000-8000-000000000891";
+    let storedThreads = [...initialBoot.threads];
+    const execute = vi.fn<CheckoutThreadClient["execute"]>(async (command, signal) => {
+      if (command.kind === THREAD_COMMAND.checkout.pin && command.threadId === conversationId) {
+        const current = storedThreads.find((row) => String(row.id) === conversationId);
+        if (current === undefined) throw new Error("Missing conversation thread");
+        const { pinned: _old, ...rest } = current;
+        const updated = {
+          ...rest,
+          ...(command.pinned ? { pinned: true as const } : {}),
+          version: (current.version + 1) as typeof current.version,
+        };
+        storedThreads = storedThreads.map((row) =>
+          String(row.id) === conversationId ? updated : row,
+        );
+        return { kind: "thread-updated", thread: updated };
+      }
+      return baseApi.execute(command, signal);
     });
-    const convWrapper = convRow.closest(".activity-nav__row");
-    expect(convWrapper).not.toBeNull();
-    await user.click(
-      within(convWrapper as HTMLElement).getByRole("button", { name: "Pin thread" }),
-    );
-    await waitFor(() =>
-      expect(codeApi.execute).toHaveBeenCalledWith(
+    const codeApi: CheckoutThreadClient = {
+      ...baseApi,
+      bootstrap: async () => ({ ...initialBoot, threads: storedThreads }),
+      navigation: async () => ({ ...initialNav, threads: storedThreads }),
+      thread: async (id) => {
+        const view = await baseApi.thread(id);
+        const stored = storedThreads.find((row) => row.id === id);
+        return stored === undefined ? view : { ...view, thread: stored };
+      },
+      execute,
+    };
+    const shellApi = client(checkoutShellBootstrap());
+    const renderApp = () =>
+      render(
+        <App
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={codeApi}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={shellApi}
+        />,
+      );
+
+    const firstMount = renderApp();
+    try {
+      const list = await screen.findByRole("navigation", { name: "Projects" });
+      // Starts unpinned in Activity (no Pinned section yet).
+      const convRow = await within(list).findByRole("button", {
+        name: /Project conversation, Octant/,
+      });
+      expect(within(list).queryByRole("region", { name: /Pinned/ })).toBeNull();
+      const convWrapper = convRow.closest(".activity-nav__row");
+      expect(convWrapper).not.toBeNull();
+
+      // 1. Pin via real command flow.
+      await user.click(
+        within(convWrapper as HTMLElement).getByRole("button", { name: "Pin thread" }),
+      );
+      await waitFor(() =>
+        expect(execute).toHaveBeenCalledWith(
+          expect.objectContaining({
+            kind: THREAD_COMMAND.checkout.pin,
+            threadId: conversationId,
+            pinned: true,
+          }),
+        ),
+      );
+      await waitFor(() => {
+        const pinnedGroup = within(list).getByRole("region", { name: /Pinned/ });
+        expect(
+          within(pinnedGroup).getByRole("button", { name: /Project conversation, Octant/ }),
+        ).toBeVisible();
+      });
+
+      // Rail pins were never modified by pinning the conversation in Activity.
+      expect(shellApi.execute).not.toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: THREAD_COMMAND.checkout.pin,
-          threadId: "00000000-0000-4000-8000-000000000891",
-          pinned: true,
+          settings: expect.objectContaining({ sidebarPinnedProjects: expect.anything() }),
         }),
-      ),
-    );
-    // Rail pins were never modified by pinning the conversation in Activity.
-    expect(shellApi.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        settings: expect.objectContaining({ sidebarPinnedProjects: expect.anything() }),
-      }),
-    );
+      );
+
+      // 2. Reload (unmount & fresh mount against persisted state) keeps the pin.
+      firstMount.unmount();
+      const secondMount = renderApp();
+      try {
+        const reloadedList = await screen.findByRole("navigation", { name: "Projects" });
+        await waitFor(() => {
+          const pinnedGroup = within(reloadedList).getByRole("region", { name: /Pinned/ });
+          expect(
+            within(pinnedGroup).getByRole("button", { name: /Project conversation, Octant/ }),
+          ).toBeVisible();
+        });
+
+        // 3. Hide via sidebar filter and restore: Activity pin stays intact.
+        const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+        const filterButton = within(sidebar).getByRole("button", {
+          name: /^(Project view filters|Thread list view)/,
+        });
+        await user.click(filterButton);
+        await user.click(
+          await screen.findByRole("menuitemcheckbox", { name: "Project conversations" }),
+        );
+        await waitFor(() =>
+          expect(
+            within(reloadedList).queryByRole("button", { name: /Project conversation, Octant/ }),
+          ).toBeNull(),
+        );
+        if (screen.queryByRole("menuitemcheckbox", { name: "Project conversations" }) === null) {
+          await user.click(filterButton);
+        }
+        await user.click(
+          await screen.findByRole("menuitemcheckbox", { name: "Project conversations" }),
+        );
+        await user.keyboard("{Escape}");
+        await waitFor(() => {
+          const pinnedGroup = within(reloadedList).getByRole("region", { name: /Pinned/ });
+          expect(
+            within(pinnedGroup).getByRole("button", { name: /Project conversation, Octant/ }),
+          ).toBeVisible();
+        });
+
+        // 4. Unpin via real command flow moves the conversation back out of Pinned.
+        const pinnedConv = within(
+          within(reloadedList).getByRole("region", { name: /Pinned/ }),
+        ).getByRole("button", { name: /Project conversation, Octant/ });
+        const pinnedWrapper = pinnedConv.closest(".activity-nav__row");
+        expect(pinnedWrapper).not.toBeNull();
+        await user.click(
+          within(pinnedWrapper as HTMLElement).getByRole("button", { name: "Unpin thread" }),
+        );
+        await waitFor(() =>
+          expect(execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+              kind: THREAD_COMMAND.checkout.pin,
+              threadId: conversationId,
+              pinned: false,
+            }),
+          ),
+        );
+        await waitFor(() => {
+          expect(within(reloadedList).queryByRole("region", { name: /Pinned/ })).toBeNull();
+          expect(
+            within(reloadedList).getByRole("button", { name: /Project conversation, Octant/ }),
+          ).toBeVisible();
+        });
+      } finally {
+        secondMount.unmount();
+      }
+    } finally {
+      window.localStorage.removeItem("octant.sidebar.coordinator-visibility.v1");
+    }
   });
 
   it("recovers from an unavailable default Project conversation only when explicitly retried", async () => {

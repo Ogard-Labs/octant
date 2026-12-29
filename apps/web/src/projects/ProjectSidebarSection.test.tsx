@@ -6450,4 +6450,429 @@ describe("Project conversations, Across Projects, Activity flow, and sidebar fil
     expect(bridgeCss).toContain("--oct-wash-selected:");
     expect(bridgeCss).toContain("--oct-focus-edge:");
   });
+
+  it("does not double-count a resurfaced attention worker when Project conversations are hidden and Show workers is off", async () => {
+    chooseProjectTree(["code"]);
+    const user = userEvent.setup();
+    const awaitingWorker: ThreadNavigationItem = {
+      threadId: "worker-approval-1",
+      title: "Approve schema push",
+      projectId: String(codeProjAlpha.id),
+      activity: "attention",
+      awaitingKind: "approval",
+      coordinatorThreadId: "alpha-perm-conv",
+      coordinatorTitle: "Project conversation",
+      mode: "code",
+      updatedAt: "2026-08-14T12:00:00.000Z",
+    };
+
+    render(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showProjectConversations: false,
+          showNamedCoordinators: true,
+        }}
+        hiddenAttentionWorkers={[awaitingWorker]}
+        hiddenProjectWorkers={new Map([[String(codeProjAlpha.id), { working: 1, attention: 1 }]])}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[codeProjAlpha]}
+        threads={[]}
+      />,
+    );
+
+    // Resurfaced attention worker is visible under Alpha; the Project row only
+    // reports the 1 still-hidden working worker (no duplicate needs-you badge).
+    const alphaRegion = screen.getByRole("region", { name: "Threads in Alpha" });
+    expect(within(alphaRegion).getByRole("button", { name: /Approve schema push/ })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Alpha: 1 working" })).toBeVisible();
+    expect(screen.queryByRole("img", { name: /1 needs you/ })).toBeNull();
+
+    // Collapsing Alpha counts 1 Needs you (NOT 2!) plus 1 Working.
+    await user.click(screen.getByRole("button", { name: /Collapse Alpha/ }));
+    expect(screen.getByRole("img", { name: "Alpha: Needs you" })).toBeVisible();
+    expect(screen.queryByRole("img", { name: /Needs you \(2 threads\)/ })).toBeNull();
+    expect(screen.getByRole("img", { name: "Alpha: Working" })).toBeVisible();
+  });
+
+  it("keeps an Alpha/Beta coordinator and its pending Beta worker visible inside a Beta-only saved view", () => {
+    chooseProjectTree(["code"]);
+    window.localStorage.setItem(
+      "octant.thread.checkout.project-views.v1",
+      JSON.stringify({
+        activeViewId: "view-beta",
+        views: [
+          {
+            id: "view-beta",
+            name: "Beta only",
+            projectIds: [String(workProjBeta.id)],
+            icon: "folder",
+            color: "neutral",
+          },
+        ],
+      }),
+    );
+
+    const coordinator: ThreadNavigationItem = {
+      threadId: "coord-alpha-beta",
+      title: "Cross-project release",
+      projectId: String(codeProjAlpha.id),
+      coordinator: true,
+      coordinatorScopeProjectIds: [String(codeProjAlpha.id), String(workProjBeta.id)],
+      mode: "code",
+      updatedAt: "2026-08-14T12:00:00.000Z",
+    };
+    const pendingBetaWorker: ThreadNavigationItem = {
+      threadId: "worker-beta-pending",
+      title: "Approve Beta deploy",
+      projectId: String(workProjBeta.id),
+      coordinatorThreadId: "coord-alpha-beta",
+      coordinatorTitle: "Cross-project release",
+      activity: "attention",
+      awaitingKind: "approval",
+      mode: "code",
+      updatedAt: "2026-08-14T11:30:00.000Z",
+    };
+
+    const view = render(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projectViewsMode="code"
+        projects={[codeProjAlpha, workProjBeta]}
+        threads={[coordinator, pendingBetaWorker]}
+      />,
+    );
+
+    // Projects view: Alpha is filtered out by the Beta-only view, while the
+    // multi-Project coordinator stays legible in Across Projects with Alpha, Beta
+    // scope and its pending Beta worker stays visible with Beta destination.
+    expect(screen.queryByRole("button", { name: /Collapse Alpha/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Collapse Beta/ })).toBeVisible();
+    const acrossGroup = screen.getByRole("group", { name: "Across Projects" });
+    const coordRow = within(acrossGroup).getByRole("button", { name: /^Cross-project release/ });
+    expect(coordRow).toHaveAccessibleName(/Alpha, Beta/);
+    const workerRow = within(acrossGroup).getByRole("button", { name: /^Approve Beta deploy/ });
+    expect(workerRow).toHaveAccessibleName(/Beta/);
+
+    // When Named coordinators are hidden and Show workers is off, the pending
+    // Beta worker resurfaces directly under Beta rather than disappearing.
+    view.rerender(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showProjectConversations: true,
+          showNamedCoordinators: false,
+        }}
+        hiddenAttentionWorkers={[pendingBetaWorker]}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projectViewsMode="code"
+        projects={[codeProjAlpha, workProjBeta]}
+        threads={[]}
+      />,
+    );
+    const betaRegion = screen.getByRole("region", { name: "Threads in Beta" });
+    expect(within(betaRegion).getByRole("button", { name: /^Approve Beta deploy/ })).toBeVisible();
+    view.unmount();
+
+    // Activity view inside the same Beta-only saved view keeps both the coordinator's
+    // authorized Alpha, Beta scope and the pending Beta worker under Needs you.
+    window.localStorage.setItem("octant.sidebar.activity-view.v1.code", "status");
+    render(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        hiddenAttentionWorkers={[pendingBetaWorker]}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projectViewsMode="code"
+        projects={[codeProjAlpha, workProjBeta]}
+        statusHeadings
+        threads={[coordinator]}
+      />,
+    );
+    const pinnedGroup = screen.getByRole("region", { name: /Pinned/ });
+    expect(
+      within(pinnedGroup).getByRole("button", { name: /Cross-project release.*Alpha, Beta/ }),
+    ).toBeVisible();
+    const needsYouGroup = screen.getByRole("region", { name: /Needs you/ });
+    expect(
+      within(needsYouGroup).getByRole("button", { name: /Approve Beta deploy.*Beta/ }),
+    ).toBeVisible();
+  });
+
+  it("fails closed on empty authorized catalogs without leaking unauthorized scope labels or Project-bound worker titles into No Project", () => {
+    chooseProjectTree(["code"]);
+    const multiCoord: ThreadNavigationItem = {
+      threadId: "coord-unauthorized",
+      title: "Release",
+      coordinator: true,
+      coordinatorScopeProjectIds: ["secret-proj-1", "secret-proj-2"],
+      mode: "code",
+      updatedAt: "2026-08-14T12:00:00.000Z",
+    };
+    const unknownProjectAttentionWorker: ThreadNavigationItem = {
+      threadId: "worker-secret-proj",
+      title: "Confidential payroll migration",
+      projectId: "secret-proj-1",
+      coordinatorThreadId: "coord-unauthorized",
+      coordinatorTitle: "Release",
+      activity: "attention",
+      awaitingKind: "approval",
+      mode: "code",
+      updatedAt: "2026-08-14T11:30:00.000Z",
+    };
+    const standaloneThread: ThreadNavigationItem = {
+      threadId: "standalone-chat",
+      title: "Personal scratchpad",
+      mode: "chat",
+      updatedAt: "2026-08-14T11:00:00.000Z",
+    };
+
+    const first = render(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        hiddenAttentionWorkers={[unknownProjectAttentionWorker]}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[]}
+        threads={[multiCoord, standaloneThread]}
+      />,
+    );
+
+    // Multi-Project coordinator must NOT enter Across Projects or render "2 Projects".
+    expect(screen.queryByText("Across Projects")).toBeNull();
+    expect(screen.queryByText(/2 Projects/)).toBeNull();
+    const releaseRow = screen.getByRole("button", { name: /^Release/ });
+    expect(releaseRow.textContent).not.toContain("2 Projects");
+    // Inaccessible Project-bound attention worker must NOT leak into No Project.
+    expect(screen.queryByText(/Confidential payroll migration/)).toBeNull();
+    // Legitimate standalone unbound thread still appears under No Project.
+    const noProject = screen.getByRole("region", { name: "No Project" });
+    expect(within(noProject).getByRole("button", { name: /^Personal scratchpad/ })).toBeVisible();
+    first.unmount();
+
+    // Activity view also fails closed when authorized catalog is empty.
+    window.localStorage.setItem("octant.sidebar.activity-view.v1.code", "status");
+    render(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        hiddenAttentionWorkers={[unknownProjectAttentionWorker]}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[]}
+        statusHeadings
+        threads={[multiCoord, standaloneThread]}
+      />,
+    );
+    expect(screen.queryByText(/2 Projects/)).toBeNull();
+    expect(screen.queryByText(/Confidential payroll migration/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Personal scratchpad.*No Project/ })).toBeVisible();
+  });
+
+  it("preserves keyboard focus when a focused coordinator relocates into and back out of Across Projects", () => {
+    chooseProjectTree(["code"]);
+    const makeCoordinator = (multiScope: boolean): ReadonlyArray<ThreadNavigationItem> => [
+      {
+        threadId: "coord-focus",
+        title: "Release coordinator",
+        projectId: String(codeProjAlpha.id),
+        coordinator: true,
+        coordinatorScopeProjectIds: multiScope
+          ? [String(codeProjAlpha.id), String(workProjBeta.id)]
+          : [String(codeProjAlpha.id)],
+        mode: "code",
+        updatedAt: "2026-08-14T12:00:00.000Z",
+      },
+    ];
+
+    const { rerender } = render(
+      <ProjectSidebarSection
+        activeThreadId="code:coord-focus"
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[codeProjAlpha, workProjBeta]}
+        threads={makeCoordinator(false)}
+      />,
+    );
+
+    const alphaRegion = screen.getByRole("region", { name: "Threads in Alpha" });
+    const initialRow = alphaRegion.querySelector<HTMLButtonElement>(
+      'button[data-thread-id="coord-focus"]',
+    );
+    expect(initialRow).not.toBeNull();
+    initialRow!.focus();
+    expect(document.activeElement).toBe(initialRow);
+
+    // Expanding scope relocates the coordinator into Across Projects without dropping focus to body.
+    rerender(
+      <ProjectSidebarSection
+        activeThreadId="code:coord-focus"
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[codeProjAlpha, workProjBeta]}
+        threads={makeCoordinator(true)}
+      />,
+    );
+
+    const acrossGroup = screen.getByRole("group", { name: "Across Projects" });
+    const relocatedToAcross = acrossGroup.querySelector<HTMLButtonElement>(
+      'button[data-thread-id="coord-focus"]',
+    );
+    expect(relocatedToAcross).not.toBeNull();
+    expect(relocatedToAcross).toHaveAttribute("aria-current", "page");
+    expect(document.activeElement).toBe(relocatedToAcross);
+    expect(document.activeElement).not.toBe(document.body);
+
+    // Shrinking scope relocates the coordinator back into Alpha while preserving focus.
+    rerender(
+      <ProjectSidebarSection
+        activeThreadId="code:coord-focus"
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[codeProjAlpha, workProjBeta]}
+        threads={makeCoordinator(false)}
+      />,
+    );
+
+    const returnedAlpha = screen.getByRole("region", { name: "Threads in Alpha" });
+    const relocatedBack = returnedAlpha.querySelector<HTMLButtonElement>(
+      'button[data-thread-id="coord-focus"]',
+    );
+    expect(relocatedBack).not.toBeNull();
+    expect(relocatedBack).toHaveAttribute("aria-current", "page");
+    expect(document.activeElement).toBe(relocatedBack);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("ignores pointer dragging on synthetic unbound Project conversation shortcuts while keeping real threads draggable", () => {
+    chooseProjectTree(["code"]);
+    const drag: SidebarThreadDragTargets = {
+      beginThreadDrag: vi.fn(),
+      onPointerMove: vi.fn(),
+      onPointerUp: vi.fn(),
+      onPointerCancel: vi.fn(),
+      consumeThreadClickSuppression: vi.fn(() => false),
+      draggingRow: null,
+      offerFiles: vi.fn(),
+    };
+    const file = new File(["notes"], "notes.md", { type: "text/markdown" });
+    const dataTransfer = { types: ["Files"], files: [file], dropEffect: "none" };
+
+    render(
+      <SidebarThreadDragContext.Provider value={drag}>
+        <ProjectSidebarSection
+          activityMode="code"
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          onArchive={vi.fn()}
+          onMove={vi.fn()}
+          onOpenProjectConversation={vi.fn()}
+          onProjectOpen={vi.fn()}
+          onReorder={vi.fn()}
+          onRestore={vi.fn()}
+          onSelectThread={vi.fn()}
+          projects={[codeProjAlpha]}
+          threads={[
+            {
+              threadId: "ordinary-alpha",
+              title: "Fix sidebar drag",
+              projectId: String(codeProjAlpha.id),
+              mode: "code",
+              updatedAt: "2026-08-14T11:00:00.000Z",
+            },
+          ]}
+        />
+      </SidebarThreadDragContext.Provider>,
+    );
+
+    const shortcut = screen.getByRole("button", { name: /Project conversation/ });
+    expect(shortcut).toHaveAttribute(
+      "data-project-conversation-shortcut",
+      String(codeProjAlpha.id),
+    );
+    fireEvent.pointerDown(shortcut, { button: 0, pointerId: 1 });
+    fireEvent.pointerMove(shortcut, { pointerId: 1, clientX: 40, clientY: 40 });
+    fireEvent.pointerUp(shortcut, { pointerId: 1 });
+    fireEvent.dragOver(shortcut, { dataTransfer });
+    fireEvent.drop(shortcut, { dataTransfer });
+    expect(drag.beginThreadDrag).not.toHaveBeenCalled();
+    expect(drag.onPointerMove).not.toHaveBeenCalled();
+    expect(drag.onPointerUp).not.toHaveBeenCalled();
+    expect(drag.offerFiles).not.toHaveBeenCalled();
+
+    // Real thread row in the same Project still starts a pointer drag.
+    const realRow = screen.getByRole("button", { name: /Fix sidebar drag/ });
+    fireEvent.pointerDown(realRow, { button: 0, pointerId: 2 });
+    expect(drag.beginThreadDrag).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ threadId: "ordinary-alpha", mode: "code" }),
+    );
+  });
 });

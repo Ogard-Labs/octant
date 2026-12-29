@@ -69,10 +69,7 @@ export function resolveCoordinatorScope(
   };
   addId(thread.projectId);
   for (const id of thread.coordinatorScopeProjectIds ?? []) addId(id);
-  const authorizedIds =
-    authorizedProjectNames.size === 0
-      ? rawIds
-      : rawIds.filter((id) => authorizedProjectNames.has(id));
+  const authorizedIds = rawIds.filter((id) => authorizedProjectNames.has(id));
   const projectNames = authorizedIds
     .map((id) => authorizedProjectNames.get(id))
     .filter((name): name is string => name !== undefined && name.trim().length > 0);
@@ -112,6 +109,18 @@ export function sidebarThreadKey(mode: string | undefined, threadId: string): st
   return mode === undefined ? threadId : `${mode}:${threadId}`;
 }
 
+/**
+ * Unambiguous mode-qualified identity for a worker's owning coordinator.
+ * Defaults to the worker's own `mode` when `coordinatorMode` is unset so raw
+ * thread IDs never collide across combined Code + Work lists.
+ */
+export function coordinatorOwnerKey(
+  thread: Pick<ThreadNavigationItem, "mode" | "coordinatorMode" | "coordinatorThreadId">,
+): string | undefined {
+  if (thread.coordinatorThreadId === undefined) return undefined;
+  return sidebarThreadKey(thread.coordinatorMode ?? thread.mode, thread.coordinatorThreadId);
+}
+
 export function projectThreadRowKey(thread: ThreadNavigationItem): string {
   return sidebarThreadKey(thread.mode, thread.navigationId ?? thread.threadId);
 }
@@ -136,27 +145,33 @@ export function groupThreadsByProject(
   options?: { readonly foldWorkersUnderOwner?: boolean },
 ): ProjectThreadGrouping {
   const known = new Set(projects.map((project) => String(project.id)));
+  const ownProjectIdFor = (thread: ThreadNavigationItem): string | undefined => {
+    if (thread.projectId !== undefined && known.has(thread.projectId)) return thread.projectId;
+    if (thread.coordinator === true && thread.projectConversation !== true) {
+      return thread.coordinatorScopeProjectIds?.find((id) => known.has(id));
+    }
+    return undefined;
+  };
   const ownerProjectById = new Map<string, string>();
   if (options?.foldWorkersUnderOwner === true) {
     for (const thread of threads) {
       if (
         thread.projectConversationShortcut !== true &&
-        (thread.coordinator === true || thread.projectConversation === true) &&
-        thread.projectId !== undefined &&
-        known.has(thread.projectId)
+        (thread.coordinator === true || thread.projectConversation === true)
       ) {
-        ownerProjectById.set(thread.threadId, thread.projectId);
+        const ownerProjectId = ownProjectIdFor(thread);
+        if (ownerProjectId !== undefined) {
+          ownerProjectById.set(sidebarThreadKey(thread.mode, thread.threadId), ownerProjectId);
+        }
       }
     }
   }
   const byProjectId = new Map<string, ThreadNavigationItem[]>();
   const unfiled: ThreadNavigationItem[] = [];
   for (const thread of threads) {
-    const ownerProjectId =
-      thread.coordinatorThreadId === undefined
-        ? undefined
-        : ownerProjectById.get(thread.coordinatorThreadId);
-    const projectId = ownerProjectId ?? thread.projectId;
+    const ownerKey = coordinatorOwnerKey(thread);
+    const ownerProjectId = ownerKey === undefined ? undefined : ownerProjectById.get(ownerKey);
+    const projectId = ownerProjectId ?? ownProjectIdFor(thread);
     if (projectId === undefined || !known.has(projectId)) {
       unfiled.push(thread);
       continue;
@@ -335,20 +350,23 @@ export function splitAcrossProjectsCoordinators(
   if (acrossCoordinators.length === 0) {
     return { acrossProjects: [], projectThreads: threads };
   }
-  const acrossIds = new Set(acrossCoordinators.map((thread) => thread.threadId));
+  const acrossKeys = new Set(
+    acrossCoordinators.map((thread) => sidebarThreadKey(thread.mode, thread.threadId)),
+  );
   const workersOf = new Map<string, ThreadNavigationItem[]>();
   const projectThreads: ThreadNavigationItem[] = [];
   for (const thread of threads) {
-    if (acrossIds.has(thread.threadId) && thread.coordinator === true) continue;
-    const ownerId = thread.coordinatorThreadId;
+    const threadKey = sidebarThreadKey(thread.mode, thread.threadId);
+    if (acrossKeys.has(threadKey) && thread.coordinator === true) continue;
+    const ownerKey = coordinatorOwnerKey(thread);
     if (
-      ownerId !== undefined &&
-      acrossIds.has(ownerId) &&
+      ownerKey !== undefined &&
+      acrossKeys.has(ownerKey) &&
       thread.coordinator !== true &&
       thread.projectConversation !== true
     ) {
-      const existing = workersOf.get(ownerId);
-      if (existing === undefined) workersOf.set(ownerId, [thread]);
+      const existing = workersOf.get(ownerKey);
+      if (existing === undefined) workersOf.set(ownerKey, [thread]);
       else existing.push(thread);
       continue;
     }
@@ -357,7 +375,7 @@ export function splitAcrossProjectsCoordinators(
   return {
     acrossProjects: acrossCoordinators.map((coordinator) => ({
       coordinator,
-      workers: workersOf.get(coordinator.threadId) ?? [],
+      workers: workersOf.get(sidebarThreadKey(coordinator.mode, coordinator.threadId)) ?? [],
     })),
     projectThreads,
   };
@@ -383,22 +401,22 @@ export function groupCoordinatorThreads(threads: ReadonlyArray<ThreadNavigationI
   );
   const coordinatorRows = [...projectConversations, ...namedCoordinators];
   if (coordinatorRows.length === 0) return { coordinators: [], others: threads };
-  const ownerIds = new Set(
+  const ownerKeys = new Set(
     coordinatorRows
       .filter((thread) => thread.projectConversationShortcut !== true)
-      .map((thread) => thread.threadId),
+      .map((thread) => sidebarThreadKey(thread.mode, thread.threadId)),
   );
   const workersOf = new Map<string, ThreadNavigationItem[]>();
   const others: ThreadNavigationItem[] = [];
   for (const thread of threads) {
     if (thread.coordinator === true || thread.projectConversation === true) continue;
-    const coordinatorId = thread.coordinatorThreadId;
-    if (coordinatorId === undefined || !ownerIds.has(coordinatorId)) {
+    const ownerKey = coordinatorOwnerKey(thread);
+    if (ownerKey === undefined || !ownerKeys.has(ownerKey)) {
       others.push(thread);
       continue;
     }
-    const workers = workersOf.get(coordinatorId);
-    if (workers === undefined) workersOf.set(coordinatorId, [thread]);
+    const workers = workersOf.get(ownerKey);
+    if (workers === undefined) workersOf.set(ownerKey, [thread]);
     else workers.push(thread);
   }
   return {
@@ -407,7 +425,7 @@ export function groupCoordinatorThreads(threads: ReadonlyArray<ThreadNavigationI
       workers:
         coordinator.projectConversationShortcut === true
           ? []
-          : (workersOf.get(coordinator.threadId) ?? []),
+          : (workersOf.get(sidebarThreadKey(coordinator.mode, coordinator.threadId)) ?? []),
     })),
     others,
   };

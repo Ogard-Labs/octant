@@ -70,6 +70,7 @@ import { SidebarThreadTabsContext } from "../shell/sidebarThreadTabs";
 import { useSidebarRowLayout, useSidebarRowProperties } from "../shell/sidebarRowProperties";
 import { sidebarRowLayoutHasField } from "@octant/domain";
 import {
+  coordinatorOwnerKey,
   groupCoordinatorThreads,
   groupThreadsByCheckout,
   nestFollowUpThreads,
@@ -1786,13 +1787,14 @@ export function CoordinatorThreadSection(props: {
     >
       {props.groups.map((group) => {
         const coordinatorId = group.coordinator.threadId;
+        const coordinatorKey = sidebarThreadKey(group.coordinator.mode, coordinatorId);
         const isShortcut = group.coordinator.projectConversationShortcut === true;
         const coordinatorLabel =
           group.coordinator.projectConversation === true
             ? "Project conversation"
             : group.coordinator.title;
-        const open = !folded.has(coordinatorId);
-        const listId = `${workersId}-${coordinatorId}`;
+        const open = !folded.has(coordinatorKey);
+        const listId = `${workersId}-${coordinatorKey}`;
         const hasWorkers = group.workers.length > 0;
         // The coordinator's own follow-up children sit between its row and
         // its counted workers; a worker's children ride inside the worker
@@ -1804,7 +1806,7 @@ export function CoordinatorThreadSection(props: {
         // keeps saying how many are working and how many need you, always.
         const hidden = group.coordinator.hiddenWorkers;
         const destinationForWorker = (worker: ThreadNavigationItem): string | undefined => {
-          if (worker.coordinatorThreadId !== coordinatorId) return undefined;
+          if (coordinatorOwnerKey(worker) !== coordinatorKey) return undefined;
           if (
             worker.projectId !== undefined &&
             (props.inAcrossProjects === true ||
@@ -1818,10 +1820,7 @@ export function CoordinatorThreadSection(props: {
           return undefined;
         };
         return (
-          <div
-            className="project-coordinator"
-            key={group.coordinator.navigationId ?? coordinatorId}
-          >
+          <div className="project-coordinator" key={projectThreadRowKey(group.coordinator)}>
             <div className="project-coordinator__row" data-open={open ? "true" : "false"}>
               {isShortcut && !hasRows ? (
                 <span aria-hidden="true" className="project-coordinator__fold" />
@@ -1840,7 +1839,7 @@ export function CoordinatorThreadSection(props: {
                         ? `Workers of ${coordinatorLabel} are in its thread`
                         : `${coordinatorLabel} has no open workers`
                   }
-                  onClick={() => toggle(coordinatorId)}
+                  onClick={() => toggle(coordinatorKey)}
                   type="button"
                   variant="bare"
                 >

@@ -1766,6 +1766,9 @@ type ThreadEdit = CommandOf<
   | typeof THREAD_COMMAND.checkout.changeWorkingDirectory
 >;
 
+// Activity pinning is permitted on permanent Project conversations independently
+// of the icon rail; all lifecycle, placement, role, and naming mutations remain
+// owned by the Project.
 const PROJECT_OWNED_ACTIONS: ReadonlySet<CheckoutThreadCommand["kind"]> = new Set<
   CheckoutThreadCommand["kind"]
 >([
@@ -1780,7 +1783,6 @@ const PROJECT_OWNED_ACTIONS: ReadonlySet<CheckoutThreadCommand["kind"]> = new Se
   THREAD_COMMAND.checkout.snooze,
   THREAD_COMMAND.checkout.snoozeUntilChecks,
   THREAD_COMMAND.checkout.snoozeAtUsageReset,
-  THREAD_COMMAND.checkout.pin,
 ]);
 
 export class CheckoutThreadServiceError extends Error {

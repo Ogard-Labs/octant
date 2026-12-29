@@ -797,6 +797,7 @@ import {
   workerListingFor,
   WORKERS_UNLISTED,
 } from "./checkout/coordinatorWorkerListing";
+import { sidebarThreadKey } from "./projects/projectThreadGrouping";
 import { CoordinatorProgressPrivacyContext } from "./projects/useWorkingRowLine";
 import {
   readCoordinatorFilter,
@@ -7844,53 +7845,40 @@ function LaunchedShell(
     // Hidden workers that currently need a decision are kept in
     // `hiddenAttentionWorkers` so Activity Needs you and hidden-owner views
     // retain one actionable route.
-    const {
-      threads: checkoutSidebarThreads,
-      hiddenProjectWorkers: checkoutHiddenWorkers,
-      hiddenAttentionWorkers: checkoutHiddenAttentionWorkers,
-    } = sidebarThreadsWithWorkers(
-      allCheckoutNavigationThreads,
-      checkoutThreadController.bootstrap?.settings,
-      checkoutThreadController.bootstrap?.projectConversationIds,
-    );
-    const folderProjectConversationIds = folderThreadNavigation.navigation
-      .filter((thread) => thread.projectConversation === true)
-      .map((thread) => thread.threadId);
-    const {
-      threads: folderSidebarThreads,
-      hiddenProjectWorkers: folderHiddenWorkers,
-      hiddenAttentionWorkers: folderHiddenAttentionWorkers,
-    } = sidebarThreadsWithWorkers(
-      folderPaneThreads,
-      checkoutThreadController.bootstrap?.settings,
-      folderProjectConversationIds,
-    );
-    const hiddenAttentionWorkers: ReadonlyArray<ThreadNavigationItem> = [
-      ...checkoutHiddenAttentionWorkers.map((thread) => ({
+    const checkoutModeThreads: ReadonlyArray<ThreadNavigationItem> =
+      allCheckoutNavigationThreads.map((thread) => ({
         ...thread,
         mode: THREAD_ROUTE.checkout,
-      })),
-      ...folderHiddenAttentionWorkers.map((thread) => ({
+      }));
+    const folderModeThreads: ReadonlyArray<ThreadNavigationItem> = folderPaneThreads.map(
+      (thread) => ({
         ...thread,
         mode: THREAD_ROUTE.folder,
-      })),
+      }),
+    );
+    const combinedProjectConversationKeys = [
+      ...(checkoutThreadController.bootstrap?.projectConversationIds ?? []).map((id) =>
+        sidebarThreadKey(THREAD_ROUTE.checkout, String(id)),
+      ),
+      ...folderModeThreads
+        .filter((thread) => thread.projectConversation === true)
+        .map((thread) => sidebarThreadKey(THREAD_ROUTE.folder, thread.threadId)),
     ];
-    const hiddenProjectWorkers = new Map<
-      string,
-      NonNullable<ThreadNavigationItem["hiddenWorkers"]>
-    >(checkoutHiddenWorkers);
-    for (const [projectId, counts] of folderHiddenWorkers) {
-      const existing = hiddenProjectWorkers.get(projectId);
-      hiddenProjectWorkers.set(
-        projectId,
-        existing === undefined
-          ? counts
-          : {
-              working: existing.working + counts.working,
-              attention: existing.attention + counts.attention,
-            },
-      );
-    }
+    const {
+      threads: combinedSidebarThreads,
+      hiddenProjectWorkers,
+      hiddenAttentionWorkers,
+    } = sidebarThreadsWithWorkers(
+      [...checkoutModeThreads, ...folderModeThreads],
+      checkoutThreadController.bootstrap?.settings,
+      combinedProjectConversationKeys,
+    );
+    const checkoutSidebarThreads = combinedSidebarThreads.filter(
+      (thread) => thread.mode === THREAD_ROUTE.checkout,
+    );
+    const folderSidebarThreads = combinedSidebarThreads.filter(
+      (thread) => thread.mode === THREAD_ROUTE.folder,
+    );
     const sidebarFilterOptions = {
       onlyCoordinators: coordinatorFilter,
       showProjectConversations: coordinatorVisibility.projectConversations,

@@ -385,4 +385,88 @@ describe("coordinator sidebar visibility and worker listing", () => {
     );
     expect(search.titles.map((t) => t.threadId)).toEqual(["worker-listed-b"]);
   });
+
+  it("uses mode-qualified ownership across combined Code and Work lists so cross-mode Work workers obey Work listing and raw ID collisions never cross modes", () => {
+    const codeCoordinator = thread({
+      mode: "code",
+      threadId: "shared-owner-id",
+      title: "Code release coordinator",
+      projectId: "proj-code",
+      coordinator: true,
+    });
+    const routineWorkWorkerOwnedByCode = thread({
+      mode: "work",
+      threadId: "shared-worker-id",
+      title: "Draft Work release doc",
+      projectId: "proj-work",
+      coordinatorThreadId: "shared-owner-id",
+      coordinatorMode: "code",
+      activity: "working",
+    });
+    const workCoordinatorCollidingId = thread({
+      mode: "work",
+      threadId: "shared-owner-id",
+      title: "Work docs coordinator",
+      projectId: "proj-work",
+      coordinator: true,
+    });
+    const codeWorkerSameRawId = thread({
+      mode: "code",
+      threadId: "shared-worker-id",
+      title: "Code worker sharing raw ID with Work worker",
+      projectId: "proj-code",
+      coordinatorThreadId: "work-only-owner",
+      activity: "working",
+    });
+    const workOnlyOwner = thread({
+      mode: "work",
+      threadId: "work-only-owner",
+      title: "Work-only coordinator",
+      projectId: "proj-work",
+      coordinator: true,
+    });
+
+    const result = sidebarThreadsWithWorkers(
+      [
+        codeCoordinator,
+        routineWorkWorkerOwnedByCode,
+        workCoordinatorCollidingId,
+        codeWorkerSameRawId,
+        workOnlyOwner,
+      ],
+      { coordinatorWorkerListing: { sidebar: false, board: false } },
+    );
+
+    // (a) Routine Work worker with Work listing OFF and Code coordinator owner does NOT spuriously appear.
+    expect(result.threads.map((t) => `${t.mode}:${t.threadId}`)).toEqual([
+      "code:shared-owner-id",
+      "work:shared-owner-id",
+      "code:shared-worker-id",
+      "work:work-only-owner",
+    ]);
+    expect(
+      result.threads.find((t) => t.mode === "work" && t.threadId === "shared-worker-id"),
+    ).toBeUndefined();
+    // Count lands on the Code coordinator ONLY, never on the colliding Work coordinator.
+    const annotatedCodeCoord = result.threads.find(
+      (t) => t.mode === "code" && t.threadId === "shared-owner-id",
+    );
+    const annotatedWorkCoord = result.threads.find(
+      (t) => t.mode === "work" && t.threadId === "shared-owner-id",
+    );
+    expect(annotatedCodeCoord?.hiddenWorkers).toEqual({ working: 1, attention: 0 });
+    expect(annotatedCodeCoord?.workerCounts).toEqual({ working: 1, attention: 0 });
+    expect(annotatedWorkCoord?.hiddenWorkers).toBeUndefined();
+    expect(annotatedWorkCoord?.workerCounts).toBeUndefined();
+
+    // (b) Code worker sharing raw threadId with the Work worker and pointing at a raw ID
+    // owned only by a Work coordinator is NOT hidden or counted on the Work owner.
+    const annotatedWorkOnly = result.threads.find(
+      (t) => t.mode === "work" && t.threadId === "work-only-owner",
+    );
+    expect(annotatedWorkOnly?.hiddenWorkers).toBeUndefined();
+    expect(
+      result.threads.find((t) => t.mode === "code" && t.threadId === "shared-worker-id"),
+    ).toBeDefined();
+  });
 });

@@ -317,4 +317,82 @@ describe("Project conversations, multi-Project scope, and cross-Project worker f
     expect(ownerHidden.byProjectId.get("proj-a")).toBeUndefined();
     expect(ownerHidden.byProjectId.get("proj-b")?.map((t) => t.threadId)).toEqual(["worker-b"]);
   });
+
+  it("fails closed in resolveCoordinatorScope when the authorized Project catalog is empty", () => {
+    const scope = resolveCoordinatorScope(
+      {
+        coordinator: true,
+        projectId: "proj-a",
+        coordinatorScopeProjectIds: ["proj-a", "proj-b"],
+        coordinatorScopeFolders: ["docs"],
+      },
+      new Map(),
+    );
+    expect(scope.projectIds).toEqual([]);
+    expect(scope.projectNames).toEqual([]);
+    expect(scope.spansProjects).toBe(false);
+    expect(scope.compactLabel).toBeUndefined();
+  });
+
+  it("prevents raw threadId collisions between Code and Work owners across combined grouping helpers", () => {
+    const authorized = new Map([
+      ["proj-code", "CodeApp"],
+      ["proj-work", "WorkDocs"],
+    ]);
+    const workOwner: ThreadNavigationItem = {
+      mode: "work",
+      threadId: "shared-owner",
+      title: "Work coordinator",
+      projectId: "proj-work",
+      coordinator: true,
+    };
+    const codeWorkerCollidingId: ThreadNavigationItem = {
+      mode: "code",
+      threadId: "shared-owner",
+      title: "Code worker with colliding ID",
+      projectId: "proj-code",
+      coordinatorThreadId: "shared-owner",
+    };
+    const codeAcrossCoordinator: ThreadNavigationItem = {
+      mode: "code",
+      threadId: "shared-owner",
+      title: "Code release coordinator",
+      projectId: "proj-code",
+      coordinator: true,
+      coordinatorScopeProjectIds: ["proj-code", "proj-work"],
+    };
+    const workCrossModeWorker: ThreadNavigationItem = {
+      mode: "work",
+      threadId: "work-child-1",
+      title: "Update release checklist",
+      projectId: "proj-work",
+      coordinatorThreadId: "shared-owner",
+      coordinatorMode: "code",
+    };
+
+    // 1. groupThreadsByProject never folds a Code worker under a Work owner sharing the same raw threadId.
+    const groupedByProject = groupThreadsByProject(
+      [workOwner, codeWorkerCollidingId],
+      [{ id: "proj-code" }, { id: "proj-work" }],
+      { foldWorkersUnderOwner: true },
+    );
+    expect(groupedByProject.byProjectId.get("proj-code")).toEqual([codeWorkerCollidingId]);
+    expect(groupedByProject.byProjectId.get("proj-work")).toEqual([workOwner]);
+
+    // 2. groupCoordinatorThreads keeps same-raw-ID threads separated by mode.
+    const groupedInProject = groupCoordinatorThreads([workOwner, codeWorkerCollidingId]);
+    expect(groupedInProject.coordinators).toEqual([{ coordinator: workOwner, workers: [] }]);
+    expect(groupedInProject.others).toEqual([codeWorkerCollidingId]);
+
+    // 3. splitAcrossProjectsCoordinators never drops a Work coordinator sharing a raw ID with a Code Across Projects coordinator,
+    // and only folds workers whose mode-qualified owner matches the Across Projects coordinator.
+    const split = splitAcrossProjectsCoordinators(
+      [codeAcrossCoordinator, workOwner, workCrossModeWorker],
+      authorized,
+    );
+    expect(split.acrossProjects).toHaveLength(1);
+    expect(split.acrossProjects[0]?.coordinator).toBe(codeAcrossCoordinator);
+    expect(split.acrossProjects[0]?.workers).toEqual([workCrossModeWorker]);
+    expect(split.projectThreads).toEqual([workOwner]);
+  });
 });
