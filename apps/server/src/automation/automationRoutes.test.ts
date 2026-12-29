@@ -468,8 +468,12 @@ describe("automation routes", () => {
         sourceLabel: "Pull requests",
       },
     } as never);
+    let lifecycle = "completed";
     const run = {
       ...automationRunForDefinition(definition),
+      get lifecycle() {
+        return lifecycle;
+      },
       occurrence: {
         kind: "integration-event",
         automationId: definition.id,
@@ -487,10 +491,12 @@ describe("automation routes", () => {
       },
     };
     const storedLog: ReadonlyArray<SpokeWebhookLogEntry> = [
+      { at: 3, endpointId, outcome: "accepted", deliveryId: "delivery-3" },
       { at: 2, endpointId, outcome: "accepted", deliveryId: "delivery-2" },
       { at: 1, endpointId, outcome: "accepted", deliveryId: "delivery-1" },
       { at: 0, endpointId, outcome: "bad-signature" },
     ];
+    const asked: unknown[] = [];
     const authority = new WindowAuthorityStore();
     authority.register({ windowId, capability: windowCapability, now: 0 });
     const handler = createAutomationRouteHandler({
@@ -498,6 +504,8 @@ describe("automation routes", () => {
         getThreadDefinition: (id: AutomationId) =>
           String(id) === String(definition.id) ? definition : undefined,
         listRuns: () => ({ runs: [run] }),
+        getEventSource: () => undefined,
+        getUnstartedEvents: () => [{ id: `${endpointId}:delivery-2`, at: now, why: "rules" }],
       } as never,
       commands: { execute: () => undefined } as never,
       windowAuthorityStore: authority,
@@ -514,7 +522,16 @@ describe("automation routes", () => {
       personPairedDeviceCurrent: () => true,
       webhookDeliveries: {
         // Rows of the shape the spoke stores, so the answer must name only the contract's fields.
-        log: () => storedLog,
+        log: () =>
+          storedLog.map((entry) =>
+            entry.deliveryId === undefined
+              ? entry
+              : { ...entry, eventId: `${endpointId}:${entry.deliveryId}` },
+          ),
+        leftOutReasons: async (input) => {
+          asked.push(input);
+          return new Map(input.events.map((event) => [event.id, "conditions" as const]));
+        },
         detail: (endpoint, deliveryId) =>
           endpoint === endpointId && deliveryId.startsWith("delivery-")
             ? {
@@ -539,11 +556,20 @@ describe("automation routes", () => {
       kind: "automation-webhook-deliveries",
       automationId: String(definition.id),
       deliveries: [
-        { at: 2, outcome: "accepted", deliveryId: "delivery-2" },
-        { at: 1, outcome: "accepted", deliveryId: "delivery-1" },
+        // One the routine has not looked at says no more than that it was accepted.
+        { at: 3, outcome: "accepted", deliveryId: "delivery-3" },
+        { at: 2, outcome: "accepted", deliveryId: "delivery-2", result: "conditions" },
+        { at: 1, outcome: "accepted", deliveryId: "delivery-1", result: "started" },
         { at: 0, outcome: "bad-signature" },
       ],
     });
+    expect(asked).toEqual([
+      {
+        endpointId,
+        filters: { endpoint: endpointId },
+        events: [{ id: `${endpointId}:delivery-2`, at: Date.parse(now) }],
+      },
+    ]);
     const opened = (await json(await handler(getRequest(path("&deliveryId=delivery-1"))))) as {
       readonly prompt?: string;
     };
@@ -555,6 +581,12 @@ describe("automation routes", () => {
     });
     expect(opened.prompt).toContain("Review the pull request.");
     expect(opened.prompt).toContain("GitHub pull_request delivery");
+    // A run that still waits for the person's confirmation has received nothing.
+    lifecycle = "awaiting-confirmation";
+    expect(
+      await json(await handler(getRequest(path("&deliveryId=delivery-1")))),
+    ).not.toHaveProperty("prompt");
+    lifecycle = "completed";
     // A delivery that started no run of this routine shows no prompt.
     expect(
       await json(await handler(getRequest(path("&deliveryId=delivery-2")))),
@@ -569,6 +601,11 @@ describe("automation routes", () => {
     );
     expect(restricted?.status).toBe(403);
     expect(await restricted?.text()).not.toContain("opened");
+    const restrictedList = await handler(
+      fromDevice(new Request(`http://127.0.0.1${path("")}`), "hub-roster"),
+    );
+    expect(restrictedList?.status).toBe(403);
+    expect(asked).toHaveLength(1);
   });
 
   it("saves a file routine for a device the host's own person paired, while its pairing stands, and refuses a restricted device", async () => {
@@ -1201,6 +1238,62 @@ describe("automation routes", () => {
       ),
     });
   });
+
+  it.each([
+    [
+      "when-1",
+      "body.action equals opened",
+      "“body.action equals opened” is not a condition Octant can read. Choose its field, comparison and value again, or remove it.",
+    ],
+    [
+      "fold-seconds",
+      "ten",
+      "“Fold a burst into one run” takes a whole number of seconds from 1 to 604,800.",
+    ],
+    [
+      "fold-by",
+      "number",
+      "“Fold only deliveries with the same” takes a field, like body.pull_request.number.",
+    ],
+    [
+      "max-age-minutes",
+      "0",
+      "“Skip deliveries older than” takes a whole number of minutes from 1 to 10,080.",
+    ],
+    [
+      "replay-key",
+      "body.id",
+      "“Skip a delivery whose key was seen in the last seven days” takes a value from the delivery in double braces, like {{body.id}}.",
+    ],
+  ])(
+    "says which field of a webhook automation a save cannot read: %s",
+    async (key, value, words) => {
+      const harness = createHarness();
+      const result = decodeAutomationCommandResult(
+        await json(
+          await harness.handler(
+            postCommand({
+              kind: "create-automation",
+              automationId: automationId("af03"),
+              expectedVersion: 0,
+              definition: {
+                ...automationDefinitionDraftFixture(),
+                trigger: {
+                  kind: "integration-event",
+                  integrationId: "octant.webhooks",
+                  sourceId: "endpoint",
+                  filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA", [key]: value },
+                  pollMinutes: 1,
+                  automaticStartLimit: 8,
+                },
+              },
+            }),
+          ),
+        ),
+      );
+      expect(result).toMatchObject({ kind: "automation-command-failed", message: words });
+    },
+  );
 
   it.each([
     [

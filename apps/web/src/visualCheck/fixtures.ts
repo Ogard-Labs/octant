@@ -23,6 +23,7 @@ import {
   decodeWorkspaceTabId,
   type AgentRunCenterSummary,
   type AutomationDetailResponse,
+  type AutomationWebhookDeliveryResult,
   type ClaudeAccountAccent,
   type CheckoutAttachmentReference,
   type CheckoutEnvironmentObservation,
@@ -273,7 +274,7 @@ export function automationClient(
   } as unknown as AutomationClient;
 }
 
-/** A webhook routine with two conditions, as its detail shows it. */
+/** A webhook routine with two conditions, a fold and a replay key, as its detail shows it. */
 export function webhookRoutine(): AutomationThreadDefinition {
   return {
     ...automationDefinitionFixture(),
@@ -289,6 +290,8 @@ export function webhookRoutine(): AutomationThreadDefinition {
         endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
         "when-1": "headers.x-github-event is pull_request",
         "when-2": "body.action is opened, reopened",
+        "fold-seconds": "120",
+        "replay-key": "{{body.id}}",
       },
       pollMinutes: 5,
       automaticStartLimit: 8,
@@ -329,6 +332,10 @@ export function heldFileRoutine(): Omit<AutomationDetailResponse, "kind"> {
   };
 }
 
+function accepted(at: string, deliveryId: string, result: AutomationWebhookDeliveryResult) {
+  return { at: Date.parse(at), outcome: "accepted", deliveryId, result };
+}
+
 /** The spoke's log for {@link webhookRoutine}, and the one delivery a person opens. */
 export const loadWebhookRoutineDeliveries: LoadWebhookDeliveries = async (
   automationId,
@@ -339,8 +346,11 @@ export const loadWebhookRoutineDeliveries: LoadWebhookDeliveries = async (
         kind: "automation-webhook-deliveries",
         automationId,
         deliveries: [
-          { at: Date.parse("2026-08-17T09:04:00.000Z"), outcome: "accepted", deliveryId: "d-71" },
+          accepted("2026-08-17T09:04:00.000Z", "d-71", "started"),
+          accepted("2026-08-17T09:03:00.000Z", "d-70", "folded"),
+          accepted("2026-08-17T08:59:00.000Z", "d-69", "conditions"),
           { at: Date.parse("2026-08-17T08:58:00.000Z"), outcome: "duplicate" },
+          accepted("2026-08-17T08:51:00.000Z", "d-67", "repeated"),
           { at: Date.parse("2026-08-17T08:40:00.000Z"), outcome: "bad-signature" },
         ],
       }
@@ -364,9 +374,14 @@ export const loadWebhookRoutineDeliveries: LoadWebhookDeliveries = async (
           ),
           bodyCut: false,
         },
-        prompt:
-          'Review the pull request and leave a summary.\n\n<external-content source="routine-integration-event">\n{"source":"Webhook: Repository events","event":{"label":"GitHub pull_request delivery"}}\n</external-content>',
-        promptCut: false,
+        // Only the delivery that started a run has the prompt it received.
+        ...(deliveryId === "d-71"
+          ? {
+              prompt:
+                'Review the pull request and leave a summary.\n\n<external-content source="routine-integration-event">\n{"source":"Webhook: Repository events","event":{"label":"GitHub pull_request delivery"}}\n</external-content>',
+              promptCut: false,
+            }
+          : {}),
       };
 
 export const WEBHOOK_ROUTINE_SOURCE: AutomationEventSourceCheckpoint = {
@@ -1353,7 +1368,7 @@ export function subagentEntry(
   fields: {
     readonly role: string;
     readonly task: string;
-    readonly lifecycleStatus: "running" | "completed";
+    readonly lifecycleStatus: "running" | "waiting" | "completed";
     readonly createdAt: string;
     readonly updatedAt: string;
     readonly latestStep?: NonNullable<AgentHierarchyInputEntry["latestStep"]>;
@@ -1432,6 +1447,13 @@ export const SUBAGENT_TRAY_ENTRIES: ReadonlyArray<AgentHierarchyInputEntry> = [
     task: "Review the diff",
     lifecycleStatus: "running",
     createdAt: "2026-08-18T08:57:00.000Z",
+    updatedAt: "2026-08-18T08:59:00.000Z",
+  }),
+  subagentEntry(7, {
+    role: "review",
+    task: "Check the release notes",
+    lifecycleStatus: "waiting",
+    createdAt: "2026-08-18T08:58:00.000Z",
     updatedAt: "2026-08-18T08:59:00.000Z",
   }),
 ];

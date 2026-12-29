@@ -2679,7 +2679,7 @@ describe("browser and computer handle binding", () => {
       ...context.caller,
       threadId: childRunId,
       cardThreadId: THREAD,
-      cardReasonPrefix: "Subagent (implementer)",
+      cardReasonPrefix: "Agent (implementer)",
       turnId: childRunId,
     };
     const asked = context.service.request(childCaller, request({ delivery: "environment" }));
@@ -2689,7 +2689,7 @@ describe("browser and computer handle binding", () => {
     expect(parentView.requests).toHaveLength(1);
     expect(parentView.requests[0]).toMatchObject({
       threadId: THREAD,
-      reason: "Subagent (implementer): Publish the preview build.",
+      reason: "Agent (implementer): Publish the preview build.",
     });
     expect(waiting(context.service)).toMatchObject([{ threadId: THREAD }]);
 

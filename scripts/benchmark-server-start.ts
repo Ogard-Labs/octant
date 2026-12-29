@@ -161,18 +161,35 @@ async function observeIdle(pid: number, durationMs: number) {
     );
   }
   const startMiB = residentMiB(pid);
+  let peakMiB = startMiB;
+  let rssSamples = 1;
   const before = await cpuMs();
   const start = performance.now();
-  await delay(durationMs, undefined, { signal: controller.signal });
+  const deadline = start + durationMs;
+  const sampleIntervalMs = 2_000;
+  for (;;) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) break;
+    await delay(Math.min(sampleIntervalMs, remaining), undefined, { signal: controller.signal });
+    const currentMiB = residentMiB(pid);
+    rssSamples += 1;
+    if (currentMiB > peakMiB) peakMiB = currentMiB;
+  }
   const usedMs = (await cpuMs()) - before;
   const elapsedMs = performance.now() - start;
+  const endMiB = residentMiB(pid);
+  if (endMiB > peakMiB) peakMiB = endMiB;
   if (!Number.isFinite(usedMs) || usedMs < 0) throw new Error("Invalid host CPU sample");
   return {
+    pid,
+    processRole: "octant-host",
     elapsedMs,
     cpuMs: usedMs,
     percentOfCore: (100 * usedMs) / elapsedMs,
     startMiB,
-    endMiB: residentMiB(pid),
+    peakMiB,
+    endMiB,
+    rssSamples,
   };
 }
 

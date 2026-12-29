@@ -36,7 +36,13 @@ import {
   routineTriggerToSave,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
+import {
+  webhookConditionIssues,
+  withoutUnfinishedWebhookConditions,
+} from "@octant/domain/webhook-condition-form";
+import type { LoadWebhookDeliveries } from "./AutomationWebhookDeliveries";
 import { RoutineScheduleFields } from "./RoutineScheduleFields";
+import { useWebhookFieldsSeen } from "./useWebhookFieldsSeen";
 
 /**
  * Create/edit form for one Automation definition. Every choice is an exact
@@ -52,6 +58,8 @@ export interface AutomationDefinitionEditorProps {
   readonly initial?: AutomationThreadDefinition;
   /** Parsed values carried forward from the routine composer. */
   readonly initialRequestDraft?: RoutineRequestDraft;
+  /** Reads a stored webhook routine's deliveries, whose fields its conditions then suggest. */
+  readonly webhookDeliveries?: LoadWebhookDeliveries;
   readonly onCancel: () => void;
   /**
    * Returns a bounded failure message to display, or undefined on success.
@@ -153,6 +161,12 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
   const [issues, setIssues] = useState<readonly string[]>([]);
   const [serverMessage, setServerMessage] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
+  const [saveAttempts, setSaveAttempts] = useState(0);
+  const webhookFieldsSeen = useWebhookFieldsSeen({
+    automation: initial,
+    form: trigger,
+    load: props.webhookDeliveries,
+  });
 
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -208,6 +222,9 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
 
   async function submit() {
     setServerMessage(undefined);
+    // The condition itself says what it lacks, so the list above does not.
+    const unfinished = webhookConditionIssues(trigger).length > 0;
+    if (unfinished) setSaveAttempts((count) => count + 1);
     if (inThread && targetThreadId === "") {
       setIssues(["Pick the thread each run continues in."]);
       return;
@@ -220,7 +237,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       project: selectedProject,
       executionProfile: selectedExecution?.receipt,
       authorityProfile: selectedAuthority?.receipt,
-      trigger: routineTriggerToSave(initial?.trigger, trigger),
+      trigger: routineTriggerToSave(initial?.trigger, withoutUnfinishedWebhookConditions(trigger)),
       missedRunPolicy,
       runConfirmed,
       runLevel: runLevelShown,
@@ -241,6 +258,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       return;
     }
     setIssues([]);
+    if (unfinished) return;
     setSubmitting(true);
     try {
       // Only a move names a thread: the host checks it then, and an edit that
@@ -454,7 +472,9 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
           missedRunPolicy={missedRunPolicy}
           onMissedRunPolicyChange={setMissedRunPolicy}
           onTriggerChange={setTrigger}
+          saveAttempts={saveAttempts}
           trigger={trigger}
+          webhookFieldsSeen={webhookFieldsSeen}
         />
       )}
       {onServer ? <p className="automation-editor__note">{SERVER_FILE_TRIGGER_NOTE}</p> : null}

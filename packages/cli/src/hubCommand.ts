@@ -1925,7 +1925,8 @@ async function runRemove(input: Input, member: string): Promise<number> {
 const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "too-many-replaced-secrets":
     "This endpoint still holds two replaced secrets: each takes new deliveries for a day after it was replaced and is kept a day more for deliveries the hub still holds, and another would drop one early. Run this again two days after the oldest was replaced. Rotating the endpoint instead retires its URL (a standby standing in for the hub stops taking it once it hears), drops the deliveries it has not run yet, and needs the new URL given to Stripe and the secret Stripe then shows pasted with `octant public webhook secret`.",
-  "hub-role-off": "The hub role is off. Turn it on with `octant hub enable`.",
+  "hub-role-off":
+    "The hub role is off, and it can no longer be turned on. Pair computers directly with `octant pair`.",
   "listener-not-running":
     "The remote listener is not running. Turn it on first with `octant listener enable`.",
   "listener-not-private":

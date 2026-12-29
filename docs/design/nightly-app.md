@@ -1629,9 +1629,10 @@ so the link scheme does not appear in it.
 - **Never a host.** `octant-nightly` never starts, stops, installs, upgrades or
   runs a host, and never writes a login or boot service, so it can never own or
   migrate Octant's data. `server start|stop|restart|enable|disable|run|install|upgrade|uninstall`,
-  `web --dev`, `hub enable --install-service` and `hub disable --remove-service`
-  refuse before anything runs, and help lists only what it offers. `hub enable`
-  and `hub disable` never print a boot-service command either. On Nightly's
+  `web --dev` and `hub disable --remove-service`
+  refuse before anything runs, and help lists only what it offers. `hub disable`
+  never prints a boot-service command either, and `hub enable` turns nothing on
+  in either tool since 2026-12-14. On Nightly's
   own data, `server status` and `server logs` refuse and name
   `octant-nightly status` and its own host's log, because the only service
   they read is Octant's. When no host is running, a command that `octant`

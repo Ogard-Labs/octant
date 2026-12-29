@@ -344,7 +344,7 @@ function authorizeParentThread(
     liveAuthority,
     ...(isToolAllowedByAllowlist(thread.toolConstraints ?? [], "octant_agents")
       ? {}
-      : { newDelegationRefusal: "This thread’s profile does not allow starting helpers." }),
+      : { newDelegationRefusal: "This thread’s profile does not allow starting agents." }),
     ...(effectiveThread.autoApprove === true && liveAuthority.executionPolicy === "approval-gated"
       ? { parentReviewed: true }
       : {}),

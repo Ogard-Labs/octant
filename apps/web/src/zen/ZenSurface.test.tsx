@@ -404,7 +404,7 @@ describe("ZenSurface", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
     fireEvent.click(screen.getByRole("button", { name: "App background" }));
-    // The picture's overlay of 20 is what the Dim dial showed, so the app
+    // The picture's overlay of 20 is what the Dim background dial showed, so the app
     // ground keeps that darkness rather than dropping to the bare dimming.
     expect(onUpdateAppearance).toHaveBeenCalledWith({
       dimming: 20,

@@ -524,7 +524,7 @@ export async function runNativeHarnessDiagnostics(
     const admission = await admitNativeHarnessTool(options, {
       name: "bash",
       args: { command },
-      intent: `bash: ${command}`.slice(0, 2_048),
+      intent: `bash: ${command}`,
       ...(signal === undefined ? {} : { signal }),
     });
     if (admission.status === "refused") {

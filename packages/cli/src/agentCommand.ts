@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import {
+  nativeHarnessApprovalSessionAnswer,
   nativeHarnessStatusLabel,
   nativeHarnessTaskLabel,
   withoutFollowUpBlocks,
@@ -20,8 +21,8 @@ import {
 } from "@octant/contracts";
 import {
   approvalDecisionBody,
-  approvalMayBeRemembered,
   approvalOutsideContentText,
+  approvalText,
   chosenCommandHosts,
   commandHostLines,
   listAgentThreads,
@@ -465,7 +466,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
       await runTurn(input, threadId, input.command.openingPrompt, lines);
     }
     input.stdout.write(
-      "Type a prompt and press Enter. /session shows the harness session; /next N takes a suggested follow-up; /pause and /resume hold or release the run; /side asks Side Chat, which only reads; /goal shows the goal and /goal revise changes its objective; /agents lists the helper agents, /agent N shows one and /agent N <message> replies to it; /fork forks at the last reply; /checkpoint marks it, /checkpoints lists them, /restore N starts a thread from one; /quit exits.\n",
+      "Type a prompt and press Enter. /session shows the harness session; /next N takes a suggested follow-up; /pause and /resume hold or release the run; /side asks Side Chat, which only reads; /goal shows the goal and /goal revise changes its objective; /agents lists the agents, /agent N shows one and /agent N <message> replies to it; /fork forks at the last reply; /checkpoint marks it, /checkpoints lists them, /restore N starts a thread from one; /quit exits.\n",
     );
     for (;;) {
       const line = await lines.next();
@@ -730,9 +731,7 @@ async function showAgentChildren(
   }
   const child = pickAgentChild(listed.children, reference);
   if (child === undefined) {
-    input.stderr.write(
-      "No helper agent matches that. List them with: octant harness agents <thread>\n",
-    );
+    input.stderr.write("No agent matches that. List them with: octant harness agents <thread>\n");
     return 1;
   }
   const read = await readAgentChild(input.session, child);
@@ -761,7 +760,7 @@ async function agentChildCommand(
   const [reference = "", ...rest] = argument.split(/\s+/);
   const message = argument.slice(reference.length).trim();
   if (reference.length === 0) {
-    input.stderr.write("Pick a helper by number from /agents: /agent 1\n");
+    input.stderr.write("Pick an agent by number from /agents: /agent 1\n");
     return;
   }
   if (rest.length === 0) {
@@ -775,7 +774,7 @@ async function agentChildCommand(
   }
   const child = pickAgentChild(listed.children, reference);
   if (child === undefined) {
-    input.stderr.write("No helper agent matches that. List them with /agents.\n");
+    input.stderr.write("No agent matches that. List them with /agents.\n");
     return;
   }
   const session = await readSession(input, threadId, true);
@@ -792,8 +791,8 @@ async function agentChildCommand(
       replied.how === "answered"
         ? "Answered.\n"
         : replied.how === "steered"
-          ? "Sent to the helper; it reads it at its next step.\n"
-          : "Sent to the helper; it picks the work back up.\n",
+          ? "Sent to the agent; it reads it at its next step.\n"
+          : "Sent to the agent; it picks the work back up.\n",
     );
 }
 
@@ -943,8 +942,10 @@ async function takeFollowUp(
 
 /**
  * A gated tool call is allowed or refused from the terminal: y, a (always this
- * session, only when the host would remember it), or n. Any other answer, `a`
- * included when it is not offered, refuses the call.
+ * session, only where that answer can be kept), or n. Any other answer, `a`
+ * included when it is not offered, refuses the call. Where the answer can only
+ * be kept, `y` is not offered and the host refuses it; it says why, and the
+ * caller asks again.
  *
  * A marked thread's command lists the hosts it may reach, ticked as the host
  * preselected them. `y` sends the ticked ones, `y 1,3` exactly those, and
@@ -957,24 +958,34 @@ export async function decidePendingApproval(
   threadId: string,
   approval: NonNullable<NativeHarnessSessionView["approvals"]>[number],
   lines: Pick<LineSource, "next">,
-): Promise<void> {
-  const mayRemember = approvalMayBeRemembered(approval);
+  approvalAnswers?: NativeHarnessSessionView["approvalAnswers"],
+): Promise<"answered" | "ask-again"> {
+  const sessionAnswer = nativeHarnessApprovalSessionAnswer(approval, approvalAnswers);
   const hosts = approval.commandHosts;
-  const outside = approvalOutsideContentText(approval)
+  const { question, call, why } = approvalText(approval);
+  const notes = [...why, ...approvalOutsideContentText(approval)]
     .map((line) => `  ${line}\n`)
     .join("");
+  // A bar before each further line of the call, so none of it reads as the prompt's own.
+  const asked = `\n! ${question}: ${call.replaceAll("\n", "\n  | ")}\n${notes}`;
   if (input.command.json) {
-    input.stdout.write(`${JSON.stringify({ kind: "approval", approval })}\n`);
+    input.stdout.write(
+      `${JSON.stringify({
+        kind: "approval",
+        approval,
+        ...(sessionAnswer === undefined ? {} : { sessionAnswer }),
+      })}\n`,
+    );
   } else if (hosts !== undefined && hosts.length > 0) {
     const listed = commandHostLines(approval, preselectedCommandHosts(approval))
       .map((line) => `    ${line}\n`)
       .join("");
     input.stdout.write(
-      `\n! ${approval.toolName} wants to ${approval.summary} (${approval.approvalClass})\n${outside}  it may reach only the hosts you allow, for this command alone:\n${listed}  allow? [y]es with the ticked hosts / y 1,3 for those / y none / [n]o > `,
+      `${asked}  It may reach only the hosts you allow, for this command alone:\n${listed}  allow? [y]es with the ticked hosts / y 1,3 for those / y none / [n]o > `,
     );
   } else {
     input.stdout.write(
-      `\n! ${approval.toolName} wants to ${approval.summary} (${approval.approvalClass})\n${outside}  allow? [y]es / ${mayRemember ? "[a]lways this session / " : ""}[n]o > `,
+      `${asked}  allow? ${sessionAnswer === "only" ? "" : "[y]es / "}${sessionAnswer === undefined ? "" : "[a]lways this session / "}[n]o > `,
     );
   }
   // The same approval can be answered on the web or the phone while this
@@ -994,7 +1005,7 @@ export async function decidePendingApproval(
     } else {
       input.stdout.write("\n(answered elsewhere)\n");
     }
-    return;
+    return "answered";
   }
   const line = typed?.trim().toLowerCase() ?? "";
   const [word = "", ...rest] = line.split(/\s+/);
@@ -1011,11 +1022,11 @@ export async function decidePendingApproval(
     approves && ticked !== undefined
       ? "approve"
       : rest.length === 0 &&
-          mayRemember &&
+          sessionAnswer !== undefined &&
           (word === "a" || word === "always" || word === "approve-always")
         ? "approve-always"
         : "deny";
-  await input.session.send({
+  const { body } = await input.session.send({
     path: `/api/native-harness/sessions/${encodeURIComponent(threadId)}/approvals`,
     method: "POST",
     body: approvalDecisionBody(
@@ -1024,6 +1035,13 @@ export async function decidePendingApproval(
       ticked === undefined ? [] : chosenCommandHosts(approval, ticked),
     ),
   });
+  if (typeof body !== "object" || body === null) return "answered";
+  const reply = body as { readonly kind?: unknown; readonly message?: unknown };
+  if (reply.kind !== "approval-refused") return "answered";
+  input.stdout.write(
+    input.command.json ? `${JSON.stringify(reply)}\n` : `${String(reply.message)}\n`,
+  );
+  return "ask-again";
 }
 
 /**
@@ -1552,7 +1570,16 @@ async function followTurn(
           );
     if (approval !== undefined) {
       answered.add(String(approval.id));
-      await decidePendingApproval(input, threadId, approval, lines);
+      // A refused answer may leave the call waiting, as when the runtime takes
+      // only a session answer; one that ended is no longer listed.
+      const decided = await decidePendingApproval(
+        input,
+        threadId,
+        approval,
+        lines,
+        session === null || session === "unavailable" ? undefined : session.approvalAnswers,
+      );
+      if (decided === "ask-again") answered.delete(String(approval.id));
       if (reportSendRefusal()) return false;
     }
     const sites = await listAgentSiteApprovals(input.session, port.mode, threadId).catch(() => []);

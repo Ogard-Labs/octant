@@ -81,7 +81,7 @@ export function formatKeepAwakeSummary(counts: KeepAwakeWorkSummaryCounts): stri
     parts.push(`${counts.totalTurns} ${counts.totalTurns === 1 ? "turn" : "turns"}`);
   }
   if (counts.childRuns > 0) {
-    parts.push(`${counts.childRuns} ${counts.childRuns === 1 ? "child run" : "child runs"}`);
+    parts.push(`${counts.childRuns} ${counts.childRuns === 1 ? "agent" : "agents"}`);
   }
   if (counts.coordinatorWorkers > 0) {
     parts.push(

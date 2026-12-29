@@ -3254,6 +3254,14 @@
   color: var(--oct-muted);
 }
 
+/* A part's name may be one long word, and so may what a person writes, such as
+   a link. */
+.canvas-comments__note,
+.canvas-comments__body,
+.canvas-comments__meta > span:first-child {
+  overflow-wrap: anywhere;
+}
+
 .canvas-comments__list {
   list-style: none;
   margin: 0;
@@ -3405,11 +3413,37 @@
   font-size: var(--oct-text-xs);
 }
 
+/* A name here is never cut, so a person always sees which part the comment will
+   be on: the line wraps before a name does, and a name longer than the line
+   wraps on its own ground. The picker keeps the room "On" takes before it. */
+.canvas-comments__targets > span[aria-hidden] + span > button,
+.canvas-comments__part {
+  flex: 0 1 auto;
+  max-width: 100%;
+  text-align: start;
+}
+
+.canvas-comments__targets > span[aria-hidden] + span > button {
+  max-width: calc(100% - var(--oct-space-8));
+}
+
+.canvas-comments__targets > span[aria-hidden] + span > button > span:first-child,
+.canvas-comments__part > span {
+  min-width: 0;
+  padding-block: 2px;
+  line-height: var(--oct-leading-snug);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.canvas-comments__add-part {
+  flex: none;
+}
+
 /* The parts chosen are the box's facts and stand on one ground each; the
    picker that adds another stays quiet beside them. */
 .canvas-comments__targets > span[aria-hidden] + span > button {
   min-width: 0;
-  max-width: calc(100% - var(--oct-space-8));
   background: var(--octant-control);
   color: var(--oct-fg);
 }
@@ -3427,13 +3461,6 @@
   border-radius: var(--oct-radius-sm);
   background: var(--octant-control);
   color: var(--oct-fg);
-}
-
-.canvas-comments__part > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .canvas-comments__submit {
@@ -8671,7 +8698,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   grid-area: 1 / 2;
 }
 
-.canvas-spreadsheet__header,
+.canvas-spreadsheet__title,
 .canvas-spreadsheet__chart-refusal {
   margin: 0;
   color: var(--oct-muted);
@@ -8748,6 +8775,19 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 
 .canvas-spreadsheet__actions,
 .canvas-spreadsheet__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+/* What adds to the sheet, then what works on the selected cells. A group that
+   does not fit beside the other goes to the next line whole. */
+.canvas-spreadsheet__actions {
+  column-gap: var(--oct-space-3);
+}
+
+.canvas-spreadsheet__action-group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

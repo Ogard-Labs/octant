@@ -75,7 +75,8 @@ describe("resolveAgentRunConversationDisclosure", () => {
       status: "unavailable",
       entries: [],
       truncated: false,
-      staleReason: "Provider-native child transcript is not available through this host.",
+      staleReason:
+        "This agent runs inside its provider, so its conversation is not available here.",
     });
   });
 
@@ -116,8 +117,7 @@ describe("resolveAgentRunConversationDisclosure", () => {
     ).toMatchObject({
       status: "stale",
       entries: [],
-      staleReason:
-        "The child session is no longer connected to this host; reconnect to resume viewing.",
+      staleReason: "This agent is no longer connected to this computer. Reconnect to keep reading.",
     });
   });
 
@@ -150,7 +150,7 @@ describe("resolveAgentRunConversationDisclosure", () => {
       status: "unavailable",
       entries: [],
       truncated: false,
-      staleReason: "No retained child conversation is available.",
+      staleReason: "No saved conversation of this agent is available.",
     });
   });
 

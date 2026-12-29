@@ -4,10 +4,12 @@ import { randomUUID } from "node:crypto";
 import { basename, resolve } from "node:path";
 import {
   LOCAL_HOST_ID,
+  type AgentMcpErrorCategory,
   type ProjectSummary,
   ProjectBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
+import { refusalCategoryFromResponse } from "./agentHost";
 import { failureMessage, type OpenedLocalControlSession } from "./localControl";
 
 export type ProjectCliCommand =
@@ -85,10 +87,21 @@ export async function addProject(
     readonly path: string;
     readonly projectType: FolderBoundRoute;
     readonly name?: string;
+    /** Optional pre-generated Project UUID for idempotent creation. */
+    readonly projectId?: string;
   },
 ): Promise<
-  | { readonly kind: "added"; readonly name: string; readonly path: string }
-  | { readonly kind: "refused"; readonly message: string }
+  | {
+      readonly kind: "added";
+      readonly projectId: string;
+      readonly name: string;
+      readonly path: string;
+    }
+  | {
+      readonly kind: "refused";
+      readonly message: string;
+      readonly category?: AgentMcpErrorCategory;
+    }
 > {
   const receipt = await session.send({
     path: "/api/desktop/project-binding-receipts",
@@ -99,13 +112,19 @@ export async function addProject(
     return {
       kind: "refused",
       message: failureMessage(receipt, "Octant refused this Project root."),
+      category: refusalCategoryFromResponse(receipt),
     };
   }
   const receiptId = receiptIdOf(receipt.body);
   if (receiptId === undefined) {
-    return { kind: "refused", message: "Octant returned an unusable Project binding receipt." };
+    return {
+      kind: "refused",
+      message: "Octant returned an unusable Project binding receipt.",
+      category: "failed",
+    };
   }
   const name = input.name ?? basename(input.path);
+  const projectId = input.projectId ?? randomUUID();
   const executed = await session.send({
     path: "/api/projects/commands",
     method: "POST",
@@ -114,7 +133,7 @@ export async function addProject(
         input.projectType === THREAD_ROUTE.folder
           ? PROJECT_CREATION.createFolder
           : PROJECT_CREATION.createCheckout,
-      projectId: randomUUID(),
+      projectId,
       expectedVersion: 0,
       name,
       receiptId,
@@ -122,9 +141,13 @@ export async function addProject(
     },
   });
   if (executed.status !== 200) {
-    return { kind: "refused", message: failureMessage(executed, "Octant refused this Project.") };
+    return {
+      kind: "refused",
+      message: failureMessage(executed, "Octant refused this Project."),
+      category: refusalCategoryFromResponse(executed),
+    };
   }
-  return { kind: "added", name, path: input.path };
+  return { kind: "added", projectId, name, path: input.path };
 }
 
 export interface RunProjectCliCommandInput {

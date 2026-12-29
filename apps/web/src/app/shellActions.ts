@@ -177,6 +177,10 @@ export type ShellActions = {
   readonly handleDraftCreateThread: NonNullable<WorkspaceViewProps["onDraftCreateThread"]>;
   readonly handleSelectCreateHost: NonNullable<WorkspaceViewProps["onSelectCreateHost"]>;
   readonly setCoordinatorFilter: (active: boolean) => void;
+  readonly setShowProjectConversations?: (shown: boolean) => void;
+  readonly setShowNamedCoordinators?: (shown: boolean) => void;
+  readonly setShowWorkersInSidebar?: (shown: boolean) => void;
+  readonly resetCoordinatorFilters?: () => void;
   readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
   readonly markFolderlessThreadRead: FolderlessThreadController["markThreadRead"];
   readonly markCodeFollowUp: CheckoutThreadController["markFollowUp"];
@@ -389,9 +393,12 @@ export type ShellActions = {
     SetStateAction<ReadonlyMap<ThreadUtilityDockKey, ThreadId>>
   >;
   readonly setDockStatesByThread: ThreadUtilityPresentation["setDockStatesByThread"];
-  readonly setDraftError: Dispatch<SetStateAction<string | undefined>>;
+  readonly setDraftError: (value: SetStateAction<string | undefined>, target?: ThreadRoute) => void;
   readonly setDraftModelId: Dispatch<SetStateAction<ProviderModelId | undefined>>;
-  readonly setDraftPendingMessage: Dispatch<SetStateAction<string | undefined>>;
+  readonly setDraftPendingMessage: (
+    value: SetStateAction<string | undefined>,
+    target?: ThreadRoute,
+  ) => void;
   readonly setDraftProjectSelection: Dispatch<
     SetStateAction<Partial<Readonly<Record<ThreadRoute, ProjectId>>>>
   >;

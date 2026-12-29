@@ -16,6 +16,7 @@ import {
   decodeFolderlessThreadView,
 } from "@octant/contracts/folderless-threads";
 import { decodeCodeBoardView } from "@octant/contracts";
+import { decodeThreadExternalContentState } from "@octant/contracts/content-provenance";
 import { useEffect, useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -1706,7 +1707,7 @@ describe("WorkspaceView subagent tray", () => {
     } as never;
   }
 
-  function chatPane(projectId?: string) {
+  function chatPane(projectId?: string, researchEnabled = false) {
     const now = "2026-07-28T16:00:00.000Z";
     const providerId = "20000000-0000-4000-8000-000000000001";
     const thread = {
@@ -1716,7 +1717,7 @@ describe("WorkspaceView subagent tray", () => {
       lifecycle: "active" as const,
       providerInstanceId: providerId,
       modelId: "model-a",
-      researchEnabled: false,
+      researchEnabled,
       researchRouting: "automatic" as const,
       personalityInstructions: "Be concise.",
       version: 1,
@@ -1737,6 +1738,7 @@ describe("WorkspaceView subagent tray", () => {
             updatedAt: now,
           },
           threads: [thread],
+          ...(researchEnabled ? { webSearchReady: true } : {}),
         }),
       ),
       execute,
@@ -1819,6 +1821,76 @@ describe("WorkspaceView subagent tray", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it.each([
+    ["general threads", { general: true, folder: false }, "Research uses Octant web search."],
+    ["folder threads", { general: false, folder: true }, "Research uses Octant web search."],
+    ["neither", { general: false, folder: false }, "Research uses provider-native research."],
+  ] as const)(
+    "names a marked text conversation's search with Strict the default for %s",
+    async (_which, strict, line) => {
+      const { tab, folderlessThreadClient } = chatPane(undefined, true);
+      const base = propsFor(tab);
+      const controller = base.checkoutThreadController;
+      const providerId = "20000000-0000-4000-8000-000000000001";
+      const readExternalContent = async () =>
+        decodeThreadExternalContentState({
+          threadId: ids.thread,
+          externalContentIngested: true,
+          version: 1,
+          ingestionCount: 1,
+          sources: [],
+        });
+      const instances = [
+        {
+          id: providerId,
+          displayName: "Anthropic",
+          enabled: true,
+          driverKind: "anthropic-compatible",
+          configuration: {
+            kind: "anthropic-compatible-http",
+            baseUrl: "https://api.anthropic.com",
+            authentication: "x-api-key",
+          },
+        },
+      ];
+      const observedStates = [
+        {
+          instanceId: providerId,
+          readiness: "ready",
+          models: [{ id: "model-a", displayName: "Model A", inputModalities: [], options: [] }],
+          capabilities: { appManagedTools: "supported", nativeWebResearch: "supported" },
+        },
+      ];
+      render(
+        <WorkspaceView
+          {...base}
+          checkoutThreadController={
+            {
+              ...controller,
+              bootstrap: {
+                ...controller.bootstrap,
+                settings: {
+                  ...controller.bootstrap?.settings,
+                  ...(strict.general ? { defaultStrict: true } : {}),
+                },
+              },
+            } as never
+          }
+          contextClient={{ externalContentAvailable: true, readExternalContent } as never}
+          folderDefaultStrict={strict.folder}
+          folderlessThreadClient={folderlessThreadClient}
+          folderlessThreadReadCursorStore={createFolderlessThreadReadCursorStore()}
+          mode="chat"
+          providerController={{ snapshot: { instances, observedStates, defaults: {} } } as never}
+        />,
+      );
+      expect(
+        await screen.findByRole("button", { name: /^Outside content/ }, { timeout: 8_000 }),
+      ).toBeVisible();
+      await waitFor(() => expect(document.body).toHaveTextContent(line));
+    },
+  );
 
   it("keeps a text thread's composer free of a subagent tray", async () => {
     const { tab, folderlessThreadClient } = chatPane(ids.project);

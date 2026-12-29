@@ -30,7 +30,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRemoteRoutePolicy } from "../remoteRoutePolicy";
 import { HUB_LINK_ROUTES } from "./hubLinkRoutes";
 import { SPOKE_REPLACED_SECRETS_MAX, type HubState, type HubStatePort } from "./hubStateStore";
@@ -738,7 +738,7 @@ describe("a signed-body webhook endpoint", () => {
         value: created.endpointId,
         label: "Billing",
         note: {
-          text: expect.stringMatching(/query and headers are not signed.*replay key/),
+          text: expect.stringMatching(/signs only the body.*Set a key below/),
           untilFilled: "replay-key",
         },
       },
@@ -847,6 +847,154 @@ describe("opening a webhook delivery", () => {
     expect(await spoke.service.remove(created.endpointId)).toEqual({ status: "removed" });
     expect(existsSync(logFolder)).toBe(false);
     expect(spoke.service.deliveryDetail(created.endpointId, "later-4-9")).toBeUndefined();
+  });
+});
+
+describe("why a routine left a webhook delivery out", () => {
+  async function endpoint(options: Parameters<typeof setup>[1] = {}) {
+    const spoke = setup(true, options);
+    const created = await spoke.service.create({ scheme: "github", label: "Pull requests" });
+    if (created.status !== "created") throw new Error(created.status);
+    const { endpointId } = created;
+    const send = (guid: string, body: object) => {
+      expect(
+        spoke.service.receive(
+          githubEnvelope({
+            endpointId,
+            secret: created.secret,
+            guid,
+            body: JSON.stringify(body),
+            receivedAt: spoke.clock.now,
+          }),
+        ),
+      ).toEqual({ status: "accepted" });
+      spoke.clock.now += 1_000;
+    };
+    /** Looks as the routine's host does, and asks why each delivery it left out was. */
+    const lookAndAsk = async (
+      filters: Readonly<Record<string, string>>,
+      before: () => void = () => undefined,
+    ) => {
+      const { source, events, window } = await readEvents(spoke.service, endpointId, filters);
+      const shown = new Set(events.map((event) => event.id));
+      const left = window.filter((id) => !shown.has(id));
+      await source.acknowledge?.(window);
+      before();
+      return why(filters, left, spoke.clock.now);
+    };
+    const why = async (
+      filters: Readonly<Record<string, string>>,
+      ids: ReadonlyArray<string>,
+      at: number,
+    ) => {
+      const reasons = await spoke.service.leftOutReasons({
+        endpointId,
+        filters: { endpoint: endpointId, ...filters },
+        events: ids.map((id) => ({ id, at })),
+      });
+      return Object.fromEntries(
+        ids.map((id) => [id.slice(endpointId.length + 1), reasons.get(id)]),
+      );
+    };
+    const dropCopy = (guid: string) =>
+      rmSync(
+        join(
+          bodyFolder(spoke.directory, endpointId),
+          "log",
+          basename(bodyPath("", endpointId, guid)),
+        ),
+      );
+    return { ...spoke, endpointId, send, lookAndAsk, why, dropCopy };
+  }
+
+  it("names the rule that left out each, saves nothing, and names each row's event", async () => {
+    const { service, clock, saves, endpointId, send, lookAndAsk } = await endpoint();
+    send("aged", { action: "opened", id: 1 });
+    clock.now += 31 * 60_000;
+    send("first", { action: "opened", id: 2 });
+    send("resent", { action: "opened", id: 2, again: true });
+    send("closed", { action: "closed", id: 3 });
+    send("latest", { action: "opened", id: 4 });
+    clock.now += 60_000;
+    let savedBefore = 0;
+    expect(
+      await lookAndAsk(
+        {
+          "when-1": "body.action is opened",
+          "max-age-minutes": "30",
+          "replay-key": "{{body.id}}",
+          "fold-seconds": "60",
+        },
+        () => (savedBefore = saves()),
+      ),
+    ).toEqual({ aged: "too-old", first: "folded", resent: "repeated", closed: "conditions" });
+    expect(saves()).toBe(savedBefore);
+    expect(service.deliveryLog(endpointId)[0]).toMatchObject({
+      deliveryId: "latest",
+      eventId: `${endpointId}:latest`,
+    });
+  });
+
+  it("gives none when the copy is gone, when its body is cut and a rule reads it, or when the rules cannot be read", async () => {
+    const { endpointId, send, lookAndAsk, why, dropCopy } = await endpoint();
+    send("gone", { action: "closed" });
+    send("cut", { action: "closed", text: "x".repeat(70_000) });
+    const filters = { "when-1": "body.action is opened" };
+    expect(await lookAndAsk(filters, () => dropCopy("gone"))).toEqual({});
+    // A header condition is judged from a cut copy all the same.
+    const ids = [`${endpointId}:cut`];
+    expect(await why({ "when-1": "headers.x-github-event is issues" }, ids, NOW)).toEqual({
+      cut: "conditions",
+    });
+    expect(await why({ "when-1": "not a condition" }, ids, NOW)).toEqual({});
+    expect(await why(filters, [`${endpointId}:never-logged`], NOW)).toEqual({});
+  });
+
+  it("gives none once the record of a replay key, or the time a delivery arrived, is gone", async () => {
+    const { clock, state, endpointId, send, lookAndAsk, why } = await endpoint();
+    const replay = { "replay-key": "{{body.id}}" };
+    send("first", { id: 1 });
+    send("resent", { id: 1, again: true });
+    const looked = clock.now;
+    expect(await lookAndAsk(replay)).toEqual({ resent: "repeated" });
+    const resent = [`${endpointId}:resent`];
+    // A later delivery's record of the same key does not make this one a repeat.
+    const held = state.load().webhooks;
+    if (held === undefined) throw new Error("no webhook state");
+    const claimed = held.claimed.map((entry) =>
+      entry.key.includes("|replay|") ? { ...entry, at: looked, deliveryId: "later" } : entry,
+    );
+    state.save({ ...state.load(), webhooks: { ...held, claimed } });
+    expect(await why(replay, resent, looked)).toEqual({});
+    state.save({
+      ...state.load(),
+      webhooks: { ...held, claimed: claimed.filter((entry) => !entry.key.includes("|replay|")) },
+    });
+    expect(await why(replay, resent, looked)).toEqual({});
+    state.save({ ...state.load(), webhooks: { ...held, deliveries: [] } });
+    expect(await why({ "max-age-minutes": "30" }, resent, looked)).toEqual({});
+    expect(await why({ "fold-seconds": "60" }, resent, looked)).toEqual({});
+  });
+
+  it("reads the spoke's state once, after giving way to what else waits", async () => {
+    const { service, state, endpointId, send, why } = await endpoint();
+    send("closed", { action: "closed" });
+    const load = vi.spyOn(state, "load");
+    service.deliveryLog(endpointId);
+    expect(load).toHaveBeenCalledTimes(1);
+    load.mockClear();
+    const answer = why({ "when-1": "body.action is opened" }, [`${endpointId}:closed`], NOW);
+    expect(load).not.toHaveBeenCalled();
+    expect(await answer).toEqual({ closed: "conditions" });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a delivery folded only when a later one is known to have taken its place", async () => {
+    const { clock, endpointId, send, why } = await endpoint();
+    send("alone", { id: 1 });
+    clock.now += 120_000;
+    send("much-later", { id: 2 });
+    expect(await why({ "fold-seconds": "60" }, [`${endpointId}:alone`], clock.now)).toEqual({});
   });
 });
 

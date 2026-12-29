@@ -262,8 +262,97 @@ describe("PersonMemorySettings", () => {
     );
     render(<PersonMemorySettings client={client} projectNames={projectNames} />);
 
-    await user.click(await screen.findByLabelText("More about Choose where shared memory is kept"));
+    await user.click(await screen.findByLabelText("More about Shared memory"));
     expect(await screen.findByText(/Allow memory sync.*Settings › Memory/i)).toBeVisible();
     expect(screen.queryByText(/join.*hub/i)).not.toBeInTheDocument();
+  });
+
+  describe("while sync is off", () => {
+    const studio = { id: "cc000000-0000-4000-8000-000000000005", name: "Studio" };
+    const shared = (sync: Readonly<Record<string, unknown>> = {}) =>
+      view({
+        sync: {
+          role: "off",
+          availableComputers: [studio],
+          enrolledComputers: [],
+          entries: [],
+          revision: 0,
+          pending: false,
+          pendingErasure: false,
+          lastErasureRevision: 0,
+          atCapacity: false,
+          pendingComputers: [],
+          unconfirmedComputers: [],
+          ...sync,
+        },
+      });
+
+    it("says so and turns it on in one row, then leaves focus on turning it off", async () => {
+      const user = userEvent.setup();
+      const { client, change } = fakeClient(shared());
+      change.mockResolvedValue(shared({ role: "replica", enrolledComputers: [studio] }));
+      render(
+        <PersonMemorySettings
+          client={client}
+          focusedSetting="person-memory-sync-enroll"
+          projectNames={projectNames}
+        />,
+      );
+      const row = await screen.findByRole("group", { name: "Shared memory setting" });
+      expect(screen.queryByText("Choose where shared memory is kept")).toBeNull();
+      expect(row).toHaveAccessibleDescription(
+        expect.stringContaining(
+          "Off here; choose one of your computers to keep the redacted notes they share.",
+        ),
+      );
+      const choice = within(row).getByRole("combobox", {
+        name: "Computer that keeps shared memory",
+      });
+      // The link to choosing computers lands here.
+      await waitFor(() => expect(row).toContainElement(document.activeElement as HTMLElement));
+      await user.click(choice);
+      await user.click(await screen.findByRole("option", { name: "Studio" }));
+      await user.click(within(row).getByRole("button", { name: "Enable sync" }));
+      expect(change).toHaveBeenCalledWith({
+        kind: "configure-person-memory-sync",
+        role: "replica",
+        computers: [studio.id],
+      });
+      const off = await within(row).findByRole("button", { name: "Turn off sync" });
+      expect(off).toHaveFocus();
+    });
+
+    it("names the computer a waiting erasure is for", async () => {
+      const { client } = fakeClient(
+        shared({ pendingErasure: true, unconfirmedComputers: ["Studio"] }),
+      );
+      render(<PersonMemorySettings client={client} projectNames={projectNames} />);
+      expect(
+        await screen.findByText("Off here; reconnect to Studio to deliver a pending erasure."),
+      ).toBeVisible();
+      expect(screen.getByRole("button", { name: "Enable sync" })).toBeVisible();
+    });
+
+    it("says where to turn it on in a window that may not", async () => {
+      const { client } = fakeClient(shared({ canConfigure: false }));
+      render(<PersonMemorySettings client={client} projectNames={projectNames} />);
+      const row = await screen.findByRole("group", { name: "Shared memory setting" });
+      expect(
+        within(row).getByText("Off here; turn it on in a window on the computer itself."),
+      ).toBeVisible();
+      expect(within(row).queryByRole("button")).toBeNull();
+    });
+
+    it("keeps where the notes go behind the details mark", async () => {
+      const user = userEvent.setup();
+      const { client } = fakeClient(shared());
+      render(<PersonMemorySettings client={client} projectNames={projectNames} />);
+      await user.click(await screen.findByLabelText("More about Shared memory"));
+      expect(
+        screen.getByText(
+          "Only your own computers take part, and the notes go between them over a direct private connection.",
+        ),
+      ).toBeVisible();
+    });
   });
 });

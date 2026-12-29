@@ -16,7 +16,7 @@ import { AgentProfileId } from "./agentProfile";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { ThreadReadStateFields } from "./threadReadPositions";
 import { ThreadReopenFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
-import { ThreadLiveTurnFields } from "./threadLiveTurn";
+import { CoordinatorProgressFields, ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { ForgeRepositoryPath, ChangeRequestForgeId } from "./forgeIdentity";
 import { GithubRepositoryHost } from "./githubOnboarding";
@@ -2600,6 +2600,8 @@ export const CheckoutThreadNavigationRuntime = Schema.Struct({
   runningSubagentCount: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
   ),
+  /** Host-derived coordinator progress line; absent for ordinary threads and older hosts. */
+  ...CoordinatorProgressFields,
 });
 export type CheckoutThreadNavigationRuntime = typeof CheckoutThreadNavigationRuntime.Type;
 

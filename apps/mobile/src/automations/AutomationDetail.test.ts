@@ -52,15 +52,26 @@ afterEach(() => {
 const get = (id: string) =>
   document.querySelector<HTMLElement>(`[data-testid="mobile-automation-${id}"]`);
 const days = [1, 2, 3, 4, 5, 6, 7];
-function show(active = false) {
-  const automation = automationDefinitionFixture({
-    trigger: decodeAutomationTrigger({
-      kind: "weekly-local",
-      weekdays: active ? [1] : days,
-      localTime: "02:00",
-      timeZone: "Europe/Oslo",
-    }),
+const events = (integrationId: string) =>
+  decodeAutomationTrigger({
+    kind: "integration-event",
+    integrationId,
+    sourceId: "deliveries",
+    sourceIdentity: "c".repeat(64),
+    filters: {},
+    pollMinutes: 5,
+    automaticStartLimit: 8,
   });
+function show(
+  active = false,
+  trigger = decodeAutomationTrigger({
+    kind: "weekly-local",
+    weekdays: active ? [1] : days,
+    localTime: "02:00",
+    timeZone: "Europe/Oslo",
+  }),
+) {
+  const automation = automationDefinitionFixture({ trigger });
   const failure = automationRunFixture(automation, {
     lifecycle: "failed",
     failureMessage: "Project unavailable.",
@@ -129,5 +140,15 @@ describe("automation recovery", () => {
     expect(get(`retry-${failed.id}`)).toBeNull();
     expect(get("schedule")?.textContent).toContain("Weekly on");
     expect(get("cancel-run")).not.toBeNull();
+  });
+
+  it("leaves missed runs out for a webhook, which misses none", () => {
+    show(false, events("octant.github"));
+    expect(document.body.textContent).toContain("Missed runs");
+    act(() => root?.unmount());
+    document.body.replaceChildren();
+    show(false, events("octant.webhooks"));
+    expect(document.body.textContent).toContain("Confirm");
+    expect(document.body.textContent).not.toContain("Missed runs");
   });
 });

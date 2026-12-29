@@ -42,6 +42,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { ChooseBuilderFirst } from "./ChooseBuilderFirst";
+import { defaultAccessWords } from "./defaultAccessWords";
 import { useFullAccessWarning } from "./FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
 import { WORKERS_UNLISTED } from "./coordinatorWorkerListing";
@@ -884,7 +885,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="With Auto, recommended, a reviewer approves actions and you are asked when none can."
+            {...defaultAccessWords(permissionMode, strictPreference)}
             focused={props.focusedSetting === "checkout-default-access"}
             label="Default access"
             scope="mode"

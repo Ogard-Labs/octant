@@ -333,17 +333,6 @@ export interface ProviderSessionStart {
    * never lets the runtime switch its own mode.
    */
   readonly levelChanges?: boolean;
-  /**
-   * Every approval this session's host answers holds for that one call only,
-   * as a helper run's do under Strict. Outside Strict a helper does not
-   * carry this: its answers are kept as the person's persistence setting
-   * says, as on its parent thread. A driver refuses on arrival a request it
-   * could only approve for longer (an agent offering `allow_always` with no
-   * `allow_once`), answering the runtime's reject and asking no one, since no
-   * answer the host can give would approve it. Absent, such a request is
-   * asked as usual.
-   */
-  readonly answersOncePerCall?: boolean;
 }
 
 /** One background task a session's runtime still runs, as the person may see it. */
@@ -527,8 +516,6 @@ export interface ProviderSessionResume {
   readonly outlivesTurn?: boolean;
   /** As on {@link ProviderSessionStart}; restated on every resume. */
   readonly levelChanges?: boolean;
-  /** As on {@link ProviderSessionStart}; restated on every resume. */
-  readonly answersOncePerCall?: boolean;
 }
 
 /**
@@ -583,8 +570,9 @@ export interface ProviderApprovalAnswer {
    * `once`: the answer covers this one call. A driver neither remembers it for
    * the session or the Project nor asks the runtime to, whatever the person's
    * persistence setting says. Every automatic reviewer's answer (Octant
-   * Shield) and every answer on a child run's behalf carries it, so one
-   * automatic allow never authorizes a later call that nobody reviewed.
+   * Shield) carries it, and every answer on a child run's behalf that the
+   * person did not choose to keep for that child's session, so one automatic
+   * allow never authorizes a later call that nobody reviewed.
    * Absent, the driver applies `persistence`, or the host's default where the
    * answer names none.
    */

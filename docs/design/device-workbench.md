@@ -1249,8 +1249,15 @@ Full access runs it, and below Full access each command the agent types into
 it (`run` or `write`) asks the person in the thread with the command shown
 first; an approval for a command that starts the terminal also mints the
 host's one-use approval for that start. Reading and stopping it ask nothing.
-A host that cannot ask refuses it below Full access. The ask shows the whole
-command; one too long to show whole (over 8,192 characters) is refused. `run`
+A host that cannot ask refuses it below Full access. The ask shows all the agent
+would type. Only the one Return that sends it is left out; any other key stands
+in its place by name ("rm -rf bui[Tab]", "y[Return][Return]"), since it can
+change what runs or answer the next question, and so does a space at either end
+("my-app[Return][Space]"). A Return between two lines breaks them. Input that
+types no text is named by its keys ("Press Return", "Press Ctrl-L"), and what
+nobody could see is written out. A blank command, and one too long to show whole
+(over 8,192 characters, or about 2,000 in a Code thread), are refused unasked
+(2026-12-29). `run`
 waits up to 30 seconds for its command to finish; one still running then,
 such as a dev server started in the foreground, is left running, and `run`
 returns its output so far with `commandCompleted: false`, in Code, Work and a

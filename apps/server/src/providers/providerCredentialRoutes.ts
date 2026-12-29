@@ -524,7 +524,7 @@ const REFUSAL_MESSAGE: Readonly<Record<ProviderCredentialRefusal, string>> = {
     "The provider was removed, but its stored key could not be cleared yet.",
   "journal-unavailable": "The change could not be recorded, so nothing was changed.",
   "linked-secret":
-    "This provider's key comes from a linked secret store. Remove the link in Settings first.",
+    "This provider's key comes from a linked password manager. Remove the link in Settings first.",
   "credential-store-unavailable": "The host credential store is unavailable.",
 };
 

@@ -14,7 +14,13 @@ const ALL_MODES: ReadonlyArray<ThreadRoute> = [
 const MODE_ROWS: Readonly<
   Record<
     ThreadRoute,
-    { readonly label: string; readonly where: string; readonly settingId: string }
+    {
+      readonly label: string;
+      readonly where: string;
+      /** Which threads the row is for, where its name does not say. */
+      readonly note?: string;
+      readonly settingId: string;
+    }
   >
 > = {
   [THREAD_ROUTE.text]: {
@@ -30,6 +36,7 @@ const MODE_ROWS: Readonly<
   [THREAD_ROUTE.checkout]: {
     label: "In general threads",
     where: "in general threads",
+    note: "Every thread except text conversations and folder threads.",
     settingId: "next-message-suggestions-checkout",
   },
 };
@@ -53,8 +60,8 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
   return (
     <>
       <SettingRow
-        description="Suggests what to write next. “Prefer provider” may add to your plan or API usage."
-        more="It needs Tools on. With In reply the agent writes the suggestions as part of its answer, which works with every provider. With Prefer provider, a provider that can makes them in a request of its own, and In reply is used where it cannot. Tab or Right Arrow fills your draft without sending, and Escape hides the suggestions."
+        description="Suggests what to write next; Prefer provider may add to your plan or API usage."
+        more="With In reply, the agent writes the suggestions at the end of its answer, whatever the provider. With Prefer provider, the provider makes them in a request of its own, or the agent writes them where it cannot. Tab or Right Arrow puts one in your draft without sending it, and Escape hides them. Conversations with Tools off get none."
         focused={props.focusedSetting === "next-message-suggestions"}
         label="Suggest my next message"
         scope="app"
@@ -90,10 +97,11 @@ export function NextMessageSuggestionsModeSetting(
 ) {
   const setting = props.value ?? EVERY_MODE;
   const row = MODE_ROWS[props.mode];
+  const description = setting.enabled ? row.note : "Turn on suggestions first.";
   return (
     <SettingRow
       dependent={setting.enabled ? "active" : "inactive"}
-      description={setting.enabled ? undefined : "Turn on suggestions first."}
+      description={description}
       focused={props.focusedSetting === row.settingId}
       label={row.label}
       scope="app"
@@ -102,7 +110,7 @@ export function NextMessageSuggestionsModeSetting(
       <OctantSwitch
         checked={setting.modes.includes(props.mode)}
         disabled={!setting.enabled}
-        {...(setting.enabled ? {} : { describedBy: `${row.settingId}-description` })}
+        {...(description === undefined ? {} : { describedBy: `${row.settingId}-description` })}
         label={`Suggest my next message ${row.where}`}
         onCheckedChange={(on) =>
           props.onChange({

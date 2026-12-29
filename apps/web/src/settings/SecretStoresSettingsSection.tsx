@@ -63,10 +63,10 @@ function StoreNotReady(props: {
 
 export const SECRET_STORE_CHECK_TEXT: Readonly<Record<SecretStoreCheckOutcome, string>> = {
   found: "Found. Octant can read this item.",
-  locked: "The store is locked. Unlock it, then check again.",
+  locked: "The password manager is locked. Unlock it, then check again.",
   missing: "No item with that reference was found.",
-  unavailable: "Octant could not reach the store.",
-  "not-linked": "Link the store first.",
+  unavailable: "Octant could not reach the password manager.",
+  "not-linked": "Link the password manager first.",
   "invalid-reference": "That is not a valid item reference.",
 };
 
@@ -167,7 +167,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
     return (
       <div className="settings-section-stack" id="settings-secret-stores">
         <SettingsSection
-          description="Link a secret store in the Octant app on the computer running Octant."
+          description="Link a password manager in the Octant app on the computer running Octant."
           title="Linked secret stores"
         />
       </div>
@@ -224,7 +224,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
   const problemLine =
     problem === undefined || view === undefined ? null : (
       <SettingsState kind="error">
-        {display.enabled ? "The secret store request failed." : problem}
+        {display.enabled ? "The password manager request failed." : problem}
       </SettingsState>
     );
 
@@ -261,13 +261,13 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
         </SettingsSection>
       ) : linked ? (
         <SettingsSection
-          description="Octant keeps only an item's address and asks the store for the key each time. It never stores, logs, or shows the key."
+          description="Octant keeps only an item's address and asks the password manager for the key each time. Octant never stores, logs, or shows the key."
           title="Linked secret stores"
         >
           <div className="setgroup">
             {view.stores.map((store) => (
               <SettingRow
-                description={`${store.linked ? "Linked" : "Not linked"}${store.tool === "ready" ? " · Ready. The command line tool is installed and the store is unlocked." : ""}`}
+                description={`${store.linked ? "Linked" : "Not linked"}${store.tool === "ready" ? " · Ready. Its command line tool is installed and it is unlocked." : ""}`}
                 focused={props.focusedSetting === "secret-store-link"}
                 key={store.kind}
                 label={storeLabel(store)}
@@ -354,7 +354,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
               title={
                 view.brokerAvailable
                   ? "Use the password manager you already have"
-                  : "This computer cannot link a secret store"
+                  : "This computer cannot link a password manager"
               }
               {...(!view.brokerAvailable || unlinkedStore === undefined
                 ? {}
@@ -374,7 +374,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
             >
               {view.brokerAvailable
                 ? "Octant asks it for a key each time one is needed, and never stores, logs or shows the key."
-                : "It has no keychain Octant can use. The Octant app on macOS and a Linux computer with a keyring provide one."}
+                : "You can link 1Password in the Octant app on a Mac, or on a Linux computer with a keyring."}
             </SettingsEmptyPage>
           </SettingAnchor>
           {notReady}
@@ -392,7 +392,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
 
       {view?.brokerAvailable === true && (linked || (awsKey ?? null) !== null) ? (
         <SettingsSection
-          description="Let the AWS command line in Octant's own shell sign in without your credentials file. Point it at the two items that hold your access key pair. Each command gets a session that lasts one hour, made from that pair; the pair itself never leaves Octant's keychain."
+          description="Let the AWS command line in Octant's own shell sign in without your credentials file. Point it at the two items that hold your access key pair. Each command gets a session that lasts one hour, made from that pair, and never the pair itself."
           title="AWS command line"
         >
           <form aria-label="AWS command line" className="setgroup" noValidate onSubmit={pointAws}>
@@ -400,7 +400,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 items" above the fields it reads pointed at nothing yet. */}
             <SettingRow
               description={
-                linkedStore === undefined ? "Link a store first." : "The item holding the key ID."
+                linkedStore === undefined
+                  ? "Link a password manager first."
+                  : "The item holding the key ID."
               }
               htmlFor="secret-store-aws-key-id"
               label="Access key ID item"
@@ -421,7 +423,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
             <SettingRow
               description={
                 linkedStore === undefined
-                  ? "Link a store first."
+                  ? "Link a password manager first."
                   : "The item holding the secret access key."
               }
               htmlFor="secret-store-aws-secret"

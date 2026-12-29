@@ -137,9 +137,8 @@ export function AutomationFileSourceStatus(props: {
       </p>
       {reason === "activity-history-limit" ? (
         <p>
-          This automation started more runs than its activity history holds, so it cannot tell when
-          its input is quiet. Finish its Project threads and cleanup, then clear its activity
-          history below.
+          Its activity history is full, so it cannot tell when its input is quiet. Finish its
+          threads and their cleanup, then clear the history below.
         </p>
       ) : null}
       {source !== undefined && automation.lifecycle !== "archived" ? (
@@ -163,18 +162,18 @@ export function AutomationFileSourceStatus(props: {
       ) : null}
       {reason === "known-activity" || reason === "activity-unknown" ? (
         <p>
-          Finish or stop known Project work and its cleanup, then check this input again; first-turn
-          completion alone does not prove it is quiet.
+          Finish or stop the Project's work and its cleanup, then check this input again. A thread
+          may still be writing after its first answer.
         </p>
       ) : null}
       {source?.coverageGap ? (
         <p>Octant missed some changes. Only changed files that still exist can be recovered.</p>
       ) : null}
       <p>
-        Any matching change through a busy activity window is held for review. Existing files are
-        ignored on the first baseline; hidden, linked, excluded and protected entries stay out of
-        the input.
+        The first check only notes what is there and starts nothing. Files that change while the
+        automation or its Project is busy are held for review.
       </p>
+      <p>Hidden files and folders, links, excluded folders and protected files are ignored.</p>
       {source?.phase === "held" ? (
         <p>Run now starts a separate thread. The held files still wait for your review.</p>
       ) : null}
@@ -221,8 +220,8 @@ export function AutomationFileSourceStatus(props: {
               </code>
             </p>
             <p>
-              These changes may be outside arrivals or automation output; Octant cannot identify
-              their writer.
+              These changes may come from outside or from the automation itself. Octant cannot tell
+              which program wrote them.
             </p>
             {review === undefined ? null : (
               <dl className="automation-detail__facts">
@@ -263,11 +262,15 @@ export function AutomationFileSourceStatus(props: {
               </dl>
             )}
             <p>
-              Run once starts one new thread with the confirmed settings. Skip records these files
-              as the new baseline without a run. Either starts a new allowance of{" "}
-              {automation.trigger.automaticStartLimit} automatic runs.
+              Run once starts one new thread with these settings. Skip only notes what is there now
+              and starts nothing. Either way its count of runs starts again, up to{" "}
+              {automation.trigger.automaticStartLimit}.
             </p>
-            <p>{review?.source.heldFiles.length ?? 0} changed surviving files in this review:</p>
+            <p>
+              {review?.source.heldFiles.length === 1
+                ? "1 changed file that still exists:"
+                : `${String(review?.source.heldFiles.length ?? 0)} changed files that still exist:`}
+            </p>
             <ul>
               {review?.source.heldFiles.slice(0, 12).map((path) => (
                 <li key={path}>
@@ -276,24 +279,22 @@ export function AutomationFileSourceStatus(props: {
               ))}
             </ul>
             {(review?.source.heldFiles.length ?? 0) > 12 ? (
-              <p>
-                {(review?.source.heldFiles.length ?? 0) - 12} more files are retained in the batch.
-              </p>
+              <p>{(review?.source.heldFiles.length ?? 0) - 12} more in this review.</p>
             ) : null}
             {review?.source.heldFiles.length === 0 ? (
               <p>No changed files remain. Choose Skip to turn it on again without a run.</p>
             ) : null}
             {stale ? (
-              <p role="alert">
+              <OctantAlert tone="warning">
                 This input review changed. Check input status and review the current batch before
                 choosing.
-              </p>
+              </OctantAlert>
             ) : null}
-            {message === undefined ? null : <p role="alert">{message}</p>}
+            {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
             {busy ? (
               <p role="status">
-                Checking and committing your choice. Closing this review does not undo an admitted
-                thread.
+                Checking and saving your choice. Closing this does not stop a thread that has
+                started.
               </p>
             ) : null}
             <OctantDialogFooter>

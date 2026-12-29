@@ -5920,12 +5920,10 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   min-width: 0;
   margin: 0;
 }
-/* What the card is, over its rows, on the rows' own edge. */
+/* What the card is, on the rows' own edge: a menu's group label, which its
+   class draws, so it does not read as one more row. */
 .thread-info__title {
   padding: var(--oct-space-2) calc(var(--oct-space-2) + 1px) var(--oct-space-1);
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
 }
 /* A row whose name does not say what it does says it in a line under it. */
 .thread-info__words {

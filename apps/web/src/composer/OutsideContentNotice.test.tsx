@@ -194,6 +194,9 @@ describe("outside content notice", () => {
     const atFullAccess = await openReview();
     expect(within(atFullAccess).getByRole("button", { name: "Cancel" })).toBeEnabled();
     expect(within(atFullAccess).queryByRole("button", { name: "Keep asking" })).toBeNull();
+    expect(atFullAccess).toHaveAccessibleDescription(
+      "Content Octant didn't write can try to steer the agent. This thread has read some, so Octant marked it. With Full access, Octant's own tools don't ask because of the mark, unless Strict is on.",
+    );
   });
 
   it("lists each source in plain words with how often and when it was read, and says clearing removes nothing the model read", async () => {
@@ -206,8 +209,11 @@ describe("outside content notice", () => {
     expect(rows).toHaveLength(3);
     const consequence = within(dialog).getByText(/Clearing the mark confirms/);
     const warning = within(dialog).getByText(/can try to steer the agent/);
+    // Why the content matters and what the mark is come before the list and the buttons.
+    expect(warning.compareDocumentPosition(rows[0] as HTMLElement)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(rows[2]?.compareDocumentPosition(consequence)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(consequence.compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(rows[0]).toHaveTextContent("Web pages");
     expect(rows[0]).toHaveTextContent(
       `First ${absoluteTimeFormatter.format(new Date(first))} · last ${absoluteTimeFormatter.format(new Date(last))}`,
@@ -222,7 +228,7 @@ describe("outside content notice", () => {
     expect(rows[2]?.querySelector(".outside-content-sources__meta")).toBeNull();
 
     expect(dialog).toHaveAccessibleDescription(
-      "Content Octant didn't write can try to steer the agent. Unless this thread has Full access, Octant's own tools ask before anything that can't be undone.",
+      "Content Octant didn't write can try to steer the agent. This thread has read some, so Octant marked it. Until you clear the mark, some of Octant's own tools ask again before they act.",
     );
     expect(dialog).toHaveTextContent(
       "Clearing the mark confirms you've reviewed this content. It doesn't undo what the model read, and new outside content will mark the thread again.",

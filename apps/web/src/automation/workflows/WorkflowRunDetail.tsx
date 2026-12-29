@@ -11,7 +11,7 @@ import { ScriptedWorkflowCommandResult } from "@octant/contracts/scripted-workfl
 import { Schema } from "effect";
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "../../markdown/Markdown";
-import { preventPermissionEnter } from "../../ui/base/AskAnswer";
+import { onFirstPress, preventPermissionEnter } from "../../ui/base/AskAnswer";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
@@ -699,7 +699,9 @@ function WorkflowQuestionForm(props: {
                 (needsReason && reason.trim() === "")
               }
               key={choice.value}
-              onClick={() => void answer(choice.value, needsReason ? reason.trim() : undefined)}
+              onClick={onFirstPress(
+                () => void answer(choice.value, needsReason ? reason.trim() : undefined),
+              )}
               onKeyDown={
                 confirmation && choice.value === "Run" ? preventPermissionEnter : undefined
               }

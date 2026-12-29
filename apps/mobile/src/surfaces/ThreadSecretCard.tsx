@@ -12,7 +12,12 @@ import type {
   ThreadSecretLifetime,
   ThreadSecretRequestCard,
 } from "@octant/contracts/thread-secrets";
-import { secretAnswerCover, type SecretAnswerCover } from "@octant/domain/secret-guard-policy";
+import {
+  secretAnswerCover,
+  secretAnswerWord,
+  type SecretAnswerCover,
+  type SecretAnswerWord,
+} from "@octant/domain/secret-guard-policy";
 import { radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
@@ -39,6 +44,16 @@ const LIFETIMES: Readonly<Record<ThreadSecretLifetime, string>> = {
   "24-hours": "24 hours",
   "until-archived": t("Until archived"),
   remember: t("Remember"),
+};
+
+/** What an empty field says goes in it, where the agent sent no hint of its own. */
+const EMPTY_HINTS: Readonly<Record<SecretAnswerWord, string>> = {
+  "Account password": t("Enter password"),
+  Token: t("Paste token"),
+  Password: t("Enter password"),
+  Key: t("Paste key"),
+  Code: t("Enter code"),
+  Secret: t("Enter value"),
 };
 
 const FAILURES: Readonly<Partial<Record<ThreadSecretFailure, string>>> = {
@@ -263,7 +278,7 @@ function SecretCard(
                     setSent(undefined);
                     setValues((now) => ({ ...now, [field.name]: value }));
                   }}
-                  placeholder={field.placeholder}
+                  placeholder={hintFor(card, field)}
                   placeholderTextColor={colors.textSecondary}
                   secureTextEntry={!visible}
                   spellCheck={false}
@@ -374,6 +389,13 @@ function privacyNote(card: Card, hidden: ReadonlyArray<SecretAnswerCover>): stri
       ? t("Kept out of messages.")
       : t("Hidden fields are kept out of messages.");
   return `${kept} ${use}`;
+}
+
+function hintFor(card: Card, field: CardField): string {
+  const word = field.secret
+    ? secretAnswerWord(card.kind === "account-password", field.label)
+    : "Secret";
+  return field.placeholder || EMPTY_HINTS[word];
 }
 
 /** The names a card's fields were saved under carry the request's, unless it has one unnamed value. */

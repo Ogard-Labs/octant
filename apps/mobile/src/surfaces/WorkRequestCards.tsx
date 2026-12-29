@@ -58,6 +58,10 @@ export interface WorkRequestCardsProps {
   readonly refreshIntervalMs?: number;
   /** Confirms an approval on this phone; the device's own biometrics when absent. */
   readonly authenticator?: BiometricAuthenticator;
+  /** Optional single requestId filter so coordinator pagers render one request at a time. */
+  readonly onlyRequestId?: string;
+  /** Called after a request settles so surrounding views refresh. */
+  readonly onSettled?: () => void;
 }
 
 /**
@@ -100,15 +104,22 @@ export function WorkRequestCards(props: WorkRequestCardsProps) {
       waitingKeys === "" ? [] : waitingKeys.split("\n"),
     );
   }, [loaded, waitingKeys, props.transport, props.threadId]);
-  if (requests.length === 0) return null;
+  const visibleRequests =
+    props.onlyRequestId === undefined
+      ? requests
+      : requests.filter((request) => String(request.requestId) === props.onlyRequestId);
+  if (visibleRequests.length === 0) return null;
 
   return (
     <>
-      {requests.map((request) => (
+      {visibleRequests.map((request) => (
         <AskSlot key={String(request.requestId)} requestId={String(request.requestId)}>
           <WorkRequestCard
             authenticator={authenticator}
-            onSettled={() => void resource.reload()}
+            onSettled={() => {
+              void resource.reload();
+              props.onSettled?.();
+            }}
             request={request}
             transport={props.transport}
             watchingOnly={props.watchingOnly === true}

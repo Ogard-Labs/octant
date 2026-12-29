@@ -1,7 +1,11 @@
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeProjectId } from "@octant/contracts";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
+import {
+  markInteraction,
+  markInteractionAfterPaint,
+  traceThreadSwitchReady,
+} from "../polling/interactionTrace";
 import { threadSurface } from "../shell/threadSurface";
 import type { useShellController } from "../shell/useShellController";
 
@@ -39,8 +43,9 @@ export function threadPaneActions({
     }
     wakeIfDue[mode](threadId);
     closeWorkspaceReaders();
-    markInteraction("renderer", "thread-open-requested");
+    markInteraction("renderer", "thread-open-requested", threadId);
     markInteractionAfterPaint("thread-open");
+    traceThreadSwitchReady(threadId);
     void controller.openThread(mode, target);
   }
   return {

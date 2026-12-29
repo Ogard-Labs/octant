@@ -1,4 +1,5 @@
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { readableActivitySequence } from "@octant/domain/thread-read-policy";
 import {
   followUpAwaitsPerson,
   withoutPullRequestHandoffLine,
@@ -94,24 +95,26 @@ import {
   type ThreadBoardPullRequestIdentity,
   ThreadTouchedIssues,
   ThreadLinkedIssue,
+  type CoordinatorProgressLine,
   type ThreadLiveStep,
   type ThreadTurnProgress,
   type ThreadUsageLimited,
 } from "@octant/contracts";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readThrough } from "../threads/readCursorStore";
-import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
+import type { ThreadReadSync } from "../threads/threadReadSync";
+import {
+  useThreadListRefresh,
+  type ThreadListRefreshTrigger,
+} from "../threads/useThreadListRefresh";
+import { useThreadReadState } from "../threads/useThreadReadState";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import type { ComposerThreadDraftStore } from "../composer/composerThreadDraftStore";
 import { applyActivityEvent, forgetWrittenPath } from "./transcriptActivity";
 import { EMPTY_TURN_ACTIVITY, type TurnActivity } from "../transcript/turnActivity";
 import { samePollingData } from "../polling/samePollingData";
-import {
-  documentIsVisible,
-  scheduleVisibleInterval,
-  waitUntilDocumentVisible,
-} from "../polling/documentVisibility";
+import { waitUntilDocumentVisible } from "../polling/documentVisibility";
 import { markInteraction } from "../polling/interactionTrace";
 import {
   framePosition,
@@ -283,6 +286,7 @@ export interface CheckoutThreadNavigationItem {
   readonly waitingSince?: string;
   /** The wait is for the thread's coordinator, so its ended turn is no finished one. */
   readonly waitingForCoordinator?: true;
+  readonly coordinatorProgress?: CoordinatorProgressLine;
   /** Running terminals owned by this thread; absent when zero. */
   readonly runningTerminalCount?: number;
   /** Running child subagents owned by this thread; absent when zero. */
@@ -624,21 +628,6 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
   const readCursorStore = useMemo(
     () => options.readCursorStore ?? createCheckoutThreadReadCursorStore(),
     [options.readCursorStore],
-  );
-  const readCursors = useSyncExternalStore(
-    readCursorStore.subscribe,
-    readCursorStore.getSnapshot,
-    readCursorStore.getSnapshot,
-  );
-  const readBaseline = useSyncExternalStore(
-    readCursorStore.subscribe,
-    readCursorStore.getBaseline,
-    readCursorStore.getBaseline,
-  );
-  const markedUnreadThreads = useSyncExternalStore(
-    readCursorStore.subscribe,
-    readCursorStore.getMarkedUnread,
-    readCursorStore.getMarkedUnread,
   );
   const client = useMemo(
     () =>
@@ -1191,10 +1180,25 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
    * `available` and put the stale state back, which left the thread's terminal
    * attached to a checkout the UI believed was still coming up.
    */
-  const navigationReadSequence = useRef(0);
-  const appliedNavigationRead = useRef(0);
-
-  const nextNavigationRead = useCallback(() => ++navigationReadSequence.current, []);
+  const passiveNavigationRef = useRef<
+    | ((
+        next: CheckoutThreadNavigation,
+        meta: { readonly token: number; readonly trigger: ThreadListRefreshTrigger },
+      ) => void)
+    | undefined
+  >(undefined);
+  const listRefresh = useThreadListRefresh({
+    enabled: bootstrap !== undefined,
+    client,
+    intervalMs: navigationRefreshMs,
+    changeRevision: options.changeRevision,
+    read: () => {
+      markInteraction("renderer", "code-navigation-refresh");
+      return client.navigation();
+    },
+    onSuccess: (next, meta) => passiveNavigationRef.current?.(next, meta),
+  });
+  const nextNavigationRead = listRefresh.nextToken;
 
   /* Cancels a bootstrap that is still waiting to ask again when the hook goes. */
   const bootstrapAbort = useRef(new AbortController());
@@ -1303,7 +1307,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           if (!mounted.current || request !== bootstrapGeneration.current) return false;
           const next = withKeptArchived(read, bootstrapRef.current);
           bootstrapRef.current = next;
-          appliedNavigationRead.current = ++navigationReadSequence.current;
+          listRefresh.commitExternal();
           setBootstrap(next);
           setActiveView((current) => refreshActiveThreadView(current, next));
           reconcileDrafts(next.threads.map((thread) => String(thread.id)));
@@ -1405,8 +1409,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
 
   const applyNavigationRefresh = useCallback(
     (next: CheckoutThreadNavigation, read: number) => {
-      if (read <= appliedNavigationRead.current) return;
-      appliedNavigationRead.current = read;
+      if (!listRefresh.accept(read)) return;
       const currentBootstrap = bootstrapRef.current;
       if (currentBootstrap !== undefined) {
         if (!(
@@ -1462,7 +1465,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ),
       );
     },
-    [reconcileDrafts],
+    [listRefresh, reconcileDrafts],
   );
 
   /**
@@ -2986,31 +2989,22 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       readCursorStore.markDeferred(`project-reports:${id}`, sequence),
     [readCursorStore],
   );
-  const readSync = options.readSync;
-  const hostReadByThread = useMemo(
+  const hostReadRows = useMemo(
     () =>
-      hostReadStates(
-        (bootstrap?.activity ?? []).map((entry) => ({
-          threadId: String(entry.threadId),
-          readThrough: entry.readThrough,
-          markedUnread: entry.markedUnread,
-        })),
-      ),
+      (bootstrap?.activity ?? []).map((entry) => ({
+        threadId: String(entry.threadId),
+        readThrough: entry.readThrough,
+        markedUnread: entry.markedUnread,
+      })),
     [bootstrap?.activity],
   );
-  useEffect(() => {
-    const activity = bootstrap?.activity;
-    if (readSync === undefined || activity === undefined || activity.length === 0) return;
-    readSync.observe(hostReadByThread.size > 0);
-  }, [bootstrap?.activity, hostReadByThread, readSync]);
-  // A Mark unread on the host, from this person's other windows or devices,
-  // is cleared by the next read of the thread here, even when this window had
-  // already sent that position: reopening the thread posts it again.
-  useEffect(() => {
-    for (const [threadId, state] of hostReadByThread) {
-      if (state.markedUnread) readCursorStore.hostMarkedUnread(threadId);
-    }
-  }, [hostReadByThread, readCursorStore]);
+  const readState = useThreadReadState({
+    mode: THREAD_ROUTE.checkout,
+    readCursorStore,
+    readSync: options.readSync,
+    hostRows: hostReadRows,
+    hasObservedRows: (bootstrap?.activity?.length ?? 0) > 0,
+  });
   const activityByThread = useMemo(() => {
     const byThread = new Map<string, number>();
     for (const entry of bootstrap?.activity ?? []) {
@@ -3058,6 +3052,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         readonly waitingForCoordinator?: true;
         readonly runningTerminalCount?: number;
         readonly runningSubagentCount?: number;
+        readonly coordinatorProgress?: CoordinatorProgressLine;
+        readonly routineBackgroundOnly?: true;
+        readonly notableLastSequence?: number;
       }
     >();
     for (const entry of bootstrap?.runtime ?? []) {
@@ -3086,6 +3083,13 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ...(entry.runningSubagentCount !== undefined && entry.runningSubagentCount > 0
           ? { runningSubagentCount: entry.runningSubagentCount }
           : {}),
+        ...(entry.coordinatorProgress === undefined
+          ? {}
+          : { coordinatorProgress: entry.coordinatorProgress }),
+        ...(entry.routineBackgroundOnly === true ? { routineBackgroundOnly: true as const } : {}),
+        ...(entry.notableLastSequence === undefined
+          ? {}
+          : { notableLastSequence: entry.notableLastSequence }),
       });
     }
     return byThread;
@@ -3143,23 +3147,21 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
               // Unread says Finished, which a worker that asked its coordinator
               // is not; the read position is kept, so it is unread again after.
               if (runtime?.waitingForCoordinator === true) return false;
-              const state = readStateOf({
-                threadId: String(thread.id),
-                localReadThrough: readThrough(readBaseline, readCursors, String(thread.id)),
-                localMarkedUnread: markedUnreadThreads.has(String(thread.id)),
-                host: hostReadByThread,
-                pendingMarkedUnread:
-                  readSync?.pendingMarkedUnread(THREAD_ROUTE.checkout, String(thread.id)) === true,
-                readSinceHostMark:
-                  readSync?.readSinceHostMark(THREAD_ROUTE.checkout, String(thread.id)) === true,
-              });
-              return (
-                state.markedUnread ||
-                (activityByThread.get(String(thread.id)) ?? 0) > state.readSequence
+              return readState.isUnread(
+                String(thread.id),
+                readableActivitySequence({
+                  lastSequence: activityByThread.get(String(thread.id)),
+                  routineBackgroundOnly: runtime?.routineBackgroundOnly,
+                  notableLastSequence: runtime?.notableLastSequence,
+                }) ?? 0,
               );
             })(),
             ...((reportSequences.get(thread.id) ?? 0) >
-            readThrough(readBaseline, readCursors, `project-reports:${thread.id}`)
+            readThrough(
+              readState.readBaseline,
+              readState.readCursors,
+              `project-reports:${thread.id}`,
+            )
               ? { unreadProjectReports: true as const }
               : {}),
             ...(runtime?.executing === true ? { executing: true } : {}),
@@ -3198,6 +3200,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             ...(runtime?.runningSubagentCount === undefined
               ? {}
               : { runningSubagentCount: runtime.runningSubagentCount }),
+            ...(runtime?.coordinatorProgress === undefined
+              ? {}
+              : { coordinatorProgress: runtime.coordinatorProgress }),
             ...(thread.pinned === true ? { pinned: true } : {}),
             ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
             ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
@@ -3241,13 +3246,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       activityByThread,
       bootstrap,
       followUps,
-      hostReadByThread,
       lastTurnByThread,
-      markedUnreadThreads,
       plannerThreadIds,
-      readBaseline,
-      readCursors,
-      readSync,
+      readState,
       runtimeByThread,
     ],
   );
@@ -3283,72 +3284,19 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     }
   }, [client, worktreeStandingRefreshMs]);
 
-  // Only the thread in view streams, so the list is re-read on a timer to keep
-  // titles, lifecycle, and access current for threads nobody is watching.
-  //
-  // The activity sequence is what makes background provider output visible
-  // here. A turn is journaled on the `code-operation` aggregate, so a thread's
-  // own version stands still while it runs; the host projects the operation
-  // events per thread and reports that instead, which is what the unread mark
-  // compares against.
-  useEffect(() => {
-    if (navigationRefreshMs <= 0) return;
-    let cancelled = false;
-    let inFlight = false;
-    const refresh = async () => {
-      if (!documentIsVisible() || inFlight) return;
-      inFlight = true;
-      markInteraction("renderer", "code-navigation-refresh");
-      try {
-        const read = nextNavigationRead();
-        const next = await client.navigation();
-        if (cancelled || !mounted.current) return;
-        applyNavigationRefresh(next, read);
-        void refreshWorktreeStanding();
-        // Only a browser without the change feed relies on this read to hear a
-        // queue change; one that follows it re-reads on the queue's own notice.
-        void readSteeredMessages();
-      } catch {
-        // A refresh that fails leaves the last list on screen; the stream and
-        // the retry path are what report a host that has actually gone away.
-      } finally {
-        inFlight = false;
-      }
-    };
-    const stop = scheduleVisibleInterval(() => void refresh(), navigationRefreshMs);
-    return () => {
-      cancelled = true;
-      stop();
-    };
-  }, [
-    applyNavigationRefresh,
-    client,
-    navigationRefreshMs,
-    nextNavigationRead,
-    readSteeredMessages,
-    refreshWorktreeStanding,
-  ]);
-
-  useEffect(() => {
-    if (
-      options.changeRevision === undefined ||
-      options.changeRevision <= 0 ||
-      bootstrapRef.current === undefined
-    )
-      return;
-    let cancelled = false;
-    const read = nextNavigationRead();
-    void client
-      .navigation()
-      .then((next) => {
-        if (cancelled || !mounted.current) return;
-        applyNavigationRefresh(next, read);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [applyNavigationRefresh, client, nextNavigationRead, options.changeRevision]);
+  // Only the thread in view streams, so the list is re-read via the shared
+  // passive refresh lifecycle to keep titles, lifecycle, and access current
+  // for threads nobody is watching.
+  passiveNavigationRef.current = (next, { token, trigger }) => {
+    if (!mounted.current) return;
+    applyNavigationRefresh(next, token);
+    if (trigger === "interval" || trigger === "resume") {
+      void refreshWorktreeStanding();
+      // Only a browser without the change feed relies on this read to hear a
+      // queue change; one that follows it re-reads on the queue's own notice.
+      void readSteeredMessages();
+    }
+  };
 
   /**
    * Reads the thread list once now, for a caller that needs to know whether a

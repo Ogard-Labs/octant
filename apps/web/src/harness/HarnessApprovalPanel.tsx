@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from "react";
-import type { NativeHarnessApproval } from "@octant/contracts";
+import type { NativeHarnessApproval, NativeHarnessChildApprovalOffer } from "@octant/contracts";
 import {
   nativeHarnessApprovalCall,
+  nativeHarnessApprovalDetail,
   nativeHarnessApprovalQuestion,
   nativeHarnessApprovalReason,
+  nativeHarnessApprovalSessionAnswer,
 } from "@octant/domain";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
@@ -12,6 +14,8 @@ import "./native-harness.css";
 
 export interface HarnessApprovalPanelProps {
   readonly approval: NativeHarnessApproval;
+  /** The longer answers the session's view says its children's asks can take. */
+  readonly approvalAnswers?: ReadonlyArray<NativeHarnessChildApprovalOffer> | undefined;
   readonly busy: boolean;
   /**
    * The person's choice. `commandHosts` is the listed hosts they ticked for
@@ -41,7 +45,7 @@ function childLine(approval: NativeHarnessApproval): ReactNode {
   if (approval.source === undefined) return undefined;
   return (
     <span title={String(approval.source.runId)}>
-      Child {String(approval.source.runId).slice(0, 8)} ·{" "}
+      Agent {String(approval.source.runId).slice(0, 8)} ·{" "}
       {approval.source.providerName ?? "Provider"} · {approval.source.modelId}
     </span>
   );
@@ -75,12 +79,15 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
   };
   const listed = approval.commandHosts;
   const where = props.where ?? childLine(approval);
+  const sessionAnswer = nativeHarnessApprovalSessionAnswer(approval, props.approvalAnswers);
+  const detail = nativeHarnessApprovalDetail(approval);
 
   return (
     <OctantApprovalCard
       actions={
         // A dialog's order: the way out first, the answer that proceeds last.
-        // Allowing for the session is a further choice between them.
+        // Allowing for the session is a further choice between them, and the
+        // only allow, still quiet, where the runtime has none for one call.
         <>
           <AskAnswer
             disabled={busy}
@@ -89,7 +96,7 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
           >
             Deny
           </AskAnswer>
-          {approval.source === undefined && approval.singleUse !== true ? (
+          {sessionAnswer === "offered" || sessionAnswer === "only" ? (
             <AskAnswer
               grantsAccess
               disabled={busy}
@@ -99,23 +106,25 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
               Allow for this session
             </AskAnswer>
           ) : null}
-          <AskAnswer
-            grantsAccess
-            disabled={busy}
-            onClick={() =>
-              props.onDecide(
-                "approve",
-                listed === undefined
-                  ? undefined
-                  : listed
-                      .filter((entry) => ticked.has(hostKey(entry)))
-                      .map((entry) => ({ host: entry.host, port: entry.port })),
-              )
-            }
-            tone="proceed"
-          >
-            Allow once
-          </AskAnswer>
+          {sessionAnswer === "only" || sessionAnswer === "host-only" ? null : (
+            <AskAnswer
+              grantsAccess
+              disabled={busy}
+              onClick={() =>
+                props.onDecide(
+                  "approve",
+                  listed === undefined
+                    ? undefined
+                    : listed
+                        .filter((entry) => ticked.has(hostKey(entry)))
+                        .map((entry) => ({ host: entry.host, port: entry.port })),
+                )
+              }
+              tone="proceed"
+            >
+              Allow once
+            </AskAnswer>
+          )}
         </>
       }
       context={
@@ -125,8 +134,8 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
             label="The call it asks about"
             text={nativeHarnessApprovalCall(approval)}
           />
-          {approval.detail === undefined ? null : (
-            <pre className="native-harness-question__detail">{approval.detail}</pre>
+          {detail === undefined ? null : (
+            <pre className="native-harness-question__detail">{detail}</pre>
           )}
         </>
       }
@@ -138,6 +147,9 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
       {...(where === undefined ? {} : { where })}
     >
       {props.children}
+      {sessionAnswer === "host-only" ? (
+        <p className="oct-row-detail">You can allow this only on the computer.</p>
+      ) : null}
       {approval.shield === undefined ? null : (
         <p className="oct-row-detail">Octant Shield asks you: {approval.shield.reason}</p>
       )}

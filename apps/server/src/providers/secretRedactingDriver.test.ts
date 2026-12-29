@@ -304,6 +304,7 @@ describe("secret redaction at the driver boundary", () => {
               requestId: "req-1",
               action: `run ${fakeGithubToken}`,
               description: `Using ${fakeIssued}`,
+              sessionDescription: `Using ${fakeIssued} for the session`,
               levelChange: { kind: "exit-plan", plan: `Step 1: use ${held}` },
             }),
             event({

@@ -683,8 +683,10 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                 testID="mobile-questionnaire-back"
               />
             ) : null}
+            {/* Keys of their own: a second press on Next must not stand on Send. */}
             {onLastStep ? (
               <ToolButton
+                key="send"
                 label={sending ? MOBILE_COPY.workQuestionSending : sendLabel}
                 accessibilityLabel={sendLabel}
                 busy={busy}
@@ -702,6 +704,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
               />
             ) : (
               <ToolButton
+                key="next"
                 label={MOBILE_COPY.questionNext}
                 disabled={busy}
                 onPress={() => goTo(step + 1)}

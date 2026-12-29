@@ -35,6 +35,28 @@ export function accessLevelReceiptName(policy: ProviderExecutionPolicy, reviewed
   return policy === "plan" ? "Plan · read-only" : accessLevelName(policy, reviewed);
 }
 
+const RECEIPT_CAPABILITIES = [
+  "filesystem",
+  "shell",
+  "git",
+  "network",
+  "tools",
+  "subagents",
+] as const;
+
+/** A capability as a person reads it: what a thread starts is an agent. */
+export function receiptCapabilityName(capability: (typeof RECEIPT_CAPABILITIES)[number]): string {
+  return capability === "subagents" ? "agents" : capability;
+}
+
+/** What a run was granted, on the same receipt as its level. */
+export function receiptCapabilitiesText(
+  granted: Readonly<Record<(typeof RECEIPT_CAPABILITIES)[number], boolean>>,
+): string {
+  const names = RECEIPT_CAPABILITIES.filter((key) => granted[key]).map(receiptCapabilityName);
+  return names.length === 0 ? "no capabilities" : names.join(", ");
+}
+
 /** The level as part of a sentence: "Each run starts a new thread, asking first". */
 export function accessLevelPhrase(level: FolderThreadAccess): string {
   if (level === "ask-first") return "asking first";

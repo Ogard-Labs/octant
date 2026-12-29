@@ -363,6 +363,9 @@ export interface WebhookEndpointPort {
   readonly publicOrigin: () => string | undefined;
   readonly deliveryLog: NonNullable<AutomationRouteDependencies["webhookDeliveries"]>["log"];
   readonly deliveryDetail: NonNullable<AutomationRouteDependencies["webhookDeliveries"]>["detail"];
+  readonly leftOutReasons: NonNullable<
+    AutomationRouteDependencies["webhookDeliveries"]
+  >["leftOutReasons"];
 }
 
 export function wireAutomation(deps: AutomationDependencies) {
@@ -2527,6 +2530,8 @@ export function wireAutomation(deps: AutomationDependencies) {
       log: (endpointId) => webhookEndpointSlot.current()?.deliveryLog(endpointId) ?? [],
       detail: (endpointId, deliveryId) =>
         webhookEndpointSlot.current()?.deliveryDetail(endpointId, deliveryId),
+      leftOutReasons: async (input) =>
+        (await webhookEndpointSlot.current()?.leftOutReasons(input)) ?? new Map(),
     },
     prepareEventSource,
     projection: persistence.automationProjection,

@@ -79,6 +79,8 @@ describe("outside content source names", () => {
     const words = describeSource(label);
     expect(words).not.toBe(UNNAMED_OUTSIDE_SOURCE);
     expect(words).not.toMatch(/octant_|[a-z]+-[a-z]+/);
+    // What a thread starts is an agent, whatever the label calls it.
+    expect(words).not.toMatch(/\b(sub-?agents?|helpers?|child|children)\b/i);
   });
 
   it("names what Octant Shield's Watcher found in plain words", () => {

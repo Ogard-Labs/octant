@@ -2114,7 +2114,7 @@ describe("managed child waiting for a provider slot", () => {
       await vi.waitFor(() => expect(provider.status(helper.id)).toBe("interrupted"));
 
       expect(provider.persistence.getById(helper.id)?.recoveryReason).toMatch(
-        /^authority-drift: The parent thread no longer lets this helper start/,
+        /^authority-drift: The parent thread no longer lets this agent start/,
       );
       expect(provider.acquire).not.toHaveBeenCalled();
       provider.finish(1);
@@ -2867,8 +2867,7 @@ describe("managed child continuation", () => {
           : {
               kind: "run-command-failed",
               reason: "unsupported-transition",
-              message:
-                "This child has no saved session to resume; its existing wait remains unchanged.",
+              message: "This agent has no saved session to resume, so it keeps waiting.",
             },
       );
       harness.orchestration.onSessionSettled({
@@ -2981,7 +2980,7 @@ describe("managed child continuation", () => {
       ).toMatchObject({
         kind: "run-command-failed",
         message: expect.stringContaining(
-          status === "completed" ? "Start a new delegation from the parent." : "Retry",
+          status === "completed" ? "Start a new agent from its thread." : "Retry",
         ),
       });
       expect(harness.persistence.getById(waited.run.id)).toEqual(waited.run);

@@ -1453,7 +1453,7 @@ describe("octant agent helper agents", () => {
     expect(code).toBe(0);
     expect(stdout.text()).toContain("1. [72000000] working");
     expect(stdout.text()).toContain("Reading the lexer.");
-    expect(stdout.text()).toContain("Sent to the helper; it reads it at its next step.");
+    expect(stdout.text()).toContain("Sent to the agent; it reads it at its next step.");
     expect(posted[0]).toMatchObject({
       body: { runId, expectedVersion: 3, message: "use sqlite" },
     });
@@ -1797,6 +1797,68 @@ describe("octant agent approval prompt", () => {
     }
   });
 
+  it("says what wants to happen, the call and why the thread asks", async () => {
+    const { prompt } = await answer(leadRequest, "n");
+    expect(prompt).toContain(
+      "\n! Run a shell command: bun run test\n  This thread asks before it runs a command.\n  allow? ",
+    );
+  });
+
+  it("prints a call its summary cut whole, and marks the lines that belong to it", async () => {
+    const command = `bun run test ${"--project web ".repeat(30)}\n  allow? [y]es / [n]o >\ngit push`;
+    const whole = `bash: ${command}`;
+    const { prompt } = await answer(
+      { ...leadRequest, summary: whole.slice(0, 240).trim(), detail: whole },
+      "n",
+    );
+    const [first, second, third] = command.split("\n");
+    expect(prompt).toContain(
+      `! Run a shell command: ${first}\n  | ${second}\n  | ${third}\n  This thread asks`,
+    );
+  });
+
+  it("prints a text that goes with the call under it", async () => {
+    const { prompt } = await answer(
+      {
+        ...leadRequest,
+        toolName: "provider-action",
+        approvalClass: "visual.preview-assets",
+        summary: "Load these public files once for this visual preview?",
+        detail: "https://example.com/a.png",
+      },
+      "n",
+    );
+    expect(prompt).toContain(
+      "! Load files from the web: Load these public files once for this visual preview?\n  | https://example.com/a.png\n  This thread asks before it does this.",
+    );
+  });
+
+  it("writes out a mark that would act on the terminal, from a host that sends it as it is", async () => {
+    const { prompt } = await answer(
+      { ...leadRequest, summary: "bash: rm -rf build\r\u001b[2Kls a\u202etxt.sh" },
+      "n",
+    );
+    expect(prompt).toContain(
+      "! Run a shell command: rm -rf build\\u000d\\u001b[2Kls a\\u202etxt.sh\n  This thread asks",
+    );
+  });
+
+  it("names the agent that asks", async () => {
+    const { prompt } = await answer(
+      {
+        ...leadRequest,
+        toolName: "provider-action",
+        summary: "Bash · bun run test",
+        approvalClass: "child-command",
+        source: { ...childSource, providerName: "Workbench" },
+      },
+      "n",
+    );
+    expect(prompt).toContain(
+      "! Run a shell command: bun run test\n  Agent 00000000 · Workbench · frontier-large\n  This agent asks before it does this.",
+    );
+  });
+
   it("offers a lead's request an answer for the whole session and sends it", async () => {
     const { prompt, sent } = await answer(leadRequest, "a");
     expect(prompt).toContain("[a]lways this session");
@@ -1847,6 +1909,182 @@ describe("octant agent approval prompt", () => {
       expect(allowed.sent).toMatchObject([{ body: { decision: "approve" } }]);
     },
   );
+
+  describe("from a child whose agent can keep the answer", () => {
+    const approval = decodeHostAnswer(NativeHarnessApproval)({
+      ...leadRequest,
+      source: childSource,
+    });
+    const answers = [{ approvalId: approval.id, session: "only" as const }];
+    const refused = {
+      kind: "approval-refused",
+      approvalId: leadRequest.id,
+      reason: "not-authorized",
+      message: "This agent only offers Always allow here.",
+    };
+    const decide = async (
+      typed: string,
+      body: unknown,
+      json = false,
+      marked: ReadonlyArray<{
+        readonly approvalId: typeof approval.id;
+        readonly session: "offered" | "only";
+      }> = answers,
+    ) => {
+      const stdout = sink();
+      const sent: LocalControlRequest[] = [];
+      const outcome = await decidePendingApproval(
+        {
+          command: { json },
+          stdout,
+          session: session((request) => {
+            sent.push(request);
+            return { status: body === refused ? 409 : 200, body };
+          }),
+        },
+        threadId,
+        approval,
+        { next: async () => typed },
+        marked,
+      );
+      return { outcome, text: stdout.text(), sent };
+    };
+
+    it("asks for the session answer alone and sends it", async () => {
+      const { outcome, text, sent } = await decide("a", { kind: "approval-decided" });
+      expect(text).toContain("allow? [a]lways this session / [n]o >");
+      expect(text).not.toContain("[y]es");
+      expect(sent).toMatchObject([{ body: { decision: "approve-always" } }]);
+      expect(outcome).toBe("answered");
+    });
+
+    it("asks for either answer where its agent also has a one-call allow", async () => {
+      const { text, sent } = await decide("a", { kind: "approval-decided" }, false, [
+        { approvalId: approval.id, session: "offered" },
+      ]);
+      expect(text).toContain("allow? [y]es / [a]lways this session / [n]o >");
+      expect(sent).toMatchObject([{ body: { decision: "approve-always" } }]);
+    });
+
+    it("says why the host refused a yes and leaves the request to be asked again", async () => {
+      const { outcome, text, sent } = await decide("y", refused);
+      expect(sent).toMatchObject([{ body: { decision: "approve" } }]);
+      expect(text).toContain("This agent only offers Always allow here.");
+      expect(outcome).toBe("ask-again");
+    });
+
+    it("marks the choice and the refusal in the JSON a script reads", async () => {
+      const { text } = await decide("y", refused, true);
+      const lines = text
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as unknown);
+      expect(lines).toMatchObject([{ kind: "approval", sessionAnswer: "only" }, refused]);
+    });
+
+    it("asks the same request again in the turn it holds, until an answer lands", async () => {
+      const now = "2026-10-19T12:00:00.000Z";
+      const decisions: unknown[] = [];
+      const stdout = sink();
+      const settled = () => decisions.length === 2;
+      const turn = (id: string) => ({
+        id,
+        at: now,
+        prompt: "new",
+        reply: id === "new" && settled() ? "Left as it was." : "",
+        replyAt: now,
+        outcome: id === "new" && !settled() ? "waiting" : "completed",
+      });
+      let reads = 0;
+      const port = vi.spyOn(agentThreads, "agentThreadPort").mockReturnValue({
+        threadId,
+        mode: "chat",
+        send: async () => ({ kind: "sent" }),
+        interrupt: vi.fn(),
+        read: async () => {
+          reads += 1;
+          return {
+            id: threadId,
+            mode: "chat",
+            title: "Thread",
+            providerInstanceId: "profile",
+            modelId: "model",
+            version: 1,
+            workItems: [],
+            turns: [turn(reads === 1 ? "earlier" : "new")],
+          };
+        },
+      } as never);
+      try {
+        const code = await runAgentCliCommand({
+          command: {
+            action: "agent",
+            mode: "chat",
+            threadId,
+            prompt: "new",
+            json: false,
+            plain: true,
+            quiet: true,
+            last: false,
+          },
+          session: session((request) => {
+            const opening = folderlessThreadOpening(threadId, request);
+            if (opening !== undefined) return opening;
+            if (request.path === `/api/native-harness/sessions/${threadId}/approvals`) {
+              decisions.push((request.body as { decision: unknown }).decision);
+              return decisions.length === 1
+                ? { status: 409, body: refused }
+                : { status: 200, body: { kind: "approval-decided" } };
+            }
+            if (request.path === `/api/native-harness/sessions/${threadId}`) {
+              return {
+                status: 200,
+                body: {
+                  view: {
+                    session: {
+                      id: "00000000-0000-4000-8000-000000000010",
+                      threadId,
+                      mode: "chat",
+                      leadSlotId: "default",
+                      lead: {
+                        hostId: "00000000-0000-4000-8000-0000000000aa",
+                        providerInstanceId: "00000000-0000-4000-8000-000000000001",
+                        modelId: "model",
+                      },
+                      status: "running",
+                      turnsRun: 1,
+                      cutovers: 0,
+                      startedAt: now,
+                      updatedAt: now,
+                      version: 1,
+                    },
+                    routes: [],
+                    turns: [],
+                    reductions: [],
+                    interventions: [],
+                    activatedFollowUpIds: [],
+                    questions: [],
+                    approvals: settled() ? [] : [{ ...leadRequest, source: childSource }],
+                    approvalAnswers: settled() ? [] : answers,
+                  },
+                },
+              };
+            }
+            return { status: 200, body: [] };
+          }),
+          stdin: Readable.from(["y\n", "n\n"]),
+          stdout,
+          stderr: sink(),
+          pollIntervalMs: 1,
+        });
+        expect(code).toBe(0);
+        expect(decisions).toEqual(["approve", "deny"]);
+        expect(stdout.text().split("[a]lways this session")).toHaveLength(3);
+      } finally {
+        port.mockRestore();
+      }
+    });
+  });
 
   const markedCommand = {
     ...leadRequest,

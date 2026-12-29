@@ -53,7 +53,7 @@ const STEP_STATE_MARKS: Readonly<
 const RESULT_SOURCE_WORDS: Readonly<
   Record<NonNullable<PlaybookRunStepState["resultSource"]>, string>
 > = {
-  helper: "result from a helper",
+  helper: "result from an agent",
   coordinator: "result from the coordinator",
   person: "answered by you",
   agent: "answered by an agent",

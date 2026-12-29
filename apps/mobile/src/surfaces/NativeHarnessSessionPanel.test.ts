@@ -78,6 +78,7 @@ function sessionView(approval: {
   readonly id: string;
   readonly toolName: string;
   readonly summary: string;
+  readonly detail?: string;
   readonly approvalClass: string;
   readonly status: "pending";
   readonly askedAt: string;
@@ -498,8 +499,128 @@ describe("phone harness approvals", () => {
     expect(approvalChoices(container)).toEqual(["Deny", "Allow once"]);
     expect(container.textContent).toContain("Approval requested");
     expect(container.textContent).not.toContain("session-lead");
-    expect(container.textContent).toContain("Child 00000000 · Workbench · session-small");
-    expect(container.textContent).toContain("Allow this request for this child.");
+    expect(container.textContent).toContain("Agent 00000000 · Workbench · session-small");
+    expect(container.textContent).toContain("This agent asks before it does this.");
+  });
+
+  it("names what an agent asks to do and shows its whole command once", async () => {
+    const command = `bun run test ${"--project web ".repeat(30)}&& git push`;
+    const whole = `Bash · ${command}`;
+    const container = await renderPanel(
+      sessionView({
+        id: "00000000-0000-4000-8000-000000000061",
+        toolName: "provider-action",
+        summary: whole.slice(0, 240).trim(),
+        detail: whole,
+        approvalClass: "child-command",
+        status: "pending",
+        askedAt: "2026-09-05T12:06:00.000Z",
+        source: {
+          runId: "00000000-0000-4000-8000-000000000062",
+          providerInstanceId: "00000000-0000-4000-8000-000000000063",
+          providerName: "Workbench",
+          modelId: "session-small",
+        },
+      }),
+    );
+    expect(container.textContent).toContain("Run a shell command");
+    expect(container.textContent?.split(command)).toHaveLength(2);
+    expect(container.textContent?.split("bun run test")).toHaveLength(2);
+  });
+
+  it("offers a child whose agent can keep the answer Allow for this session between Deny and Allow once", async () => {
+    const approvalId = "00000000-0000-4000-8000-000000000061";
+    const container = await renderPanel({
+      ...sessionView({
+        id: approvalId,
+        toolName: "provider-action",
+        summary: "edit: src/app.ts",
+        approvalClass: "child-provider-action",
+        status: "pending",
+        askedAt: "2026-09-05T12:06:00.000Z",
+        source: {
+          runId: "00000000-0000-4000-8000-000000000062",
+          providerInstanceId: "00000000-0000-4000-8000-000000000063",
+          providerName: "Workbench",
+          modelId: "session-small",
+        },
+      }),
+      approvalAnswers: [{ approvalId: approvalId as never, session: "offered" }],
+    });
+    expect(approvalChoices(container)).toEqual(["Deny", "Allow for this session", "Allow once"]);
+  });
+
+  it("offers a child whose agent has no one-call allow only the session answer, and says why it was refused", async () => {
+    const approvalId = "00000000-0000-4000-8000-000000000061";
+    const full = sessionView({
+      id: approvalId,
+      toolName: "provider-action",
+      summary: "edit: src/app.ts",
+      approvalClass: "child-provider-action",
+      status: "pending",
+      askedAt: "2026-09-05T12:06:00.000Z",
+      source: {
+        runId: "00000000-0000-4000-8000-000000000062",
+        providerInstanceId: "00000000-0000-4000-8000-000000000063",
+        providerName: "Workbench",
+        modelId: "session-small",
+      },
+    });
+    const bodies: unknown[] = [];
+    const authenticator = confirming();
+    const container = await renderPanel(
+      { ...full, approvalAnswers: [{ approvalId: approvalId as never, session: "only" }] },
+      {
+        hostId: transport.hostId,
+        authenticatedFetch: async (request) => {
+          bodies.push(JSON.parse(String(request.body)));
+          return Response.json(
+            {
+              kind: "approval-refused",
+              approvalId,
+              reason: "not-authorized",
+              message: "Deny it to go on.",
+            },
+            { status: 409 },
+          );
+        },
+      },
+      authenticator,
+    );
+    expect(approvalChoices(container)).toEqual(["Deny", "Allow for this session"]);
+    await act(async () =>
+      [...container.querySelectorAll<HTMLElement>('[role="button"]')]
+        .find((node) => node.textContent?.trim() === "Allow for this session")
+        ?.click(),
+    );
+    expect(bodies).toEqual([{ approvalId, decision: "approve-always" }]);
+    expect(container.textContent).toContain("Deny it to go on.");
+  });
+
+  it("offers Deny alone where only the computer can allow a child's agent, and says so", async () => {
+    const approvalId = "00000000-0000-4000-8000-000000000061";
+    const full = sessionView({
+      id: approvalId,
+      toolName: "provider-action",
+      summary: "edit: src/app.ts",
+      approvalClass: "child-provider-action",
+      status: "pending",
+      askedAt: "2026-09-05T12:06:00.000Z",
+      source: {
+        runId: "00000000-0000-4000-8000-000000000062",
+        providerInstanceId: "00000000-0000-4000-8000-000000000063",
+        providerName: "Workbench",
+        modelId: "session-small",
+      },
+    });
+    const container = await renderPanel({
+      kind: "child-requests",
+      approvals: full.approvals ?? [],
+      questions: [],
+      approvalAnswers: [{ approvalId: approvalId as never, session: "host-only" }],
+    });
+    expect(approvalChoices(container)).toEqual(["Deny"]);
+    expect(container.textContent).toContain("You can allow this only on the computer.");
   });
 
   it("asks a lead's request by what it does and still offers the session choice", async () => {

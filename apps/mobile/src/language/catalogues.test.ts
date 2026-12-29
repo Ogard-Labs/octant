@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
 import { connectDeletionWords, connectTermsWords } from "@octant/client-runtime/connect-words";
+import { NATIVE_HARNESS_APPROVAL_QUESTIONS } from "@octant/domain";
+import { afterEach, describe, expect, it } from "vitest";
 import { catalogueFor } from "./catalogues";
 import { APP_LANGUAGES } from "./languages";
 import { speak, tShared, type PluralPhrase } from "./translate";
@@ -47,6 +48,11 @@ describe.each(translated)("the $name catalogue", ({ code }) => {
       expect(links(said)).toBe(links(english));
       expect(english.split(/(?<=\.) (?=[A-Z])/).filter((each) => said.includes(each))).toEqual([]);
     }
+  });
+
+  it("has every title a request for approval can carry", () => {
+    const known = new Set(Object.keys(catalogue));
+    expect(NATIVE_HARNESS_APPROVAL_QUESTIONS.filter((phrase) => !known.has(phrase))).toEqual([]);
   });
 
   it("says a coordinator could not be changed, and never speaks of a designation", () => {

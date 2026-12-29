@@ -44,7 +44,9 @@ import {
 import {
   answerAgentTurnQuestion,
   changeAgentModel,
+  hostRefusalFromResponse,
   interruptAgentTurn,
+  isPreDispatchRefusal,
   listAgentModels,
   refusalMessage,
   sendAgentPrompt,
@@ -72,6 +74,8 @@ export type AgentTurnOutcome =
 
 export interface AgentThreadTurn {
   readonly id: string;
+  /** Caller-supplied submission UUID for folderless turns, distinct from the server turn ID. */
+  readonly submissionId?: string;
   readonly at: string;
   readonly prompt: string;
   readonly reply: string;
@@ -98,6 +102,11 @@ export interface AgentPendingQuestion {
    * response before it is sent (`questionnaireAnswerText`).
    */
   readonly questionnaire?: Questionnaire;
+  /**
+   * The question asks for a secret; the host rejects ordinary answers and
+   * requires the person to answer it directly in Octant.
+   */
+  readonly secret?: true;
 }
 
 export interface AgentThreadSnapshot {
@@ -138,8 +147,10 @@ export interface AgentThreadPort {
       readonly threadMentionIds?: ReadonlyArray<string>;
       /** Scripted Work callers close their local window once the send answers. */
       readonly waitForDispatch?: true;
+      /** Caller-supplied turn correlation UUID (`submissionId` / `turnId` / `operationId`). */
+      readonly plannedTurnId?: string;
     },
-  ): Promise<HostRefusal | { readonly kind: "sent" }>;
+  ): Promise<HostRefusal | { readonly kind: "sent"; readonly confirmedCorrelationId?: string }>;
   interrupt(): Promise<
     HostRefusal | { readonly kind: "interrupted" } | { readonly kind: "nothing-running" }
   >;
@@ -181,6 +192,7 @@ export function pendingQuestionOf(view: FolderlessThreadView): AgentPendingQuest
     options: options.map((option) => option.label),
     ...(hasMeanings ? { descriptions: options.map((option) => option.description) } : {}),
     ...(question.questionnaire === undefined ? {} : { questionnaire: question.questionnaire }),
+    ...(question.secret === true ? { secret: true as const } : {}),
   };
 }
 
@@ -200,6 +212,7 @@ export function questionnaireAnswerText(
   if (questionnaire.questions.length !== 1)
     return {
       kind: "refused",
+      category: "invalid-argument",
       message: `This asks ${String(questionnaire.questions.length)} questions at once. Answer them together as one response ({"version":1,"answers":[…]}), or in Octant.`,
     };
   const first = stepWorkQuestionnaire(questionnaire, [], text, THREAD_ROUTE.text);
@@ -210,7 +223,11 @@ export function questionnaireAnswerText(
       : first;
   return step.kind === "complete"
     ? { kind: "answer", text: JSON.stringify(step.response) }
-    : { kind: "refused", message: step.note ?? "That answer does not fit the question." };
+    : {
+        kind: "refused",
+        category: "invalid-argument",
+        message: step.note ?? "That answer does not fit the question.",
+      };
 }
 
 export function snapshotFromFolderless(view: FolderlessThreadView): AgentThreadSnapshot {
@@ -231,6 +248,7 @@ export function snapshotFromFolderless(view: FolderlessThreadView): AgentThreadS
       const attempt = turn.attempts.at(-1);
       return {
         id: String(turn.id),
+        ...(turn.submissionId === undefined ? {} : { submissionId: String(turn.submissionId) }),
         at: turn.createdAt,
         prompt: bodies.get(String(turn.userMessageRef.contentId)) ?? "",
         reply:
@@ -264,12 +282,19 @@ export function agentThreadPort(
 }
 
 function turnSendFailure(response: LocalControlResponse): HostRefusal {
+  if (isPreDispatchRefusal(response)) {
+    return hostRefusalFromResponse(response, "The host refused the turn.");
+  }
   // A lost response or server error can follow a successful submission.
   if (response.status === 0 || response.status >= 500) {
     const reason = refusalMessage(response, "The host did not confirm the send.");
-    return { kind: "refused", message: `${reason} The turn may have started.` };
+    return {
+      kind: "refused",
+      category: "unconfirmed",
+      message: `${reason} The turn may have started.`,
+    };
   }
-  return { kind: "refused", message: refusalMessage(response, "The host refused the turn.") };
+  return hostRefusalFromResponse(response, "The host refused the turn.");
 }
 
 function folderlessThreadPort(
@@ -296,7 +321,11 @@ function folderlessThreadPort(
     send: async (prompt, extras) => {
       const current = view ?? (await load());
       if (current === undefined)
-        return { kind: "refused", message: "The thread could not be read." };
+        return {
+          kind: "refused",
+          category: "unavailable",
+          message: "The thread could not be read.",
+        };
       return sendAgentPrompt(session, current, prompt, extras ?? {});
     },
     interrupt: async () => {
@@ -316,7 +345,11 @@ function folderlessThreadPort(
         attempt === undefined ||
         pendingQuestionOf(current)?.id !== question.id
       ) {
-        return { kind: "refused", message: "That question is no longer open." };
+        return {
+          kind: "refused",
+          category: "not-found",
+          message: "That question is no longer open.",
+        };
       }
       const questionnaire = pendingQuestionOf(current)?.questionnaire;
       const delivered =
@@ -407,7 +440,11 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
     send: async (prompt, extras) => {
       const current = thread ?? (await loadThread());
       if (current === undefined)
-        return { kind: "refused", message: "The thread could not be read." };
+        return {
+          kind: "refused",
+          category: "unavailable",
+          message: "The thread could not be read.",
+        };
       const projects = await session.send({ path: "/api/projects/bootstrap", method: "GET" });
       const project =
         projects.status === 200
@@ -416,8 +453,9 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
             )
           : undefined;
       if (project === undefined || project.type !== THREAD_ROUTE.folder) {
-        return { kind: "refused", message: "The Project is unavailable." };
+        return { kind: "refused", category: "unavailable", message: "The Project is unavailable." };
       }
+      const turnId = extras?.plannedTurnId ?? randomUUID();
       const response = await session.send({
         path: THREAD_COMMAND_PATH.startFolderTurn,
         method: "POST",
@@ -426,9 +464,9 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
           : {}),
         body: {
           kind: THREAD_COMMAND.folder.startTurn,
-          requestId: randomUUID(),
+          requestId: extras?.plannedTurnId ?? randomUUID(),
           threadId,
-          turnId: randomUUID(),
+          turnId,
           prompt,
           ...(extras?.attachmentIds?.length ? { attachmentIds: extras.attachmentIds } : {}),
           ...(extras?.threadMentionIds?.length
@@ -446,6 +484,23 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
         },
       });
       if (response.status !== 200) return turnSendFailure(response);
+      if (typeof response.body === "object" && response.body !== null) {
+        const answer = response.body as Readonly<Record<string, unknown>>;
+        if (answer["kind"] === "ambiguous") {
+          return {
+            kind: "refused",
+            category: "unconfirmed",
+            message: "The host did not confirm the send. The turn may have started.",
+          };
+        }
+        const acceptedTurn =
+          typeof answer["turn"] === "object" && answer["turn"] !== null
+            ? (answer["turn"] as Readonly<Record<string, unknown>>)
+            : undefined;
+        if (answer["kind"] === "accepted" && acceptedTurn?.["turnId"] === turnId) {
+          return { kind: "sent", confirmedCorrelationId: turnId };
+        }
+      }
       return { kind: "sent" };
     },
     interrupt: async () => {
@@ -465,10 +520,7 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
         },
       });
       if (response.status !== 200) {
-        return {
-          kind: "refused",
-          message: refusalMessage(response, "The turn could not be stopped."),
-        };
+        return hostRefusalFromResponse(response, "The turn could not be stopped.");
       }
       return { kind: "interrupted" };
     },
@@ -627,7 +679,11 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
     send: async (prompt, extras) => {
       const current = await view();
       if (current === undefined)
-        return { kind: "refused", message: "The thread could not be read." };
+        return {
+          kind: "refused",
+          category: "unavailable",
+          message: "The thread could not be read.",
+        };
       const staged = await session.send({
         path: "/api/code/evidence",
         method: "PUT",
@@ -638,17 +694,15 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
         },
       });
       if (staged.status !== 200) {
-        return {
-          kind: "refused",
-          message: refusalMessage(staged, "The prompt could not be staged."),
-        };
+        return hostRefusalFromResponse(staged, "The prompt could not be staged.");
       }
+      const operationId = extras?.plannedTurnId ?? randomUUID();
       const response = await session.send({
         path: THREAD_COMMAND_PATH.checkout,
         method: "POST",
         body: {
           kind: "start-provider-turn",
-          operationId: randomUUID(),
+          operationId,
           threadId,
           checkoutId: String(current.checkout.id),
           sessionId: randomUUID(),
@@ -664,7 +718,18 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
       // checkout — still answers 200, with the refusal as the result. Taking
       // that for "sent" printed the thread's previous reply as if it were new.
       const refusal = checkoutTurnRefusal(response.body);
-      return refusal === undefined ? { kind: "sent" } : { kind: "refused", message: refusal };
+      if (refusal !== undefined) return { kind: "refused", message: refusal };
+      if (typeof response.body === "object" && response.body !== null) {
+        const answer = response.body as Readonly<Record<string, unknown>>;
+        if (
+          answer["operationId"] === operationId &&
+          (answer["kind"] === "operation-accepted" ||
+            (answer["kind"] === "provider-turn-state" && answer["admission"] === undefined))
+        ) {
+          return { kind: "sent", confirmedCorrelationId: operationId };
+        }
+      }
+      return { kind: "sent" };
     },
     interrupt: async () => {
       const [current, page] = await Promise.all([view(), conversation()]);
@@ -686,26 +751,27 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
         },
       });
       if (response.status !== 200) {
-        return {
-          kind: "refused",
-          message: refusalMessage(response, "The turn could not be stopped."),
-        };
+        return hostRefusalFromResponse(response, "The turn could not be stopped.");
       }
       const result = decodeHostAnswer(CodeOperationResult)(response.body);
       if (String(result.operationId) === operationId) {
         if (result.kind === "operation-failed") {
-          return { kind: "refused", message: result.failure.message };
+          return { kind: "refused", category: "failed", message: result.failure.message };
         }
         if (result.kind === "provider-turn-state") {
           if (result.state === "interrupted") return { kind: "interrupted" };
           if (result.failure !== undefined) {
-            return { kind: "refused", message: result.failure.message };
+            return { kind: "refused", category: "failed", message: result.failure.message };
           }
           // A cancel with no owned active turn returns failed without a reason.
           if (result.state === "failed") return { kind: "nothing-running" };
         }
       }
-      return { kind: "refused", message: "The host did not confirm that the turn stopped." };
+      return {
+        kind: "refused",
+        category: "unconfirmed",
+        message: "The host did not confirm that the turn stopped.",
+      };
     },
   };
 }
@@ -724,10 +790,18 @@ export async function createAgentThread(
     /** `auto` picks the Project whose folder holds the working directory, else Chat. */
     readonly mode: ThreadRoute | "auto";
     readonly title: string;
+    /** Canonically resolved Project UUID; takes strict precedence over display name and folder lookup. */
+    readonly projectId?: string | undefined;
     readonly projectName?: string | undefined;
     readonly cwd?: string | undefined;
     /** A unique `model` or `endpoint/model` selection. */
     readonly model?: string | undefined;
+    /** Pre-resolved canonical provider/model choice (avoids re-resolving after idempotent claim). */
+    readonly resolvedModel?:
+      | Pick<AgentModelChoice, "instanceId" | "modelId" | "driverKind">
+      | undefined;
+    /** Pre-generated mandatory thread UUID (for durable idempotent retries across all modes). */
+    readonly plannedThreadId?: string | undefined;
     readonly chooseModel?: (
       models: readonly AgentModelChoice[],
     ) => Promise<AgentModelChoice | undefined>;
@@ -762,6 +836,7 @@ export async function createAgentThread(
       readonly kind: "created";
       readonly threadId: string;
       readonly mode: ThreadRoute;
+      readonly projectId?: string;
       readonly projectName?: string;
       /** `--access full-access` saved Full access on the checkout Project, for every new thread there. */
       readonly projectRemembersFullAccess?: true;
@@ -769,19 +844,29 @@ export async function createAgentThread(
 > {
   const projects = await session.send({ path: "/api/projects/bootstrap", method: "GET" });
   if (projects.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(projects, "Projects are unavailable on this host."),
-    };
+    return hostRefusalFromResponse(projects, "Projects are unavailable on this host.");
   }
   const active = decodeHostAnswer(ProjectBootstrap)(projects.body).active;
   const wanted = input.projectName?.trim().toLowerCase();
   let project =
-    wanted === undefined
-      ? undefined
-      : active.find((entry) => entry.name.trim().toLowerCase() === wanted);
-  if (wanted !== undefined && project === undefined) {
-    return { kind: "refused", message: `No Project named "${input.projectName}" on this host.` };
+    input.projectId !== undefined
+      ? active.find((entry) => String(entry.id) === input.projectId)
+      : wanted === undefined
+        ? undefined
+        : active.find((entry) => entry.name.trim().toLowerCase() === wanted);
+  if (input.projectId !== undefined && project === undefined) {
+    return {
+      kind: "refused",
+      category: "not-found",
+      message: "The Project for this thread is unavailable.",
+    };
+  }
+  if (input.projectId === undefined && wanted !== undefined && project === undefined) {
+    return {
+      kind: "refused",
+      category: "not-found",
+      message: `No Project named "${input.projectName}" on this host.`,
+    };
   }
   // The folder you are in decides, the way a coding CLI does: a registered
   // Checkout or folder Project that holds the working directory is where the
@@ -789,11 +874,32 @@ export async function createAgentThread(
   const folder = input.cwd ?? process.cwd();
   if (project === undefined && input.mode !== THREAD_ROUTE.text)
     project = projectHolding(active, folder);
+  if (
+    input.projectId !== undefined &&
+    input.cwd !== undefined &&
+    project !== undefined &&
+    (project.type === THREAD_ROUTE.checkout || project.type === THREAD_ROUTE.folder)
+  ) {
+    let resolvedCwd: string | undefined;
+    try {
+      resolvedCwd = realpathSync(resolve(input.cwd));
+    } catch {
+      resolvedCwd = undefined;
+    }
+    if (resolvedCwd !== undefined && projectHolding([project], resolvedCwd) === undefined) {
+      return {
+        kind: "refused",
+        category: "unavailable",
+        message: "The Project's bound folder no longer matches the requested folder.",
+      };
+    }
+  }
   const mode: ThreadRoute =
     input.mode !== "auto" ? input.mode : project === undefined ? THREAD_ROUTE.text : project.type;
   if (mode !== THREAD_ROUTE.text && (project === undefined || project.type !== mode)) {
     return {
       kind: "refused",
+      category: project === undefined ? "not-found" : "invalid-argument",
       message:
         project === undefined
           ? `No matching Project for this folder. Run octant project add ${JSON.stringify(folder)} --type ${mode} or name one with --project <name>.`
@@ -804,15 +910,21 @@ export async function createAgentThread(
     if (input.access !== undefined) {
       return {
         kind: "refused",
+        category: "invalid-argument",
         message: "--access requires a thread with folder access. Omit it for a text conversation.",
       };
     }
     const models =
-      input.model === undefined ? [] : await listAgentModels(session, THREAD_ROUTE.text);
-    const model = input.model === undefined ? undefined : pickAgentModel(models, input.model);
+      input.resolvedModel !== undefined || input.model === undefined
+        ? []
+        : await listAgentModels(session, THREAD_ROUTE.text);
+    const model =
+      input.resolvedModel ??
+      (input.model === undefined ? undefined : pickAgentModel(models, input.model));
     if (input.model !== undefined && model === undefined) {
       return {
         kind: "refused",
+        category: "not-found",
         message: `No unique provider/model matches "${input.model}". Models here: ${models.map((entry) => `${entry.endpoint}/${entry.modelId}`).join(", ") || "none"}.`,
       };
     }
@@ -821,23 +933,26 @@ export async function createAgentThread(
       method: "POST",
       body: {
         kind: THREAD_COMMAND.text.create,
+        ...(input.plannedThreadId === undefined ? {} : { threadId: input.plannedThreadId }),
         title: input.title,
         ...(project === undefined ? {} : { projectId: String(project.id) }),
       },
     });
     if (response.status !== 200) {
-      return {
-        kind: "refused",
-        message: refusalMessage(response, "The host did not create a thread."),
-      };
+      return hostRefusalFromResponse(response, "The host did not create a thread.");
     }
     const created = decodeHostAnswer(FolderlessThreadCommandResult)(response.body);
     if (created.kind !== "thread-created") {
-      return { kind: "refused", message: "The host did not create a thread." };
+      return { kind: "refused", category: "failed", message: "The host did not create a thread." };
     }
     // Creation uses the host defaults. Apply the explicit choice through the
     // same command as the composer before this thread can receive a prompt.
-    if (model !== undefined) {
+    if (
+      model !== undefined &&
+      (input.model !== undefined ||
+        String(created.thread.providerInstanceId) !== model.instanceId ||
+        String(created.thread.modelId) !== model.modelId)
+    ) {
       const changed = await changeAgentModel(session, created, model);
       if (changed.kind === "refused") return changed;
     }
@@ -854,40 +969,52 @@ export async function createAgentThread(
           kind: "created",
           threadId: String(created.thread.id),
           mode: THREAD_ROUTE.text,
-          ...(project === undefined ? {} : { projectName: project.name }),
+          ...(project === undefined
+            ? {}
+            : { projectId: String(project.id), projectName: project.name }),
         };
   }
   if (project === undefined || project.type !== mode) {
-    return { kind: "refused", message: "The Project for this thread is unavailable." };
+    return {
+      kind: "refused",
+      category: "unavailable",
+      message: "The Project for this thread is unavailable.",
+    };
   }
-  const models = await listAgentModels(
-    session,
-    mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : "coding",
-  );
-  let model = input.model === undefined ? undefined : pickAgentModel(models, input.model);
-  if (input.model === undefined && mode === THREAD_ROUTE.checkout) {
-    const selected = (await readHostCheckoutSettings(session)).settings?.defaultModel;
-    if (selected !== undefined)
-      model = models.find(
-        (entry) =>
-          entry.instanceId === String(selected.providerInstanceId) &&
-          entry.modelId === String(selected.modelId),
-      );
+  let model: Pick<AgentModelChoice, "instanceId" | "modelId" | "driverKind"> | undefined =
+    input.resolvedModel;
+  let models: ReadonlyArray<AgentModelChoice> = [];
+  if (model === undefined) {
+    models = await listAgentModels(
+      session,
+      mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : "coding",
+    );
+    model = input.model === undefined ? undefined : pickAgentModel(models, input.model);
+    if (input.model === undefined && mode === THREAD_ROUTE.checkout) {
+      const selected = (await readHostCheckoutSettings(session)).settings?.defaultModel;
+      if (selected !== undefined)
+        model = models.find(
+          (entry) =>
+            entry.instanceId === String(selected.providerInstanceId) &&
+            entry.modelId === String(selected.modelId),
+        );
+    }
+    if (input.model === undefined && mode === THREAD_ROUTE.folder) {
+      const settings = (await readHostFolderSettings(session)).settings;
+      if (settings?.defaultProviderInstanceId !== undefined)
+        model = models.find(
+          (entry) =>
+            entry.instanceId === String(settings.defaultProviderInstanceId) &&
+            entry.modelId === String(settings.defaultModelId),
+        );
+    }
+    if (input.model === undefined && model === undefined)
+      model = input.chooseModel === undefined ? undefined : await input.chooseModel(models);
   }
-  if (input.model === undefined && mode === THREAD_ROUTE.folder) {
-    const settings = (await readHostFolderSettings(session)).settings;
-    if (settings?.defaultProviderInstanceId !== undefined)
-      model = models.find(
-        (entry) =>
-          entry.instanceId === String(settings.defaultProviderInstanceId) &&
-          entry.modelId === String(settings.defaultModelId),
-      );
-  }
-  if (input.model === undefined && model === undefined)
-    model = input.chooseModel === undefined ? undefined : await input.chooseModel(models);
   if (model === undefined) {
     return {
       kind: "refused",
+      category: input.model === undefined ? "unavailable" : "not-found",
       message:
         input.model === undefined
           ? "Choose a provider/model with --model <account/model>, or configure an enabled provider in Settings › Providers & Models."
@@ -898,7 +1025,11 @@ export async function createAgentThread(
     input.sandbox === true &&
     (model.driverKind === undefined || !fullAccessSandboxSupported(model.driverKind))
   )
-    return { kind: "refused", message: "This provider cannot keep the sandbox at Full access." };
+    return {
+      kind: "refused",
+      category: "invalid-argument",
+      message: "This provider cannot keep the sandbox at Full access.",
+    };
   const projectOpened = await openAgentWindow(session, {
     mode,
     projectId: String(project.id),
@@ -910,7 +1041,7 @@ export async function createAgentThread(
     const folderThreadAccess =
       input.access === undefined ? undefined : folderAccessOfMode(input.access);
     const runFlag = input.fullAccessScope === "run" && folderThreadAccess === "full-access";
-    const threadId = randomUUID();
+    const threadId = input.plannedThreadId ?? randomUUID();
     const response = await session.send({
       path: THREAD_COMMAND_PATH.folder,
       method: "POST",
@@ -931,14 +1062,15 @@ export async function createAgentThread(
       },
     });
     if (response.status !== 200) {
-      return {
-        kind: "refused",
-        message: refusalMessage(response, "The host did not create the thread."),
-      };
+      return hostRefusalFromResponse(response, "The host did not create the thread.");
     }
     const created = decodeHostAnswer(FolderThreadCommandResult)(response.body);
     if (!("kind" in created) || created.kind !== "thread-created") {
-      return { kind: "refused", message: "The host did not create the thread." };
+      return {
+        kind: "refused",
+        category: "failed",
+        message: "The host did not create the thread.",
+      };
     }
     // Plan is entered by a change, which records the level it returns to.
     if (folderThreadAccess === "plan") {
@@ -954,10 +1086,7 @@ export async function createAgentThread(
         },
       });
       if (changed.status !== 200) {
-        return {
-          kind: "refused",
-          message: refusalMessage(changed, "The host did not change the thread’s access."),
-        };
+        return hostRefusalFromResponse(changed, "The host did not change the thread’s access.");
       }
     }
     const threadOpened = await openAgentWindow(session, {
@@ -968,7 +1097,13 @@ export async function createAgentThread(
     });
     return threadOpened.kind === "refused"
       ? threadOpened
-      : { kind: "created", threadId, mode: THREAD_ROUTE.folder, projectName: project.name };
+      : {
+          kind: "created",
+          threadId,
+          mode: THREAD_ROUTE.folder,
+          projectId: String(project.id),
+          projectName: project.name,
+        };
   }
   const prepared = await session.send({
     path: THREAD_COMMAND_PATH.checkout,
@@ -976,18 +1111,16 @@ export async function createAgentThread(
     body: { kind: "prepare-code-project-checkout", projectId: String(project.id) },
   });
   if (prepared.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(prepared, "The checkout could not be prepared."),
-    };
+    return hostRefusalFromResponse(prepared, "The checkout could not be prepared.");
   }
   const checkout = decodeHostAnswer(CheckoutThreadCommandResult)(prepared.body);
   if (checkout.kind !== "checkout-prepared") {
-    return { kind: "refused", message: "The checkout could not be prepared." };
+    return { kind: "refused", category: "failed", message: "The checkout could not be prepared." };
   }
   if (checkout.checkout.head.kind !== "branch") {
     return {
       kind: "refused",
+      category: "invalid-argument",
       message: "Create or select a branch before starting a thread in the current checkout.",
     };
   }
@@ -1023,19 +1156,16 @@ export async function createAgentThread(
       },
     });
     if (granted.status !== 200) {
-      return {
-        kind: "refused",
-        message: refusalMessage(
-          granted,
-          "The host refused to remember Full access for this Project.",
-        ),
-      };
+      return hostRefusalFromResponse(
+        granted,
+        "The host refused to remember Full access for this Project.",
+      );
     }
     remembered = true;
     rememberedNow = true;
   }
   const now = new Date().toISOString();
-  const threadId = randomUUID();
+  const threadId = input.plannedThreadId ?? randomUUID();
   const response = await session.send({
     path: THREAD_COMMAND_PATH.checkout,
     method: "POST",
@@ -1078,14 +1208,11 @@ export async function createAgentThread(
     },
   });
   if (response.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(response, "The host did not create the thread."),
-    };
+    return hostRefusalFromResponse(response, "The host did not create the thread.");
   }
   const created = decodeHostAnswer(CheckoutThreadCommandResult)(response.body);
   if (created.kind !== "thread-created") {
-    return { kind: "refused", message: "The host did not create the thread." };
+    return { kind: "refused", category: "failed", message: "The host did not create the thread." };
   }
   const threadOpened = await openAgentWindow(session, {
     mode,
@@ -1099,6 +1226,7 @@ export async function createAgentThread(
         kind: "created",
         threadId,
         mode: THREAD_ROUTE.checkout,
+        projectId: String(project.id),
         projectName: project.name,
         ...(rememberedNow ? { projectRemembersFullAccess: true as const } : {}),
       };
@@ -1131,10 +1259,7 @@ export async function attachAgentThread(
 > {
   const projects = await session.send({ path: "/api/projects/bootstrap", method: "GET" });
   if (projects.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(projects, "Projects are unavailable on this host."),
-    };
+    return hostRefusalFromResponse(projects, "Projects are unavailable on this host.");
   }
   const active = decodeHostAnswer(ProjectBootstrap)(projects.body).active.filter(
     (entry) =>
@@ -1193,10 +1318,7 @@ export async function openFolderlessAgentThread(
     method: "GET",
   });
   if (response.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(response, `No thread ${threadId} on this host.`),
-    };
+    return hostRefusalFromResponse(response, `No thread ${threadId} on this host.`);
   }
   const { thread } = decodeHostAnswer(FolderlessThreadView)(response.body);
   let project: { readonly id: string; readonly name: string } | undefined;
@@ -1209,7 +1331,11 @@ export async function openFolderlessAgentThread(
           )
         : undefined;
     if (found === undefined) {
-      return { kind: "refused", message: "The Project for this thread is unavailable." };
+      return {
+        kind: "refused",
+        category: "unavailable",
+        message: "The Project for this thread is unavailable.",
+      };
     }
     project = { id: String(found.id), name: found.name };
   }

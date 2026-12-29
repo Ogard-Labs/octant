@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { OwnerSpoke, OwnerActionResult } from "@octant/client-runtime";
 import { OwnerApprovalSection } from "./OwnerApprovalSection";
@@ -89,6 +89,9 @@ describe("owner approval recovery consent", () => {
       ).toBeVisible();
       if (shell) expect(screen.getByText(/Working folder: \/fixture/)).toBeVisible();
       expect(screen.getByText(/Runs on Home host/)).toBeVisible();
+      for (const name of ["Allow once", "Deny"])
+        fireEvent.click(screen.getByRole("button", { name }), { detail: 2 });
+      expect(f.answerApproval).not.toHaveBeenCalled();
       await user.click(screen.getByRole("button", { name: "Allow once" }));
       expect(f.answerApproval).toHaveBeenCalledWith({
         ownerMemberId: target.ownerMemberId,

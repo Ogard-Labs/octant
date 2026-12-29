@@ -257,6 +257,9 @@ describe("CodeOverview", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Decline proposal" })).toBeEnabled(),
     );
+    // A declined row sorts below the waiting ones, so another can stand under the second press.
+    fireEvent.click(screen.getByRole("button", { name: "Decline proposal" }), { detail: 2 });
+    expect(executePlannerProposal).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Decline proposal" }));
     await waitFor(() =>
       expect(executePlannerProposal).toHaveBeenCalledWith({

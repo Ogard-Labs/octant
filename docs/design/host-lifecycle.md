@@ -766,6 +766,14 @@ on this host, and Settings › Limits holds how many agents run at once. It is s
 Automatic is the default; Manual uses the person's ceilings without load-based
 adjustment; Pause holds new managed commands and helper agents. Running processes
 are not suspended or killed. Existing per-operation Stop controls remain available.
+Turning Automatic limits on or off applies at once to work that has not started
+and never stops running work. Numbers that are not saved yet are not sent with
+it, or with Pause, Resume or the keep-awake choice. Saving numbers while new work
+is paused leaves it paused: only Resume starts it again (2026-12-29). Pause
+and Resume are one button, held while its press is saved. A press within half a
+second of the label turning does nothing, however long the answer took, and
+neither does Enter held down, so a double click never undoes itself; every later
+press counts (2026-12-29).
 
 The host journals the policy with its managed-agent settings aggregate and checks
 its version on writes. Only the host's own person changes it or reads

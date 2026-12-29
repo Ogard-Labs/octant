@@ -1070,6 +1070,163 @@ describe("a webhook routine's deliveries that did not start a run", () => {
   });
 });
 
+describe("the events of a routine that started no run", () => {
+  const identity = "e".repeat(64);
+  const minute = (index: number) =>
+    new Date(Date.parse(later) + index * 60_000).toISOString() as UtcTimestamp;
+
+  function routine(suffix: string) {
+    const { store, projection } = createHarness();
+    const base = automationDefinitionFixture({ id: automationId(suffix) });
+    const definition = Schema.decodeUnknownSync(AutomationDefinitionSchema)({
+      ...base,
+      nextDueAt: null,
+      trigger: {
+        kind: "integration-event",
+        integrationId: "fixture",
+        sourceId: "deliveries",
+        filters: { "when-1": "body.action is opened" },
+        sourceIdentity: identity,
+        sourceLabel: "Fixture deliveries",
+        pollMinutes: 1,
+      },
+    });
+    let revision = 0;
+    let current = definition;
+    const checkpoint = (input: Look) => ({
+      sourceIdentity: identity,
+      observationRevision: revision,
+      automaticStarts: 0,
+      baselineReady: input.arming !== true,
+      seen: input.seen ?? [],
+      pending: (input.pending ?? []).map((id) => ({
+        id,
+        label: id,
+        occurredAt: now,
+        data: "{}",
+        routineOutput: false,
+      })),
+      observedAt: minute(revision),
+      ...(input.window === undefined ? {} : { observedWindow: input.window }),
+      phase: input.phase ?? (input.arming === true ? ("arming" as const) : ("watching" as const)),
+      ...(input.reason === undefined ? {} : { reason: input.reason }),
+      coverageGap: false,
+    });
+    store.appendDefinitionCreated({
+      automation: definition,
+      eventSource: checkpoint({ arming: true }),
+    });
+    const look = (input: Look) => {
+      revision += 1;
+      store.appendOccurrenceLedger({
+        automationId: definition.id,
+        expectedVersion: current.version,
+        events: [
+          {
+            kind: "event-source-observed",
+            definitionRevision: current.definitionRevision,
+            checkpoint: checkpoint(input),
+            at: minute(revision),
+          },
+        ],
+      });
+      current = { ...current, version: (current.version + 1) as typeof current.version };
+    };
+    const save = (filters: Readonly<Record<string, string>>, rearm = false) => {
+      if (rearm) revision += 1;
+      const automation = Schema.decodeUnknownSync(AutomationDefinitionSchema)({
+        ...current,
+        trigger: { ...current.trigger, filters },
+        version: current.version + 1,
+        definitionRevision: current.definitionRevision + 1,
+      });
+      store.appendDefinitionUpdated({
+        automation,
+        previousDefinitionRevision: current.definitionRevision,
+        expectedVersion: current.version,
+        ...(rearm ? { eventSource: checkpoint({ arming: true }) } : {}),
+      });
+      current = automation;
+    };
+    const ids = (from = projection) =>
+      from.getUnstartedEvents(definition.id).map((event) => `${event.id}:${event.why}`);
+    const rebuilt = () => {
+      const replay = store.replayAll();
+      if (replay.status !== "ok") throw new Error(replay.status);
+      const again = new AutomationProjection();
+      for (const envelope of replay.events) again.apply(undefined as never, envelope);
+      return again;
+    };
+    return { definition, projection, look, save, ids, rebuilt };
+  }
+
+  interface Look {
+    readonly arming?: boolean;
+    readonly seen?: ReadonlyArray<string>;
+    readonly window?: ReadonlyArray<string>;
+    readonly pending?: ReadonlyArray<string>;
+    readonly phase?: "held" | "needs-rearm" | "unavailable";
+    readonly reason?: "busy-input" | "source-limit" | "automatic-start-limit";
+  }
+
+  it("names those at the first look, those the filters left out and those a re-arm skipped, and rebuilds the same", () => {
+    const { definition, projection, look, save, ids, rebuilt } = routine("1501");
+    const filters = { "when-1": "body.action is opened" };
+    // Held back at the first look (`b`) counts as there, matching or not (`a`).
+    look({ seen: ["a", "b"], window: ["a", "c"] });
+    expect(ids()).toEqual(["a:first-check", "c:first-check", "b:first-check"]);
+    look({ seen: ["run"], window: ["a", "c", "run", "d"] });
+    look({ seen: ["p"], window: ["d", "p"], pending: ["p"] });
+    // A waiting one the filters no longer take, on a look that stops the routine.
+    look({
+      seen: ["q"],
+      window: ["p", "q", "e"],
+      pending: ["q"],
+      phase: "held",
+      reason: "busy-input",
+    });
+    expect(ids().slice(3)).toEqual(["d:rules", "e:rules", "p:rules"]);
+    const at = (id: string) =>
+      projection.getUnstartedEvents(definition.id).find((event) => event.id === id)?.at;
+    expect([at("a"), at("d"), at("e")]).toEqual([minute(1), minute(2), minute(4)]);
+    // The re-arm skips what waited; the next first look is not the routine's first.
+    save(filters, true);
+    look({ seen: ["late"], window: ["q", "e", "late"] });
+    expect(ids().slice(3)).toEqual(["d:rules", "e:rules", "p:rules", "q:other", "late:other"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(0);
+    expect(rebuilt().getUnstartedEvents(definition.id)).toEqual(
+      projection.getUnstartedEvents(definition.id),
+    );
+  });
+
+  it("forgets the reasons once the filters are edited, and keeps them through any other save", () => {
+    const { look, save, ids } = routine("1502");
+    look({ window: ["a"] });
+    look({ window: ["a", "b"] });
+    save({ "when-1": "body.action is opened" });
+    expect(ids()).toEqual(["a:first-check", "b:rules"]);
+    save({ "when-1": "body.action is closed" });
+    expect(ids()).toEqual(["a:first-check", "b:other"]);
+    look({ window: ["b", "c"] });
+    expect(ids()).toEqual(["a:first-check", "b:other", "c:rules"]);
+  });
+
+  it("gives no reason for an event a routine stopped on because it could not take them all", () => {
+    const { look, ids } = routine("1503");
+    look({ window: [] });
+    look({ window: ["a", "b"], phase: "needs-rearm", reason: "source-limit" });
+    expect(ids()).toEqual([]);
+  });
+
+  it("keeps the newest fifty", () => {
+    const { look, ids } = routine("1504");
+    look({ window: [] });
+    look({ window: Array.from({ length: 60 }, (_, index) => `e-${index}`) });
+    expect(ids()).toHaveLength(50);
+    expect(ids().at(-1)).toBe("e-59:rules");
+  });
+});
+
 describe("a pending delivery's data in the journal", () => {
   it("journals a pending delivery's data once and rebuilds it from the first look", () => {
     const { store, projection } = createHarness();

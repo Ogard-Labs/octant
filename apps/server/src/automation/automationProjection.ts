@@ -158,9 +158,51 @@ export interface ListAutomationRunsInput {
   readonly includeThreadFinished?: boolean | undefined;
 }
 
+/**
+ * An event a routine's look saw that started no run. `why` is `rules` when
+ * the source left it out under the routine's current filters, `first-check`
+ * when it was already there at the routine's first look, and `other` when
+ * neither is known to hold: a re-arm skipped it, or the filters were edited since.
+ */
+export interface AutomationUnstartedEvent {
+  readonly id: string;
+  readonly at: UtcTimestamp;
+  readonly why: "rules" | "first-check" | "other";
+}
+
+/** The newest events kept per routine: as many as a webhook's log lists. */
+const MAX_UNSTARTED_EVENTS = 50;
+
 export interface AutomationRunPage {
   readonly runs: ReadonlyArray<AutomationRun>;
   readonly nextCursor?: string;
+}
+
+/**
+ * Whether a look put every event it was offered among those it saw or those
+ * that wait, so one in neither was left out by the filters. A routine that
+ * was already stopped, or stopped because it could not take them all, did not.
+ */
+function lookJudgedEveryEvent(
+  checkpoint: AutomationEventSourceCheckpoint,
+  previous: AutomationEventSourceCheckpoint,
+): boolean {
+  if (previous.phase === "held" || previous.phase === "needs-rearm") return false;
+  return (
+    checkpoint.phase === "watching" ||
+    checkpoint.phase === "held" ||
+    (checkpoint.phase === "needs-rearm" && checkpoint.reason === "automatic-start-limit")
+  );
+}
+
+/** Whether an edit changed which events of its source a routine takes. */
+function eventFiltersDiffer(before: AutomationDefinition, after: AutomationDefinition): boolean {
+  if (before.trigger.kind !== "integration-event" || after.trigger.kind !== "integration-event")
+    return before.trigger.kind !== after.trigger.kind;
+  const [was, is] = [before.trigger.filters, after.trigger.filters];
+  return [...new Set([...Object.keys(was), ...Object.keys(is)])].some(
+    (key) => was[key] !== is[key],
+  );
 }
 
 /** A summary carries an event's data only up to the size every source but a webhook keeps. */
@@ -193,6 +235,10 @@ export class AutomationProjection implements Projection {
   readonly #eventSources = new Map<AutomationId, AutomationEventSourceCheckpoint>();
   /** Per routine since it was last armed: events its source left out while it watched. */
   readonly #eventSourceNotRun = new Map<AutomationId, number>();
+  /** Per routine, the newest events that started no run, across re-arms. */
+  readonly #unstartedEvents = new Map<AutomationId, ReadonlyArray<AutomationUnstartedEvent>>();
+  /** Routines whose event source was armed again, so their next first look is not their first. */
+  readonly #rearmedEventSources = new Set<AutomationId>();
   readonly #finishWaits = new Map<AutomationId, AutomationFinishWaitRecord>();
   readonly #definitions = new Map<AutomationId, AutomationDefinition>();
   readonly #runs = new Map<AutomationRunId, AutomationRun>();
@@ -207,6 +253,8 @@ export class AutomationProjection implements Projection {
     this.#fileSources.clear();
     this.#eventSources.clear();
     this.#eventSourceNotRun.clear();
+    this.#unstartedEvents.clear();
+    this.#rearmedEventSources.clear();
     this.#finishWaits.clear();
     this.#definitions.clear();
     this.#runs.clear();
@@ -290,6 +338,8 @@ export class AutomationProjection implements Projection {
             payload.eventSource,
             this.#eventSources.get(payload.automation.id),
           );
+        if (existing !== undefined && eventFiltersDiffer(existing, payload.automation))
+          this.#forgetUnstartedReasons(payload.automation.id);
         const previous = this.#fileSources.get(payload.automation.id);
         if (payload.fileSource !== undefined) {
           validateFileSourceFrame(payload.fileSource, event);
@@ -407,31 +457,86 @@ export class AutomationProjection implements Projection {
     this.#eventSources.set(automationId, checkpoint);
     if (!checkpoint.baselineReady) {
       this.#eventSourceNotRun.set(automationId, 0);
+      if (previous?.baselineReady !== true) return;
+      // A re-arm skips what waited, and what the routine stopped on.
+      this.#rearmedEventSources.add(automationId);
+      const seenBefore = new Set(previous.seen);
+      this.#noteUnstarted(automationId, checkpoint.observedAt, "other", [
+        ...previous.pending.map((event) => event.id),
+        ...(previous.observedWindow ?? []).filter((id) => !seenBefore.has(id)),
+      ]);
       return;
     }
-    if (previous?.baselineReady !== true) return;
+    if (previous?.baselineReady !== true) {
+      this.#noteUnstarted(
+        automationId,
+        checkpoint.observedAt,
+        this.#rearmedEventSources.has(automationId) ? "other" : "first-check",
+        [...(checkpoint.observedWindow ?? []), ...checkpoint.seen],
+      );
+      return;
+    }
     const seen = new Set(checkpoint.seen);
     const before = new Set(previous.observedWindow ?? []);
     const window = new Set(checkpoint.observedWindow ?? []);
     const waiting = new Set(checkpoint.pending.map((event) => event.id));
-    const left =
-      (checkpoint.phase === "watching"
-        ? // A source that reads back holds a waiting event in pending alone,
-          // so a new event waiting its turn is not one left out.
-          [...window].filter((id) => !seen.has(id) && !waiting.has(id) && !before.has(id)).length
-        : 0) +
-      // A waiting event the source still covers but no longer offered was
-      // dropped because the routine's current filters no longer take it, on
-      // any look, a held one included; one that was claimed is offered, so it
-      // is seen.
-      previous.pending.filter(
-        (event) => window.has(event.id) && !waiting.has(event.id) && !seen.has(event.id),
-      ).length;
+    // A source that reads back holds a waiting event in pending alone, so a
+    // new event waiting its turn is not one left out.
+    const leftOut = [...window].filter(
+      (id) => !seen.has(id) && !waiting.has(id) && !before.has(id),
+    );
+    // A waiting event the source still covers but no longer offered was
+    // dropped because the routine's current filters no longer take it, on any
+    // look, a held one included; one that was claimed is offered, so it is seen.
+    const dropped = previous.pending
+      .map((event) => event.id)
+      .filter((id) => window.has(id) && !waiting.has(id) && !seen.has(id));
+    const left = (checkpoint.phase === "watching" ? leftOut.length : 0) + dropped.length;
     if (left > 0)
       this.#eventSourceNotRun.set(
         automationId,
         (this.#eventSourceNotRun.get(automationId) ?? 0) + left,
       );
+    this.#noteUnstarted(automationId, checkpoint.observedAt, "rules", [
+      ...(lookJudgedEveryEvent(checkpoint, previous) ? leftOut : []),
+      ...dropped,
+    ]);
+  }
+
+  /** The newest events the routine saw that started no run, oldest first. */
+  getUnstartedEvents(automationId: AutomationId): ReadonlyArray<AutomationUnstartedEvent> {
+    return this.#unstartedEvents.get(automationId) ?? [];
+  }
+
+  #noteUnstarted(
+    automationId: AutomationId,
+    at: UtcTimestamp,
+    why: AutomationUnstartedEvent["why"],
+    ids: ReadonlyArray<string>,
+  ): void {
+    if (ids.length === 0) return;
+    const held = this.getUnstartedEvents(automationId);
+    const known = new Set(held.map((event) => event.id));
+    // An event already noted keeps its reason, unless this look judged it again.
+    const added = [...new Set(ids)].filter((id) => why === "rules" || !known.has(id));
+    const again = new Set(added);
+    this.#unstartedEvents.set(
+      automationId,
+      [
+        ...held.filter((event) => !again.has(event.id)),
+        ...added.map((id) => ({ id, at, why })),
+      ].slice(-MAX_UNSTARTED_EVENTS),
+    );
+  }
+
+  /** The rules that left these events out are gone, so they can no longer say why. */
+  #forgetUnstartedReasons(automationId: AutomationId): void {
+    const held = this.#unstartedEvents.get(automationId);
+    if (held === undefined) return;
+    this.#unstartedEvents.set(
+      automationId,
+      held.map((event) => (event.why === "rules" ? { ...event, why: "other" } : event)),
+    );
   }
 
   getEventSource(automationId: AutomationId): AutomationEventSourceCheckpoint | undefined {

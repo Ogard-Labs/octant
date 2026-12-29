@@ -73,9 +73,9 @@ describe("sessionAnswers", () => {
       ],
     });
     expect(sessionAnswers(view).map(({ asked, answer }) => [asked, answer])).toEqual([
-      ["Ask 13", "Allowed for this session"],
-      ["Ask 12", "Denied"],
-      ["Ask 11", "Allowed once"],
+      ["Run a shell command: Ask 13", "Allowed for this session"],
+      ["Run a shell command: Ask 12", "Denied"],
+      ["Run a shell command: Ask 11", "Allowed once"],
     ]);
   });
 

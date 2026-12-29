@@ -156,6 +156,16 @@ import {
 } from "../composer/composerThreadDraftStore";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
+import {
+  canClearFollowUpDraft,
+  canSubmitFollowUpState,
+  createRecoveredRefusalCleanup,
+  followUpOriginKey,
+  followUpSendAriaLabel,
+  resolveFollowUpSubmission,
+  shouldQueueFollowUp,
+  type FollowUpRouteInput,
+} from "../messageQueue/followUpPolicy";
 import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import {
@@ -235,6 +245,7 @@ import { PathMentionTypeahead } from "../checkout/CodePathMentionPicker";
 import {
   selectedModelReadsImages,
   useFolderComposerImages,
+  type CapturedFolderImage,
 } from "./composer/useFolderComposerImages";
 import { useSeesImages } from "../harness/useSeesImages";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
@@ -260,6 +271,21 @@ import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { TrackerReferenceComposerHints } from "../tracker/TrackerReferenceComposerHints";
 import { MessageArticle, SenderMessage } from "../transcript/SenderMessage";
+import {
+  CoordinatorQuietActivityGroup,
+  CoordinatorTranscriptContext,
+  UnansweredTurnNotice,
+} from "../transcript/CoordinatorQuietActivityGroup";
+import { ReplyDetailContext } from "../transcript/replyDetail";
+import {
+  classifyCoordinatorTurnVisibility,
+  extractFolderTurnMaterialOutcome,
+  groupCoordinatorTranscriptItems,
+  isQuietCoordinatorReplyDetail,
+  resolveCoordinatorTranscriptRevealKey,
+  unansweredUserTurnNotice,
+  type CoordinatorTranscriptEntry,
+} from "@octant/domain/coordinator-quiet-policy";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
@@ -281,7 +307,7 @@ import {
   promptWithReadableResultSources,
   REPLY_QUOTE_SOURCE,
 } from "../composer/composerQuoteMark";
-import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
+import { useTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { promptsToRecall, sentPromptsNewestFirst } from "../composer/sentPrompts";
 import {
   ActiveThreadSecrets,
@@ -306,6 +332,7 @@ import { TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { RewindDialog, composerAfterRewind } from "../transcript/RewindDialog";
 import { runningStepTitle, NO_TURN_ACTIVITY, toolStepsActivity } from "../transcript/turnActivity";
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
+import { toolKind } from "@octant/domain/tool-kinds";
 import { approvalAsk } from "../transcript/approvalAsk";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
@@ -1238,6 +1265,7 @@ function withoutHostTools(props: FolderWorkspaceProps): FolderWorkspaceProps {
 }
 
 export function FolderWorkspace(given: FolderWorkspaceProps) {
+  const replyDetailLevel = useContext(ReplyDetailContext);
   const [projectId, setProjectId] = useState<ProjectId | undefined>(given.initialThread?.projectId);
   const serverFolderProject = serverCodeProjectFor(
     useServerCodeProjects().folderProjects,
@@ -1437,8 +1465,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     { mode: THREAD_ROUTE.folder, threadId: props.threadId, projectId: thread?.projectId ?? null },
     typedScope,
   );
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const currentThreadKeyRef = useRef(String(props.threadId));
   currentThreadKeyRef.current = String(props.threadId);
+  const currentOriginRef = useRef(followUpOriginKey(props.hostId, String(props.threadId)));
+  currentOriginRef.current = followUpOriginKey(props.hostId, String(props.threadId));
   const desktopDestination = useThreadDesktopDestination({
     client: props.desktopPaneClient,
     threadId: String(props.threadId),
@@ -1630,14 +1667,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       revision: composerDraft.revisionFor(String(props.threadId)),
       clear: composerDraft.clear,
     },
-    onRecoveredRefused: async (command) => {
-      if (command.kind !== "enqueue" || command.payload.mode !== THREAD_ROUTE.folder) return;
-      await Promise.allSettled(
-        (command.payload.attachmentIds ?? []).map((attachmentId) =>
-          props.turnClient?.discardAttachment(props.threadId, attachmentId),
-        ),
-      );
-    },
+    onRecoveredRefused: createRecoveredRefusalCleanup({
+      mode: THREAD_ROUTE.folder,
+      discardAttachment: (threadId, attachmentId) =>
+        props.turnClient?.discardAttachment(threadId, attachmentId),
+    }),
     threadId: String(props.threadId),
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,
@@ -1807,12 +1841,13 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // A compaction a person asked for holds Send; one a rule started takes the
   // message into the queue, which sends it when the compaction ends.
   const compactionSend = useComposerCompactionSend();
-  const queueFollowUp =
-    turnRunning ||
-    compactionSend === "queues" ||
-    (messageQueue.snapshot?.items.length ?? 0) > 0 ||
-    messageQueue.snapshot?.paused === true ||
-    messageQueue.snapshot?.holdReason !== undefined;
+  const followUpRoute: FollowUpRouteInput = {
+    activeTurn: turnRunning,
+    compactionSend,
+    queue: messageQueue,
+    turnSendPreference,
+  };
+  const queueFollowUp = shouldQueueFollowUp(followUpRoute);
   const preparingQueue = useRef(false);
   const runningTurn = turns.at(-1);
   const stoppableTurn =
@@ -2193,13 +2228,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const canSubmit =
     !archived &&
     trimmed.length > 0 &&
-    compactionSend !== "holds" &&
     !creating &&
     !atMenu.resolving &&
     !completionLocked &&
-    !messageQueue.busy &&
-    !messageQueue.uncertain &&
-    (!queueFollowUp || messageQueue.available) &&
+    canSubmitFollowUpState(followUpRoute) &&
     projectId !== undefined &&
     (props.turnClient !== undefined || props.mutationClient !== undefined);
   // Without a turn client there is no read to wait for.
@@ -2952,7 +2984,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       enqueue = false,
       toolCatalogHandoff = false,
       timing?: "next-turn",
-      atSend?: { readonly text: string; readonly revision: number },
+      atSend?: {
+        readonly text: string;
+        readonly revision: number;
+        readonly images?: ReadonlyArray<CapturedFolderImage>;
+        readonly fileMentionPaths?: ReadonlyArray<string>;
+      },
     ): Promise<boolean> => {
       if (
         thread !== undefined &&
@@ -2984,6 +3021,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         return false;
       }
       const sideChatReturns = composerDraft.sideChatReturns;
+      // Capture attachment membership before awaiting result-source lookup or
+      // image scaling so files added mid-preparation stay staged for later.
+      const capturedImages = atSend?.images ?? images.captureForSend();
+      const capturedFileMentionPaths = atSend?.fileMentionPaths ?? [...fileMentions.selectedPaths];
       const draft = atSend?.text ?? composerDraft.text;
       const resultQuotes = resultQuotePlaces(typedScope, draft);
       const promptText = draft.includes(LEGACY_RESULT_REFERENCE_MARK)
@@ -2992,16 +3033,21 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       if (promptText.length === 0) return false;
       const retireStashRecovery = stashSubmission.current?.();
       const sendingThreadId = String(thread.id);
+      const sendingOrigin = followUpOriginKey(props.hostId, sendingThreadId);
+      const targetThreadId = props.threadId;
       const draftRevision = atSend?.revision ?? composerDraft.revisionFor(String(props.threadId));
       const attachmentIds: FolderAttachmentId[] = [];
+      const turnClient = props.turnClient;
+      let discarded = false;
       const discardUploadedAttachments = async (): Promise<void> => {
+        if (discarded) return;
+        discarded = true;
         await Promise.allSettled(
           attachmentIds.map((attachmentId) =>
-            props.turnClient?.discardAttachment(props.threadId, attachmentId),
+            turnClient.discardAttachment(targetThreadId, attachmentId),
           ),
         );
       };
-      const turnClient = props.turnClient;
       const pendingTurnId = decodeFolderTurnId(globalThis.crypto.randomUUID());
       setCreating(true);
       setErrorMessage(undefined);
@@ -3015,16 +3061,16 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         });
       }
       try {
-        if (String(props.threadId) !== sendingThreadId) return false;
-        await images.whenScaled();
-        const staged = images.filesForSend();
-        const fileMentionPaths = [...fileMentions.selectedPaths];
+        if (!mountedRef.current || currentOriginRef.current !== sendingOrigin) return false;
+        await images.whenScaled(capturedImages);
+        const staged = images.filesForSend(capturedImages);
+        const fileMentionPaths = [...capturedFileMentionPaths];
         const threadMentionIds = await threadMentions.resolveForSend();
         const uploadResults = await Promise.allSettled(
           staged.map(async (file) => {
             const attachmentId = decodeFolderAttachmentId(globalThis.crypto.randomUUID());
             await turnClient.putAttachment({
-              threadId: props.threadId,
+              threadId: targetThreadId,
               attachmentId,
               displayName: file.name.trim() === "" ? "Pasted image" : file.name,
               mediaType: decodeFolderAttachmentMediaType(attachmentMediaType(file)),
@@ -3048,11 +3094,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         if (hasUploadError) {
           throw firstUploadError;
         }
+        if (!mountedRef.current || currentOriginRef.current !== sendingOrigin) {
+          await discardUploadedAttachments();
+          return false;
+        }
         if (enqueue) {
-          if (currentThreadKeyRef.current !== sendingThreadId) {
-            await discardUploadedAttachments();
-            return false;
-          }
           const result = await messageQueue.enqueue(
             {
               mode: THREAD_ROUTE.folder,
@@ -3074,9 +3120,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               rememberSentResultQuotes(typedScope, `${messageId}:0`, draft, resultQuotes);
               retireStashRecovery?.();
               continuation.reset();
-              if (currentThreadKeyRef.current !== sendingThreadId) return;
-              images.consume(staged);
-              if (composerDraft.revisionFor(sendingThreadId) === draftRevision) {
+              if (!mountedRef.current || currentOriginRef.current !== sendingOrigin) return;
+              images.consume(staged, capturedImages);
+              if (
+                canClearFollowUpDraft({
+                  mounted: mountedRef.current,
+                  currentOrigin: currentOriginRef.current,
+                  sentOrigin: sendingOrigin,
+                  currentRevision: composerDraft.revisionFor(sendingThreadId),
+                  sentRevision: draftRevision,
+                })
+              ) {
                 composerDraft.clear();
                 threadMentions.clear();
                 fileMentions.clear();
@@ -3100,7 +3154,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             ? {}
             : { computerUseDestination: desktopDestination.selectionForSend }),
           requestId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
-          threadId: props.threadId,
+          threadId: targetThreadId,
           turnId: pendingTurnId,
           prompt: promptText,
           ...typedClaimFor(typedScope, promptText),
@@ -3123,41 +3177,53 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         });
         if (started.kind !== "accepted") {
           await discardUploadedAttachments();
-          setErrorMessage("The turn could not be started.");
+          if (mountedRef.current && currentOriginRef.current === sendingOrigin) {
+            setErrorMessage("The turn could not be started.");
+          }
           return false;
         }
         rememberSentResultQuotes(typedScope, `${started.turn.turnId}:0`, draft, resultQuotes);
         retireStashRecovery?.();
-        {
-          continuation.reset();
-          images.consume(staged);
-          threadMentions.clear();
-          fileMentions.clear();
+        continuation.reset();
+        if (mountedRef.current && currentOriginRef.current === sendingOrigin) {
+          images.consume(staged, capturedImages);
           // Do not clear text typed while this send was resolving, even when it
           // happens to be identical to the text this send carried.
-          if (composerDraft.revisionFor(String(props.threadId)) === draftRevision) {
+          if (
+            canClearFollowUpDraft({
+              mounted: mountedRef.current,
+              currentOrigin: currentOriginRef.current,
+              sentOrigin: sendingOrigin,
+              currentRevision: composerDraft.revisionFor(sendingThreadId),
+              sentRevision: draftRevision,
+            })
+          ) {
             composerDraft.clear();
+            threadMentions.clear();
+            fileMentions.clear();
             extensionDraft.clear();
           }
+          setTurns((current) =>
+            current.some((turn) => String(turn.requestId) === String(started.turn.requestId))
+              ? current
+              : [...current, started.turn],
+          );
+          textareaRef.current?.focus();
         }
-        setTurns((current) =>
-          current.some((turn) => String(turn.requestId) === String(started.turn.requestId))
-            ? current
-            : [...current, started.turn],
-        );
-        textareaRef.current?.focus();
         return true;
       } catch (error) {
         await discardUploadedAttachments();
-        setToolCatalogHandoffRequired(
-          error instanceof FolderTurnClientFailure && error.category === "tools-changed",
-        );
-        setErrorMessage(
-          error instanceof FolderTurnClientFailure
-            ? error.message
-            : "The turn could not be started.",
-          answeredTurn(error, pendingTurnId),
-        );
+        if (mountedRef.current && currentOriginRef.current === sendingOrigin) {
+          setToolCatalogHandoffRequired(
+            error instanceof FolderTurnClientFailure && error.category === "tools-changed",
+          );
+          setErrorMessage(
+            error instanceof FolderTurnClientFailure
+              ? error.message
+              : "The turn could not be started.",
+            answeredTurn(error, pendingTurnId),
+          );
+        }
         return false;
       } finally {
         setPendingUserTurn((current) =>
@@ -3195,6 +3261,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       // thread's artifact, or become a plain request, first.
       const threadKey = String(props.threadId);
       const revision = composerDraft.revisionFor(threadKey);
+      // Capture attachment membership and file mentions before async
+      // preparation (artifact step or return compaction) so files added while
+      // preparing stay staged for the next message.
+      const capturedImages = images.captureForSend();
+      const capturedFileMentionPaths = [...fileMentions.selectedPaths];
       // A bare command empties the composer at once, and its draft comes
       // back when the thread's artifacts cannot be read.
       const held = composerDraft.readFor(threadKey);
@@ -3214,24 +3285,28 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         setErrorMessage(step.message);
         return false;
       }
-      const atSend = { text: step.text, revision };
+      const atSend = {
+        text: step.text,
+        revision,
+        images: capturedImages,
+        fileMentionPaths: capturedFileMentionPaths,
+      };
       // "Compact first" on a thread whose cache has expired: the message waits
       // in the queue, which the host holds until the compaction ends.
-      const compactFirst =
-        !queueFollowUp &&
-        props.turnClient !== undefined &&
-        (await returnCompaction.beforeSend(messageQueue.available)) === "compacting";
-      if (queueFollowUp || compactFirst) {
+      const plan = await resolveFollowUpSubmission(followUpRoute, {
+        opposite,
+        ...(props.turnClient === undefined
+          ? {}
+          : {
+              preflightCompaction: async () =>
+                (await returnCompaction.beforeSend(messageQueue.available)) === "compacting",
+            }),
+      });
+      if (plan.kind === "blocked") return false;
+      if (plan.kind === "enqueue") {
         preparingQueue.current = true;
         try {
-          // The choice is for messages sent while a turn runs; one queued on
-          // an idle thread behind a paused or held queue keeps its default.
-          return await sendFolderTurn(
-            true,
-            false,
-            turnRunning ? messageTiming(turnSendPreference, opposite) : undefined,
-            atSend,
-          );
+          return await sendFolderTurn(true, false, plan.timing, atSend);
         } finally {
           preparingQueue.current = false;
         }
@@ -3276,7 +3351,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     [
       artifactStep,
       atMenu,
-      fileMentions.selectedPaths.length,
+      fileMentions.selectedPaths,
+      images,
       extensionDraft,
       canSubmit,
       composerDraft,
@@ -3285,9 +3361,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       props.threadId,
       props.turnClient,
       sendFolderTurn,
-      queueFollowUp,
+      compactionSend,
       returnCompaction,
-      messageQueue.available,
+      messageQueue,
       trimmed,
       turnRunning,
       turnSendPreference,
@@ -3505,11 +3581,83 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     props.coordinatorWorkers === undefined
       ? undefined
       : placeWorkerGroups(props.coordinatorWorkers, turnSpans, openedWorkers);
+  const isCoordinatorConversation =
+    props.coordinatorWorkers !== undefined || props.projectConversation === true;
   const imagePlacement = placeByTurn(
     turnSpans,
     threadImages.jobs,
     (job) => String(job.createdAt),
     (job) => String(job.id),
+  );
+  const turnsWithRowDeliverable = new Set<string>();
+  const turnsWithImageResult = new Set<string>();
+  for (const row of transcriptRows) {
+    if (!("turn" in row) || row.turn === undefined) continue;
+    const turnId = String(row.turn.turnId);
+    if (
+      (canvasPlacement.byRow.get(row.key)?.length ?? 0) > 0 ||
+      (canvasPlacement.beforeReply.get(row.key)?.length ?? 0) > 0 ||
+      (workerGroups?.afterRow(row.key) !== null && workerGroups?.afterRow(row.key) !== undefined)
+    ) {
+      turnsWithRowDeliverable.add(turnId);
+    }
+    if ((imagePlacement.byRow.get(row.key)?.length ?? 0) > 0) {
+      turnsWithImageResult.add(turnId);
+    }
+  }
+  const latestTurnId = latestTurn === undefined ? undefined : String(latestTurn.turnId);
+  const groupedTranscriptRows = groupCoordinatorTranscriptItems(transcriptRows, {
+    enabled: isCoordinatorConversation && isQuietCoordinatorReplyDetail(replyDetailLevel),
+    keyOf: workRowKey,
+    exchangeIdOf: (row) =>
+      "turn" in row && row.turn !== undefined ? String(row.turn.turnId) : undefined,
+    isRunning: (row) =>
+      "turn" in row &&
+      row.turn !== undefined &&
+      (row.turn.status === "accepted" || row.turn.status === "running"),
+    classify: (row) => {
+      if (!("turn" in row) || row.turn === undefined) return "visible";
+      const turn = row.turn;
+      const turnId = String(turn.turnId);
+      const sender = turnSender(turn);
+      const turnOutcome = extractFolderTurnMaterialOutcome(turn);
+      const turnPendingRequests =
+        latestTurnId !== undefined && turnId === latestTurnId
+          ? pendingRequests.filter((request) => request.status === "pending")
+          : [];
+      const hasPendingRequest =
+        turnOutcome.hasPendingRequest === true || turnPendingRequests.length > 0;
+      const hasPlanChange =
+        turnOutcome.hasPlanChange === true ||
+        turnPendingRequests.some(
+          (request) =>
+            request.detail.kind === "approval" && request.detail.levelChange !== undefined,
+        );
+      const hasCredential =
+        turnOutcome.hasCredential === true ||
+        turnPendingRequests.some(
+          (request) => request.detail.kind === "user-input" && request.detail.secret === true,
+        );
+      const hasDeliverable =
+        turnOutcome.hasDeliverable === true || turnsWithRowDeliverable.has(turnId);
+      const hasImageResult =
+        turnOutcome.hasImageResult === true || turnsWithImageResult.has(turnId);
+      return classifyCoordinatorTurnVisibility({
+        level: replyDetailLevel,
+        sender,
+        ...turnOutcome,
+        hasPendingRequest,
+        hasPlanChange,
+        hasCredential,
+        hasDeliverable,
+        hasImageResult,
+      });
+    },
+  });
+  const resolvedRevealKey = resolveCoordinatorTranscriptRevealKey(
+    groupedTranscriptRows,
+    workRowKey,
+    revealKey,
   );
   const imageClient = props.imageGenerationClient ?? props.imageResults;
   const imageProfiles = props.imageGenerationProfiles;
@@ -3575,6 +3723,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       const levelChange = request.detail.levelChange;
       return (
         <ProviderApprovalPrompt
+          kind={toolKind(request.detail.action)}
           onAnswer={(decision) => {
             void answerWorkRequest(request, {
               kind: "approval",
@@ -3840,519 +3989,652 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 })}
             projectId={thread?.projectId ?? projectId}
           >
-            <TranscriptWindow
-              ariaLabel="Thread transcript"
-              className="folder-workspace__conversation transcript-scroll"
-              estimateSize={92}
-              gap={20}
-              compactionSubject={threadCompactionSubject("thread.folder", String(props.threadId))}
-              itemAt={workRowHappenedAt}
-              itemKey={workRowKey}
-              isMessage={(row) => row.kind === "message"}
-              awaitingRefresh={loaded.cached === true}
-              items={transcriptRows}
-              outlineMarks={opensFolderTurn}
-              outlinePreview={outlinePreview}
-              loadResultRow={() => {
-                if (!firstPageSettled) return true;
-                if (!loaded.hasEarlier || earlierState === "failed") return false;
-                if (earlierState === "idle") void loadEarlier();
-                return true;
-              }}
-              {...(revealKey === undefined ? {} : { revealKey })}
-              hostFind={{
-                mode: THREAD_ROUTE.folder,
-                threadId: String(props.threadId),
-                loadedTurns: loadedTurnIds,
-              }}
-              {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
-              lead={
-                <>
-                  <PersonalMoveHistory transfer={props.transfer} />
-                  <ImportedTerminalHistory
-                    threadId={String(props.threadId)}
-                    {...(props.terminalSessionClient === undefined
-                      ? {}
-                      : { client: props.terminalSessionClient })}
-                    {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
-                    {...(props.windowCapability === undefined
-                      ? {}
-                      : { windowCapability: props.windowCapability })}
-                  />
-                  {earlierRow === undefined ? null : (
-                    <LoadEarlierMessages onLoad={() => void loadEarlier()} state={earlierRow} />
-                  )}
-                </>
-              }
-              listClassName="thread-column"
-              {...(canvasClient === undefined &&
-              (imageClient === undefined || imageProfiles === undefined) &&
-              workerGroups === undefined
-                ? {}
-                : {
-                    afterItem: (row: FolderTranscriptRow) => (
-                      <>
-                        {workerGroups?.afterRow(row.key)}
-                        {canvasClient === undefined ? null : (
-                          <ThreadCanvases
-                            cards={canvasPlacement.byRow.get(row.key)}
-                            client={canvasClient}
-                            {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
-                            {...(props.canvasOpenLabel === undefined
-                              ? {}
-                              : { openLabel: props.canvasOpenLabel })}
-                            {...(messageQueue.client === undefined
-                              ? {}
-                              : {
-                                  thread: {
-                                    mode: THREAD_ROUTE.folder,
-                                    threadId: String(props.threadId),
-                                    queueClient: messageQueue.client,
-                                  },
-                                })}
+            <CoordinatorTranscriptContext.Provider value={isCoordinatorConversation}>
+              <TranscriptWindow
+                ariaLabel="Thread transcript"
+                className="folder-workspace__conversation transcript-scroll"
+                estimateSize={92}
+                gap={20}
+                compactionSubject={threadCompactionSubject("thread.folder", String(props.threadId))}
+                itemAt={(entry: CoordinatorTranscriptEntry<FolderTranscriptRow>) => {
+                  const target = entry.kind === "item" ? entry.item : entry.items[0];
+                  return target === undefined ? undefined : workRowHappenedAt(target);
+                }}
+                itemKey={(entry: CoordinatorTranscriptEntry<FolderTranscriptRow>) =>
+                  entry.kind === "item" ? workRowKey(entry.item) : entry.key
+                }
+                isMessage={(entry: CoordinatorTranscriptEntry<FolderTranscriptRow>) =>
+                  entry.kind === "item" && entry.item.kind === "message"
+                }
+                awaitingRefresh={loaded.cached === true}
+                items={groupedTranscriptRows}
+                outlineMarks={(entry: CoordinatorTranscriptEntry<FolderTranscriptRow>) =>
+                  entry.kind === "item" && opensFolderTurn(entry.item)
+                }
+                outlinePreview={(
+                  entries: ReadonlyArray<CoordinatorTranscriptEntry<FolderTranscriptRow>>,
+                  index: number,
+                ) => {
+                  const entry = entries[index];
+                  if (entry?.kind === "item") {
+                    const originalIndex = transcriptRows.indexOf(entry.item);
+                    return outlinePreview(transcriptRows, originalIndex < 0 ? 0 : originalIndex);
+                  }
+                  return { prompt: entry?.label ?? "" };
+                }}
+                loadResultRow={() => {
+                  if (!firstPageSettled) return true;
+                  if (!loaded.hasEarlier || earlierState === "failed") return false;
+                  if (earlierState === "idle") void loadEarlier();
+                  return true;
+                }}
+                {...(resolvedRevealKey === undefined ? {} : { revealKey: resolvedRevealKey })}
+                hostFind={{
+                  mode: THREAD_ROUTE.folder,
+                  threadId: String(props.threadId),
+                  loadedTurns: loadedTurnIds,
+                }}
+                {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
+                lead={
+                  <>
+                    <PersonalMoveHistory transfer={props.transfer} />
+                    <ImportedTerminalHistory
+                      threadId={String(props.threadId)}
+                      {...(props.terminalSessionClient === undefined
+                        ? {}
+                        : { client: props.terminalSessionClient })}
+                      {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
+                      {...(props.windowCapability === undefined
+                        ? {}
+                        : { windowCapability: props.windowCapability })}
+                    />
+                    {earlierRow === undefined ? null : (
+                      <LoadEarlierMessages onLoad={() => void loadEarlier()} state={earlierRow} />
+                    )}
+                  </>
+                }
+                listClassName="thread-column"
+                {...(canvasClient === undefined &&
+                (imageClient === undefined || imageProfiles === undefined) &&
+                workerGroups === undefined
+                  ? {}
+                  : {
+                      afterItem: (entry: CoordinatorTranscriptEntry<FolderTranscriptRow>) => {
+                        const rows = entry.kind === "item" ? [entry.item] : entry.items;
+                        const workerAfter = rows.flatMap((row) => {
+                          const node = workerGroups?.afterRow(row.key);
+                          return node === null || node === undefined
+                            ? []
+                            : [<Fragment key={row.key}>{node}</Fragment>];
+                        });
+                        const canvases = rows.flatMap(
+                          (row) => canvasPlacement.byRow.get(row.key) ?? [],
+                        );
+                        const placedImages = rows.flatMap(
+                          (row) => imagePlacement.byRow.get(row.key) ?? [],
+                        );
+                        const showArtifactsOffer = rows.some(
+                          (row) => row.key === artifactsOfferRow,
+                        );
+                        if (
+                          entry.kind === "routine-group" &&
+                          workerAfter.length === 0 &&
+                          canvases.length === 0 &&
+                          placedImages.length === 0 &&
+                          !showArtifactsOffer
+                        ) {
+                          return null;
+                        }
+                        return (
+                          <>
+                            {workerAfter}
+                            {canvasClient === undefined ? null : (
+                              <ThreadCanvases
+                                cards={canvases.length > 0 ? canvases : undefined}
+                                client={canvasClient}
+                                {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
+                                {...(props.canvasOpenLabel === undefined
+                                  ? {}
+                                  : { openLabel: props.canvasOpenLabel })}
+                                {...(messageQueue.client === undefined
+                                  ? {}
+                                  : {
+                                      thread: {
+                                        mode: THREAD_ROUTE.folder,
+                                        threadId: String(props.threadId),
+                                        queueClient: messageQueue.client,
+                                      },
+                                    })}
+                              />
+                            )}
+                            {imageClient === undefined || imageProfiles === undefined ? null : (
+                              <GeneratedImageJobs
+                                canSaveToProject
+                                client={imageClient}
+                                jobs={placedImages}
+                                label="Images from this turn"
+                                onAttach={(file) => images.attach([file])}
+                                onEnqueued={threadImages.refresh}
+                                onSaveToProject={saveGeneratedImage}
+                                profiles={imageProfiles}
+                                scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+                                threadKind="thread.folder"
+                              />
+                            )}
+                            {showArtifactsOffer ? (
+                              <ThreadArtifactsOffer
+                                onChoose={(choice) => void changeDocumentDelivery(choice)}
+                                pending={deliveryChanging}
+                              />
+                            ) : null}
+                          </>
+                        );
+                      },
+                    })}
+                renderItem={(entry) => {
+                  const renderSingleRow = (row: FolderTranscriptRow) => {
+                    const withRowHandoff = (
+                      handoff: TranscriptHandoffEntry | undefined,
+                      content: ReactNode,
+                    ) =>
+                      handoff === undefined ? (
+                        content
+                      ) : (
+                        <div className="checkout-workspace__row">
+                          <TranscriptHandoff
+                            entry={handoff}
+                            providerGroups={props.providerGroups ?? []}
                           />
-                        )}
-                        {imageClient === undefined || imageProfiles === undefined ? null : (
+                          {content}
+                        </div>
+                      );
+                    if (row.kind === "empty") {
+                      return (
+                        <p className="folder-workspace__opening">
+                          {props.projectConversation === true
+                            ? PROJECT_COORDINATOR_INTRO
+                            : "Describe what to make. Files stay in this thread’s folder."}
+                        </p>
+                      );
+                    }
+                    if (row.kind === "pending-user") {
+                      return (
+                        <article aria-label="Your message" className="turn-user">
+                          <div className="bubble">
+                            <p>{row.text}</p>
+                          </div>
+                        </article>
+                      );
+                    }
+                    if (row.kind === "message") {
+                      if (row.entry.role === "user") {
+                        if (row.delivered === true) {
+                          const reportDelivery = row.turn.delivery?.kind === "side-task-report";
+                          const remoteDelivery = row.turn.delivery?.kind === "delegation-result";
+                          const questionDelivery = row.turn.delivery?.kind === "helper-question";
+                          return withRowHandoff(
+                            row.handoff,
+                            <article
+                              aria-label={
+                                reportDelivery
+                                  ? "Report from side task"
+                                  : remoteDelivery
+                                    ? "Results from agents on other members"
+                                    : questionDelivery
+                                      ? "Questions from agents"
+                                      : "Agent results"
+                              }
+                              className="turn-child-result"
+                            >
+                              {reportDelivery ? (
+                                <SideTaskReportCards text={row.entry.text} />
+                              ) : remoteDelivery ? (
+                                <RemoteHelperResultCards text={row.entry.text} />
+                              ) : questionDelivery ? (
+                                <HelperQuestionCards text={row.entry.text} />
+                              ) : (
+                                <ChildResultCards
+                                  rowKey={row.key}
+                                  providerGroups={props.providerGroups}
+                                  text={row.entry.text}
+                                />
+                              )}
+                            </article>,
+                          );
+                        }
+                        const sentBy = turnSender(row.turn);
+                        const attachments = (
+                          <WorkSentAttachments
+                            attachments={row.turn.attachments}
+                            client={props.turnClient}
+                            threadId={props.threadId}
+                          />
+                        );
+                        return withRowHandoff(
+                          row.handoff,
+                          <MessageArticle
+                            className={sentBy === undefined ? "turn-user" : "turn-sender"}
+                            label="Your message"
+                            sender={sentBy}
+                          >
+                            <TurnActionMenu
+                              location={{
+                                mode: THREAD_ROUTE.folder,
+                                threadId: String(props.threadId),
+                                turnId: String(row.turn.turnId),
+                                message: { role: "user" },
+                              }}
+                              actions={turnActionsFor("user", row.turn).actions}
+                              onAction={(value) => onTurnAction(value, "user", row.turn)}
+                            >
+                              {sentBy === undefined ? (
+                                <>
+                                  <div className="bubble">
+                                    <SentMessageText
+                                      text={row.entry.text}
+                                      threadMentionIds={row.turn.threadMentionIds}
+                                      trackerMentions={row.turn.trackerMentions}
+                                    />
+                                    {attachments}
+                                  </div>
+                                  {row.at === undefined ? null : (
+                                    <TurnTime
+                                      at={row.at}
+                                      copyValue={row.entry.text}
+                                      linkMode={THREAD_ROUTE.folder}
+                                    />
+                                  )}
+                                </>
+                              ) : (
+                                <SenderMessage at={row.at} prompt={row.entry.text} sender={sentBy}>
+                                  {row.turn.attachments === undefined ? null : attachments}
+                                </SenderMessage>
+                              )}
+                            </TurnActionMenu>
+                          </MessageArticle>,
+                        );
+                      }
+                      // A reply is markdown, as it is in Chat and Code: the same headings,
+                      // lists, and code blocks render the same way here.
+                      return withRowHandoff(
+                        row.handoff,
+                        <article aria-label="Assistant message" className="turn-agent">
+                          <TurnActionMenu
+                            location={{
+                              mode: THREAD_ROUTE.folder,
+                              threadId: String(props.threadId),
+                              turnId: String(row.turn.turnId),
+                              message: { role: "assistant" },
+                            }}
+                            actions={[
+                              ...turnActionsFor("assistant", row.turn).actions,
+                              ...(!readOnly &&
+                              repoLesson !== undefined &&
+                              row.entry.text.trim() !== ""
+                                ? [{ label: "Teach the repo", value: "teach-repo" }]
+                                : []),
+                            ]}
+                            onAction={(value) => {
+                              if (value === "teach-repo")
+                                setLessonSource({
+                                  threadId: String(props.threadId),
+                                  excerpt: row.entry.text,
+                                });
+                              else onTurnAction(value, "assistant", row.turn);
+                            }}
+                          >
+                            {row.head === undefined ? null : (
+                              <>
+                                <FolderTurnHeader
+                                  serverUrl={props.serverUrl}
+                                  windowCapability={props.windowCapability}
+                                  {...(readOnly || turnSender(row.head) !== undefined
+                                    ? {}
+                                    : { onRestorePrompt: composerDraft.setDraft })}
+                                  providerGroups={props.providerGroups ?? []}
+                                  turn={row.head}
+                                  heldOn={heldOn}
+                                  previousStrictKept={previousStrictKeptOf(row.head)}
+                                  {...(readOnly ||
+                                  props.turnClient === undefined ||
+                                  stoppableTurn === undefined ||
+                                  String(stoppableTurn.requestId) !== String(row.head.requestId)
+                                    ? {}
+                                    : { onStopTurn: () => void onStop() })}
+                                  {...(thread?.usageResume === undefined ||
+                                  String(thread.usageResume.record.turnId) !==
+                                    String(row.head.turnId)
+                                    ? {}
+                                    : { usageResume: thread.usageResume })}
+                                />
+                                <HarnessRetryStatus
+                                  events={workRetryEvents(retries, String(row.head.requestId))}
+                                />
+                                <WorkToolGroup
+                                  serverUrl={props.serverUrl}
+                                  turn={row.head}
+                                  heldOn={heldOn}
+                                  {...subagentsUntil(nextTurnStart.get(folderTurnKey(row.head)))}
+                                  windowCapability={props.windowCapability}
+                                  {...(props.canvasClient === undefined
+                                    ? {}
+                                    : { canvasClient: props.canvasClient })}
+                                />
+                              </>
+                            )}
+                            {/* The turn's Canvases sit between its steps and its last
+                      reply, so a summary reads first and the reply adds to it. */}
+                            {canvasClient === undefined ? null : (
+                              <ThreadCanvases
+                                cards={canvasPlacement.beforeReply.get(row.key)}
+                                client={canvasClient}
+                                {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
+                                {...(props.canvasOpenLabel === undefined
+                                  ? {}
+                                  : { openLabel: props.canvasOpenLabel })}
+                                {...(messageQueue.client === undefined
+                                  ? {}
+                                  : {
+                                      thread: {
+                                        mode: THREAD_ROUTE.folder,
+                                        threadId: String(props.threadId),
+                                        queueClient: messageQueue.client,
+                                      },
+                                    })}
+                              />
+                            )}
+                            {row.entry.text === "" ? (
+                              (() => {
+                                const status =
+                                  row.turn.status === "completed"
+                                    ? "completed"
+                                    : row.turn.status === "failed"
+                                      ? "failed"
+                                      : row.turn.status === "cancelled"
+                                        ? "interrupted"
+                                        : row.turn.status === "waiting"
+                                          ? "waiting"
+                                          : "incomplete";
+                                const unanswered = unansweredUserTurnNotice({
+                                  isCoordinator: isCoordinatorConversation,
+                                  sender: turnSender(row.turn),
+                                  status,
+                                  stoppedByPerson: row.turn.status === "cancelled",
+                                  answerText: row.entry.text,
+                                  hasPendingWork:
+                                    status === "incomplete" ||
+                                    status === "waiting" ||
+                                    heldOn !== undefined ||
+                                    (row.turn.tasks?.some((task) => task.state !== "completed") ??
+                                      false),
+                                  hasDeliverables:
+                                    turnsWithRowDeliverable.has(String(row.turn.turnId)) ||
+                                    extractFolderTurnMaterialOutcome(row.turn).hasDeliverable ===
+                                      true,
+                                });
+                                return unanswered === undefined ? null : (
+                                  <UnansweredTurnNotice notice={unanswered} />
+                                );
+                              })()
+                            ) : (
+                              <MarkdownFileActionsContext.Provider value={fileActions}>
+                                <AssistantMessageBody
+                                  body={row.entry.text}
+                                  streaming={row.streaming}
+                                />
+                              </MarkdownFileActionsContext.Provider>
+                            )}
+                            {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
+                            row.entry
+                              ? folderTurnActions(row.turn, row.entry.text)
+                              : null}
+                          </TurnActionMenu>
+                        </article>,
+                      );
+                    }
+                    if (row.kind === "head") {
+                      return withRowHandoff(
+                        row.handoff,
+                        <div className="turn-agent">
+                          <FolderTurnHeader
+                            serverUrl={props.serverUrl}
+                            windowCapability={props.windowCapability}
+                            {...(readOnly || turnSender(row.turn) !== undefined
+                              ? {}
+                              : { onRestorePrompt: composerDraft.setDraft })}
+                            providerGroups={props.providerGroups ?? []}
+                            turn={row.turn}
+                            heldOn={heldOn}
+                            previousStrictKept={previousStrictKeptOf(row.turn)}
+                            {...(readOnly ||
+                            props.turnClient === undefined ||
+                            stoppableTurn === undefined ||
+                            String(stoppableTurn.requestId) !== String(row.turn.requestId)
+                              ? {}
+                              : { onStopTurn: () => void onStop() })}
+                            {...(thread?.usageResume === undefined ||
+                            String(thread.usageResume.record.turnId) !== String(row.turn.turnId)
+                              ? {}
+                              : { usageResume: thread.usageResume })}
+                          />
+                          <HarnessRetryStatus
+                            events={workRetryEvents(retries, String(row.turn.requestId))}
+                          />
+                          <WorkToolGroup
+                            serverUrl={props.serverUrl}
+                            turn={row.turn}
+                            heldOn={heldOn}
+                            {...subagentsUntil(nextTurnStart.get(folderTurnKey(row.turn)))}
+                            windowCapability={props.windowCapability}
+                            {...(props.canvasClient === undefined
+                              ? {}
+                              : { canvasClient: props.canvasClient })}
+                          />
+                          {(() => {
+                            const status =
+                              row.turn.status === "completed"
+                                ? "completed"
+                                : row.turn.status === "failed"
+                                  ? "failed"
+                                  : row.turn.status === "cancelled"
+                                    ? "interrupted"
+                                    : row.turn.status === "waiting"
+                                      ? "waiting"
+                                      : "incomplete";
+                            const unanswered = unansweredUserTurnNotice({
+                              isCoordinator: isCoordinatorConversation,
+                              sender: turnSender(row.turn),
+                              status,
+                              stoppedByPerson: row.turn.status === "cancelled",
+                              answerText: row.turn.response ?? "",
+                              hasPendingWork:
+                                status === "incomplete" ||
+                                status === "waiting" ||
+                                heldOn !== undefined ||
+                                (row.turn.tasks?.some((task) => task.state !== "completed") ??
+                                  false),
+                              hasDeliverables:
+                                turnsWithRowDeliverable.has(String(row.turn.turnId)) ||
+                                extractFolderTurnMaterialOutcome(row.turn).hasDeliverable === true,
+                            });
+                            return unanswered === undefined ? null : (
+                              <UnansweredTurnNotice notice={unanswered} />
+                            );
+                          })()}
+                          {folderTurnActions(row.turn, undefined)}
+                        </div>,
+                      );
+                    }
+                    if (row.kind === "files") {
+                      return (
+                        <section
+                          aria-label="Files this turn changed"
+                          className="folder-workspace__files"
+                        >
+                          <h3 className="oct-section-label">
+                            {/* A watcher that failed reports no paths and marks itself
+                      truncated. Counting that as zero told the person nothing
+                      changed, which is not what the host observed. An empty
+                      list that is not truncated really is nothing. */}
+                            {row.wrote.paths.length === 0 && row.wrote.truncated
+                              ? "Changed files could not be observed while this ran"
+                              : row.wrote.paths.length === 1
+                                ? "1 file changed while this ran"
+                                : `${String(row.wrote.paths.length)} files changed while this ran`}
+                          </h3>
+                          <ul className="folder-workspace__file-list">
+                            {row.wrote.paths.map((path) => (
+                              <li className="folder-workspace__file" key={path}>
+                                <FileText aria-hidden="true" size={16} />
+                                <span>{path}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          {row.wrote.truncated ? (
+                            <p className="oct-row-detail" role="status">
+                              {/* "More changed" claims a file changed. A watcher that
+                        failed establishes no such thing. */}
+                              {row.wrote.paths.length === 0
+                                ? "Octant could not watch the folder during this run. Open Files to see it."
+                                : "More changed than Octant could record. Open Files to see it."}
+                            </p>
+                          ) : null}
+                        </section>
+                      );
+                    }
+                    if (row.kind === "finished-receipt") {
+                      return (
+                        <FinishedReceiptInline
+                          last={row.last}
+                          loadedTurnIds={row.loadedTurnIds}
+                          turnId={row.turnId}
+                        />
+                      );
+                    }
+                    if (row.kind === "side-tasks") {
+                      return (
+                        <SideTaskInline
+                          last={row.last}
+                          loadedTurnIds={row.loadedTurnIds}
+                          running={row.running}
+                          turnId={row.turnId}
+                        />
+                      );
+                    }
+                    if (row.kind === "steered-messages") {
+                      return <SteeredMessages steered={row.steered} />;
+                    }
+                    if (row.kind === "steered") {
+                      return (
+                        <>
+                          <SteeredChildResults
+                            rowKey={row.key}
+                            providerGroups={props.providerGroups}
+                            steered={row.steered}
+                          />
+                          <SteeredHelperQuestions steered={row.questions} />
+                        </>
+                      );
+                    }
+                    if (row.kind === "tasks") {
+                      return (
+                        <ThreadTasksPanel
+                          tasks={{
+                            running:
+                              row.turn.status === "accepted" || row.turn.status === "running",
+                            tasks: row.tasks.map(threadTaskRow),
+                          }}
+                        />
+                      );
+                    }
+                    if (row.kind === "live") {
+                      return (
+                        <TurnLiveLine
+                          outcome={turnHeaderOutcome(row.turn)}
+                          held={folderTurnHeld(row.turn, heldOn)}
+                          startedAt={row.turn.acceptedAt}
+                          step={runningStepTitle(
+                            toolStepsActivity(
+                              row.turn.toolSteps,
+                              row.turn.toolStepsTruncated,
+                              row.turn.reasoningMs,
+                            ),
+                          )}
+                        />
+                      );
+                    }
+                    return (
+                      // The surrounding list is already a live region; a nested status
+                      // here would announce the same trail line twice.
+                      <p className="oct-row-detail">{row.text}</p>
+                    );
+                  };
+                  if (entry.kind === "item") return renderSingleRow(entry.item);
+                  return (
+                    <CoordinatorQuietActivityGroup
+                      label={entry.label}
+                      revealed={resolvedRevealKey === entry.key}
+                      runningCount={entry.runningCount}
+                    >
+                      {entry.items.map((groupedRow) => (
+                        <div key={workRowKey(groupedRow)}>{renderSingleRow(groupedRow)}</div>
+                      ))}
+                    </CoordinatorQuietActivityGroup>
+                  );
+                }}
+                restoreKey={typedScope}
+                role="log"
+                trail={
+                  <>
+                    {serverFolderProject === undefined ? (
+                      <ProjectHookResultsPanel
+                        key={`hooks-${String(props.threadId)}`}
+                        mode={THREAD_ROUTE.folder}
+                        threadId={String(props.threadId)}
+                        client={props.turnClient}
+                        readOnly={readOnly}
+                      />
+                    ) : null}
+                    <ThreadSecretResults
+                      key={`secrets-${String(props.threadId)}`}
+                      threadId={String(props.threadId)}
+                      serverUrl={props.serverUrl}
+                      windowCapability={props.windowCapability}
+                      paired={props.pairedThreadSecrets}
+                    />
+                    {(imageClient === undefined || props.imageGenerationProfiles === undefined) &&
+                    props.browserAutomationClient?.listCaptures === undefined ? null : (
+                      <div className="folder-workspace__transcript-trail">
+                        {imageClient === undefined ||
+                        props.imageGenerationProfiles === undefined ? null : (
                           <GeneratedImageJobs
                             canSaveToProject
                             client={imageClient}
-                            jobs={imagePlacement.byRow.get(row.key) ?? []}
-                            label="Images from this turn"
+                            jobs={threadImages.jobs.filter(
+                              (job) => !imagePlacement.placed.has(String(job.id)),
+                            )}
                             onAttach={(file) => images.attach([file])}
                             onEnqueued={threadImages.refresh}
                             onSaveToProject={saveGeneratedImage}
-                            profiles={imageProfiles}
+                            profiles={props.imageGenerationProfiles}
                             scopeId={decodeImageGenerationScopeId(String(props.threadId))}
                             threadKind="thread.folder"
                           />
                         )}
-                        {row.key === artifactsOfferRow ? (
-                          <ThreadArtifactsOffer
-                            onChoose={(choice) => void changeDocumentDelivery(choice)}
-                            pending={deliveryChanging}
+                        {props.browserAutomationClient === undefined ? null : (
+                          <BrowserCaptureList
+                            client={props.browserAutomationClient}
+                            threadId={decodeBrowserThreadId(String(props.threadId))}
                           />
-                        ) : null}
-                      </>
-                    ),
-                  })}
-              renderItem={(row) => {
-                const withRowHandoff = (
-                  handoff: TranscriptHandoffEntry | undefined,
-                  content: ReactNode,
-                ) =>
-                  handoff === undefined ? (
-                    content
-                  ) : (
-                    <div className="checkout-workspace__row">
-                      <TranscriptHandoff
-                        entry={handoff}
-                        providerGroups={props.providerGroups ?? []}
-                      />
-                      {content}
-                    </div>
-                  );
-                if (row.kind === "empty") {
-                  return (
-                    <p className="folder-workspace__opening">
-                      {props.projectConversation === true
-                        ? PROJECT_COORDINATOR_INTRO
-                        : "Describe what to make. Files stay in this thread’s folder."}
-                    </p>
-                  );
-                }
-                if (row.kind === "pending-user") {
-                  return (
-                    <article aria-label="Your message" className="turn-user">
-                      <div className="bubble">
-                        <p>{row.text}</p>
+                        )}
                       </div>
-                    </article>
-                  );
+                    )}
+                    {workerGroups?.atEnd}
+                    {props.coordinatorWorkerAsks}
+                  </>
                 }
-                if (row.kind === "message") {
-                  if (row.entry.role === "user") {
-                    if (row.delivered === true) {
-                      const reportDelivery = row.turn.delivery?.kind === "side-task-report";
-                      const remoteDelivery = row.turn.delivery?.kind === "delegation-result";
-                      const questionDelivery = row.turn.delivery?.kind === "helper-question";
-                      return withRowHandoff(
-                        row.handoff,
-                        <article
-                          aria-label={
-                            reportDelivery
-                              ? "Report from side task"
-                              : remoteDelivery
-                                ? "Results from agents on other members"
-                                : questionDelivery
-                                  ? "Questions from agents"
-                                  : "Agent results"
-                          }
-                          className="turn-child-result"
-                        >
-                          {reportDelivery ? (
-                            <SideTaskReportCards text={row.entry.text} />
-                          ) : remoteDelivery ? (
-                            <RemoteHelperResultCards text={row.entry.text} />
-                          ) : questionDelivery ? (
-                            <HelperQuestionCards text={row.entry.text} />
-                          ) : (
-                            <ChildResultCards
-                              rowKey={row.key}
-                              providerGroups={props.providerGroups}
-                              text={row.entry.text}
-                            />
-                          )}
-                        </article>,
-                      );
-                    }
-                    const sentBy = turnSender(row.turn);
-                    const attachments = (
-                      <WorkSentAttachments
-                        attachments={row.turn.attachments}
-                        client={props.turnClient}
-                        threadId={props.threadId}
-                      />
-                    );
-                    return withRowHandoff(
-                      row.handoff,
-                      <MessageArticle
-                        className={sentBy === undefined ? "turn-user" : "turn-sender"}
-                        label="Your message"
-                        sender={sentBy}
-                      >
-                        <TurnActionMenu
-                          location={{
-                            mode: THREAD_ROUTE.folder,
-                            threadId: String(props.threadId),
-                            turnId: String(row.turn.turnId),
-                            message: { role: "user" },
-                          }}
-                          actions={turnActionsFor("user", row.turn).actions}
-                          onAction={(value) => onTurnAction(value, "user", row.turn)}
-                        >
-                          {sentBy === undefined ? (
-                            <>
-                              <div className="bubble">
-                                <SentMessageText
-                                  text={row.entry.text}
-                                  threadMentionIds={row.turn.threadMentionIds}
-                                  trackerMentions={row.turn.trackerMentions}
-                                />
-                                {attachments}
-                              </div>
-                              {row.at === undefined ? null : (
-                                <TurnTime
-                                  at={row.at}
-                                  copyValue={row.entry.text}
-                                  linkMode={THREAD_ROUTE.folder}
-                                />
-                              )}
-                            </>
-                          ) : (
-                            <SenderMessage at={row.at} prompt={row.entry.text} sender={sentBy}>
-                              {row.turn.attachments === undefined ? null : attachments}
-                            </SenderMessage>
-                          )}
-                        </TurnActionMenu>
-                      </MessageArticle>,
-                    );
-                  }
-                  // A reply is markdown, as it is in Chat and Code: the same headings,
-                  // lists, and code blocks render the same way here.
-                  return withRowHandoff(
-                    row.handoff,
-                    <article aria-label="Assistant message" className="turn-agent">
-                      <TurnActionMenu
-                        location={{
-                          mode: THREAD_ROUTE.folder,
-                          threadId: String(props.threadId),
-                          turnId: String(row.turn.turnId),
-                          message: { role: "assistant" },
-                        }}
-                        actions={[
-                          ...turnActionsFor("assistant", row.turn).actions,
-                          ...(!readOnly && repoLesson !== undefined && row.entry.text.trim() !== ""
-                            ? [{ label: "Teach the repo", value: "teach-repo" }]
-                            : []),
-                        ]}
-                        onAction={(value) => {
-                          if (value === "teach-repo")
-                            setLessonSource({
-                              threadId: String(props.threadId),
-                              excerpt: row.entry.text,
-                            });
-                          else onTurnAction(value, "assistant", row.turn);
-                        }}
-                      >
-                        {row.head === undefined ? null : (
-                          <>
-                            <FolderTurnHeader
-                              serverUrl={props.serverUrl}
-                              windowCapability={props.windowCapability}
-                              {...(readOnly || turnSender(row.head) !== undefined
-                                ? {}
-                                : { onRestorePrompt: composerDraft.setDraft })}
-                              providerGroups={props.providerGroups ?? []}
-                              turn={row.head}
-                              heldOn={heldOn}
-                              previousStrictKept={previousStrictKeptOf(row.head)}
-                              {...(readOnly ||
-                              props.turnClient === undefined ||
-                              stoppableTurn === undefined ||
-                              String(stoppableTurn.requestId) !== String(row.head.requestId)
-                                ? {}
-                                : { onStopTurn: () => void onStop() })}
-                              {...(thread?.usageResume === undefined ||
-                              String(thread.usageResume.record.turnId) !== String(row.head.turnId)
-                                ? {}
-                                : { usageResume: thread.usageResume })}
-                            />
-                            <HarnessRetryStatus
-                              events={workRetryEvents(retries, String(row.head.requestId))}
-                            />
-                            <WorkToolGroup
-                              serverUrl={props.serverUrl}
-                              turn={row.head}
-                              heldOn={heldOn}
-                              {...subagentsUntil(nextTurnStart.get(folderTurnKey(row.head)))}
-                              windowCapability={props.windowCapability}
-                              {...(props.canvasClient === undefined
-                                ? {}
-                                : { canvasClient: props.canvasClient })}
-                            />
-                          </>
-                        )}
-                        {/* The turn's Canvases sit between its steps and its last
-                      reply, so a summary reads first and the reply adds to it. */}
-                        {canvasClient === undefined ? null : (
-                          <ThreadCanvases
-                            cards={canvasPlacement.beforeReply.get(row.key)}
-                            client={canvasClient}
-                            {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
-                            {...(props.canvasOpenLabel === undefined
-                              ? {}
-                              : { openLabel: props.canvasOpenLabel })}
-                            {...(messageQueue.client === undefined
-                              ? {}
-                              : {
-                                  thread: {
-                                    mode: THREAD_ROUTE.folder,
-                                    threadId: String(props.threadId),
-                                    queueClient: messageQueue.client,
-                                  },
-                                })}
-                          />
-                        )}
-                        {row.entry.text === "" ? null : (
-                          <MarkdownFileActionsContext.Provider value={fileActions}>
-                            <AssistantMessageBody body={row.entry.text} streaming={row.streaming} />
-                          </MarkdownFileActionsContext.Provider>
-                        )}
-                        {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
-                        row.entry
-                          ? folderTurnActions(row.turn, row.entry.text)
-                          : null}
-                      </TurnActionMenu>
-                    </article>,
-                  );
-                }
-                if (row.kind === "head") {
-                  return withRowHandoff(
-                    row.handoff,
-                    <div className="turn-agent">
-                      <FolderTurnHeader
-                        serverUrl={props.serverUrl}
-                        windowCapability={props.windowCapability}
-                        {...(readOnly || turnSender(row.turn) !== undefined
-                          ? {}
-                          : { onRestorePrompt: composerDraft.setDraft })}
-                        providerGroups={props.providerGroups ?? []}
-                        turn={row.turn}
-                        heldOn={heldOn}
-                        previousStrictKept={previousStrictKeptOf(row.turn)}
-                        {...(readOnly ||
-                        props.turnClient === undefined ||
-                        stoppableTurn === undefined ||
-                        String(stoppableTurn.requestId) !== String(row.turn.requestId)
-                          ? {}
-                          : { onStopTurn: () => void onStop() })}
-                        {...(thread?.usageResume === undefined ||
-                        String(thread.usageResume.record.turnId) !== String(row.turn.turnId)
-                          ? {}
-                          : { usageResume: thread.usageResume })}
-                      />
-                      <HarnessRetryStatus
-                        events={workRetryEvents(retries, String(row.turn.requestId))}
-                      />
-                      <WorkToolGroup
-                        serverUrl={props.serverUrl}
-                        turn={row.turn}
-                        heldOn={heldOn}
-                        {...subagentsUntil(nextTurnStart.get(folderTurnKey(row.turn)))}
-                        windowCapability={props.windowCapability}
-                        {...(props.canvasClient === undefined
-                          ? {}
-                          : { canvasClient: props.canvasClient })}
-                      />
-                      {folderTurnActions(row.turn, undefined)}
-                    </div>,
-                  );
-                }
-                if (row.kind === "files") {
-                  return (
-                    <section
-                      aria-label="Files this turn changed"
-                      className="folder-workspace__files"
-                    >
-                      <h3 className="oct-section-label">
-                        {/* A watcher that failed reports no paths and marks itself
-                      truncated. Counting that as zero told the person nothing
-                      changed, which is not what the host observed. An empty
-                      list that is not truncated really is nothing. */}
-                        {row.wrote.paths.length === 0 && row.wrote.truncated
-                          ? "Changed files could not be observed while this ran"
-                          : row.wrote.paths.length === 1
-                            ? "1 file changed while this ran"
-                            : `${String(row.wrote.paths.length)} files changed while this ran`}
-                      </h3>
-                      <ul className="folder-workspace__file-list">
-                        {row.wrote.paths.map((path) => (
-                          <li className="folder-workspace__file" key={path}>
-                            <FileText aria-hidden="true" size={16} />
-                            <span>{path}</span>
-                          </li>
-                        ))}
-                      </ul>
-                      {row.wrote.truncated ? (
-                        <p className="oct-row-detail" role="status">
-                          {/* "More changed" claims a file changed. A watcher that
-                        failed establishes no such thing. */}
-                          {row.wrote.paths.length === 0
-                            ? "Octant could not watch the folder during this run. Open Files to see it."
-                            : "More changed than Octant could record. Open Files to see it."}
-                        </p>
-                      ) : null}
-                    </section>
-                  );
-                }
-                if (row.kind === "finished-receipt") {
-                  return (
-                    <FinishedReceiptInline
-                      last={row.last}
-                      loadedTurnIds={row.loadedTurnIds}
-                      turnId={row.turnId}
-                    />
-                  );
-                }
-                if (row.kind === "side-tasks") {
-                  return (
-                    <SideTaskInline
-                      last={row.last}
-                      loadedTurnIds={row.loadedTurnIds}
-                      running={row.running}
-                      turnId={row.turnId}
-                    />
-                  );
-                }
-                if (row.kind === "steered-messages") {
-                  return <SteeredMessages steered={row.steered} />;
-                }
-                if (row.kind === "steered") {
-                  return (
-                    <>
-                      <SteeredChildResults
-                        rowKey={row.key}
-                        providerGroups={props.providerGroups}
-                        steered={row.steered}
-                      />
-                      <SteeredHelperQuestions steered={row.questions} />
-                    </>
-                  );
-                }
-                if (row.kind === "tasks") {
-                  return (
-                    <ThreadTasksPanel
-                      tasks={{
-                        running: row.turn.status === "accepted" || row.turn.status === "running",
-                        tasks: row.tasks.map(threadTaskRow),
-                      }}
-                    />
-                  );
-                }
-                if (row.kind === "live") {
-                  return (
-                    <TurnLiveLine
-                      outcome={turnHeaderOutcome(row.turn)}
-                      held={folderTurnHeld(row.turn, heldOn)}
-                      startedAt={row.turn.acceptedAt}
-                      step={runningStepTitle(
-                        toolStepsActivity(
-                          row.turn.toolSteps,
-                          row.turn.toolStepsTruncated,
-                          row.turn.reasoningMs,
-                        ),
-                      )}
-                    />
-                  );
-                }
-                return (
-                  // The surrounding list is already a live region; a nested status
-                  // here would announce the same trail line twice.
-                  <p className="oct-row-detail">{row.text}</p>
-                );
-              }}
-              restoreKey={typedScope}
-              role="log"
-              trail={
-                <>
-                  {serverFolderProject === undefined ? (
-                    <ProjectHookResultsPanel
-                      key={`hooks-${String(props.threadId)}`}
-                      mode={THREAD_ROUTE.folder}
-                      threadId={String(props.threadId)}
-                      client={props.turnClient}
-                      readOnly={readOnly}
-                    />
-                  ) : null}
-                  <ThreadSecretResults
-                    key={`secrets-${String(props.threadId)}`}
-                    threadId={String(props.threadId)}
-                    serverUrl={props.serverUrl}
-                    windowCapability={props.windowCapability}
-                    paired={props.pairedThreadSecrets}
-                  />
-                  {(imageClient === undefined || props.imageGenerationProfiles === undefined) &&
-                  props.browserAutomationClient?.listCaptures === undefined ? null : (
-                    <div className="folder-workspace__transcript-trail">
-                      {imageClient === undefined ||
-                      props.imageGenerationProfiles === undefined ? null : (
-                        <GeneratedImageJobs
-                          canSaveToProject
-                          client={imageClient}
-                          jobs={threadImages.jobs.filter(
-                            (job) => !imagePlacement.placed.has(String(job.id)),
-                          )}
-                          onAttach={(file) => images.attach([file])}
-                          onEnqueued={threadImages.refresh}
-                          onSaveToProject={saveGeneratedImage}
-                          profiles={props.imageGenerationProfiles}
-                          scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-                          threadKind="thread.folder"
-                        />
-                      )}
-                      {props.browserAutomationClient === undefined ? null : (
-                        <BrowserCaptureList
-                          client={props.browserAutomationClient}
-                          threadId={decodeBrowserThreadId(String(props.threadId))}
-                        />
-                      )}
-                    </div>
-                  )}
-                  {workerGroups?.atEnd}
-                  {props.coordinatorWorkerAsks}
-                </>
-              }
-            />
+              />
+            </CoordinatorTranscriptContext.Provider>
           </SelectionThreadScope>
           <OctantDialogPresence>
             {!readOnly && rewind !== undefined ? (
@@ -4992,15 +5274,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 kind: "send-or-stop",
                 sending: turnRunning,
                 send: {
-                  ariaLabel: queueFollowUp
-                    ? !turnRunning
-                      ? "Queue message"
-                      : turnSendPreference === "queue"
-                        ? "Queue for the next turn"
-                        : "Send into the running turn"
-                    : props.turnClient === undefined && !turnRunning
-                      ? "Create artifact"
-                      : "Send follow-up",
+                  ariaLabel: followUpSendAriaLabel(followUpRoute, {
+                    directLabel:
+                      props.turnClient === undefined && !turnRunning
+                        ? "Create artifact"
+                        : "Send follow-up",
+                  }),
                   disabled: !canSubmit,
                   empty: trimmed.length === 0,
                   ...(archived ? { disabledReason: ARCHIVED_THREAD_SEND_REASON } : {}),

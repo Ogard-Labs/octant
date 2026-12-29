@@ -711,6 +711,32 @@ export function secretAnswerCover(label: string, typed: string | undefined): Sec
   return code ? "unknown" : "hidden";
 }
 
+/** The word a person uses for a secret answer. */
+export type SecretAnswerWord =
+  | "Account password"
+  | "Token"
+  | "Password"
+  | "Key"
+  | "Code"
+  | "Secret";
+
+const NAMED_SECRETS: ReadonlyArray<readonly [RegExp, SecretAnswerWord]> = [
+  [/\btokens?\b/i, "Token"],
+  [/\b(?:password|passphrase)\b/i, "Password"],
+  [/\bkeys?\b/i, "Key"],
+  [/\b(?:code|passcode|otp|pin)\b/i, "Code"],
+];
+
+/**
+ * The word a card uses for one secret answer. A request only tells an account
+ * password from everything else, so the rest is read from the label, and what
+ * the label does not say is a secret.
+ */
+export function secretAnswerWord(accountPassword: boolean, label: string): SecretAnswerWord {
+  if (accountPassword) return "Account password";
+  return NAMED_SECRETS.find(([words]) => words.test(label))?.[1] ?? "Secret";
+}
+
 /** Shorter values are too likely to occur in ordinary text to be replaced. */
 const MINIMUM_ISSUED_VALUE_LENGTH = 8;
 

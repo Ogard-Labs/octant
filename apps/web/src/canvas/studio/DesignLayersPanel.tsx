@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, ChevronRight, Copy, Eye, EyeOff, Plus, Trash2 } fro
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import { designFrameDimensions } from "../blocks/designDocument";
-import { studioLayerRole } from "./studioLayerRole";
+import { studioLayerRole, studioLayerWords } from "./studioLayerRole";
 import { STUDIO_FRAME_PRESETS, type StudioFramePreset, type StudioSelection } from "./studioTypes";
 
 export interface DesignLayersPanelProps {
@@ -224,6 +224,7 @@ export function DesignLayersPanel({
               const role = studioLayerRole(layer);
               const RoleIcon = role.icon;
               const words = layer.showsText ? layer.readingText : layer.name;
+              const hint = studioLayerWords(layer);
               const called = layer.showsText ? layer.label : (layer.name ?? role.name);
               const container = layer.childIds.length > 0;
               return (
@@ -270,9 +271,9 @@ export function DesignLayersPanel({
                   >
                     <RoleIcon aria-hidden="true" size={16} />
                     <span className="design-studio__row-role">{role.name}</span>
-                    {words === undefined ? null : (
+                    {hint === undefined ? null : (
                       <span className="design-studio__row-label design-studio__row-hint">
-                        {layer.showsText ? layer.textPreview : words}
+                        {hint}
                       </span>
                     )}
                   </OctantButton>

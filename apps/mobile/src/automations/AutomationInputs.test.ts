@@ -93,7 +93,10 @@ describe("what a file automation's page says about its folder", () => {
     expect(paused.review).toBe(false);
     // Work that went on when it was paused is nothing to finish now.
     const worked = files("paused", { ...held, phase: "paused", reason: "known-activity" });
-    expect(worked.text).not.toContain("Finish or stop known Project work");
+    expect(worked.text).not.toContain("Finish or stop the Project's work");
+    expect(files("enabled", { ...held, reason: "known-activity" }).text).toContain(
+      "Finish or stop the Project's work",
+    );
     const on = files("enabled", held);
     expect(on.text).toContain("Input held for review");
     expect(on.text).toContain("It still waits for your review.");
@@ -126,11 +129,19 @@ describe("what an event automation's page says about its source", () => {
     reason: "automatic-start-limit",
     coverageGap: false,
   };
-  const events = (lifecycle: AutomationThreadDefinition["lifecycle"], notRun = 0) =>
+  const events = (
+    lifecycle: AutomationThreadDefinition["lifecycle"],
+    notRun = 0,
+    integrationId = "github",
+  ) =>
     shown(
       createElement(AutomationEventInput, {
         ...page,
-        automation: { ...automation, lifecycle },
+        automation: {
+          ...automation,
+          lifecycle,
+          trigger: { ...automation.trigger, integrationId } as typeof automation.trigger,
+        },
         notRun,
         source,
       }),
@@ -147,10 +158,17 @@ describe("what an event automation's page says about its source", () => {
 
   it("counts the events it left out from the last review, which a pause does not reset", () => {
     expect(events("enabled", 1).text).toContain(
-      "1 event did not start a run since this automation was set up or last reviewed",
+      "1 event did not match and started no run since this automation was set up or last reviewed",
     );
     expect(events("enabled", 3).text).toContain(
-      "3 events did not start a run since this automation was set up or last reviewed",
+      "3 events did not match and started no run since this automation was set up or last reviewed",
     );
+  });
+
+  it("sends a webhook automation's reader to the computer, where each delivery says why", () => {
+    expect(events("enabled", 1, "octant.webhooks").text).toContain(
+      "1 delivery started no run since this automation was set up or last reviewed. Open the automation on the computer to see why.",
+    );
+    expect(events("enabled", 3, "octant.webhooks").text).toContain("3 deliveries started no run");
   });
 });

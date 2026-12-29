@@ -1251,7 +1251,7 @@ async function mutateLiveRun(
         kind: "run-command-failed",
         reason: "unsupported-transition",
         message:
-          "The child's provider, model or reasoning choice is no longer available for this parent.",
+          "This agent's provider, model or reasoning choice is no longer available to its thread.",
       },
       409,
       origin,

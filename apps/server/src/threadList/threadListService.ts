@@ -1,6 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_FOLDERLESS_NAVIGATION_THREADS,
+  type CoordinatorProgressLine,
   type GlobalSequence,
   type ThreadBoardPullRequestSummaries,
   type ThreadQuietUpdate,
@@ -61,6 +62,9 @@ interface RuntimeFacts {
   readonly executing: boolean;
   readonly turnStartedAt?: UtcTimestamp | undefined;
   readonly turnProgress?: ThreadTurnProgress | undefined;
+  readonly coordinatorProgress?: CoordinatorProgressLine | undefined;
+  readonly routineBackgroundOnly?: true | undefined;
+  readonly notableLastSequence?: GlobalSequence | undefined;
   readonly awaitingKind?: "approval" | "user-input" | undefined;
   readonly awaitingInput?: boolean | undefined;
   readonly limited?: ThreadUsageLimited | undefined;
@@ -503,6 +507,13 @@ function candidate(
     ...(awaitingInput && report?.awaitingKind ? { awaitingKind: report.awaitingKind } : {}),
     ...(report?.turnStartedAt === undefined ? {} : { turnStartedAt: report.turnStartedAt }),
     ...(report?.turnProgress === undefined ? {} : { turnProgress: report.turnProgress }),
+    ...(report?.coordinatorProgress === undefined
+      ? {}
+      : { coordinatorProgress: report.coordinatorProgress }),
+    ...(report?.routineBackgroundOnly === true ? { routineBackgroundOnly: true as const } : {}),
+    ...(report?.notableLastSequence === undefined
+      ? {}
+      : { notableLastSequence: report.notableLastSequence }),
     ...(report?.lastSequence === undefined ? {} : { lastSequence: report.lastSequence }),
     ...(report?.lastTurnAt === undefined ? {} : { lastTurnAt: report.lastTurnAt }),
     ...(report?.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),

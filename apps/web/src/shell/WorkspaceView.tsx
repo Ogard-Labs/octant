@@ -791,7 +791,10 @@ export interface WorkspaceViewProps {
     permissionMode: import("@octant/contracts/providers").PermissionMode | undefined,
     strict?: boolean | "inherit" | "keep",
   ) => Promise<boolean>;
-  /** Work's Strict default in Settings, for folder threads and Projects that did not choose. */
+  /**
+   * Work's Strict default in Settings, for folder threads and Projects that did not
+   * choose. A text conversation is Strict when this or the general default is.
+   */
   readonly folderDefaultStrict?: boolean;
   readonly onProjectAccessLimitChange?: (
     projectId: ProjectId,
@@ -1237,6 +1240,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
             <main
               className="workspace"
               hidden={props.hidden}
+              inert={props.hidden || undefined}
               {...(props.welcomeGround === true && onlyStartScreens(props.layout)
                 ? { "data-octant-start-only": "true" }
                 : {})}
@@ -3137,6 +3141,11 @@ function renderNonCodeTab(
         {...(props.projectClient === undefined
           ? {}
           : { memoryProposalClient: props.projectClient })}
+        // As the host resolves it: a text conversation has no Strict of its own.
+        strict={
+          props.checkoutThreadController.bootstrap?.settings.defaultStrict === true ||
+          props.folderDefaultStrict === true
+        }
         threadMove={threadMoveEnvironmentFor(props, THREAD_ROUTE.text)}
         {...(props.onCreateProject === undefined ? {} : { onCreateProject: props.onCreateProject })}
         folderlessThreadClient={props.folderlessThreadClient}
@@ -4585,6 +4594,8 @@ function threadBrowserReveal(
 }
 
 interface FolderlessWorkspaceHostProps {
+  /** Whether Strict is on for this computer's text conversations. */
+  readonly strict: boolean;
   readonly threadMove?: ThreadMoveEnvironment;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
   readonly agentRunClient?: AgentRunClient;
@@ -4747,6 +4758,7 @@ function OrdinaryFolderlessWorkspace(
                 : { readOnly: true, moveNotice: transfer.notice })}
               controller={controller}
               providerGroups={providerGroups}
+              strict={props.strict}
               {...(props.revealTurnId === undefined ? {} : { revealTurnId: props.revealTurnId })}
               {...(props.onTurnRevealed === undefined
                 ? {}

@@ -3,6 +3,7 @@ import {
   decodeCodeCheckoutId,
   decodeCodeOperationCommand,
   decodeCodeOperationId,
+  decodeCodeRepositoryTestDefinition,
   decodeCodeRuntimeWork,
   decodeCodeTerminalId,
   decodeCodeTestRunId,
@@ -291,6 +292,172 @@ describe("Code checkout commands", () => {
       threadId,
       kind: "git",
       state: "completed",
+    });
+  });
+
+  it("keeps a repository test and its approval wait intact across refused retries, replay and stale cancellations until observed stop", async () => {
+    const { commands, runtimeWork, service } = fixture();
+    const recordedEvents: Array<{
+      readonly id: string;
+      readonly kind: string;
+      readonly state: string;
+    }> = [];
+    const recorder = new CheckoutRuntimeWorkRecorder({
+      journal: {
+        append: vi.fn((input) => {
+          const events =
+            typeof input === "object" &&
+            input !== null &&
+            "events" in input &&
+            Array.isArray(input.events)
+              ? input.events
+              : [];
+          for (const event of events) {
+            const payload = (event as { readonly payload?: unknown }).payload as {
+              readonly work: { readonly id: string; readonly kind: string; readonly state: string };
+            };
+            recordedEvents.push({
+              id: String(payload.work.id),
+              kind: payload.work.kind,
+              state: payload.work.state,
+            });
+          }
+          return { headSequence: recordedEvents.length, events: [] } as never;
+        }),
+      },
+      readVersion: () => recordedEvents.length,
+      uuid: randomUUID,
+      clock: () => "2026-12-29T10:00:00.000Z",
+      actor: decodeEventActor({ kind: "system", actorId: windowId }),
+    });
+    runtimeWork.open.mockImplementation((input) => recorder.open(input));
+    runtimeWork.settle.mockImplementation((input) => recorder.settle(input));
+
+    const testRunId = decodeCodeTestRunId(randomUUID());
+    const definition = decodeCodeRepositoryTestDefinition({
+      id: "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd",
+      name: "test",
+      source: {
+        kind: "package-script",
+        packagePath: "package.json",
+        packageManager: "bun",
+        script: "test",
+      },
+      argv: ["bun", "run", "test"],
+      cwd: ".",
+      environmentRefs: [],
+      timeoutMs: 900_000,
+      artifactPaths: [],
+    });
+    const runTest = {
+      kind: "run-repository-test",
+      threadId,
+      checkoutId,
+      operationId,
+      testRunId,
+      definition,
+    } as const;
+    const waiting: CodeOperationResult = {
+      kind: "operation-failed",
+      operationId,
+      failure: { category: "waiting", message: "Approval required." },
+    };
+    const running: CodeOperationResult = {
+      kind: "repository-test-state",
+      operationId,
+      testRunId,
+      state: "running",
+      concerns: [],
+    };
+    const refusedRetry: CodeOperationResult = {
+      kind: "operation-failed",
+      operationId,
+      failure: { category: "unauthorized", message: "Approval does not belong to this window." },
+    };
+    const staleCancel = {
+      kind: "cancel-repository-test",
+      threadId,
+      checkoutId,
+      operationId: decodeCodeOperationId(randomUUID()),
+      testRunId: decodeCodeTestRunId(randomUUID()),
+    } as const;
+    const exactCancel = {
+      kind: "cancel-repository-test",
+      threadId,
+      checkoutId,
+      operationId: decodeCodeOperationId(randomUUID()),
+      testRunId,
+    } as const;
+    const interrupted: CodeOperationResult = {
+      kind: "repository-test-state",
+      operationId: exactCancel.operationId,
+      testRunId,
+      state: "interrupted",
+      concerns: [],
+    };
+
+    // 1. Initial call opens work and pauses for approval.
+    service.execute.mockImplementationOnce(async (_w, _c, call) => {
+      commands.onScopedOperation(runTest, call);
+      return waiting;
+    });
+    await expect(commands.execute(service, windowId, runTest)).resolves.toBe(waiting);
+    expect(recordedEvents).toEqual([
+      { id: String(testRunId), kind: "test", state: "running" },
+      { id: String(testRunId), kind: "test", state: "waiting" },
+    ]);
+
+    // 2. Refused retry and exact replay before approval neither reopen nor settle the work.
+    service.execute.mockResolvedValueOnce(refusedRetry).mockResolvedValueOnce(waiting);
+    await expect(commands.execute(service, decodeWindowId(randomUUID()), runTest)).resolves.toBe(
+      refusedRetry,
+    );
+    await expect(commands.execute(service, windowId, runTest)).resolves.toBe(waiting);
+    expect(recordedEvents).toHaveLength(2);
+
+    // 3. Approved retry transitions the test to running.
+    service.execute.mockImplementationOnce(async (_w, _c, call) => {
+      commands.onScopedOperation(runTest, call);
+      return running;
+    });
+    await expect(commands.execute(service, windowId, runTest)).resolves.toBe(running);
+    expect(recorder.owns(testRunId)).toBe(true);
+
+    // 4. Stale cancellation naming another run and a refused cancel for this run leave it live.
+    service.execute
+      .mockImplementationOnce(async (_w, _c, call) => {
+        commands.onScopedOperation(staleCancel, call);
+        return {
+          kind: "repository-test-state",
+          operationId: staleCancel.operationId,
+          testRunId: staleCancel.testRunId,
+          state: "interrupted",
+          concerns: [],
+        };
+      })
+      .mockImplementationOnce(async (_w, _c, call) => {
+        commands.onScopedOperation(exactCancel, call);
+        return {
+          kind: "operation-failed",
+          operationId: exactCancel.operationId,
+          failure: { category: "unauthorized", message: "Access denied." },
+        };
+      });
+    await commands.execute(service, windowId, staleCancel);
+    await commands.execute(service, decodeWindowId(randomUUID()), exactCancel);
+    expect(recorder.owns(testRunId)).toBe(true);
+
+    // 5. Observed stop for the exact test run settles it once.
+    service.execute.mockImplementationOnce(async (_w, _c, call) => {
+      commands.onScopedOperation(exactCancel, call);
+      return interrupted;
+    });
+    await expect(commands.execute(service, windowId, exactCancel)).resolves.toBe(interrupted);
+    expect(recorder.owns(testRunId)).toBe(false);
+    expect(recordedEvents.at(-1)).toEqual({
+      id: String(testRunId),
+      kind: "test",
+      state: "interrupted",
     });
   });
 });

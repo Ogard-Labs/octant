@@ -210,6 +210,18 @@ creation commit atomically. Window access to the Project guards resolution.
 [Coordinator threads](coordinator-threads.md#project-owned-conversation)
 owns dispatch, reporting, and lifecycle.
 
+Durable caller retry keys for external and local MCP mutations
+([Agent access: Durable caller retry keys](agent-access.md#durable-caller-retry-keys))
+append `agent-access.mutation-claimed@1` and `agent-access.mutation-settled@1`
+on the caller-scoped `agent-mutation-receipt` aggregate (excluded from
+cross-host store import) and project idempotently into `agent_mutation_receipts`
+as part of the agent-access projection. Neither event carries raw prompts,
+credentials, raw file paths, tool outputs, or free-form provider error strings;
+rebuilding or replaying the projection never starts a provider turn or
+re-executes a command, and startup crash recovery settles orphaned `pending`
+claims solely by inspecting the authoritative thread journal for the mandatory
+`(threadId, plannedTurnId)` pair.
+
 Each change to a plain-folder thread's repository selection appends a bounded
 `thread.repositories-selected@1` snapshot to the `checkout-repositories`
 stream keyed by thread ID. The envelope records the requesting person or
@@ -1091,7 +1103,7 @@ flowchart LR
     record per run, keyed by the run and carrying the parent thread's id. At
     a start, a thread's cut-off turn is also held when a child run of that
     thread which the same start found cut off left a `side-effecting` call
-    unfinished ("Octant stopped while a child agent's tool ..."). When a run
+    unfinished ("Octant stopped while an agent's tool ..."). When a run
     executes again, the calls its earlier execution left open are closed as
     `superseded`, so one restart's record never holds a later one. The host's
     own resume of a cut-off run (subagent restart recovery, below) reads the

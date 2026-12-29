@@ -29,7 +29,7 @@ import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { threadIcons } from "./threadIcons";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
 import { approvalAsk, type ApprovalAsk } from "../transcript/approvalAsk";
-import { AskAnswer } from "../ui/base/AskAnswer";
+import { AskAnswer, onFirstPress } from "../ui/base/AskAnswer";
 import { AskWell } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -807,10 +807,10 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                     className="pending-request__choice"
                     disabled={busy}
                     key={choice.label}
-                    onClick={() => {
+                    onClick={onFirstPress(() => {
                       if (customAnswer && selectedChoice) setSelected(undefined);
                       else pick(choice.label);
-                    }}
+                    })}
                     size="sm"
                     title={
                       customAnswer && selectedChoice

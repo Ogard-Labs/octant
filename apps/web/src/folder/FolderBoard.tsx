@@ -661,7 +661,7 @@ function cardDetailRows(
     rows.push({ label: "Goal", value: `${card.goal.status} · ${card.goal.objective}` });
   }
   if (card.childRuns.latestSummary !== undefined) {
-    rows.push({ label: "Latest child run", value: card.childRuns.latestSummary });
+    rows.push({ label: "Latest agent", value: card.childRuns.latestSummary });
   }
   if (at !== undefined) {
     rows.push({ label: "Last activity", value: absoluteTimeFormatter.format(new Date(at)) });

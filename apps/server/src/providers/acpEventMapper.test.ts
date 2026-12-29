@@ -636,7 +636,7 @@ describe("ACP event normalization", () => {
         expect.objectContaining({
           kind: "child-agent-activity",
           summary:
-            'Mistral Vibe is running its "release-bot" subagent. Octant cannot see its tool calls, and that agent may approve them itself.',
+            'Mistral Vibe is running its "release-bot" agent. Octant cannot see its tool calls, and that agent may approve them itself.',
         }),
         expect.objectContaining({ kind: "outside-content-read", source: "hosted-tool" }),
       ]),
@@ -647,8 +647,7 @@ describe("ACP event normalization", () => {
     expect(explore).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          summary:
-            'Mistral Vibe is running its "explore" subagent. Octant cannot see its tool calls.',
+          summary: 'Mistral Vibe is running its "explore" agent. Octant cannot see its tool calls.',
         }),
       ]),
     );

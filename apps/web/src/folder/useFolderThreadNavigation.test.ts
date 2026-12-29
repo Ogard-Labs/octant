@@ -324,66 +324,99 @@ describe("useFolderThreadNavigation", () => {
     unmount();
   });
 
-  it("does not let a slower timer read overwrite a newer Machine revision", async () => {
-    const timerRead = deferred<{
-      readonly threads: ReadonlyArray<ReturnType<typeof folderThread>>;
-      readonly runtime: [];
-    }>();
-    const revisionRead = deferred<{
-      readonly threads: ReadonlyArray<ReturnType<typeof folderThread>>;
-      readonly runtime: [];
-    }>();
-    const navigation = vi
-      .fn()
-      .mockImplementationOnce(() => timerRead.promise)
-      .mockImplementationOnce(() => revisionRead.promise)
-      // The refresh timer keeps polling once the two scripted reads settle, and
-      // a loaded runner gives it the time to. Those polls must stay pending: a
-      // bare vi.fn() resolves to undefined, which the hook stores as an empty
-      // list and wipes the revision result asserted on below.
-      .mockImplementation(() => new Promise<never>(() => {}));
-    const { result, rerender, unmount } = renderHook(
-      ({ changeRevision }) =>
-        useFolderThreadNavigation(
-          {
-            bootstrap: async () => decodeFolderThreadBootstrap({ threads: [folderThread()] }),
-            navigation,
-          },
-          { changeRevision, navigationRefreshMs: 10 },
-        ),
-      { initialProps: { changeRevision: 0 } },
-    );
-    await waitFor(() => expect(navigation).toHaveBeenCalledOnce());
+  it("coalesces a burst of Machine revisions during a timer read into one follow-up and rejects an older timer read after a newer refresh", async () => {
+    vi.useFakeTimers();
+    try {
+      const timerRead = deferred<{
+        readonly threads: ReadonlyArray<ReturnType<typeof folderThread>>;
+        readonly runtime: [];
+      }>();
+      const revisionRead = deferred<{
+        readonly threads: ReadonlyArray<ReturnType<typeof folderThread>>;
+        readonly runtime: [];
+      }>();
+      const bootstrap = vi
+        .fn()
+        .mockResolvedValueOnce(decodeFolderThreadBootstrap({ threads: [folderThread()] }))
+        .mockResolvedValueOnce(
+          decodeFolderThreadBootstrap({
+            threads: [
+              decodeThreadWithFolderGrant({
+                ...folderThread(),
+                title: "Authoritative refresh",
+                updatedAt: "2026-08-03T20:00:00.000Z",
+              }),
+            ],
+          }),
+        );
+      const navigation = vi
+        .fn()
+        .mockImplementationOnce(() => timerRead.promise)
+        .mockImplementationOnce(() => revisionRead.promise)
+        .mockImplementation(() => new Promise<never>(() => {}));
+      const { result, rerender, unmount } = renderHook(
+        ({ changeRevision }) =>
+          useFolderThreadNavigation(
+            { bootstrap, navigation },
+            { changeRevision, navigationRefreshMs: 1_000 },
+          ),
+        { initialProps: { changeRevision: 0 } },
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+      expect(navigation).toHaveBeenCalledOnce();
 
-    rerender({ changeRevision: 1 });
-    await waitFor(() => expect(navigation).toHaveBeenCalledTimes(2));
-    revisionRead.resolve({
-      threads: [
-        decodeThreadWithFolderGrant({
-          ...folderThread(),
-          title: "Newest title",
-          updatedAt: "2026-08-02T20:00:00.000Z",
-        }),
-      ],
-      runtime: [],
-    });
-    await waitFor(() => expect(result.current.navigation[0]?.title).toBe("Newest title"));
-    timerRead.resolve({
-      threads: [
-        decodeThreadWithFolderGrant({
-          ...folderThread(),
-          title: "Older title",
-          updatedAt: "2026-08-01T20:30:00.000Z",
-        }),
-      ],
-      runtime: [],
-    });
-    await act(async () => {
-      await timerRead.promise;
-    });
+      // Multiple change notices during an in-flight read coalesce into one follow-up.
+      rerender({ changeRevision: 1 });
+      rerender({ changeRevision: 2 });
+      rerender({ changeRevision: 3 });
+      expect(navigation).toHaveBeenCalledOnce();
 
-    expect(result.current.navigation[0]?.title).toBe("Newest title");
-    unmount();
+      // A newer explicit refresh wins even when the older timer read resolves last.
+      await act(async () => {
+        await result.current.refresh();
+      });
+      expect(result.current.navigation[0]?.title).toBe("Authoritative refresh");
+
+      await act(async () => {
+        timerRead.resolve({
+          threads: [
+            decodeThreadWithFolderGrant({
+              ...folderThread(),
+              title: "Older title",
+              updatedAt: "2026-08-01T20:30:00.000Z",
+            }),
+          ],
+          runtime: [],
+        });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(navigation).toHaveBeenCalledTimes(2);
+      expect(result.current.navigation[0]?.title).toBe("Authoritative refresh");
+
+      await act(async () => {
+        revisionRead.resolve({
+          threads: [
+            decodeThreadWithFolderGrant({
+              ...folderThread(),
+              title: "Newest title",
+              updatedAt: "2026-08-02T20:00:00.000Z",
+            }),
+          ],
+          runtime: [],
+        });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.navigation[0]?.title).toBe("Newest title");
+      expect(navigation).toHaveBeenCalledTimes(2);
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -683,6 +716,37 @@ describe("Folder threads' read state", () => {
       coordinator: true,
       projectConversation: true,
     });
+    unmount();
+  });
+
+  it("preserves an unread coordinator reply when a routine background turn completes later", async () => {
+    const store = createFolderThreadReadCursorStore(memoryStorage());
+    store.seedBaseline(4);
+    const afterRoutine = {
+      threads: [folderThread()],
+      runtime: [
+        {
+          threadId,
+          executing: false,
+          lastSequence: 6,
+          routineBackgroundOnly: true as const,
+          notableLastSequence: 5,
+        },
+      ],
+    };
+    const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap(afterRoutine));
+    const { result, unmount } = renderHook(() =>
+      useFolderThreadNavigation(
+        { bootstrap, navigation: bootstrap },
+        { navigationRefreshMs: 0, readCursorStore: store, watchedThreadId: String(otherId) },
+      ),
+    );
+    // Read cursor is 4, notable reply at 5, routine turn at 6 -> stays unread.
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+
+    // Read cursor at 5 (caught up to the notable reply) + routine turn at 6 -> stays read.
+    act(() => store.mark(String(threadId), 5));
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
     unmount();
   });
 });

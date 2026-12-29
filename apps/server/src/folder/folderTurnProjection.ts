@@ -95,6 +95,8 @@ export class FolderTurnProjection {
    * number a read cursor can be compared with. Rebuilt with the rest.
    */
   readonly #lastSequence = new Map<string, number>();
+  /** Latest journal position observed for each individual turn request. */
+  readonly #turnLastSequence = new Map<string, number>();
   /** Turns `applyJournaled` changed that `verifyJournaled` has not checked yet. */
   readonly #unverified = new Set<FolderTurnRequestId>();
   /**
@@ -105,17 +107,24 @@ export class FolderTurnProjection {
   #diverged = false;
 
   /** Notes a committed turn event of `threadId` at `sequence`; positions only move forward. */
-  noteActivity(threadId: string, sequence: number): void {
+  noteActivity(threadId: string, sequence: number, requestId?: string): void {
     if (sequence > (this.#lastSequence.get(threadId) ?? 0))
       this.#lastSequence.set(threadId, sequence);
+    if (requestId !== undefined && sequence > (this.#turnLastSequence.get(requestId) ?? 0))
+      this.#turnLastSequence.set(requestId, sequence);
   }
 
   lastSequenceOf(threadId: ThreadId): number | undefined {
     return this.#lastSequence.get(String(threadId));
   }
 
+  turnLastSequenceOf(requestId: FolderTurnRequestId): number | undefined {
+    return this.#turnLastSequence.get(String(requestId));
+  }
+
   clear(): void {
     this.#lastSequence.clear();
+    this.#turnLastSequence.clear();
     this.#byRequest.clear();
     this.#byThread.clear();
     this.#rewinds.clear();
@@ -156,6 +165,7 @@ export class FolderTurnProjection {
       rewinds: [...this.#rewinds.values()],
       rewoundSinceLatest: [...this.#rewoundSinceLatest],
       lastSequences: [...this.#lastSequence],
+      turnLastSequences: [...this.#turnLastSequence],
     };
   }
 
@@ -186,6 +196,21 @@ export class FolderTurnProjection {
       for (const threadId of snapshot.rewoundSinceLatest) this.#rewoundSinceLatest.add(threadId);
       for (const [threadId, sequence] of snapshot.lastSequences) {
         this.#lastSequence.set(threadId, sequence);
+      }
+      for (const [requestId, sequence] of snapshot.turnLastSequences) {
+        this.#turnLastSequence.set(requestId, sequence);
+      }
+      if (this.#lastSequence.size > 0) {
+        for (const [requestId, turn] of this.#byRequest) {
+          if (
+            this.#lastSequence.has(String(turn.threadId)) &&
+            !this.#turnLastSequence.has(String(requestId))
+          ) {
+            throw new Error(
+              "The folder turn snapshot is missing per-request sequence positions for stored turns.",
+            );
+          }
+        }
       }
     } catch (error) {
       this.clear();
@@ -647,6 +672,7 @@ export interface FolderTurnProjectionState {
   readonly rewinds: ReadonlyArray<FolderThreadRewound>;
   readonly rewoundSinceLatest: ReadonlyArray<string>;
   readonly lastSequences: ReadonlyArray<readonly [string, number]>;
+  readonly turnLastSequences: ReadonlyArray<readonly [string, number]>;
 }
 
 /**
@@ -659,11 +685,12 @@ function readProjectionState(state: unknown): {
   readonly rewinds: ReadonlyArray<unknown>;
   readonly rewoundSinceLatest: ReadonlyArray<string>;
   readonly lastSequences: ReadonlyArray<readonly [string, number]>;
+  readonly turnLastSequences: ReadonlyArray<readonly [string, number]>;
 } {
   const refused = () => new Error("The folder turn snapshot does not hold a projection state.");
   if (typeof state !== "object" || state === null) throw refused();
   const record = state as Readonly<Record<string, unknown>>;
-  const { turns, threads, rewinds, rewoundSinceLatest, lastSequences } = record;
+  const { turns, threads, rewinds, rewoundSinceLatest, lastSequences, turnLastSequences } = record;
   const isString = (value: unknown): value is string => typeof value === "string";
   if (
     !Array.isArray(turns) ||
@@ -671,7 +698,8 @@ function readProjectionState(state: unknown): {
     !Array.isArray(rewoundSinceLatest) ||
     !rewoundSinceLatest.every(isString) ||
     !Array.isArray(threads) ||
-    !Array.isArray(lastSequences)
+    !Array.isArray(lastSequences) ||
+    !Array.isArray(turnLastSequences)
   )
     throw refused();
   const threadOrders: Array<readonly [string, ReadonlyArray<string>]> = [];
@@ -690,7 +718,22 @@ function readProjectionState(state: unknown): {
       throw refused();
     sequences.push([threadId, sequence]);
   }
-  return { turns, threads: threadOrders, rewinds, rewoundSinceLatest, lastSequences: sequences };
+  const turnSequences: Array<readonly [string, number]> = [];
+  for (const entry of turnLastSequences as ReadonlyArray<unknown>) {
+    if (!Array.isArray(entry) || entry.length !== 2) throw refused();
+    const [requestId, sequence] = entry as ReadonlyArray<unknown>;
+    if (!isString(requestId) || typeof sequence !== "number" || !Number.isSafeInteger(sequence))
+      throw refused();
+    turnSequences.push([requestId, sequence]);
+  }
+  return {
+    turns,
+    threads: threadOrders,
+    rewinds,
+    rewoundSinceLatest,
+    lastSequences: sequences,
+    turnLastSequences: turnSequences,
+  };
 }
 
 /**
@@ -746,7 +789,11 @@ export function settleFolderTurnsCutOffByRestart(input: {
       // settles, so the settlement notes its own position, as a rebuild would.
       // Left at the turn's earlier row, a snapshot saved after it kept that
       // stale position at every later start.
-      input.projection.noteActivity(String(turn.threadId), committed.lastSequence);
+      input.projection.noteActivity(
+        String(turn.threadId),
+        committed.lastSequence,
+        String(turn.requestId),
+      );
       settled.push(turn);
     } catch {
       // Left unjournaled, memory stays at the journaled state so the stream
@@ -810,9 +857,13 @@ function applyFolderTurnEnvelope(
     "aggregateVersion" in event && typeof event.aggregateVersion === "number"
       ? event.aggregateVersion
       : undefined;
-  const threadId = (event.payload as { readonly threadId?: unknown }).threadId;
-  if (typeof threadId === "string") {
-    projection.noteActivity(threadId, event.globalSequence);
+  const payload = event.payload as { readonly threadId?: unknown; readonly requestId?: unknown };
+  if (typeof payload.threadId === "string") {
+    projection.noteActivity(
+      payload.threadId,
+      event.globalSequence,
+      typeof payload.requestId === "string" ? payload.requestId : undefined,
+    );
   }
   if (event.eventName === "thread.folder.turn-accepted@1") {
     projection.applyJournaled(event.payload as FolderTurnAccepted, aggregateVersion);

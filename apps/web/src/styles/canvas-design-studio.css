@@ -968,10 +968,12 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   font-size: var(--oct-text-xs);
 }
 
+/* A long name wraps: what tells it from one that reads the same stands last. */
 .design-studio__ask-chip > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  padding-block: 1px;
+  line-height: var(--oct-leading-snug);
+  overflow-wrap: anywhere;
 }
 
 .design-studio__ask-hint {

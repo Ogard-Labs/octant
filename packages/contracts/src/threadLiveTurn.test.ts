@@ -60,4 +60,45 @@ describe("a navigation row's live turn", () => {
     expect(decode({ kind: "tool", tool: "  " })._tag).toBe("Failure");
     expect(decode({ kind: "waiting", reason: "approval", output: "secret" })._tag).toBe("Failure");
   });
+
+  it("decodes a host-derived coordinator progress line on Code and Work rows", () => {
+    const progress = {
+      text: "Installer review is waiting on checks",
+      updatedAt: startedAt,
+      kind: "waiting" as const,
+    };
+    expect(
+      decodeCheckoutThreadNavigationRuntime({
+        threadId,
+        executing: false,
+        coordinatorProgress: progress,
+      }),
+    ).toMatchObject({ coordinatorProgress: progress });
+    expect(
+      decodeFolderThreadNavigationRuntime({
+        threadId,
+        executing: false,
+        coordinatorProgress: progress,
+      }),
+    ).toMatchObject({ coordinatorProgress: progress });
+  });
+
+  it("decodes routineBackgroundOnly and notableLastSequence on Code and Work rows", () => {
+    expect(
+      decodeCheckoutThreadNavigationRuntime({
+        threadId,
+        executing: false,
+        routineBackgroundOnly: true,
+        notableLastSequence: 5,
+      }),
+    ).toMatchObject({ routineBackgroundOnly: true, notableLastSequence: 5 });
+    expect(
+      decodeFolderThreadNavigationRuntime({
+        threadId,
+        executing: false,
+        routineBackgroundOnly: true,
+        notableLastSequence: 5,
+      }),
+    ).toMatchObject({ routineBackgroundOnly: true, notableLastSequence: 5 });
+  });
 });

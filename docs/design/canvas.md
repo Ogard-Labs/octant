@@ -1220,6 +1220,14 @@ and the envelope, refused every sheet with a cell.
   rows; at rest it is its title and its cells, with no empty row between them. A
   sheet to edit has its actions beside its title and the bar always in view. The block's own menu leads to it with
   **Formula bar and filter**, and where nothing can hover it is always drawn.
+  The actions of a sheet to edit stand in two groups that wrap whole: **Add
+  row** and **Add column**, then **Chart this**, **Summarize** and **Format**
+  for the selected cells, with **Delete row** last and 12px apart. It deletes one
+  row, the active cell's, also while cells in several rows are selected, so it
+  names that row by its number in the sheet ("Delete row 3") (2026-12-29). The
+  actions take the sheet's own ink and size, and only the title is muted
+  (2026-12-29: a delete stood between the two adds, and the row read as small
+  grey words). **Add sheet** after the tabs has the same look.
 - **Sort and filter.** A column's header sorts the sheet by that column, first
   ascending and then descending, and **Filter rows**, a compact field at the
   right of the formula bar's row, keeps the rows any of whose cells holds the
@@ -1953,7 +1961,7 @@ screens — and which marks the flow `layout: "manual"` with the screen's
 `x`, `y`, `positioned`. The route is host-window only; a paired browser reads
 the board but does not move screens. Comments anchor to a flow's screens and
 edges through the existing node and edge anchors, so a comment on a screen
-stays on it through a revision and reads as no longer on the canvas when the
+stays on it through a revision and reads as no longer on the artifact when the
 screen is gone. A flow may also carry up to twelve numbered `annotations`
 (Canvas schema version 26, share version 15) pinned to its screens, drawn as
 callouts on the board nodes and listed with the screen's label under the
@@ -3418,7 +3426,7 @@ stays on its row through the reader's sort, filter, and grouping (all view
 state, never journaled; a table stores no default grouping) and through a revision
 that inserts, removes, or edits rows. A row without an id cannot be anchored
 and the renderer offers it no marker. A comment whose row is gone from the
-version on screen is shown as no longer on the canvas and is never dropped; the
+version on screen is shown as no longer on the artifact and is never dropped; the
 comment service does not check anchors against a version, because comments
 belong to the Canvas rather than one version. A comparison matrix does not use
 the table row model; its criteria already anchor through node ids. Shared
@@ -3438,14 +3446,28 @@ narrower Canvas, the 900-wide window's and the dock's, keeps the drawer laid
 over it as a sheet, and the board keeps its size and can be panned out from
 under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
 words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
-segmented control, and its groups (the filter, the list or its empty line, the
-comment box) stand 12px apart.
+segmented control, and its groups (the filter, the list or its empty line, what
+is held back, the comment box) stand 12px apart. Opened on one part, the drawer
+has no line of its own naming that part, since each comment does, and so does the
+line in place of an empty list, which the name ends ("No open comments on Board ·
+Report.", "No comments yet on We ship on Friday.") (2026-12-29). The box alone
+would not do: a person can choose another part under **On**, and the list stays
+on the part the drawer was opened on. Under the list one line says how many
+comments the filter finds on other parts ("3 comments on other parts") with
+**Show all**, and is absent when there are none. When the part has left the
+artifact the line says "The part you opened is no longer on the artifact."
+instead and always offers **Show all**; the comment box waits for it, unless the
+person had already chosen another part.
 
 A thread is a short conversation on a card of its own (the surface fill, a 12px
 corner and 12px of padding, no outline or edge line). Its first line says what
 it is on and where it stands, in the meta ink of the interface face; a text is
 named by its opening words, since a document has many texts and "Rich text" said
-nothing about which. Each
+nothing about which. Parts that would read the same are counted in the order
+they stand on the artifact ("Table", "Table (2)"), so the list, the comment box,
+the marker beside each block and what the agent is told, beside the id, all name
+the same one (2026-12-29). The count is read off the version on screen and no
+comment stores it, so it changes when a part before it comes or goes. Each
 message follows under its writer: a round 24px mark (a person or the agent), the
 name in the medium weight, and when it was written (its age, the whole date in
 its title), then the words. Resolve and Delete are a tick and a bin at the end
@@ -3537,9 +3559,23 @@ mark is not a part, since its area or line is drawn over one block. The
 anchor's `blockId` is its first part's, so anything that places a comment by
 its block places this one where its first part is. In the comment box's first
 line, after the **On** picker, each further part is a chip with **Remove**, and
-**Add a part** adds one at a time; the picked anchor stays the first part, and a drawn mark
-waiting for its comment offers no further parts. The thread reads every part
-it names ("Revenue, Board · Report, and a part no longer on the canvas"),
+**Add a part** adds one at a time; the picked anchor stays the first part, and a
+drawn mark waiting for its comment offers no further parts. Until a comment is
+begun or a part picked, **On** offers the artifact's first part, and offers it
+anew once a comment begun on an offered part is sent. A part the person picked or
+opened the drawer on stays past a sent comment, until they pick another or, with
+nothing written, open the drawer on no part. What a begun comment is on
+changes only by the person's own hand: when the part under **On** leaves the
+artifact, the picker reads "Choose a part" and **Comment** waits for a choice,
+with the words and the further parts kept, and the same part is chosen again
+should it come back (2026-12-29). Beside a further
+part the control reads **Add**, so two short names and it share one line. No
+name is cut, since two parts may differ only in their last words: the line wraps
+before a name does, and a name longer than the line wraps too, so a person always
+sees what the comment will be on. The names in the list, and the words of a
+comment, wrap inside the drawer too, also where they are one long word
+(2026-12-29). The thread reads every part
+it names ("Revenue, Board · Report, and a part no longer on the artifact"),
 counts once on each block it names in the margin, and is listed when the
 drawer is opened on any of its parts. Send to agent names each part as it
 would alone and asks for those to change together, and the turn points at
@@ -5769,7 +5805,13 @@ agent co-editing cues without widening frame isolation.
   draw a region with the lasso `L`, or mark the frame `M` with an arrow, a
   circle, a scribble, or a note, then prompt; the box is a small composer: what
   is picked as chips in its first line, the words, then the pointing tools, the
-  text actions, and Send at the end), **Critique**, **Explore
+  text actions, and Send at the end; since 2026-12-29 a chip names a layer as
+  its row under Layers does, its kind and then its own words, as in "Heading ·
+  Plan the trip together" or "Region · Grid", never by the id the agent is
+  sent; chips that would read the same add their frame's title when they are on
+  different frames, and otherwise a count in the order they were picked, as in
+  "Button · Choose plan (2)", and one whose layer is gone reads "Deleted
+  layer"), **Critique**, **Explore
   directions**, and, in Work and Code, **Start from a picture**. Each saves the
   person's Studio edits first and is then the person's ordinary message in the
   owning thread's queue, like **Send to agent**, run under that thread's own

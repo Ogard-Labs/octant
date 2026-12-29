@@ -652,7 +652,8 @@ the same outside write to fail, with both writes succeeding in its control.
 Each native command escape under Strict, including Full access and Auto,
 requires a new **human** answer. Its approval discloses personal-file and
 host-service access outside the command sandbox and journals the one-command
-exception. No reviewer or remembered answer can authorize it. A real bundled
+exception. No reviewer or remembered answer can authorize it, for a helper as
+for a thread. A real bundled
 CLI test with an offline model forces two identical escape asks, denies one,
 permits the other, and checks exactly one command ran; a matching control
 proves bypass mode would otherwise run both. Missing required native sandbox
@@ -723,8 +724,11 @@ them, as it does on its own (maintainer decision, 2026-11-25, replacing the
 Below Full access a call from such a directory asks through the
 outside-path ask, whatever the tool. The directory becomes one the session
 holds only when the person keeps the allow; an allow that covers one call (a
-one-call answer, an automatic reviewer's, one given for a helper) leaves the
-next call from it asking, so no call nobody reviewed runs there unasked. Plan, Chat, Strict and a Full access thread that keeps its
+one-call answer, a helper's included, or an automatic reviewer's) leaves the
+next call from it asking, so no call nobody reviewed runs there unasked. The
+card names the directory (in Work by its own name, since no path is shown there),
+says that allowing once covers this call only, and what allowing for the
+session adds only where it offers that. Plan, Chat, Strict and a Full access thread that keeps its
 sandbox still refuse it, and a shell call whose own `cwd` input names an
 outside folder is refused at every level. Rationale: the port used to refuse
 every hook whose working directory was not the Project root, so one `cd` into

@@ -191,7 +191,9 @@ describe("answering a child beside its parent", () => {
       answer: "Strict",
     });
     await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "Child requests" })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole("region", { name: "Requests from agents" }),
+      ).not.toBeInTheDocument(),
     );
   });
 
@@ -332,6 +334,104 @@ describe("answering a child beside its parent", () => {
     ).toEqual(["Copy the call it asks about", "Deny", "Allow once"]);
   });
 
+  it("offers an agent whose answer can be kept Allow for this session, quiet, between Deny and Allow once", async () => {
+    const asks = { ...approval, singleUse: undefined };
+    const session = vi.fn(
+      async () =>
+        ({
+          session: { status: "running" },
+          approvals: [asks],
+          approvalAnswers: [{ approvalId: asks.id, session: "offered" }],
+          questions: [],
+        }) as never,
+    );
+    const api = client();
+    render(
+      <ChildRunRequests
+        client={{ ...api, session }}
+        threadId={threadId}
+        entries={entries}
+        disconnected={false}
+      />,
+    );
+    const card = await screen.findByRole("group", { name: "Approval requested" });
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Copy the call it asks about", "Deny", "Allow for this session", "Allow once"]);
+    await userEvent.click(within(card).getByRole("button", { name: "Allow for this session" }));
+    expect(api.decideApproval).toHaveBeenCalledExactlyOnceWith(threadId, {
+      approvalId: asks.id,
+      decision: "approve-always",
+    });
+  });
+
+  it("offers an agent with no one-call allow Deny and Allow for this session, and shows a refusal on the card", async () => {
+    const asks = { ...approval, singleUse: undefined };
+    const session = vi.fn(
+      async () =>
+        ({
+          session: { status: "running" },
+          approvals: [asks],
+          approvalAnswers: [{ approvalId: asks.id, session: "only" }],
+          questions: [],
+        }) as never,
+    );
+    const decideApproval = vi.fn(
+      async () => ({ kind: "approval-refused", message: "Deny it to go on." }) as never,
+    );
+    render(
+      <ChildRunRequests
+        client={{ ...client(), session, decideApproval }}
+        threadId={threadId}
+        entries={entries}
+        disconnected={false}
+      />,
+    );
+    const card = await screen.findByRole("group", { name: "Approval requested" });
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Copy the call it asks about", "Deny", "Allow for this session"]);
+    await userEvent.click(within(card).getByRole("button", { name: "Allow for this session" }));
+    expect(decideApproval).toHaveBeenCalledExactlyOnceWith(threadId, {
+      approvalId: asks.id,
+      decision: "approve-always",
+    });
+    expect(await within(card).findByRole("alert")).toHaveTextContent("Deny it to go on.");
+    expect(within(card).getByRole("button", { name: "Deny" })).toBeEnabled();
+  });
+
+  it("offers a device that cannot allow an agent for its session Deny alone, and says where to allow it", async () => {
+    const asks = { ...approval, singleUse: undefined };
+    const childRequests = vi.fn(
+      async () =>
+        ({
+          kind: "child-requests",
+          approvals: [asks],
+          approvalAnswers: [{ approvalId: asks.id, session: "host-only" }],
+          questions: [],
+        }) as never,
+    );
+    render(
+      <ChildRunRequests
+        client={{ ...client(), childRequests }}
+        threadId={threadId}
+        entries={entries}
+        disconnected={false}
+      />,
+    );
+    const card = await screen.findByRole("group", { name: "Approval requested" });
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Copy the call it asks about", "Deny"]);
+    expect(card).toHaveTextContent("You can allow this only on the computer.");
+  });
+
   it("names who asks a child's question in the question card's own head, as one line", async () => {
     const session = vi.fn(
       async () =>
@@ -351,7 +451,7 @@ describe("answering a child beside its parent", () => {
       within(card).getByText("Inspect parser · Worker · large · /checkout/child"),
     ).toBeVisible();
     // Nothing about who asks stands outside the card.
-    const requests = screen.getByRole("region", { name: "Child requests" });
+    const requests = screen.getByRole("region", { name: "Requests from agents" });
     expect(requests.textContent?.replace(card.textContent ?? "", "")).toBe("");
   });
 
@@ -394,10 +494,10 @@ describe("a thread's children's requests above its composer", () => {
     );
     const rendered = render(pane(threadId));
     const approvalCard = await screen.findByRole("group", { name: "Approval requested" });
-    await userEvent.click(within(approvalCard).getByRole("button", { name: "Open child" }));
+    await userEvent.click(within(approvalCard).getByRole("button", { name: "Open agent" }));
     expect(onOpenSubagent).toHaveBeenCalledWith(runId);
     rendered.rerender(pane("22222222-2222-4222-8222-222222222222"));
-    expect(screen.queryByRole("button", { name: "Open child" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open agent" })).not.toBeInTheDocument();
   });
 });
 
@@ -450,7 +550,7 @@ describe("a helper's request in its own thread", () => {
     await waitFor(
       () =>
         expect(
-          within(parent).queryByRole("region", { name: "Child requests" }),
+          within(parent).queryByRole("region", { name: "Requests from agents" }),
         ).not.toBeInTheDocument(),
       { timeout: 4_000 },
     );

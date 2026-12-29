@@ -372,10 +372,10 @@ export function defaultCheckpointLabel(now: Date = new Date()): string {
 }
 
 /**
- * The outside content note for the approval panel, which cannot scroll: a
- * taller panel is clipped while y still answers it. Sources run together on
- * wrapped lines, not one per row, so the panel stays short for the eight the
- * host may name. Times are left to the plain prompt and `--json`.
+ * The outside content note for the approval panel. A panel taller than the
+ * screen opens at its answers with the rest above them, so sources run
+ * together on wrapped lines, not one per row, and it stays short for the eight
+ * the host may name. Times are left to the plain prompt and `--json`.
  */
 export function approvalPanelOutsideContent(outsideContent: ApprovalOutsideContent): string {
   const named = outsideContent.sources.map(
@@ -389,9 +389,9 @@ export function approvalPanelOutsideContent(outsideContent: ApprovalOutsideConte
 }
 
 /**
- * How many hosts the approval panel shows at once. The panel cannot scroll and
- * a taller one is clipped, which would hide hosts `y` still sends and the
- * line that says how to answer; a host list can hold 192 entries.
+ * How many hosts the approval panel shows at once. A panel taller than the
+ * screen opens at its answers, which would leave hosts `y` still sends out of
+ * sight above them; a host list can hold 192 entries.
  */
 export const APPROVAL_PANEL_HOST_ROWS = 8;
 
@@ -471,20 +471,23 @@ export type TuiApprovalAnswer =
   | { readonly kind: "unknown" };
 
 /**
- * Reads a line typed at the approval panel. `y`, `a` (only when offered), and
- * `n` decide. When the command lists hosts, numbers toggle those hosts,
- * `none` clears every tick, and `>` and `<` page through a long list, so the
- * person sees what `y` will send before sending it.
+ * Reads a line typed at the approval panel. `y`, `a`, and `n` decide, each
+ * only when offered: `a` where the approval can be kept for the session, and
+ * no `y` where it can only be kept. When the command lists hosts, numbers
+ * toggle those hosts, `none` clears every tick, and `>` and `<` page through a
+ * long list, so the person sees what `y` will send before sending it.
  */
 export function readTuiApprovalAnswer(
   text: string,
   approval: Pick<NativeHarnessApproval, "commandHosts">,
   ticked: ReadonlySet<number>,
-  mayRemember: boolean,
+  sessionAnswer: "offered" | "only" | undefined,
 ): TuiApprovalAnswer {
   const lowered = text.trim().toLowerCase();
-  if (lowered === "y" || lowered === "yes") return { kind: "decide", decision: "approve" };
-  if ((lowered === "a" || lowered === "always") && mayRemember) {
+  if ((lowered === "y" || lowered === "yes") && sessionAnswer !== "only") {
+    return { kind: "decide", decision: "approve" };
+  }
+  if ((lowered === "a" || lowered === "always") && sessionAnswer !== undefined) {
     return { kind: "decide", decision: "approve-always" };
   }
   if (lowered === "n" || lowered === "no") return { kind: "decide", decision: "deny" };

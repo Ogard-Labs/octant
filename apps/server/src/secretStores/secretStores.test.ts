@@ -845,11 +845,11 @@ describe("an MCP server's secret that comes from a linked store", () => {
     const { servers } = h.connectorServers();
     await expect(
       servers.add(request({ store: "onepassword", reference: "op://Private/Absent/credential" })),
-    ).rejects.toThrow("No item with that reference was found in the secret store.");
+    ).rejects.toThrow("No item with that reference was found in the password manager.");
     h.tool.state.tool = "locked";
     await expect(
       servers.add(request({ store: "onepassword", reference: REFERENCE })),
-    ).rejects.toThrow("The secret store is locked. Unlock it, then try again.");
+    ).rejects.toThrow("The password manager is locked. Unlock it, then try again.");
     expect(h.journalNames()).toEqual(["secret-store.linked"]);
   });
 });

@@ -155,7 +155,7 @@ export function gitlabRoutineEventSources(host: GitlabRoutineHost): IntegrationE
             },
             {
               id: "hold-own-merge-requests",
-              label: "Hold this routine’s own merge requests for review",
+              label: "Hold this automation’s own merge requests for review",
               required: false,
               options: [{ value: "yes", label: "Hold them" }],
             },

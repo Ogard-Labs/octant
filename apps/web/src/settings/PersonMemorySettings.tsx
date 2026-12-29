@@ -547,22 +547,63 @@ function PersonMemorySyncSettings({
     ...choices,
   ];
   const selectedComputer = options.find(({ id }) => id !== "" && id === selected);
-  const status = off
-    ? sync.pendingErasure
-      ? `Sync is off. Reconnect to ${sync.unconfirmedComputers.join(", ")} to deliver a pending erasure.`
-      : "Off on this computer."
-    : primary
-      ? `This computer keeps shared memory. Applied revision ${sync.revision}.`
-      : `${sync.pending ? "Waiting for" : "Connected to"} ${ownerName}. Applied revision ${sync.revision}.`;
+  const configurable = sync.canConfigure !== false;
+  const status = primary
+    ? `This computer keeps shared memory. Applied revision ${sync.revision}.`
+    : `${sync.pending ? "Waiting for" : "Connected to"} ${ownerName}. Applied revision ${sync.revision}.`;
+  const whileOff = sync.pendingErasure
+    ? `Off here; reconnect to ${sync.unconfirmedComputers.join(", ")} to deliver a pending erasure.`
+    : !configurable
+      ? "Off here; turn it on in a window on the computer itself."
+      : "Off here; choose one of your computers to keep the redacted notes they share.";
+
+  // Enable sync leaves the row as sync turns on, so focus goes to the button
+  // that takes its place.
+  const turnOff = useRef<HTMLButtonElement>(null);
+  const enabling = useRef(false);
+  useEffect(() => {
+    if (off || !enabling.current) return;
+    enabling.current = false;
+    if (document.activeElement === document.body) turnOff.current?.focus();
+  }, [off]);
 
   function applySelection() {
     if (selectedComputer === undefined) return;
     const role = primary || selected === "this-computer" ? "primary" : "replica";
     const computers = selected === "this-computer" ? [] : [...enrolled, selected];
+    enabling.current = off;
     void send({ kind: "configure-person-memory-sync", role, computers }).then((saved) => {
+      if (!saved) enabling.current = false;
       if (saved) setSelected("");
     });
   }
+
+  const chooser = (
+    <SettingsAddField>
+      <OctantSelectField
+        aria-label={primary ? "Computer to allow" : "Computer that keeps shared memory"}
+        disabled={busy || options.length <= 1}
+        onValueChange={setSelected}
+        options={options}
+        triggerClassName="w-(--oct-settings-control)"
+        value={selectedComputer?.id ?? ""}
+      />
+      <OctantButton
+        className="person-memory-settings__choose"
+        disabled={busy || selectedComputer === undefined}
+        onClick={applySelection}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        {primary ? "Allow sync" : "Enable sync"}
+      </OctantButton>
+    </SettingsAddField>
+  );
+  const howToLink =
+    choices.length === 0
+      ? "Select Allow memory sync when linking your computers, then enroll them in Settings › Memory on each computer."
+      : undefined;
 
   return (
     <SettingsSection title="Sync across my computers">
@@ -570,26 +611,50 @@ function PersonMemorySyncSettings({
         <SettingRow
           description={
             <span aria-live="polite">
-              {status} {sync.pendingErasure && !off ? "An erasure is waiting to sync. " : ""}
-              {sync.pendingComputers.length > 0
-                ? `Erasure waiting for ${sync.pendingComputers.join(", ")}. `
-                : sync.lastErasureRevision > 0 && !sync.pendingErasure && !sync.pending
-                  ? "All enrolled computers have applied the last erasure. "
-                  : ""}
-              {sync.atCapacity
-                ? `Memory holds ${PERSON_MEMORY_MAX_ENTRIES} edited entries. Delete one to make space.`
-                : ""}
+              {off ? (
+                whileOff
+              ) : (
+                <>
+                  {status} {sync.pendingErasure ? "An erasure is waiting to sync. " : ""}
+                  {sync.pendingComputers.length > 0
+                    ? `Erasure waiting for ${sync.pendingComputers.join(", ")}. `
+                    : sync.lastErasureRevision > 0 && !sync.pendingErasure && !sync.pending
+                      ? "All enrolled computers have applied the last erasure. "
+                      : ""}
+                  {sync.atCapacity
+                    ? `Memory holds ${PERSON_MEMORY_MAX_ENTRIES} edited entries. Delete one to make space.`
+                    : ""}
+                </>
+              )}
             </span>
           }
-          focused={focusedSetting === "person-memory-sync"}
+          focused={
+            focusedSetting === "person-memory-sync" ||
+            (off && focusedSetting === "person-memory-sync-enroll")
+          }
           label="Shared memory"
+          more={
+            !off
+              ? undefined
+              : configurable
+                ? [
+                    "Only your own computers take part, and the notes go between them over a direct private connection.",
+                    ...(howToLink === undefined ? [] : [howToLink]),
+                  ].join(" ")
+                : sync.pendingErasure
+                  ? "Turn it on in a window on the computer itself."
+                  : undefined
+          }
           scope="host"
           settingId="person-memory-sync"
         >
-          {off || sync.canConfigure === false ? null : (
+          {!configurable ? null : off ? (
+            chooser
+          ) : (
             <OctantButton
               disabled={busy}
               onClick={() => setConfirmingOff(true)}
+              ref={turnOff}
               size="sm"
               type="button"
               variant="destructive"
@@ -607,7 +672,7 @@ function PersonMemorySyncSettings({
                 scope="host"
                 settingId={`person-memory-sync-computer-${id}`}
               >
-                {sync.canConfigure === false ? null : (
+                {!configurable ? null : (
                   <OctantButton
                     disabled={busy}
                     onClick={() =>
@@ -627,39 +692,16 @@ function PersonMemorySyncSettings({
               </SettingRow>
             ))
           : null}
-        {(off || primary) && sync.canConfigure !== false ? (
+        {primary && configurable ? (
           <SettingRow
             description="Only your own computers, sharing redacted notes over a direct private connection."
             focused={focusedSetting === "person-memory-sync-enroll"}
-            more={
-              choices.length === 0
-                ? "Select Allow memory sync when linking your computers, then enroll them in Settings › Memory on each computer."
-                : undefined
-            }
-            label={primary ? "Allow another computer" : "Choose where shared memory is kept"}
+            label="Allow another computer"
+            more={howToLink}
             scope="host"
             settingId="person-memory-sync-enroll"
           >
-            <SettingsAddField>
-              <OctantSelectField
-                aria-label={primary ? "Computer to allow" : "Computer that keeps shared memory"}
-                disabled={busy || options.length <= 1}
-                onValueChange={setSelected}
-                options={options}
-                triggerClassName="w-(--oct-settings-control)"
-                value={selectedComputer?.id ?? ""}
-              />
-              <OctantButton
-                className="person-memory-settings__choose"
-                disabled={busy || selectedComputer === undefined}
-                onClick={applySelection}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                {primary ? "Allow sync" : "Enable sync"}
-              </OctantButton>
-            </SettingsAddField>
+            {chooser}
           </SettingRow>
         ) : null}
       </div>

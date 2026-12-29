@@ -135,10 +135,18 @@ describe("file input status and person review", () => {
     );
     // Work that went on when it was paused is nothing to finish now.
     view.rerender(page(paused, { ...held, phase: "paused", reason: "known-activity" }));
-    expect(view.container).not.toHaveTextContent("Finish or stop known Project work");
+    expect(view.container).not.toHaveTextContent("Finish or stop the Project's work");
     view.rerender(page(definition, { ...held, reason: "input-changed-while-running" }));
     expect(screen.getByRole("status")).toHaveTextContent("Input held for review");
     expect(screen.getByRole("button", { name: "Review and turn on again" })).toBeEnabled();
+    // Work that still goes on once it is on does have to finish.
+    view.rerender(page(definition, { ...held, reason: "known-activity" }));
+    expect(view.container).toHaveTextContent(
+      "Finish or stop the Project's work and its cleanup, then check this input again. A thread may still be writing after its first answer.",
+    );
+    expect(view.container).toHaveTextContent(
+      "The first check only notes what is there and starts nothing. Files that change while the automation or its Project is busy are held for review.",
+    );
   });
   it.each([
     [
@@ -192,7 +200,13 @@ describe("file input status and person review", () => {
     await userEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
     const dialog = screen.getByRole("dialog", { name: "Review file input" });
     expect(dialog).toHaveTextContent("invoice.txt");
-    expect(dialog).toHaveTextContent("new allowance of 8 automatic runs");
+    expect(dialog).toHaveTextContent("1 changed file that still exists:");
+    expect(dialog).toHaveTextContent(
+      "These changes may come from outside or from the automation itself. Octant cannot tell which program wrote them.",
+    );
+    expect(dialog).toHaveTextContent(
+      "Run once starts one new thread with these settings. Skip only notes what is there now and starts nothing. Either way its count of runs starts again, up to 8.",
+    );
     await waitFor(() => expect(screen.getByRole("button", { name: "Close review" })).toHaveFocus());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

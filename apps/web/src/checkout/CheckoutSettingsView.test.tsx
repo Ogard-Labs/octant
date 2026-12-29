@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
@@ -281,6 +281,65 @@ describe("CheckoutSettingsView", () => {
       defaultAutoApprove: true,
       defaultDiffLayout: "unified",
     });
+  });
+
+  it("says what the chosen default access does, in one sentence, and keeps each risk", () => {
+    const access = (stored: Record<string, unknown>) => {
+      const { unmount } = render(
+        <CheckoutSettingsView
+          part="threads"
+          onUpdate={vi.fn(async () => true)}
+          settings={{ ...settings, defaultAutoApprove: false, ...stored } as never}
+        />,
+      );
+      const row = screen.getByRole("group", { name: "Default access setting" });
+      const read = {
+        sentence:
+          document
+            .getElementById("checkout-default-access-description")
+            ?.querySelector("span")
+            ?.textContent?.trim() ?? "",
+        row: row.textContent ?? "",
+      };
+      unmount();
+      return read;
+    };
+    const auto = access({ defaultExecutionPolicy: "approval-gated", defaultAutoApprove: true });
+    const fullAccess = access({ defaultExecutionPolicy: "full-access", defaultStrict: false });
+    const strict = access({ defaultExecutionPolicy: "full-access", defaultStrict: true });
+    const askFirst = access({ defaultExecutionPolicy: "approval-gated" });
+    const acceptEdits = access({ defaultExecutionPolicy: "auto-accept-edits" });
+    const sentences = [
+      auto,
+      askFirst,
+      acceptEdits,
+      access({ defaultExecutionPolicy: "plan" }),
+      fullAccess,
+      strict,
+    ].map(({ sentence }) => sentence);
+    expect(sentences).toEqual([
+      "A reviewer approves actions for you, and you decide when it cannot.",
+      "You approve commands and file changes.",
+      "Agents change files in the thread's folder, and may ask you before a command.",
+      "Agents only read and propose a plan, and change nothing until you approve it.",
+      "Agents change any file and run any command without asking, with no sandbox.",
+      "Agents change files and run commands without asking, inside a sandbox.",
+    ]);
+    // Held in a record, so the check that reads every row's source cannot see them.
+    for (const sentence of sentences) expect(sentence.length).toBeLessThanOrEqual(84);
+    expect(auto.row).toContain("Auto is recommended.");
+    // A command known only to read, or one the person's own provider settings
+    // allow, runs unasked under Strict too, so neither level promises more.
+    expect(askFirst.row).toContain(
+      "Commands known only to read, and commands and file changes your own provider settings allow, can run without asking.",
+    );
+    expect(acceptEdits.row).toContain(
+      "unless it is known only to read or your own provider settings allow it",
+    );
+    expect(acceptEdits.row).toContain("Codex runs them in its own sandbox");
+    expect(auto.row).not.toContain("Strict");
+    expect(fullAccess.row).toContain("read protected files such as SSH and cloud keys");
+    expect(strict.row).not.toContain("no sandbox");
   });
 
   it("warns once before this machine's first Full access default, and has no Off switch", async () => {
@@ -728,7 +787,7 @@ describe("CheckoutSettingsView", () => {
     expect(screen.getByRole("switch", { name: "Go (Delve)" })).toBeChecked();
     expect(screen.getByText("/usr/local/bin/pyright-langserver")).toBeVisible();
     // A built-in tool this computer does not have offers nothing to turn on.
-    expect(screen.getByText("Not installed")).toBeVisible();
+    expect(screen.getByText("Not found")).toBeVisible();
     expect(screen.queryByRole("switch", { name: "rust-analyzer (Rust)" })).toBeNull();
 
     await user.click(pyrightSwitch);
@@ -739,5 +798,170 @@ describe("CheckoutSettingsView", () => {
         }),
       }),
     );
+  });
+
+  describe("tools for language servers and debug adapters", () => {
+    const languageServer = (id: string, displayName: string, installed = false) => ({
+      id,
+      source: "preset" as const,
+      displayName,
+      languages: ["python" as never],
+      launchClass: "static" as const,
+      ...(installed ? { executablePath: `/usr/bin/${id}` } : {}),
+      args: [],
+      available: installed,
+      enabled: true,
+    });
+    const inventory = (
+      languageServers: ReadonlyArray<object>,
+      debugAdapters: ReadonlyArray<object> = [],
+    ) =>
+      ({
+        bundledTypeScript: { enabled: true, available: true, languages: [] },
+        languageServers,
+        debugAdapters,
+      }) as never;
+    const missingServers = [
+      languageServer("pyright", "Pyright (Python)"),
+      languageServer("rust-analyzer", "rust-analyzer (Rust)"),
+      languageServer("gopls", "gopls (Go)"),
+      languageServer("sourcekit-lsp", "sourcekit-lsp (Swift)"),
+    ];
+    const open = (readCodeToolchains: () => Promise<never>) =>
+      render(
+        <CheckoutSettingsView
+          onUpdate={vi.fn(async () => true)}
+          part="editor"
+          readCodeToolchains={readCodeToolchains}
+          settings={settings as never}
+        />,
+      );
+
+    it("names every missing one in one row and keeps a row for each that is here", async () => {
+      open(async () =>
+        inventory([...missingServers.slice(0, 3), languageServer("sourcekit", "Swift", true)]),
+      );
+      const row = await screen.findByRole("group", { name: "Language servers not found setting" });
+      expect(row).toHaveAccessibleDescription(
+        expect.stringContaining("Pyright (Python), rust-analyzer (Rust), and gopls (Go)."),
+      );
+      expect(within(row).queryByRole("switch")).toBeNull();
+      const installed = screen.getByRole("group", { name: "Swift setting" });
+      expect(within(installed).getByRole("switch", { name: "Swift" })).toBeChecked();
+      // Each row is described by its own sentence, not by the section's first.
+      expect(installed).toHaveAccessibleDescription(expect.stringContaining("/usr/bin/sourcekit"));
+      expect(
+        screen.getByRole("group", { name: "Custom language server setting" }),
+      ).toHaveAccessibleDescription(expect.stringContaining("Adds a language server of your own"));
+    });
+
+    it("looks again on request, and a tool that is found gets its row and its switch", async () => {
+      const read = vi
+        .fn(async (): Promise<never> => inventory(missingServers))
+        .mockResolvedValueOnce(inventory(missingServers))
+        .mockResolvedValueOnce(
+          inventory([languageServer("pyright", "Pyright (Python)", true), missingServers[1] ?? {}]),
+        )
+        .mockResolvedValueOnce(
+          inventory([
+            languageServer("pyright", "Pyright (Python)", true),
+            languageServer("rust-analyzer", "rust-analyzer (Rust)", true),
+          ]),
+        );
+      const user = userEvent.setup();
+      open(read);
+      const check = await screen.findByRole("button", {
+        name: "Check for language servers again",
+      });
+      await user.click(check);
+      expect(await screen.findByRole("switch", { name: "Pyright (Python)" })).toBeChecked();
+      expect(check).toHaveFocus();
+      expect(check).toHaveTextContent("Check again");
+      await user.click(check);
+      expect(await screen.findByRole("switch", { name: "rust-analyzer (Rust)" })).toBeChecked();
+      expect(read).toHaveBeenCalledTimes(3);
+      // Nothing is missing any more, so the button went and focus moved on.
+      expect(screen.queryByText("Not found")).toBeNull();
+      expect(screen.getByRole("button", { name: "Add language server" })).toHaveFocus();
+    });
+
+    it("says in both sections that it could not look, and offers Retry until a check can", async () => {
+      const read = vi
+        .fn(async (): Promise<never> => inventory(missingServers))
+        .mockRejectedValueOnce(new Error("offline"));
+      const user = userEvent.setup();
+      open(read);
+      expect(
+        await screen.findByText("Couldn't look for language servers on this computer."),
+      ).toBeVisible();
+      expect(screen.getByText("Couldn't look for debug adapters on this computer.")).toBeVisible();
+      await user.click(screen.getAllByRole("button", { name: "Retry" })[0] as HTMLElement);
+      expect(await screen.findByText("Not found")).toBeVisible();
+      expect(screen.queryByText(/Couldn't look for/)).toBeNull();
+      // Retry went with the notice, so focus is on the button that looks again.
+      expect(
+        screen.getByRole("button", { name: "Check for language servers again" }),
+      ).toHaveFocus();
+      // Beside a Check again button a failure needs no second way to ask.
+      read.mockRejectedValueOnce(new Error("offline"));
+      await user.click(screen.getByRole("button", { name: "Check for language servers again" }));
+      const failed = await screen.findByText(
+        "Couldn't look for language servers on this computer.",
+      );
+      expect(within(failed.closest("section") as HTMLElement).queryByText("Retry")).toBeNull();
+      expect(screen.getByText("Not found")).toBeVisible();
+    });
+
+    it("keeps focus on Retry while it fails, and moves it on when nothing is missing", async () => {
+      const read = vi
+        .fn(async (): Promise<never> => inventory([], []))
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockRejectedValueOnce(new Error("offline"));
+      const user = userEvent.setup();
+      open(read);
+      await screen.findByText("Couldn't look for debug adapters on this computer.");
+      const retry = screen.getAllByRole("button", { name: "Retry" })[1] as HTMLElement;
+      await user.click(retry);
+      await waitFor(() => expect(retry).not.toHaveAttribute("aria-disabled", "true"));
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(retry).toHaveFocus();
+      await user.click(retry);
+      await waitFor(() => expect(screen.queryByText(/Couldn't look for/)).toBeNull());
+      expect(screen.getByRole("button", { name: "Add debug adapter" })).toHaveFocus();
+    });
+
+    it("says where it looked, and names each section's row and details apart", async () => {
+      open(async () => inventory(missingServers, [languageServer("go-delve", "Go (Delve)")]));
+      expect(
+        await screen.findByRole("group", { name: "Language servers not found setting" }),
+      ).toBeVisible();
+      expect(screen.getByRole("group", { name: "Debug adapters not found setting" })).toBeVisible();
+      for (const [name, way] of [
+        ["Language servers not found", "Custom language server"],
+        ["Debug adapters not found", "Custom debug adapter"],
+      ] as const) {
+        const row = screen.getByRole("group", { name: `${name} setting` });
+        expect(within(row).getByLabelText(`More about ${name}`)).toBeVisible();
+        expect(row).toHaveTextContent(/looks in this computer's usual program folders/);
+        expect(row).toHaveTextContent(`by its full path under ${way}`);
+      }
+    });
+
+    it("keeps the row of one the person added when its program is gone", async () => {
+      open(async () =>
+        inventory([
+          {
+            ...languageServer("20000000-0000-4000-8000-000000000001", "Lua"),
+            source: "custom",
+            executablePath: "/opt/lua",
+          },
+        ]),
+      );
+      const row = await screen.findByRole("group", { name: "Lua setting" });
+      expect(within(row).getByText("Not found")).toBeVisible();
+      expect(within(row).getByRole("switch", { name: "Lua" })).toBeChecked();
+      expect(within(row).getByRole("button", { name: "Remove" })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: /Check for language servers/ })).toBeNull();
+    });
   });
 });

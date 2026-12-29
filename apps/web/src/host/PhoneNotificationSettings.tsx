@@ -26,11 +26,6 @@ export interface PhoneNotificationSettingsProps {
   /** Local desktop host bridge for managing how this computer sends to phones. */
   readonly hub?: HubAdministrationBridge | undefined;
   readonly focusedSetting?: string | undefined;
-  /**
-   * Opens the hub's own Push sender. It stays with the hub it belongs to;
-   * people look for it here, so this section names it in one row.
-   */
-  readonly onOpenPushSender?: () => void;
   /** Says whether "Send to paired phones" stands: not before it is read, nor where that failed. */
   readonly onRowShownChange?: (shown: boolean) => void;
 }
@@ -435,30 +430,14 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
     await refresh();
   };
 
-  const { onOpenPushSender } = props;
-  const pushSenderRow =
-    onOpenPushSender === undefined ? null : (
-      <SettingRow
-        description="This computer can also send phone notifications for your other computers."
-        label="Push for other computers"
-        scope="host"
-        settingId="notifications-push-sender"
-      >
-        <OctantButton onClick={onOpenPushSender} size="sm" type="button" variant="secondary">
-          Open Computers & devices
-        </OctantButton>
-      </SettingRow>
-    );
-
   if (hub === undefined) {
     return (
       <SettingsSection title="Phone notifications">
         <div className="setgroup">
           <SettingsState kind="empty">
-            Phone notifications are set up in the Octant app, on the computer that runs your
-            threads.
+            To set up phone notifications, open this page in the Octant app on the computer that
+            runs your threads.
           </SettingsState>
-          {pushSenderRow}
         </div>
       </SettingsSection>
     );
@@ -473,7 +452,6 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
             ? "Phone notification settings could not be read from this computer."
             : "Reading phone notification settings…"}
         </SettingsState>
-        {pushSenderRow}
       </div>
     );
   } else {
@@ -660,7 +638,6 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
               {waysOut}
             </SettingsFold>
           )}
-          {pushSenderRow}
           {/* Who receives them is the group's last row in the shared notice,
               as Automation notifications ends its group: a grey box under the
               group was a second notice look on the page. */}

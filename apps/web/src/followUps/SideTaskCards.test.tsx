@@ -174,7 +174,7 @@ describe("SideTaskInline", () => {
 
   it("asks the host's outside-content question and starts only when the person allows it", async () => {
     const question =
-      "Let this thread start helper agents? It has read outside content (a helper's reply counts), which may be steering what it asks a helper to do. Approving covers this thread's later helpers.";
+      "Let this thread start agents? It has read outside content (an agent's reply counts), which may be steering what it asks an agent to do. Approving covers the agents this thread starts later.";
     const start = vi
       .fn()
       .mockResolvedValueOnce({

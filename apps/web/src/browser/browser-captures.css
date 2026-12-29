@@ -82,8 +82,10 @@
 .browser-capture__thumb {
   display: block;
   flex: none;
+  box-sizing: border-box;
   width: 72px;
   height: 48px;
+  border: 1px solid var(--octant-border);
   border-radius: var(--oct-radius-inset);
   background: var(--octant-surface-canvas);
   object-fit: cover;

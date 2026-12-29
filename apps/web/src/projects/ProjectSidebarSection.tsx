@@ -1,9 +1,18 @@
+import type { CoordinatorProgressLine } from "@octant/contracts";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import type { CoordinatorFilter } from "../shell/coordinatorFilter";
+import {
+  coordinatorFilterHasNonDefaultVisibility,
+  type CoordinatorFilter,
+} from "../shell/coordinatorFilter";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { CoordinatorWorkerCounts } from "./ProjectThreadList";
 import { NO_THREAD_ROW_STATE, threadRowState, threadRowTime } from "./threadRowState";
-import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
+import {
+  CoordinatorProgressPrivacyContext,
+  useMaskedProgressLine,
+  useThreadRowEnvironment,
+  useWorkingRowLine,
+} from "./useWorkingRowLine";
 import { ThreadRowAskContext } from "./threadRowAsk";
 import { SidebarPendingRequestsContext } from "./sidebarPendingRequests";
 import type {
@@ -385,6 +394,7 @@ export interface ProjectSidebarSectionProps {
     string,
     NonNullable<ThreadNavigationItem["hiddenWorkers"]>
   >;
+  readonly projectCoordinatorProgress?: ReadonlyMap<string, CoordinatorProgressLine>;
   readonly activeProjectId?: ProjectId;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
@@ -677,17 +687,25 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   // calling it filtered would hide the rows — and their Restore action —
   // behind the empty message. An activity window on that same view must not
   // take their place either.
-  const filteringThreads =
-    props.coordinatorFilter?.active === true ||
-    (currentFilters !== undefined &&
-      (currentFilters.environmentIds.length > 0 ||
-        (currentFilters.statuses?.length ?? 0) > 0 ||
-        currentFilters.activity !== "all"));
+  const coordinatorVisibilityFiltering = coordinatorFilterHasNonDefaultVisibility(
+    props.coordinatorFilter,
+  );
+  const projectViewFiltering =
+    currentFilters !== undefined &&
+    (currentFilters.environmentIds.length > 0 ||
+      (currentFilters.statuses?.length ?? 0) > 0 ||
+      currentFilters.activity !== "all");
+  const filteringThreads = coordinatorVisibilityFiltering || projectViewFiltering;
   const folds = useSidebarFolds(
     activityMode,
     arrangement,
     filteringThreads
-      ? JSON.stringify([props.coordinatorFilter?.active, currentFilters])
+      ? JSON.stringify([
+          props.coordinatorFilter?.active,
+          props.coordinatorFilter?.showProjectConversations,
+          props.coordinatorFilter?.showNamedCoordinators,
+          currentFilters,
+        ])
       : undefined,
   );
   const threadsReady = !props.threadsPending;
@@ -783,7 +801,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     (listedActiveProjects.length > 0 ||
       (threads?.length ?? 0) > 0 ||
       arrangement === "folders" ||
-      props.coordinatorFilter?.active === true);
+      coordinatorFilterHasNonDefaultVisibility(props.coordinatorFilter));
   const threadsByProject =
     threads !== undefined && props.onSelectThread !== undefined
       ? groupThreadsByProject(threads, listedActiveProjects)
@@ -798,7 +816,13 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   }, [followUpParents, unfiled]);
   const projectHasVisibleThreads = (project: ProjectSummary): boolean =>
     (threadsByProject?.byProjectId.get(String(project.id))?.length ?? 0) > 0;
-  const hideEmptyProjects = currentFilters?.showEmptyProjects === false;
+  const keepProjectTreeUnderVisibilityFilter =
+    arrangement === "projects" &&
+    coordinatorVisibilityFiltering &&
+    !projectViewFiltering &&
+    visibleProjects.length > 0;
+  const hideEmptyProjects =
+    currentFilters?.showEmptyProjects === false && !keepProjectTreeUnderVisibilityFilter;
   const projectRows = hideEmptyProjects
     ? visibleProjects.filter(projectHasVisibleThreads)
     : visibleProjects;
@@ -835,6 +859,8 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   const viewingArchivedProjects = currentFilters?.lifecycle === "archived";
   const showFilteredThreadsEmpty =
     filteringThreads && threadsReady && !hasVisibleThreads && !viewingArchivedProjects;
+  const hideListForFilteredEmpty =
+    showFilteredThreadsEmpty && !keepProjectTreeUnderVisibilityFilter;
   const showArchivedProjectsEmpty =
     viewingArchivedProjects && threadsReady && !hasVisibleThreads && visibleProjects.length === 0;
 
@@ -988,6 +1014,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         {...(props.hiddenProjectWorkers === undefined
           ? {}
           : { hiddenProjectWorkers: props.hiddenProjectWorkers })}
+        {...(props.projectCoordinatorProgress === undefined
+          ? {}
+          : { projectCoordinatorProgress: props.projectCoordinatorProgress })}
         hideWhenEmpty={hideEmptyProjects}
         label={label}
         onArchive={props.onArchive}
@@ -1351,182 +1380,355 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       </div>
     </div>
   ) : null;
+  const progressPrivacy = useMemo(
+    () => ({
+      allowWorkerTitles: props.coordinatorFilter?.showWorkersInSidebar === true,
+      allowWorkerTitlesForProject: (projectId: string | undefined) => {
+        if (projectId !== undefined) {
+          const own = (
+            props.coordinatorFilter?.workerListingByProject as
+              | Readonly<
+                  Record<
+                    string,
+                    { readonly sidebar?: boolean; readonly board?: boolean } | undefined
+                  >
+                >
+              | undefined
+          )?.[projectId];
+          if (own !== undefined) return own.sidebar === true;
+        }
+        return props.coordinatorFilter?.showWorkersInSidebar === true;
+      },
+    }),
+    [
+      props.coordinatorFilter?.showWorkersInSidebar,
+      props.coordinatorFilter?.workerListingByProject,
+    ],
+  );
   return (
-    <GroupsOfferedContext.Provider value={props.ownGroups !== undefined}>
-      <SidebarFoldsContext.Provider value={folds}>
-        <SidebarRowLayoutContext.Provider value={feedRowLayout ?? resolvedRowLayouts.projects}>
-          <SidebarRowPropertiesContext.Provider value={rowProperties.projects}>
-            <nav
-              aria-label="Projects"
-              className="project-nav window-no-drag"
-              data-activity-feed={feedRowLayout?.activityFeed === true ? "true" : undefined}
-              data-sidebar-row-drop="list"
-              onKeyDown={(event) => {
-                if (selection !== null) sidebarSelectionKeyDown(selection, event);
-                if (listsThreads) moveActivityFocus(event);
-              }}
-            >
-              <div className="project-nav__list">
-                {/* The list's name or its saved views, and its tools. The row stands
+    <CoordinatorProgressPrivacyContext.Provider value={progressPrivacy}>
+      <GroupsOfferedContext.Provider value={props.ownGroups !== undefined}>
+        <SidebarFoldsContext.Provider value={folds}>
+          <SidebarRowLayoutContext.Provider value={feedRowLayout ?? resolvedRowLayouts.projects}>
+            <SidebarRowPropertiesContext.Provider value={rowProperties.projects}>
+              <nav
+                aria-label="Projects"
+                className="project-nav window-no-drag"
+                data-activity-feed={feedRowLayout?.activityFeed === true ? "true" : undefined}
+                data-sidebar-row-drop="list"
+                onKeyDown={(event) => {
+                  if (selection !== null) sidebarSelectionKeyDown(selection, event);
+                  if (listsThreads) moveActivityFocus(event);
+                }}
+              >
+                <div className="project-nav__list">
+                  {/* The list's name or its saved views, and its tools. The row stands
                     in the same place in every arrangement, so the menu that changes
                     the arrangement never leaves the pointer. */}
-                {listTools === null ? null : <SidebarHeadScope>{listTools}</SidebarHeadScope>}
-                {showPinSlot ? <SidebarRowDropSlot label="Pinned" zone="pinned" /> : null}
-                <OctantDialogPresence>
-                  {projectViewEditor === undefined || projectViewState === undefined ? null : (
-                    <LazyPartBoundary what="the project view editor">
-                      <Suspense fallback={null}>
-                        <CodeProjectViewEditorDialog
-                          mode={projectViewEditor.mode}
-                          {...(projectViewEditor.mode === "delete"
-                            ? { restoreFocus: projectViewEditor.restoreFocus }
-                            : {})}
-                          scope={props.projectViewsMode ?? THREAD_ROUTE.checkout}
-                          glyph={CodeProjectViewGlyph}
-                          sharedViews={props.sharedViews}
-                          onClose={() => setProjectViewEditor(undefined)}
-                          onSave={(input) => {
-                            const base =
-                              editingView && editingView.id !== input?.id
-                                ? deleteCodeProjectView(projectViewState, editingView.id)
-                                : projectViewState;
-                            persistProjectViewState(
-                              !input
-                                ? base
-                                : projectViewEditor.mode === "create"
-                                  ? createCodeProjectView(base, input)
-                                  : updateCodeProjectView(base, input),
-                            );
-                            setProjectViewEditor(undefined);
-                          }}
-                          projects={listedActiveProjects}
-                          {...(editingView === undefined ? {} : { view: editingView })}
-                        />
-                      </Suspense>
-                    </LazyPartBoundary>
-                  )}
-                </OctantDialogPresence>
-                <OctantDialogPresence>
-                  {rowCustomizerView === undefined ? null : (
-                    <LazyPartBoundary what="the sidebar row customizer">
-                      <Suspense fallback={null}>
-                        <SidebarRowCustomizer
-                          initialView={rowCustomizerView}
-                          layouts={resolvedRowLayouts}
-                          onChange={handleRowLayoutsChange}
-                          onClose={() => setRowCustomizerView(undefined)}
-                          open
-                          threads={threads ?? listedThreads ?? []}
-                          now={props.now instanceof Date ? props.now.getTime() : minute * 60_000}
-                          activeThreadId={props.activeThreadId}
-                          projectNameForThread={projectNameForThread}
-                        />
-                      </Suspense>
-                    </LazyPartBoundary>
-                  )}
-                </OctantDialogPresence>
-                {props.threadNotices}
-                {threadGroups?.undoNotice === undefined ? null : (
-                  <OctantToast
-                    action={{
-                      label: "Undo",
-                      onSelect: () => void threadGroups.undoLastProposal(),
-                      inPlace: true,
-                    }}
-                    detail={threadGroups.undoNotice.summary}
-                    leavesAfterMs={10_000}
-                    onDismiss={threadGroups.dismissNotice}
-                    title="Threads organized into groups"
-                    tone="success"
-                  />
-                )}
-                {threadGroups?.failure === undefined ? null : (
-                  <OctantToast
-                    detail={threadGroups.failure}
-                    onDismiss={threadGroups.dismissNotice}
-                    title="Couldn’t change the group"
-                    tone="danger"
-                  />
-                )}
-                {showFilteredThreadsEmpty ? (
-                  <p className="project-nav__empty" role="status">
-                    {FILTERED_THREADS_EMPTY_MESSAGE}
-                  </p>
-                ) : null}
-                {showArchivedProjectsEmpty ? (
-                  <OctantEmpty
-                    layout="line"
-                    title="No archived Projects"
-                    detail="Archived threads are in Archive."
-                    {...(props.onOpenArchive === undefined
-                      ? {}
-                      : {
-                          action: (
-                            <OctantButton
-                              onClick={props.onOpenArchive}
-                              size="sm"
-                              type="button"
-                              variant="outline"
-                            >
-                              <Archive aria-hidden="true" size={16} />
-                              Open Archive
-                            </OctantButton>
-                          ),
-                        })}
-                  />
-                ) : null}
-                {threadGroups === undefined ||
-                threadGroups.proposals.length === 0 ||
-                showFilteredThreadsEmpty ? null : (
-                  <LazyPartBoundary what="the proposed groups">
-                    <Suspense fallback={null}>
-                      <DeferredThreadGroupProposals
-                        groups={threadGroups}
-                        threads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
-                      />
-                    </Suspense>
-                  </LazyPartBoundary>
-                )}
-                {showFilteredThreadsEmpty ? null : arrangement === "folders" &&
-                  threadGroups !== undefined &&
-                  onSelectThread !== undefined ? (
-                  <SidebarRowLayoutContext.Provider value={resolvedRowLayouts.activity}>
-                    <SidebarRowPropertiesContext.Provider value={rowProperties.activity}>
-                      <LazyPartBoundary what="your groups">
+                  {listTools === null ? null : <SidebarHeadScope>{listTools}</SidebarHeadScope>}
+                  {showPinSlot ? <SidebarRowDropSlot label="Pinned" zone="pinned" /> : null}
+                  <OctantDialogPresence>
+                    {projectViewEditor === undefined || projectViewState === undefined ? null : (
+                      <LazyPartBoundary what="the project view editor">
                         <Suspense fallback={null}>
-                          <DeferredThreadFolderList
-                            {...(props.activeThreadId === undefined
-                              ? {}
-                              : { activeThreadId: props.activeThreadId })}
-                            collapsedLimit={SIDEBAR_THREAD_LIMIT}
-                            groups={threadGroups}
-                            lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
-                            {...(askAgentToOrganize === undefined
-                              ? {}
-                              : { onAskAgentToOrganize: askAgentToOrganize })}
-                            {...(props.onRenameThread === undefined
-                              ? {}
-                              : { onRenameThread: props.onRenameThread })}
-                            onSelectThread={onSelectThread}
-                            {...(props.openThreadIds === undefined
-                              ? {}
-                              : { openThreadIds: props.openThreadIds })}
-                            projects={listedActiveProjects.map((project) => ({
-                              id: String(project.id),
-                              name: project.name,
-                            }))}
-                            threadActions={effectiveThreadActions ?? EMPTY_THREAD_ACTIONS}
-                            threads={groupableThreads}
+                          <CodeProjectViewEditorDialog
+                            mode={projectViewEditor.mode}
+                            {...(projectViewEditor.mode === "delete"
+                              ? { restoreFocus: projectViewEditor.restoreFocus }
+                              : {})}
+                            scope={props.projectViewsMode ?? THREAD_ROUTE.checkout}
+                            glyph={CodeProjectViewGlyph}
+                            sharedViews={props.sharedViews}
+                            onClose={() => setProjectViewEditor(undefined)}
+                            onSave={(input) => {
+                              const base =
+                                editingView && editingView.id !== input?.id
+                                  ? deleteCodeProjectView(projectViewState, editingView.id)
+                                  : projectViewState;
+                              persistProjectViewState(
+                                !input
+                                  ? base
+                                  : projectViewEditor.mode === "create"
+                                    ? createCodeProjectView(base, input)
+                                    : updateCodeProjectView(base, input),
+                              );
+                              setProjectViewEditor(undefined);
+                            }}
+                            projects={listedActiveProjects}
+                            {...(editingView === undefined ? {} : { view: editingView })}
                           />
                         </Suspense>
                       </LazyPartBoundary>
-                    </SidebarRowPropertiesContext.Provider>
-                  </SidebarRowLayoutContext.Provider>
-                ) : listsThreads ? (
-                  <>
-                    {activity.groups.length === 0 ? (
-                      emptyActivity()
-                    ) : (
+                    )}
+                  </OctantDialogPresence>
+                  <OctantDialogPresence>
+                    {rowCustomizerView === undefined ? null : (
+                      <LazyPartBoundary what="the sidebar row customizer">
+                        <Suspense fallback={null}>
+                          <SidebarRowCustomizer
+                            initialView={rowCustomizerView}
+                            layouts={resolvedRowLayouts}
+                            onChange={handleRowLayoutsChange}
+                            onClose={() => setRowCustomizerView(undefined)}
+                            open
+                            threads={threads ?? listedThreads ?? []}
+                            now={props.now instanceof Date ? props.now.getTime() : minute * 60_000}
+                            activeThreadId={props.activeThreadId}
+                            projectNameForThread={projectNameForThread}
+                          />
+                        </Suspense>
+                      </LazyPartBoundary>
+                    )}
+                  </OctantDialogPresence>
+                  {props.threadNotices}
+                  {threadGroups?.undoNotice === undefined ? null : (
+                    <OctantToast
+                      action={{
+                        label: "Undo",
+                        onSelect: () => void threadGroups.undoLastProposal(),
+                        inPlace: true,
+                      }}
+                      detail={threadGroups.undoNotice.summary}
+                      leavesAfterMs={10_000}
+                      onDismiss={threadGroups.dismissNotice}
+                      title="Threads organized into groups"
+                      tone="success"
+                    />
+                  )}
+                  {threadGroups?.failure === undefined ? null : (
+                    <OctantToast
+                      detail={threadGroups.failure}
+                      onDismiss={threadGroups.dismissNotice}
+                      title="Couldn’t change the group"
+                      tone="danger"
+                    />
+                  )}
+                  {showFilteredThreadsEmpty ? (
+                    <div className="project-nav__empty" role="status">
+                      <p>{FILTERED_THREADS_EMPTY_MESSAGE}</p>
+                      <OctantButton
+                        onClick={() => {
+                          if (props.coordinatorFilter?.onReset !== undefined) {
+                            props.coordinatorFilter.onReset();
+                          } else {
+                            props.coordinatorFilter?.onChange(false);
+                            props.coordinatorFilter?.onShowProjectConversationsChange?.(true);
+                            props.coordinatorFilter?.onShowNamedCoordinatorsChange?.(true);
+                          }
+                          if (currentFilters !== undefined) {
+                            persistProjectViewFilters(normalizeProjectViewFilters(undefined));
+                          }
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Clear filters
+                      </OctantButton>
+                    </div>
+                  ) : null}
+                  {showArchivedProjectsEmpty ? (
+                    <OctantEmpty
+                      layout="line"
+                      title="No archived Projects"
+                      detail="Archived threads are in Archive."
+                      {...(props.onOpenArchive === undefined
+                        ? {}
+                        : {
+                            action: (
+                              <OctantButton
+                                onClick={props.onOpenArchive}
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                              >
+                                <Archive aria-hidden="true" size={16} />
+                                Open Archive
+                              </OctantButton>
+                            ),
+                          })}
+                    />
+                  ) : null}
+                  {threadGroups === undefined ||
+                  threadGroups.proposals.length === 0 ||
+                  showFilteredThreadsEmpty ? null : (
+                    <LazyPartBoundary what="the proposed groups">
+                      <Suspense fallback={null}>
+                        <DeferredThreadGroupProposals
+                          groups={threadGroups}
+                          threads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
+                        />
+                      </Suspense>
+                    </LazyPartBoundary>
+                  )}
+                  {hideListForFilteredEmpty ? null : arrangement === "folders" &&
+                    threadGroups !== undefined &&
+                    onSelectThread !== undefined ? (
+                    <SidebarRowLayoutContext.Provider value={resolvedRowLayouts.activity}>
+                      <SidebarRowPropertiesContext.Provider value={rowProperties.activity}>
+                        <LazyPartBoundary what="your groups">
+                          <Suspense fallback={null}>
+                            <DeferredThreadFolderList
+                              {...(props.activeThreadId === undefined
+                                ? {}
+                                : { activeThreadId: props.activeThreadId })}
+                              collapsedLimit={SIDEBAR_THREAD_LIMIT}
+                              groups={threadGroups}
+                              lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
+                              {...(askAgentToOrganize === undefined
+                                ? {}
+                                : { onAskAgentToOrganize: askAgentToOrganize })}
+                              {...(props.onRenameThread === undefined
+                                ? {}
+                                : { onRenameThread: props.onRenameThread })}
+                              onSelectThread={onSelectThread}
+                              {...(props.openThreadIds === undefined
+                                ? {}
+                                : { openThreadIds: props.openThreadIds })}
+                              projects={listedActiveProjects.map((project) => ({
+                                id: String(project.id),
+                                name: project.name,
+                              }))}
+                              threadActions={effectiveThreadActions ?? EMPTY_THREAD_ACTIONS}
+                              threads={groupableThreads}
+                            />
+                          </Suspense>
+                        </LazyPartBoundary>
+                      </SidebarRowPropertiesContext.Provider>
+                    </SidebarRowLayoutContext.Provider>
+                  ) : listsThreads ? (
+                    <>
+                      {activity.groups.length === 0 ? (
+                        emptyActivity()
+                      ) : (
+                        <SidebarRowLayoutContext.Provider
+                          value={feedRowLayout ?? resolvedRowLayouts.activity}
+                        >
+                          <SidebarRowPropertiesContext.Provider value={rowProperties.activity}>
+                            <ActivityThreadList
+                              {...(props.activeThreadId === undefined
+                                ? {}
+                                : { activeThreadId: props.activeThreadId })}
+                              {...(props.openThreadIds === undefined
+                                ? {}
+                                : { openThreadIds: props.openThreadIds })}
+                              actions={effectiveThreadActions ?? EMPTY_THREAD_ACTIONS}
+                              onRenameThread={props.onRenameThread}
+                              pinTarget={pinTarget}
+                              folds={folds}
+                              groups={activity.groups}
+                              lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
+                              onSelectThread={props.onSelectThread!}
+                            />
+                          </SidebarRowPropertiesContext.Provider>
+                        </SidebarRowLayoutContext.Provider>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {/* An empty catalog needs an Add action even when the grouping
+                      produces no sections. A filtered catalog can still have Projects. */}
+                      {viewGrouping === "project" || listedActiveProjects.length === 0
+                        ? [
+                            renderProjectGroup("Pinned", pinned, { headed: false }),
+                            renderProjectGroup("Projects", ordinary, {
+                              allowAdd: true,
+                              headed: false,
+                            }),
+                          ]
+                        : groupedViewProjects.map((group) =>
+                            renderProjectGroup(group.label, group.projects),
+                          )}
+                      {unfiled.length > 0 && props.onSelectThread !== undefined ? (
+                        <section
+                          aria-label={unfiledLabel}
+                          className="project-block project-block--unfiled"
+                        >
+                          <SidebarFoldRow
+                            controls={unfiledThreadsId}
+                            count={unfiled.length}
+                            folded={folds.folded(UNFILED_GROUP_ID)}
+                            name={unfiledLabel}
+                            onFold={(folded) => folds.setFolded([UNFILED_GROUP_ID], folded)}
+                            trailing={
+                              folds.folded(UNFILED_GROUP_ID) ? (
+                                <ProjectStatusMarks projectName={unfiledLabel} threads={unfiled} />
+                              ) : null
+                            }
+                          >
+                            <Folder aria-hidden="true" size={16} />
+                            <span className="project-row__copy">
+                              <span>{unfiledLabel}</span>
+                            </span>
+                          </SidebarFoldRow>
+                          <div className="project-threads" id={unfiledThreadsId}>
+                            <ProjectThreadRows
+                              {...(effectiveThreadActions === undefined
+                                ? {}
+                                : { actions: effectiveThreadActions })}
+                              {...(props.activeThreadId === undefined
+                                ? {}
+                                : { activeThreadId: props.activeThreadId })}
+                              {...(props.onRenameThread === undefined
+                                ? {}
+                                : { onRenameThread: props.onRenameThread })}
+                              collapsedLimit={SIDEBAR_THREAD_LIMIT}
+                              onSelectThread={props.onSelectThread}
+                              projectNameForThread={projectNameForThread}
+                              {...(props.openThreadIds === undefined
+                                ? {}
+                                : { openThreadIds: props.openThreadIds })}
+                              threads={shownThreads(unfiledRows, folds.folded(UNFILED_GROUP_ID))}
+                            />
+                          </div>
+                        </section>
+                      ) : null}
+                    </>
+                  )}
+                  {showFoot ? null : renderShelf(snoozedShelf)}
+                  {showSettleSlot ? <SidebarRowDropSlot label="Settled" zone="completed" /> : null}
+                  {showFoot ? null : renderShelf(settledShelf)}
+                  {showArchivedProjects ? (
+                    <SidebarGroup
+                      count={listedArchivedProjects.length}
+                      folds={folds}
+                      id={ARCHIVED_PROJECTS_GROUP_ID}
+                      label="Archive"
+                      rowsClassName="project-threads"
+                    >
+                      {(folded) =>
+                        folded
+                          ? null
+                          : listedArchivedProjects.map((project) => (
+                              <div className="project-row project-row--archived" key={project.id}>
+                                <span className="project-row__archived-name">{project.name}</span>
+                                <OctantButton
+                                  aria-label={`Restore ${project.name}`}
+                                  className="project-row__action window-no-drag"
+                                  onClick={() => props.onRestore(project.id)}
+                                  size="sm"
+                                  type="button"
+                                  variant="ghost"
+                                >
+                                  Restore
+                                </OctantButton>
+                              </div>
+                            ))
+                      }
+                    </SidebarGroup>
+                  ) : null}
+                </div>
+                {showFoot ? (
+                  // Running, snoozed and settled threads sit at the foot of the
+                  // list, in that order, where they stay in sight however far the
+                  // rows above scroll, and do not move those rows as their turns
+                  // start and end. Each thread is listed once: here, or above.
+                  <div
+                    aria-label={footLabels.join(", ")}
+                    className="sidebar-live-dock"
+                    role="group"
+                  >
+                    {!listsThreads || activity.working.length === 0 ? null : (
                       <SidebarRowLayoutContext.Provider
                         value={feedRowLayout ?? resolvedRowLayouts.activity}
                       >
@@ -1535,181 +1737,58 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                             {...(props.activeThreadId === undefined
                               ? {}
                               : { activeThreadId: props.activeThreadId })}
+                            actions={effectiveThreadActions ?? EMPTY_THREAD_ACTIONS}
+                            onRenameThread={props.onRenameThread}
                             {...(props.openThreadIds === undefined
                               ? {}
                               : { openThreadIds: props.openThreadIds })}
-                            actions={effectiveThreadActions ?? EMPTY_THREAD_ACTIONS}
-                            onRenameThread={props.onRenameThread}
-                            pinTarget={pinTarget}
                             folds={folds}
-                            groups={activity.groups}
+                            groups={[workingShelf]}
                             lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
-                            onSelectThread={props.onSelectThread!}
+                            onSelectThread={onSelectThread}
                           />
                         </SidebarRowPropertiesContext.Provider>
                       </SidebarRowLayoutContext.Provider>
                     )}
-                  </>
-                ) : (
-                  <>
-                    {/* An empty catalog needs an Add action even when the grouping
-                      produces no sections. A filtered catalog can still have Projects. */}
-                    {viewGrouping === "project" || listedActiveProjects.length === 0
-                      ? [
-                          renderProjectGroup("Pinned", pinned, { headed: false }),
-                          renderProjectGroup("Projects", ordinary, {
-                            allowAdd: true,
-                            headed: false,
-                          }),
-                        ]
-                      : groupedViewProjects.map((group) =>
-                          renderProjectGroup(group.label, group.projects),
-                        )}
-                    {unfiled.length > 0 && props.onSelectThread !== undefined ? (
-                      <section
-                        aria-label={unfiledLabel}
-                        className="project-block project-block--unfiled"
-                      >
-                        <SidebarFoldRow
-                          controls={unfiledThreadsId}
-                          count={unfiled.length}
-                          folded={folds.folded(UNFILED_GROUP_ID)}
-                          name={unfiledLabel}
-                          onFold={(folded) => folds.setFolded([UNFILED_GROUP_ID], folded)}
-                          trailing={
-                            folds.folded(UNFILED_GROUP_ID) ? (
-                              <ProjectStatusMarks projectName={unfiledLabel} threads={unfiled} />
-                            ) : null
-                          }
-                        >
-                          <Folder aria-hidden="true" size={16} />
-                          <span className="project-row__copy">
-                            <span>{unfiledLabel}</span>
-                          </span>
-                        </SidebarFoldRow>
-                        <div className="project-threads" id={unfiledThreadsId}>
-                          <ProjectThreadRows
-                            {...(effectiveThreadActions === undefined
-                              ? {}
-                              : { actions: effectiveThreadActions })}
-                            {...(props.activeThreadId === undefined
-                              ? {}
-                              : { activeThreadId: props.activeThreadId })}
-                            {...(props.onRenameThread === undefined
-                              ? {}
-                              : { onRenameThread: props.onRenameThread })}
-                            collapsedLimit={SIDEBAR_THREAD_LIMIT}
-                            onSelectThread={props.onSelectThread}
-                            projectNameForThread={projectNameForThread}
-                            {...(props.openThreadIds === undefined
-                              ? {}
-                              : { openThreadIds: props.openThreadIds })}
-                            threads={shownThreads(unfiledRows, folds.folded(UNFILED_GROUP_ID))}
-                          />
-                        </div>
-                      </section>
-                    ) : null}
-                  </>
-                )}
-                {showFoot ? null : renderShelf(snoozedShelf)}
-                {showSettleSlot ? <SidebarRowDropSlot label="Settled" zone="completed" /> : null}
-                {showFoot ? null : renderShelf(settledShelf)}
-                {showArchivedProjects ? (
-                  <SidebarGroup
-                    count={listedArchivedProjects.length}
-                    folds={folds}
-                    id={ARCHIVED_PROJECTS_GROUP_ID}
-                    label="Archive"
-                    rowsClassName="project-threads"
-                  >
-                    {(folded) =>
-                      folded
-                        ? null
-                        : listedArchivedProjects.map((project) => (
-                            <div className="project-row project-row--archived" key={project.id}>
-                              <span className="project-row__archived-name">{project.name}</span>
-                              <OctantButton
-                                aria-label={`Restore ${project.name}`}
-                                className="project-row__action window-no-drag"
-                                onClick={() => props.onRestore(project.id)}
-                                size="sm"
-                                type="button"
-                                variant="ghost"
-                              >
-                                Restore
-                              </OctantButton>
-                            </div>
-                          ))
-                    }
-                  </SidebarGroup>
-                ) : null}
-              </div>
-              {showFoot ? (
-                // Running, snoozed and settled threads sit at the foot of the
-                // list, in that order, where they stay in sight however far the
-                // rows above scroll, and do not move those rows as their turns
-                // start and end. Each thread is listed once: here, or above.
-                <div aria-label={footLabels.join(", ")} className="sidebar-live-dock" role="group">
-                  {!listsThreads || activity.working.length === 0 ? null : (
-                    <SidebarRowLayoutContext.Provider
-                      value={feedRowLayout ?? resolvedRowLayouts.activity}
-                    >
-                      <SidebarRowPropertiesContext.Provider value={rowProperties.activity}>
-                        <ActivityThreadList
-                          {...(props.activeThreadId === undefined
-                            ? {}
-                            : { activeThreadId: props.activeThreadId })}
-                          actions={effectiveThreadActions ?? EMPTY_THREAD_ACTIONS}
-                          onRenameThread={props.onRenameThread}
-                          {...(props.openThreadIds === undefined
-                            ? {}
-                            : { openThreadIds: props.openThreadIds })}
-                          folds={folds}
-                          groups={[workingShelf]}
-                          lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
-                          onSelectThread={onSelectThread}
-                        />
-                      </SidebarRowPropertiesContext.Provider>
+                    <SidebarRowLayoutContext.Provider value={restingRowLayout}>
+                      {renderShelf(snoozedShelf)}
+                      {renderShelf(settledShelf)}
+                      {archivedChoice?.shown !== true ||
+                      props.archivedThreads === undefined ? null : (
+                        <LazyPartBoundary what="the archived threads">
+                          <Suspense fallback={null}>
+                            <ArchivedThreadsGroup
+                              {...(props.activeThreadId === undefined
+                                ? {}
+                                : { activeThreadId: props.activeThreadId })}
+                              {...(props.openThreadIds === undefined
+                                ? {}
+                                : { openThreadIds: props.openThreadIds })}
+                              collapsedLimit={SIDEBAR_THREAD_LIMIT}
+                              folds={folds}
+                              listedThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
+                              {...(props.onOpenArchive === undefined
+                                ? {}
+                                : { onOpenArchive: props.onOpenArchive })}
+                              projectNameForThread={projectNameForThread}
+                              source={props.archivedThreads}
+                            />
+                          </Suspense>
+                        </LazyPartBoundary>
+                      )}
                     </SidebarRowLayoutContext.Provider>
-                  )}
-                  <SidebarRowLayoutContext.Provider value={restingRowLayout}>
-                    {renderShelf(snoozedShelf)}
-                    {renderShelf(settledShelf)}
-                    {archivedChoice?.shown !== true ||
-                    props.archivedThreads === undefined ? null : (
-                      <LazyPartBoundary what="the archived threads">
-                        <Suspense fallback={null}>
-                          <ArchivedThreadsGroup
-                            {...(props.activeThreadId === undefined
-                              ? {}
-                              : { activeThreadId: props.activeThreadId })}
-                            {...(props.openThreadIds === undefined
-                              ? {}
-                              : { openThreadIds: props.openThreadIds })}
-                            collapsedLimit={SIDEBAR_THREAD_LIMIT}
-                            folds={folds}
-                            listedThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
-                            {...(props.onOpenArchive === undefined
-                              ? {}
-                              : { onOpenArchive: props.onOpenArchive })}
-                            projectNameForThread={projectNameForThread}
-                            source={props.archivedThreads}
-                          />
-                        </Suspense>
-                      </LazyPartBoundary>
-                    )}
-                  </SidebarRowLayoutContext.Provider>
-                </div>
-              ) : null}
-            </nav>
-          </SidebarRowPropertiesContext.Provider>
-        </SidebarRowLayoutContext.Provider>
-        {/* Rows on other computers take no part in the selection of these. */}
-        <SidebarSelectionContext.Provider value={null}>
-          {props.groupsBelow?.content}
-        </SidebarSelectionContext.Provider>
-      </SidebarFoldsContext.Provider>
-    </GroupsOfferedContext.Provider>
+                  </div>
+                ) : null}
+              </nav>
+            </SidebarRowPropertiesContext.Provider>
+          </SidebarRowLayoutContext.Provider>
+          {/* Rows on other computers take no part in the selection of these. */}
+          <SidebarSelectionContext.Provider value={null}>
+            {props.groupsBelow?.content}
+          </SidebarSelectionContext.Provider>
+        </SidebarFoldsContext.Provider>
+      </GroupsOfferedContext.Provider>
+    </CoordinatorProgressPrivacyContext.Provider>
   );
 }
 
@@ -1745,6 +1824,26 @@ function AddButton(props: { readonly label: string; readonly onAdd: () => void }
   );
 }
 
+function ProjectProgressSummary(props: {
+  readonly progress: CoordinatorProgressLine;
+  readonly projectId: string;
+}) {
+  const shows = useSidebarRowProperties();
+  const rowLayout = useSidebarRowLayout();
+  const now = useMinuteClock();
+  const showsStatus =
+    rowLayout === undefined ? shows.status : sidebarRowLayoutHasField(rowLayout, "time-and-status");
+  const text = useMaskedProgressLine(showsStatus ? props.progress : undefined, now, {
+    projectId: props.projectId,
+  });
+  if (text === undefined) return null;
+  return (
+    <small className="project-row__progress" title={text}>
+      {text}
+    </small>
+  );
+}
+
 function ProjectGroup(props: {
   /** Every visible Project, across sections, for telling same-named ones apart. */
   readonly allProjects: ReadonlyArray<ProjectSummary>;
@@ -1752,6 +1851,7 @@ function ProjectGroup(props: {
     string,
     NonNullable<ThreadNavigationItem["hiddenWorkers"]>
   >;
+  readonly projectCoordinatorProgress?: ReadonlyMap<string, CoordinatorProgressLine>;
   readonly activeProjectId?: ProjectId;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
@@ -1860,6 +1960,7 @@ function ProjectGroup(props: {
           contextHealth === undefined || contextHealth === "healthy" ? undefined : contextHealth;
         const nestedThreads = props.threadsByProjectId?.get(String(project.id)) ?? [];
         const hiddenWorkers = props.hiddenProjectWorkers?.get(String(project.id));
+        const projectProgress = props.projectCoordinatorProgress?.get(String(project.id));
         // The host ranks Projects within one kind, lifecycle and pin lane.
         // The adjacent row in a mixed view may be in a different lane.
         const lane = props.projects.filter(
@@ -1879,6 +1980,9 @@ function ProjectGroup(props: {
           (thread) => projectThreadRowKey(thread) === props.activeThreadId,
         );
         const listed = folded ? activeThreads : nestedThreads;
+        const showsVisibleProjectConversation = listed.some(
+          (thread) => thread.projectConversation === true,
+        );
         const rowContent = (
           <>
             <ProjectMark name={project.name} projectId={foldId} />
@@ -1891,13 +1995,17 @@ function ProjectGroup(props: {
                   <span className="project-row__where">{` · ${where}`}</span>
                 )}
               </span>
-              {unavailable ? <small>Relink required</small> : null}
+              {unavailable ? (
+                <small>Relink required</small>
+              ) : !showsVisibleProjectConversation && projectProgress !== undefined ? (
+                <ProjectProgressSummary progress={projectProgress} projectId={foldId} />
+              ) : null}
             </span>
           </>
         );
         const trailing = (
           <>
-            {hiddenWorkers !== undefined && (
+            {!showsVisibleProjectConversation && hiddenWorkers !== undefined && (
               <CoordinatorWorkerCounts
                 coordinatorTitle={project.name}
                 hidden={hiddenWorkers}
@@ -2154,6 +2262,7 @@ function ListShowsItems(props: {
   readonly archivedThreads?: ArchivedThreadsChoice | undefined;
   readonly coordinatorFilter?: CoordinatorFilter | undefined;
 }) {
+  const cf = props.coordinatorFilter;
   return (
     <>
       {props.archivedThreads === undefined ? null : (
@@ -2164,14 +2273,38 @@ function ListShowsItems(props: {
           Show archived threads
         </OctantMenuCheckboxItem>
       )}
-      {props.coordinatorFilter === undefined ? null : (
+      {cf?.onShowProjectConversationsChange === undefined ? null : (
         <OctantMenuCheckboxItem
-          checked={props.coordinatorFilter.active}
-          onCheckedChange={props.coordinatorFilter.onChange}
+          checked={cf.showProjectConversations !== false}
+          onCheckedChange={(checked) => cf.onShowProjectConversationsChange?.(checked)}
+        >
+          Project conversations
+        </OctantMenuCheckboxItem>
+      )}
+      {cf?.onShowNamedCoordinatorsChange === undefined ? null : (
+        <OctantMenuCheckboxItem
+          checked={cf.showNamedCoordinators !== false}
+          onCheckedChange={(checked) => cf.onShowNamedCoordinatorsChange?.(checked)}
+        >
+          Named coordinators
+        </OctantMenuCheckboxItem>
+      )}
+      {cf === undefined ? null : (
+        <OctantMenuCheckboxItem
+          checked={cf.active}
+          onCheckedChange={(checked) => cf.onChange(checked)}
         >
           {/* Said as what the tick does: a bare "Coordinators" with no
               tick read as neither on nor off. */}
           Only coordinators
+        </OctantMenuCheckboxItem>
+      )}
+      {cf?.onShowWorkersInSidebarChange === undefined ? null : (
+        <OctantMenuCheckboxItem
+          checked={cf.showWorkersInSidebar === true}
+          onCheckedChange={(checked) => cf.onShowWorkersInSidebarChange?.(checked)}
+        >
+          Show workers in sidebar
         </OctantMenuCheckboxItem>
       )}
     </>
@@ -2212,6 +2345,24 @@ function ThreadListViewMenu(props: {
                   archivedThreads={props.archivedThreads}
                   coordinatorFilter={props.coordinatorFilter}
                 />
+                {coordinatorFilterHasNonDefaultVisibility(props.coordinatorFilter) ? (
+                  <>
+                    <OctantMenuSeparator />
+                    <OctantMenuActionItem
+                      onClick={() => {
+                        if (props.coordinatorFilter?.onReset !== undefined) {
+                          props.coordinatorFilter.onReset();
+                        } else {
+                          props.coordinatorFilter?.onChange(false);
+                          props.coordinatorFilter?.onShowProjectConversationsChange?.(true);
+                          props.coordinatorFilter?.onShowNamedCoordinatorsChange?.(true);
+                        }
+                      }}
+                    >
+                      Reset filters
+                    </OctantMenuActionItem>
+                  </>
+                ) : null}
               </>
             )}
             {props.onCustomizeRows === undefined ? null : (
@@ -2457,6 +2608,13 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
     props.thread,
     showsLiveStep && rowState.state?.status === "working",
   );
+  const coordinatorProgress = useMaskedProgressLine(
+    showsStatus && (props.thread.coordinator === true || props.thread.projectConversation === true)
+      ? props.thread.coordinatorProgress
+      : undefined,
+    now,
+    { projectId: props.thread.projectId },
+  );
   // A thread waiting on the person that the window does not show can be
   // answered or opened from its row's hover card and menus; one on screen has
   // its card in the thread. The row itself only says in a word that it waits,
@@ -2480,7 +2638,12 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   );
   const ask = answersHere ? pendingRequests?.forThread(props.thread.threadId) : undefined;
   // What is asked is read aloud with the row's name; it is drawn on the card.
-  const spokenLine = ask === undefined ? workingLine : { ...workingLine, activity: ask.text };
+  const spokenLine =
+    ask === undefined
+      ? coordinatorProgress === undefined
+        ? workingLine
+        : { ...workingLine, activity: coordinatorProgress }
+      : { ...workingLine, activity: ask.text };
   const time = threadRowTime(rowState.state, age, showsTimeAndStatus);
   const openThread = () => {
     tabs?.openAsPreview(props.thread.threadId);
@@ -2571,6 +2734,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(shownState === undefined ? {} : { state: shownState })}
         {...workingLine}
+        {...(coordinatorProgress === undefined ? {} : { coordinatorProgress })}
         {...(props.similarTitle === true ? { similarTitle: true } : {})}
         threadId={props.thread.threadId}
         {...(showsStatus && props.thread.hiddenWorkers !== undefined
@@ -2871,6 +3035,8 @@ function ProjectViewFilterMenu(props: {
   const activityRangeError = projectViewActivityRangeError(props.filters);
   const activeCount =
     (props.coordinatorFilter?.active ? 1 : 0) +
+    (props.coordinatorFilter?.showProjectConversations === false ? 1 : 0) +
+    (props.coordinatorFilter?.showNamedCoordinators === false ? 1 : 0) +
     (props.filters.lifecycle === "active" ? 0 : 1) +
     (environmentSelection.length > 0 ? 1 : 0) +
     ((props.filters.statuses?.length ?? 0) > 0 ? 1 : 0) +

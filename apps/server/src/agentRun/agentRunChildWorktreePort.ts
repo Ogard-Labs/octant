@@ -468,7 +468,7 @@ export function createAgentRunChildWorktreePort(input: {
       const refused = {
         status: "refused",
         reason:
-          "The child's registered workspace is unavailable or no longer owned by this run. Restore the original workspace or delegate a new child.",
+          "The agent's registered workspace is unavailable or no longer its own. Restore the original workspace or start a new agent.",
       } as const;
       try {
         const childThreadId = deriveAgentRunChildWorktreeThreadId(
@@ -540,7 +540,7 @@ export function createAgentRunChildWorktreePort(input: {
           if (request.executionPolicy === undefined || input.prepareForExecution === undefined)
             return {
               status: "refused",
-              reason: "Worktree setup is unavailable before this child starts.",
+              reason: "Worktree setup is unavailable before this agent starts.",
             };
           const refusal = await input.prepareForExecution(receipt, {
             parentThreadId: request.parentThreadId,

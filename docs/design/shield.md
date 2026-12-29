@@ -574,9 +574,11 @@ working directory, the paths and URLs the call names, a sandbox request's
 permissions), with credential-shaped text redacted and cut to 8 KB; a write's
 contents, a tool's output, and the runtime's own reason stay out. Codex's
 request to widen its own sandbox is a privilege change, which Shield hands to
-the person. An allow or deny goes straight back to the runtime for that one
+the person. So is a file change the call cannot show whole: one that asks for a
+folder, or names more files than the call holds
+([Codex runtime](runtime-codex.md)). An allow or deny goes straight back to the runtime for that one
 call; an ask is
-the ordinary approval. Every automatic answer carries the seam's one-call scope (`ProviderApprovalAnswer.scope: "once"`): no driver remembers it for the session or the Project or asks the runtime to, whatever the person's persistence setting, so one allow never authorizes a later call nobody reviewed. Under Strict every answer on a child run's behalf carries it too; outside Strict the person's own answer to a child's request is kept as the parent's persistence setting says (maintainer decision, 2026-11-25). An OpenCode v2 permission's
+the ordinary approval. Every automatic answer carries the seam's one-call scope (`ProviderApprovalAnswer.scope: "once"`): no driver remembers it for the session or the Project or asks the runtime to, whatever the person's persistence setting, so one allow never authorizes a later call nobody reviewed. Every answer on a child run's behalf carries it too, except Allow for this session, which the person can choose outside Strict on a child's card (maintainer decision, 2026-12-29, replacing the one of 2026-11-25). A reviewer's allow on a child's ask whose runtime has no one-call allow goes to the person instead, as in a general thread. An OpenCode v2 permission's
 `resources` are read as the paths, command, or address it targets. Claude Code and Codex keep their own reviewer at Auto
 by default; once the person chooses Shield for the account or the Project,
 the thread starts without the provider's reviewer, so its prompts reach

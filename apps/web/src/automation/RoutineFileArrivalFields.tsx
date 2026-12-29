@@ -75,8 +75,8 @@ export function RoutineFileArrivalFields(props: {
           placeholder="processed, output"
         />
         <p className="automation-editor__note" id={ids.exclusionsHelp}>
-          Comma-separated folders relative to the input folder; a separate output folder helps avoid
-          feedback.
+          Folders inside the input folder, separated by commas. Exclude the folder the runs write
+          to, so their output starts nothing.
         </p>
       </div>
       <div className="automation-editor__field">
@@ -121,31 +121,37 @@ export function RoutineFileArrivalFields(props: {
             new thread, under the Project, profile and level you choose here.
           </p>
         )}
-        {props.mode === THREAD_ROUTE.checkout && !props.workflow ? (
-          <p>
-            The exact observed inputs are copied into the run's own checkout. Changed or missing
-            source bytes stop admission. Existing different files are never overwritten. Review
-            copied inputs before committing or pushing.
-          </p>
-        ) : null}
-        <ul>
-          <li>The first scan only sets a baseline. Existing files do not start a run.</li>
+        <ul className="automation-file-preview">
+          <li>The first check only notes what is there and starts nothing.</li>
           <li>
-            Stops after {trigger.automaticStartLimit || "8"} runs until you review it and turn it on
-            again; quiet time and restarting do not reset the count.
+            It stops after {trigger.automaticStartLimit || "8"} runs until you review it and turn it
+            on again. Quiet time or a restart does not reset the count.
           </li>
           <li>
-            Matching changes while the automation or known Project activity is busy are held for
-            review; Octant cannot tell which program wrote a file.
+            Files that change while the automation or its Project is busy wait for your review,
+            because Octant cannot tell which program wrote them.
           </li>
           <li>
-            Octant must be running on this computer. After a gap, the chosen missed-run policy sees
-            only net changed files that still exist, not every missed event.
+            Octant must be running on this computer. After a break, Missed runs covers only the
+            files that changed and still exist.
           </li>
           <li>
-            Hidden entries, symbolic links, excluded folders and protected files are ignored; an
-            unreadable, replaced or oversized source blocks observation.
+            Hidden files and folders, links, excluded folders and protected files are ignored.
+            Nothing starts while the folder is too large or cannot be read, and a replaced folder
+            waits for you.
           </li>
+          {props.mode === THREAD_ROUTE.checkout && !props.workflow ? (
+            <>
+              <li>
+                Each run gets its own copies of the files in its checkout. Review them before you
+                commit or push.
+              </li>
+              <li>
+                A file that changed or is gone since the check stops the run. A different file
+                already in the checkout is never overwritten.
+              </li>
+            </>
+          ) : null}
         </ul>
       </section>
     </>

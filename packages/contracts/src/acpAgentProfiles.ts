@@ -302,7 +302,7 @@ export const ACP_AGENT_PROFILES = {
       "agent-platform": "Agent Platform (Google Cloud project)",
     },
     authenticationNote:
-      "A personal Google sign-in runs Google's unmodified Antigravity CLI across interactive threads, helper runs, coordinator workers, routines, and background jobs on your account. A Gemini API key or Agent Platform connects directly to Google AI Studio or Google Cloud instead.",
+      "A personal Google sign-in runs Google's unmodified Antigravity CLI across interactive threads, the agents they start, coordinator workers, automations, and background jobs on your account. A Gemini API key or Agent Platform connects directly to Google AI Studio or Google Cloud instead.",
     signInGuidance:
       "Run agy (or agy acp --login) in your terminal and sign in with your Google account, then check the connection again.",
     // `agy` with no arguments is Google's own interactive CLI, where the

@@ -1,5 +1,4 @@
 import {
-  AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
   DEFAULT_AUTOMATION_FILE_START_LIMIT,
   type AutomationEventSourceChoice,
@@ -9,6 +8,7 @@ import {
 } from "@octant/contracts";
 import type { AutomationTriggerFormValue } from "./automationCenterModel";
 import { localInputFromUtcInstant, utcInstantFromLocalInput } from "./localDateTime";
+import { withWebhookConditionEdits, type WebhookConditionEdits } from "./webhookConditionForm";
 
 /**
  * The schedule and missed-run choices of an automation as a person enters
@@ -22,6 +22,8 @@ export interface RoutineScheduleFormState {
   readonly sourceLabel: string;
   readonly sourceIdentity: string;
   readonly eventFilters: Readonly<Record<string, string>>;
+  /** The Webhook conditions the person changed as rows; `eventFilters` keeps the stored text beside them. */
+  readonly conditionEdits: WebhookConditionEdits;
   readonly pollMinutes: string;
   readonly kind: AutomationTriggerFormValue["kind"];
   readonly onceLocal: string;
@@ -69,6 +71,7 @@ export function initialRoutineScheduleState(
     sourceLabel: "",
     sourceIdentity: "",
     eventFilters: {},
+    conditionEdits: {},
     pollMinutes: "1",
     kind: "once",
     fileDirectory: "",
@@ -146,7 +149,7 @@ export function routineScheduleFormValue(
         kind: "integration-event",
         integrationId: trigger.integrationId,
         sourceId: trigger.sourceId,
-        filters: trigger.eventFilters,
+        filters: withWebhookConditionEdits(trigger.eventFilters, trigger.conditionEdits),
         pollMinutes: Number(trigger.pollMinutes),
         // An empty field is no limit.
         ...(trigger.automaticStartLimit.trim() === ""
@@ -247,6 +250,21 @@ export function routineMissedRunOptions(kind: RoutineScheduleFormState["kind"]):
   ];
 }
 
+/**
+ * Whether Missed runs decides anything for this trigger. The Webhook source
+ * reads the deliveries that were taken in and cannot tell which never were, so
+ * no look of it finds a gap and the choice is never read.
+ */
+export function routineMissedRunsApply(trigger: {
+  readonly kind: string;
+  readonly integrationId?: string;
+}): boolean {
+  return !(
+    trigger.kind === "integration-event" &&
+    trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+  );
+}
+
 /** One event source among the host's own, as a form's option id. */
 export function routineEventSourceKey(
   source: Pick<AutomationEventSourceChoice, "integrationId" | "sourceId">,
@@ -266,28 +284,12 @@ export function withRoutineEventSource(
     sourceLabel: source.label,
     sourceIdentity: "",
     eventFilters: {},
+    conditionEdits: {},
     // A source that reads back starts every new event; others keep the
     // allowance of eight.
     automaticStartLimit: source.readsBack === true ? "" : "8",
     pendingLimit: "",
   };
-}
-
-/**
- * A Webhook condition (`when-2`) shows once the one before it is filled, so
- * the conditions open as one empty field. Every other field, of this
- * source or any other, shows as it always has.
- */
-export function routineEventFieldShown(
-  source: Pick<AutomationEventSourceChoice, "integrationId">,
-  id: string,
-  values: Readonly<Record<string, string>>,
-): boolean {
-  if (source.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID) return true;
-  if (!id.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX)) return true;
-  const index = Number(id.slice(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX.length));
-  if (!Number.isInteger(index) || index <= 1 || (values[id] ?? "") !== "") return true;
-  return (values[`${AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX}${index - 1}`] ?? "").trim() !== "";
 }
 
 /** The note of the option a field holds, while it still has something to say. */
@@ -316,6 +318,13 @@ export function routineEventOwnItem(
   const kind = values.kind?.trim();
   return kind === "pull-requests" ? "pull-request" : kind === "issues" ? "issue" : undefined;
 }
+
+/** The field each kind of own item is about, which its note stands under. */
+export const ROUTINE_OWN_ITEM_FIELDS = {
+  issue: "kind",
+  "pull-request": "hold-own-pull-requests",
+  "merge-request": "hold-own-merge-requests",
+} as const;
 
 /** How many events may wait before review when the person sets no number: unknown until the choices load. */
 export function routineWaitingEventsPlaceholder(

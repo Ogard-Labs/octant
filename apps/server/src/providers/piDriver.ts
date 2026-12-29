@@ -1210,7 +1210,8 @@ function makeConnection(
           kind: "approval-request",
           requestId,
           action: toolName,
-          description: `Allow ${runtimeName} ${toolName} for this session?`,
+          // Pi asks again for the next call, so its yes covers this one alone.
+          description: `${runtimeName} requests permission to use ${toolName}.`,
           toolCallId,
         });
         return;

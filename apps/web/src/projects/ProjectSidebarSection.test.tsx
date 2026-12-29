@@ -1,3 +1,4 @@
+import { decodeUtcTimestamp } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
@@ -27,6 +28,7 @@ import {
 import { runSidebarRowDrop, sidebarRowDropDestination } from "./sidebarRowDropRules";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import { ProjectHuesContext } from "./ProjectIcon";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { PROJECT_COLOR_HUES, projectMarkHues } from "./projectMarkHues";
 import { ProjectSidebarSection, type ProjectSidebarSectionProps } from "./ProjectSidebarSection";
 import { ProjectThreadStatus } from "./ProjectThreadList";
@@ -137,6 +139,280 @@ describe("ProjectSidebarSection thread nesting", () => {
       />,
     );
     expect(screen.queryByRole("img", { name: /needs you, 2 working/ })).toBeNull();
+  });
+
+  it("shows a timestamped progress line on named coordinators and Project rows without duplicating or altering ordinary threads", () => {
+    const project = memoryProjectA;
+    const nowIso = new Date().toISOString();
+    const projectProgress = {
+      text: "Installer review is waiting on checks",
+      updatedAt: decodeUtcTimestamp(nowIso),
+      kind: "waiting" as const,
+    };
+    const namedCoordinatorProgress = {
+      text: "Release build failed",
+      updatedAt: decodeUtcTimestamp(nowIso),
+      kind: "failed" as const,
+    };
+    const { rerender } = render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectCoordinatorProgress={new Map([[String(project.id), projectProgress]])}
+        projects={[project]}
+        threads={[
+          {
+            threadId: "coord-1",
+            title: "Release coordinator",
+            projectId: String(project.id),
+            coordinator: true,
+            coordinatorProgress: namedCoordinatorProgress,
+            updatedAt: nowIso,
+          },
+          {
+            threadId: "ordinary-1",
+            title: "Ordinary bugfix",
+            projectId: String(project.id),
+            coordinatorProgress: namedCoordinatorProgress,
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+
+    // Project row shows its permanent conversation progress line when no Project conversation row is listed.
+    expect(screen.getByText(/Installer review is waiting on checks/)).toBeVisible();
+    // Named coordinator shows its own progress line once; ordinary thread ignores coordinatorProgress.
+    expect(screen.getAllByText(/Release build failed/)).toHaveLength(1);
+
+    // When a visible Project conversation entry is listed under the Project, the Project row does not repeat it.
+    rerender(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectCoordinatorProgress={new Map([[String(project.id), projectProgress]])}
+        projects={[project]}
+        threads={[
+          {
+            threadId: "proj-conv-1",
+            title: "Project conversation",
+            projectId: String(project.id),
+            coordinator: true,
+            projectConversation: true,
+            coordinatorProgress: projectProgress,
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText(/Installer review is waiting on checks/)).toHaveLength(1);
+  });
+
+  it("offers independent Project conversations and Named coordinators toggles and clears an empty filtered list", async () => {
+    const user = userEvent.setup();
+    const onProjectConversations = vi.fn();
+    const onNamedCoordinators = vi.fn();
+    const onWorkersInSidebar = vi.fn();
+    const onReset = vi.fn();
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showProjectConversations: false,
+          onShowProjectConversationsChange: onProjectConversations,
+          showNamedCoordinators: false,
+          onShowNamedCoordinatorsChange: onNamedCoordinators,
+          showWorkersInSidebar: false,
+          onShowWorkersInSidebarChange: onWorkersInSidebar,
+          onReset,
+        }}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[memoryProjectA]}
+        threads={[]}
+      />,
+    );
+
+    // Empty filtered state explains nothing was deleted and offers Clear filters.
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /No threads match\. Nothing was deleted\./,
+    );
+    // Project headers and menus remain visible and usable under visibility-only filtering!
+    expect(screen.getByText(memoryProjectA.name)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: `Project actions for ${memoryProjectA.name}` }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(onReset).toHaveBeenCalledTimes(1);
+
+    // Sidebar filter menu exposes independent toggles plus worker shortcut and Reset filters.
+    await user.click(screen.getByRole("button", { name: "Thread list view" }));
+    await user.click(
+      await screen.findByRole("menuitemcheckbox", { name: "Project conversations" }),
+    );
+    expect(onProjectConversations).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Named coordinators" }));
+    expect(onNamedCoordinators).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Show workers in sidebar" }));
+    expect(onWorkersInSidebar).toHaveBeenCalledWith(true);
+  });
+
+  it("hides worker titles in sidebar progress lines when workers are hidden or display masking is active", () => {
+    const nowIso = new Date().toISOString();
+    const project = {
+      ...memoryProjectA,
+      type: "code",
+      binding: { canonicalRoot: "/workspace/alpha" },
+    } as ProjectSummary;
+    const progress = {
+      text: "Payroll migration: shell cat secret.env",
+      genericText: "1 worker running",
+      updatedAt: decodeUtcTimestamp(nowIso),
+      kind: "working" as const,
+    };
+
+    const { rerender } = render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showWorkersInSidebar: false,
+        }}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[project]}
+        threads={[
+          {
+            threadId: "coord-priv",
+            title: "Release coordinator",
+            projectId: String(project.id),
+            coordinator: true,
+            coordinatorProgress: progress,
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Payroll migration/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
+
+    // Even with Show workers on, display/broadcast masking suppresses worker titles and tool arguments.
+    rerender(
+      <SettingsDisplayMaskContext.Provider value={{ enabled: true }}>
+        <ProjectSidebarSection
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          coordinatorFilter={{
+            active: false,
+            onChange: vi.fn(),
+            showWorkersInSidebar: true,
+          }}
+          onArchive={vi.fn()}
+          onMove={vi.fn()}
+          onProjectOpen={vi.fn()}
+          onReorder={vi.fn()}
+          onRestore={vi.fn()}
+          onSelectThread={vi.fn()}
+          projects={[project]}
+          threads={[
+            {
+              threadId: "coord-priv",
+              title: "Release coordinator",
+              projectId: String(project.id),
+              coordinator: true,
+              coordinatorProgress: progress,
+              updatedAt: nowIso,
+            },
+          ]}
+        />
+      </SettingsDisplayMaskContext.Provider>,
+    );
+    expect(screen.getByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Payroll migration/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
+
+    // Global sidebar: true + per-Project override { sidebar: false, board: true } hides worker titles for that Project.
+    const visibleProject = {
+      ...memoryProjectB,
+      type: "code",
+      binding: { canonicalRoot: "/workspace/beta" },
+    } as ProjectSummary;
+    rerender(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showWorkersInSidebar: true,
+          workerListingByProject: {
+            [String(project.id)]: { sidebar: false, board: true },
+          } as never,
+        }}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[project, visibleProject]}
+        threads={[
+          {
+            threadId: "coord-priv",
+            title: "Release coordinator",
+            projectId: String(project.id),
+            coordinator: true,
+            coordinatorProgress: progress,
+            updatedAt: nowIso,
+          },
+          {
+            threadId: "coord-visible",
+            title: "Docs coordinator",
+            projectId: String(visibleProject.id),
+            coordinator: true,
+            coordinatorProgress: {
+              text: "Docs worker is running",
+              genericText: "1 worker running",
+              updatedAt: decodeUtcTimestamp(nowIso),
+              kind: "working",
+            },
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText(/Docs worker is running/)).toBeVisible();
+    expect(screen.getByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Payroll migration/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
   });
 
   it("keeps one empty Projects affordance and hides an empty Archive", () => {

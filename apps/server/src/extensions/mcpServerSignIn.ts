@@ -585,7 +585,7 @@ export class McpServerSignIn {
     )
       return refused(
         "unavailable",
-        "Choose a client secret from a linked secret store on this host.",
+        "Choose a client secret from a password manager linked on this computer.",
       );
     const secretRef =
       input.authentication === "none"
@@ -638,7 +638,7 @@ export class McpServerSignIn {
       // later clear:none therefore cannot prove that this UUID is safe to reuse.
       const linking = this.#options.linkedSecrets?.point(secretRef, input.secret).catch(() => ({
         status: "uncertain" as const,
-        message: "The linked secret store is unavailable.",
+        message: "The linked password manager is unavailable.",
       }));
       let timer: ReturnType<typeof setTimeout> | undefined;
       let pointed: Awaited<typeof linking>;
@@ -668,7 +668,7 @@ export class McpServerSignIn {
           .catch(() => undefined);
         return refused(
           "unavailable",
-          "The secret store did not finish. Your client setup was not changed. Try again; the pending reference will not be reused.",
+          "The password manager did not finish. Your client setup was not changed. Try again; the pending reference will not be reused.",
         );
       }
       if (pointed.status === "uncertain") {

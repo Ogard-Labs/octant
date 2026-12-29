@@ -13,6 +13,9 @@ const RECONNECT_BASE_DELAY_MS = 100;
 const RECONNECT_MAX_DELAY_MS = 2_000;
 const MAX_RECONNECT_ATTEMPTS = 6;
 
+/** What the page of a selected agent says while its conversation is read again. */
+export const LIVE_CONVERSATION_RECONNECTING = "Live conversation disconnected; reconnecting.";
+
 export interface AgentRunConversationController {
   readonly conversation: AgentRunConversationResponse | undefined;
   readonly loading: boolean;
@@ -101,7 +104,7 @@ export function useAgentRunConversation(
             errorMessage:
               error instanceof AgentRunClientFailure
                 ? error.message
-                : "Live child transcript is unavailable. Reconnect and retry.",
+                : "The live conversation is unavailable. Reconnect and retry.",
           }));
         });
       return () => {
@@ -158,7 +161,7 @@ export function useAgentRunConversation(
                 reconnecting: true,
                 stalled: true,
                 errorMessage:
-                  "Live child transcript could not reconnect. Retry by selecting it again.",
+                  "The live conversation could not reconnect. Select the agent again to retry.",
               },
         );
         return;
@@ -197,7 +200,7 @@ export function useAgentRunConversation(
           if (terminal) return;
         }
         if (!cancelled && !terminal) {
-          scheduleReconnect("Live child transcript disconnected; reconnecting…");
+          scheduleReconnect(LIVE_CONVERSATION_RECONNECTING);
         }
       } catch (error) {
         if (cancelled || controller.signal.aborted || terminal) return;
@@ -217,9 +220,7 @@ export function useAgentRunConversation(
           return;
         }
         scheduleReconnect(
-          error instanceof AgentRunClientFailure
-            ? error.message
-            : "Live child transcript is unavailable. Reconnecting…",
+          error instanceof AgentRunClientFailure ? error.message : LIVE_CONVERSATION_RECONNECTING,
         );
       } finally {
         connecting = false;

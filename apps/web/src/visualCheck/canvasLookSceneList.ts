@@ -43,6 +43,10 @@ export const CANVAS_DOCUMENT_REORDER_SCENE = "canvas-document-reorder";
 export const CANVAS_SHEET_FORMAT_SCENE = "canvas-sheet-format";
 /** The comments drawer: a comment on several parts, and a new one gaining a part. */
 export const CANVAS_COMMENT_PARTS_SCENE = "canvas-comment-parts";
+/** A new comment on two parts whose long names differ only in their last word. */
+export const CANVAS_COMMENT_LONG_PARTS_SCENE = "canvas-comment-long-parts";
+/** Three parts under one long name without a space: a drawer on one without comments, and one on all. */
+export const CANVAS_COMMENT_SAME_NAMES_SCENE = "canvas-comment-same-names";
 /** A document naming a file of its Project and a Canvas inline, each a reference that opens it. */
 export const CANVAS_FILE_REFERENCES_SCENE = "canvas-file-references";
 /** A Canvas in its tab: the bar over it, the tool rail beside it and its comments open. */
@@ -89,6 +93,8 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
     open: ".canvas-spreadsheet__actions button[aria-haspopup='menu']",
   },
   { id: CANVAS_COMMENT_PARTS_SCENE },
+  { id: CANVAS_COMMENT_LONG_PARTS_SCENE },
+  { id: CANVAS_COMMENT_SAME_NAMES_SCENE },
   { id: CANVAS_TAB_SCENE, full: true, waitFor: '[aria-label="Comment threads"]' },
   { id: CANVAS_FILE_REFERENCES_SCENE },
   { id: CANVAS_SELECTION_ASK_SCENE },

@@ -1,7 +1,16 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import { BROWSER_TOOL_DEFINITION } from "../browser/browserToolDefinition";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,6 +56,11 @@ import type {
   CodexThreadResult,
   RateLimitSnapshot,
 } from "./codexProtocol";
+import {
+  judgeShieldCallByRules,
+  shieldCallFromProviderRequest,
+} from "@octant/domain/shield-judge-policy";
+import { approvalRequestText } from "./approvalRequestText";
 import {
   approvalRequestIsProjectConfined,
   codexExecutionSettings,
@@ -382,13 +396,14 @@ async function acquireConnection(
   driver: ReturnType<typeof makeCodexDriver>,
   mode?: ThreadRoute,
   extraFolders?: ReadonlyArray<string>,
+  root = projectRoot,
 ) {
   const scope = await Effect.runPromise(Scope.make());
   const connection = await Effect.runPromise(
     driver
       .acquire({
         instanceId,
-        projectRoot,
+        projectRoot: root,
         ...(mode === undefined ? {} : { mode }),
         ...(extraFolders === undefined ? {} : { extraFolders }),
       })
@@ -468,6 +483,33 @@ function fileApproval(
   };
 }
 
+/** The item Codex starts before it asks about a change; the request names no file itself. */
+function fileChangeStarted(
+  input: {
+    readonly threadId?: string;
+    readonly turnId?: string;
+    readonly itemId?: string;
+    readonly files?: ReadonlyArray<string>;
+    readonly movedTo?: string;
+  } = {},
+): CodexServerMessage {
+  return notification("item/started", {
+    threadId: input.threadId ?? "thread-1",
+    turnId: input.turnId ?? "turn-1",
+    item: {
+      type: "fileChange",
+      id: input.itemId ?? "provider-file-item",
+      status: "inProgress",
+      changes: (input.files ?? [`${projectRoot}/src/app.ts`]).map((path) => ({
+        path,
+        kind: { type: "update", move_path: input.movedTo ?? null },
+        diff: "+private file content must-not-cross",
+      })),
+    },
+    startedAtMs: 9,
+  });
+}
+
 function permissionsApproval(
   input: {
     readonly id?: number | string;
@@ -533,6 +575,21 @@ async function takeEvents(
   return Effect.runPromise(
     Stream.runCollect(Stream.unwrap(connection.subscribe).pipe(Stream.take(count))),
   ).then((chunk) => [...chunk]);
+}
+
+/** The next approval the session raises, past the events of the item it is about. */
+async function raisedApproval(
+  connection: Awaited<ReturnType<typeof acquireConnection>>["connection"],
+): Promise<Extract<ProviderRuntimeEvent, { readonly kind: "approval-request" }>> {
+  const [raised] = await Effect.runPromise(
+    Stream.runCollect(
+      Stream.unwrap(connection.subscribe).pipe(
+        Stream.filter((event) => event.kind === "approval-request"),
+        Stream.take(1),
+      ),
+    ),
+  );
+  return raised as Extract<ProviderRuntimeEvent, { readonly kind: "approval-request" }>;
 }
 
 afterEach(() => {
@@ -3515,7 +3572,11 @@ describe("Codex execution authority and approvals", () => {
   it("lets an approval inside a Project's extra folder reach a person and declines one beside it", () => {
     const root = "/work/main";
     const extra = ["/work/notes"];
-    const fileChange = (grantRoot: string) => ({ kind: "file-change" as const, grantRoot });
+    const fileChange = (grantRoot: string | null, files: ReadonlyArray<string> = []) => ({
+      kind: "file-change" as const,
+      grantRoot,
+      files,
+    });
     expect(approvalRequestIsProjectConfined(fileChange("/work/notes/drafts"), root, extra)).toBe(
       true,
     );
@@ -3524,6 +3585,25 @@ describe("Codex execution authority and approvals", () => {
       false,
     );
     expect(approvalRequestIsProjectConfined(fileChange("/work/notes/drafts"), root)).toBe(false);
+    // A change is where every file it names is, whatever folder it asks for.
+    const files = (...named: ReadonlyArray<string>) => fileChange(null, named);
+    expect(
+      approvalRequestIsProjectConfined(files("/work/main/a.ts", "/work/notes/b.md"), root, extra),
+    ).toBe(true);
+    expect(approvalRequestIsProjectConfined(files("src/a.ts"), root, extra)).toBe(true);
+    expect(
+      approvalRequestIsProjectConfined(files("/work/main/a.ts", "/work/other/b.md"), root, extra),
+    ).toBe(false);
+    expect(approvalRequestIsProjectConfined(files("../other/b.md"), root, extra)).toBe(false);
+    // Another path to the same folder is the same place, and a link out of the Project is not in it.
+    const followed = (path: string) =>
+      path.replace("/linked/main", root).replace(`${root}/out`, "/elsewhere");
+    expect(
+      approvalRequestIsProjectConfined(files("/linked/main/a.ts"), root, extra, followed),
+    ).toBe(true);
+    expect(
+      approvalRequestIsProjectConfined(files("/work/main/out/a.ts"), root, extra, followed),
+    ).toBe(false);
     const command = (requestedCwd: string) => ({
       kind: "command" as const,
       requestedCwd,
@@ -3983,15 +4063,14 @@ describe("Codex execution authority and approvals", () => {
       await Effect.runPromise(
         acquired.connection.send({ sessionId, prompt: "approval", attachments: [], tools: [] }),
       );
-      const event = takeEvents(acquired.connection, 1);
+      const asked = raisedApproval(acquired.connection);
+      f.emit(fileChangeStarted());
       f.emit(makeRequest());
-      await expect(event).resolves.toMatchObject([
-        {
-          kind: "approval-request",
-          requestId: "request-1",
-          description: "Approval is required for this action.",
-        },
-      ]);
+      await expect(asked).resolves.toMatchObject({
+        kind: "approval-request",
+        requestId: "request-1",
+        description: "Approval is required for this action.",
+      });
       await Effect.runPromise(
         acquired.connection.answerApproval({ sessionId, requestId: "request-1", approved }),
       );
@@ -4054,13 +4133,12 @@ describe("Codex execution authority and approvals", () => {
             await Effect.runPromise(
               acquired.connection.send({ sessionId, prompt: "ask", attachments: [], tools: [] }),
             );
-            const event = takeEvents(acquired.connection, 1);
+            const raised = raisedApproval(acquired.connection);
+            f.emit(fileChangeStarted());
             f.emit(makeRequest());
-            const [asked] = await event;
+            const { sessionAnswer } = await raised;
             return {
-              ...(asked?.kind === "approval-request" && asked.sessionAnswer !== undefined
-                ? { sessionAnswer: asked.sessionAnswer }
-                : {}),
+              ...(sessionAnswer === undefined ? {} : { sessionAnswer }),
               connection: acquired.connection,
               sessionId,
               requestId: "request-1",
@@ -5169,7 +5247,15 @@ describe("Codex execution authority and approvals", () => {
       );
       const event = takeEvents(acquired.connection, 1);
       f.emit(permissionsApproval({ permissions }));
-      await event;
+      // The yes lasts until the turn ends, so the card names all it opens and
+      // says so, and it offers no longer answer.
+      const [asked] = await event;
+      expect(asked).toMatchObject({
+        kind: "approval-request",
+        action: "permissions",
+        description: `Codex asks for wider access until this turn ends: to use the network; to read ${projectRoot}; to change ${projectRoot}/src.`,
+      });
+      expect(asked).not.toHaveProperty("sessionAnswer");
       await Effect.runPromise(
         acquired.connection.answerApproval({ sessionId, requestId: "request-1", approved: true }),
       );
@@ -5177,6 +5263,105 @@ describe("Codex execution authority and approvals", () => {
         providerRequestId: "provider-permissions-request",
         result: { permissions, scope: "turn" },
       });
+      await acquired.close();
+    },
+  );
+
+  it.each([
+    {
+      asks: "folders beside the Project's",
+      permissions: {
+        network: null,
+        fileSystem: {
+          read: ["../shared"],
+          write: ["/private/outside"],
+          entries: [
+            { path: { type: "special", value: { kind: "tmpdir" } }, access: "write" },
+            { path: { type: "glob_pattern", pattern: "/etc/*.conf" }, access: "read" },
+            { path: { type: "path", path: "/private/kept" }, access: "deny" },
+          ],
+        },
+      },
+      cwd: projectRoot,
+      description:
+        "Codex asks for access outside the Project's folders until this turn ends: to read /tmp/shared, /etc/*.conf; to change /private/outside, the temporary folder.",
+    },
+    {
+      asks: "the network from a folder outside the Project",
+      permissions: { network: { enabled: true }, fileSystem: null },
+      cwd: "/private/outside",
+      description:
+        "Codex asks for access outside the Project's folders until this turn ends: to use the network. It is working in /private/outside.",
+    },
+    {
+      asks: "the network from a folder in the Project",
+      permissions: { network: { enabled: true }, fileSystem: null },
+      cwd: `${projectRoot}/packages/web`,
+      description: `Codex asks for wider access until this turn ends: to use the network. It is working in ${projectRoot}/packages/web.`,
+    },
+    {
+      asks: "a folder in the Project beside one it must not touch",
+      permissions: {
+        network: null,
+        fileSystem: {
+          read: null,
+          write: [`${projectRoot}/src`],
+          entries: [
+            { path: { type: "path", path: "/private/kept" }, access: "deny" },
+            { path: { type: "glob_pattern", pattern: `${projectRoot}/docs/**` }, access: "read" },
+          ],
+        },
+      },
+      cwd: projectRoot,
+      description: `Codex asks for wider access until this turn ends: to read ${projectRoot}/docs/**; to change ${projectRoot}/src.`,
+    },
+    {
+      asks: "each folder by its name alone in Work",
+      mode: "work",
+      permissions: {
+        network: { enabled: true },
+        fileSystem: {
+          read: ["/Users/me/My Project"],
+          write: ["/private/outside"],
+          entries: [
+            { path: { type: "special", value: { kind: "tmpdir" } }, access: "write" },
+            { path: { type: "glob_pattern", pattern: "/etc/ssl/*.conf" }, access: "read" },
+            { path: { type: "path", path: "/" }, access: "read" },
+          ],
+        },
+      },
+      cwd: "/private/elsewhere",
+      description:
+        "Codex asks for access outside the Project's folders until this turn ends: to use the network; to read My Project, some files in ssl, every folder on this computer; to change outside, the temporary folder. It is working in elsewhere.",
+    },
+    {
+      asks: "nothing it names",
+      permissions: { network: { enabled: null }, fileSystem: null },
+      cwd: projectRoot,
+      description: "Codex asks for wider access until this turn ends, and does not say to what.",
+    },
+  ] as const)(
+    "names $asks on a wider-access card and never calls it one request",
+    async ({ permissions, cwd, description, ...asked }) => {
+      const f = fixture();
+      const acquired = await acquireConnection(
+        makeCodexDriver(f.options()),
+        "mode" in asked ? asked.mode : "code",
+      );
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId: "gpt-5.4" as never,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "permissions", attachments: [], tools: [] }),
+      );
+      const event = takeEvents(acquired.connection, 1);
+      f.emit(permissionsApproval({ permissions, cwd }));
+      expect(await event).toMatchObject([{ kind: "approval-request", description }]);
       await acquired.close();
     },
   );
@@ -5460,6 +5645,7 @@ describe("Codex execution authority and approvals", () => {
     await Effect.runPromise(
       acquired.connection.send({ sessionId, prompt: "edit", attachments: [], tools: [] }),
     );
+    f.emit(fileChangeStarted());
     f.emit(fileApproval({ id: "file-1" }));
     await vi.waitFor(() =>
       expect(f.calls.filter(({ method }) => method === "approval/respond")).toHaveLength(1),
@@ -5476,10 +5662,191 @@ describe("Codex execution authority and approvals", () => {
       result: { decision: "decline" },
     });
     // Commands are not edits: they surface as an approval for the user.
-    const event = takeEvents(acquired.connection, 1);
+    const asked = raisedApproval(acquired.connection);
     f.emit(commandApproval({ id: "cmd-1" }));
-    const [approval] = await event;
-    expect(approval?.kind).toBe("approval-request");
+    expect((await asked).action).toBe("command");
+    await acquired.close();
+  });
+
+  const outsideOnly =
+    "Codex asks to change files outside the Project's folders. Approval applies to this request only.";
+  it.each([
+    [
+      "a file outside the Project",
+      fileChangeStarted({ files: ["/Users/person/notes/todo.md"] }),
+      outsideOnly,
+      ["/Users/person/notes/todo.md"],
+    ],
+    [
+      "one file inside the Project and one outside it",
+      fileChangeStarted({ files: [`${projectRoot}/a.ts`, "/Users/person/notes/todo.md"] }),
+      outsideOnly,
+      ["/Users/person/notes/todo.md", `${projectRoot}/a.ts`],
+    ],
+    [
+      "a file moved out of the Project",
+      fileChangeStarted({ files: [`${projectRoot}/a.ts`], movedTo: "/Users/person/notes/a.ts" }),
+      outsideOnly,
+      ["/Users/person/notes/a.ts", `${projectRoot}/a.ts`],
+    ],
+    [
+      "a change Codex named no file for",
+      undefined,
+      "Codex asks to change files and does not say which.",
+      undefined,
+    ],
+  ])(
+    "asks about %s at Accept edits outside Strict, for that one change",
+    async (_kind, started, description, paths) => {
+      const f = fixture();
+      const acquired = await acquireConnection(
+        makeCodexDriver(f.options({ permissionPersistence: () => "current-session" })),
+        "code",
+      );
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId: "gpt-5.4" as never,
+          executionPolicy: "auto-accept-edits",
+          strict: false,
+        }),
+      );
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "note it", attachments: [], tools: [] }),
+      );
+      const asked = raisedApproval(acquired.connection);
+      if (started !== undefined) f.emit(started);
+      f.emit(fileApproval());
+      const raised = await asked;
+      expect(raised).toMatchObject({ requestId: "request-1", action: "file change", description });
+      expect(raised).not.toHaveProperty("sessionAnswer");
+      expect(f.calls.some(({ method }) => method === "approval/respond")).toBe(false);
+      const call = acquired.connection.approvalCall?.({ sessionId, requestId: "request-1" });
+      expect(call?.tool).toBe("file change");
+      // What a reviewer and the card read: every file, or none where the list is not whole.
+      expect(call?.input === undefined ? undefined : JSON.parse(call.input)).toEqual(
+        paths === undefined ? undefined : { paths },
+      );
+      await Effect.runPromise(
+        acquired.connection.answerApproval({ sessionId, requestId: "request-1", approved: true }),
+      );
+      // Kept per change even though the person keeps approvals for the session.
+      expect(f.calls.at(-1)?.input).toMatchObject({ result: { decision: "accept" } });
+      await acquired.close();
+    },
+  );
+
+  it("names the files outside the Project first in a change too large to list, and counts the rest", async () => {
+    const f = fixture();
+    const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");
+    await Effect.runPromise(
+      acquired.connection.start({
+        sessionId,
+        modelId: "gpt-5.4" as never,
+        executionPolicy: "approval-gated",
+        strict: false,
+      }),
+    );
+    await Effect.runPromise(
+      acquired.connection.send({ sessionId, prompt: "rename", attachments: [], tools: [] }),
+    );
+    const large = raisedApproval(acquired.connection);
+    const inside = Array.from({ length: 70 }, (_, index) => `${projectRoot}/${String(index)}.ts`);
+    f.emit(
+      fileChangeStarted({ itemId: "large", files: [...inside, "/Users/person/notes/todo.md"] }),
+    );
+    f.emit(fileApproval({ id: "ask-large", itemId: "large" }));
+    const raised = await large;
+    // No reviewer answers for a file the call had no room to show it.
+    expect(raised).toMatchObject({ description: outsideOnly, requiresUser: true });
+    const call = acquired.connection.approvalCall?.({ sessionId, requestId: raised.requestId });
+    expect(JSON.parse(call?.input ?? "")).toEqual({
+      paths: ["/Users/person/notes/todo.md", ...inside.slice(0, 63)],
+      morePaths: 7,
+    });
+    const text = approvalRequestText({
+      text: raised.description,
+      call,
+      root: projectRoot,
+      files: "paths",
+    });
+    expect(text).toContain(`${outsideOnly} · ~/notes/todo.md, 0.ts, 1.ts`);
+    expect(text).toMatch(/62\.ts and 7 more$/);
+    await acquired.close();
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "names a link out of the Project by the file it leads to, there already or not",
+    async () => {
+      const home = realpathSync(mkdtempSync(join(tmpdir(), "octant-codex-links-")));
+      processDirectories.push(home);
+      const root = join(home, "app");
+      mkdirSync(join(root, "docs"), { recursive: true });
+      mkdirSync(join(home, ".ssh"));
+      writeFileSync(join(home, ".ssh/config"), "");
+      symlinkSync(join(home, ".ssh/config"), join(root, "notes.md"));
+      symlinkSync("../../.ssh/authorized_keys", join(root, "docs/plan.md"));
+      symlinkSync("round.md", join(root, "docs/round.md"));
+      const f = fixture();
+      const acquired = await acquireConnection(
+        makeCodexDriver(f.options()),
+        "code",
+        undefined,
+        root,
+      );
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId: "gpt-5.4" as never,
+          executionPolicy: "auto-accept-edits",
+          strict: false,
+        }),
+      );
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "note it", attachments: [], tools: [] }),
+      );
+      const asked = raisedApproval(acquired.connection);
+      const files = ["src/new.ts", "notes.md", "docs/plan.md", "docs/round.md"].map((file) =>
+        join(root, file),
+      );
+      f.emit(fileChangeStarted({ files }));
+      f.emit(fileApproval());
+      expect(await asked).toMatchObject({ description: outsideOnly });
+      const call = acquired.connection.approvalCall?.({ sessionId, requestId: "request-1" });
+      expect(JSON.parse(call?.input ?? "")).toEqual({
+        paths: [join(home, ".ssh/config"), join(home, ".ssh/authorized_keys"), files[0], files[3]],
+      });
+      // Octant Shield's rules know the file only by its own name.
+      const judged = judgeShieldCallByRules({
+        call: shieldCallFromProviderRequest({
+          tool: call?.tool ?? "",
+          input: call?.input,
+          description: outsideOnly,
+          boundRoot: root,
+        }),
+        boundRoot: root,
+        tainted: false,
+        projectCommands: [],
+      });
+      expect(judged).toMatchObject({ kind: "decided", rule: "ssh-key-path" });
+      await acquired.close();
+    },
+  );
+
+  it("leaves a change that asks for a whole folder to the person", async () => {
+    const f = fixture();
+    const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");
+    await startSession(acquired.connection);
+    await Effect.runPromise(
+      acquired.connection.send({ sessionId, prompt: "edit", attachments: [], tools: [] }),
+    );
+    const asked = raisedApproval(acquired.connection);
+    f.emit(fileChangeStarted());
+    f.emit(fileApproval({ grantRoot: `${projectRoot}/src` }));
+    expect(await asked).toMatchObject({
+      description: `Codex asks to change files under ${projectRoot}/src.`,
+      requiresUser: true,
+    });
     await acquired.close();
   });
 
@@ -6956,6 +7323,33 @@ describe("Codex running as itself", () => {
         input: { providerRequestId: "child-outside", result: { decision: "decline" } },
       }),
     );
+    await acquired.close();
+  });
+
+  it("judges a file change of a subagent's by the files it names, as the parent's own", async () => {
+    const { f, acquired } = await parentWithSubagent("auto-accept-edits");
+    const child = { threadId: "thread-child", turnId: "turn-child" };
+    f.emit(fileChangeStarted({ ...child, itemId: "inside" }));
+    f.emit(fileApproval({ ...child, id: "child-inside", itemId: "inside" }));
+    await vi.waitFor(() =>
+      expect(f.calls.at(-1)).toEqual({
+        method: "approval/respond",
+        input: { providerRequestId: "child-inside", result: { decision: "accept" } },
+      }),
+    );
+    // Under Strict a change outside the Project is refused unseen.
+    f.emit(fileChangeStarted({ ...child, itemId: "outside", files: ["/Users/person/todo.md"] }));
+    f.emit(fileApproval({ ...child, id: "child-outside", itemId: "outside" }));
+    await vi.waitFor(() =>
+      expect(f.calls.at(-1)).toEqual({
+        method: "approval/respond",
+        input: { providerRequestId: "child-outside", result: { decision: "decline" } },
+      }),
+    );
+    // Another thread's item of the same name says nothing about this one.
+    const asked = raisedApproval(acquired.connection);
+    f.emit(fileApproval({ id: "parent-unnamed", itemId: "inside" }));
+    expect((await asked).description).toBe("Codex asks to change files and does not say which.");
     await acquired.close();
   });
 

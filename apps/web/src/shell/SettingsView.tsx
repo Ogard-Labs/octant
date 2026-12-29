@@ -5,6 +5,7 @@ import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-al
 import type { AccessActivitySettings } from "../host/AccessActivitySection";
 import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
 import type { SandboxSettingsScope } from "../settings/SandboxRestrictionsSettings";
+import { CopyCommand } from "../settings/CopyCommand";
 import { HostResourceSettings } from "../settings/HostResourceSettings";
 import { ExperimentalSettings } from "../settings/ExperimentalSettings";
 import { ExperimentalProviderSettings } from "../settings/ExperimentalProviderSettings";
@@ -1338,7 +1339,6 @@ function ActiveSectionContent({
       return (
         <NotificationsSection
           focusedSetting={focusedSetting}
-          onApplyDeepLink={onApplyDeepLink}
           onAutomationRowShownChange={onAutomationRowShownChange}
           onPhoneRowShownChange={onPhoneRowShownChange}
           props={props}
@@ -2888,15 +2888,11 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
  */
 function NotificationsSection({
   focusedSetting,
-  onApplyDeepLink,
   onAutomationRowShownChange,
   onPhoneRowShownChange,
   props,
 }: SectionProps &
-  Pick<
-    ActiveSectionContentProps,
-    "onApplyDeepLink" | "onAutomationRowShownChange" | "onPhoneRowShownChange"
-  >) {
+  Pick<ActiveSectionContentProps, "onAutomationRowShownChange" | "onPhoneRowShownChange">) {
   return (
     <section
       aria-label="Notifications"
@@ -2910,9 +2906,6 @@ function NotificationsSection({
       <PhoneNotificationSettings
         focusedSetting={focusedSetting}
         hub={hubAdministrationOf(props.hostBridge)}
-        onOpenPushSender={() =>
-          onApplyDeepLink({ section: "remote-access", setting: settingId("hub-push-sender") })
-        }
         onRowShownChange={onPhoneRowShownChange}
       />
       {props.automationNotificationClient === undefined ? (
@@ -3488,69 +3481,6 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               />
             </SettingRow>
           ) : null}
-          {isAvailable("sidebar-destinations") ? (
-            <SettingRow
-              description="Drag a destination to move it, or use its menu."
-              focused={focusedSetting === settingId("sidebar-destinations")}
-              label="Sidebar destinations"
-              scope="app"
-              settingId="sidebar-destinations"
-            >
-              <SidebarDestinationSettings
-                customization={props.settings.sidebarDestinations}
-                moreEnabled={props.settings.sidebarMoreEnabled}
-                waitOf={(id) =>
-                  sidebarDestinationWait(id, {
-                    plugins: effectivePlugins,
-                    githubIssues: props.githubIssuesReadAvailable,
-                    linearIssues: props.linearIssuesRead,
-                  })
-                }
-                onChange={(sidebarDestinations) => props.onSettingsChange({ sidebarDestinations })}
-              />
-            </SettingRow>
-          ) : null}
-          {isAvailable("sidebar-more") ? (
-            <SettingRow
-              description="Off keeps the destinations you use less in the account menu."
-              focused={focusedSetting === settingId("sidebar-more")}
-              label="More row in the sidebar"
-              scope="app"
-              settingId="sidebar-more"
-            >
-              <OctantSwitch
-                checked={props.settings.sidebarMoreEnabled}
-                describedBy="sidebar-more-description"
-                label="More row in the sidebar"
-                onCheckedChange={(checked) =>
-                  props.onSettingsChange({ sidebarMoreEnabled: checked })
-                }
-              />
-            </SettingRow>
-          ) : null}
-          {isAvailable("sidebar-list-headings") ? (
-            <SettingRow
-              description="Off, the thread list is one list, with what waits on you first."
-              focused={focusedSetting === settingId("sidebar-list-headings")}
-              label="Headings in the thread list"
-              scope="app"
-              settingId="sidebar-list-headings"
-            >
-              <OctantSwitch
-                checked={props.settings.sidebarListHeadings === true}
-                describedBy="sidebar-list-headings-description"
-                label="Headings in the thread list"
-                onCheckedChange={(checked) =>
-                  props.onSettingsChange({ sidebarListHeadings: checked })
-                }
-              />
-            </SettingRow>
-          ) : null}
-          <ThreadGroupsSettings
-            focusedSetting={focusedSetting}
-            onSettingsChange={props.onSettingsChange}
-            settings={props.settings}
-          />
           {isAvailable("sidebar-collapsed") ? (
             <SettingRow
               description="A narrow column of the sidebar's destinations."
@@ -3577,9 +3507,10 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("sidebar-usage") ? (
             <SettingRow
-              description="For the plan that runs out first."
+              description="Shows what is left of your plan as a ring around your picture, or as a button."
               focused={focusedSetting === settingId("sidebar-usage")}
               label="Plan usage"
+              more="The ring shows the plan that runs out first. The button opens Usage, and pointing at it lists every account. Both stand at the foot of the icon rail, so they show only while the rail does."
               scope="app"
               settingId="sidebar-usage"
             >
@@ -3599,7 +3530,36 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               </OctantToggleGroup>
             </SettingRow>
           ) : null}
+        </div>
+      </SettingsSection>
+      <SettingsSection title="Thread list">
+        <div className="setgroup">
+          {isAvailable("sidebar-list-headings") ? (
+            <SettingRow
+              description="Groups threads under Needs you, Finished and Earlier instead of in one list."
+              focused={focusedSetting === settingId("sidebar-list-headings")}
+              label="Headings in the thread list"
+              more="The Activity view uses these headings. Without them, the threads that wait on you come first and the rest follow, newest first."
+              scope="app"
+              settingId="sidebar-list-headings"
+            >
+              <OctantSwitch
+                checked={props.settings.sidebarListHeadings === true}
+                describedBy="sidebar-list-headings-description"
+                label="Headings in the thread list"
+                onCheckedChange={(checked) =>
+                  props.onSettingsChange({ sidebarListHeadings: checked })
+                }
+              />
+            </SettingRow>
+          ) : null}
+          <ThreadGroupsSettings
+            focusedSetting={focusedSetting}
+            onSettingsChange={props.onSettingsChange}
+            settings={props.settings}
+          />
           <SettingRow
+            description="How you switch between the Project views you saved: one menu, or a button for each."
             focused={focusedSetting === settingId("project-view-switcher")}
             label="Project view switcher"
             scope="app"
@@ -3619,6 +3579,50 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               <OctantToggleGroupItem value="inline">Buttons</OctantToggleGroupItem>
             </OctantToggleGroup>
           </SettingRow>
+        </div>
+      </SettingsSection>
+      <SettingsSection title="Destinations">
+        <div className="setgroup">
+          {isAvailable("sidebar-destinations") ? (
+            <SettingRow
+              description="Drag a destination to move it, or use its menu."
+              focused={focusedSetting === settingId("sidebar-destinations")}
+              label="Sidebar destinations"
+              scope="app"
+              settingId="sidebar-destinations"
+            >
+              <SidebarDestinationSettings
+                customization={props.settings.sidebarDestinations}
+                moreEnabled={props.settings.sidebarMoreEnabled}
+                waitOf={(id) =>
+                  sidebarDestinationWait(id, {
+                    plugins: effectivePlugins,
+                    githubIssues: props.githubIssuesReadAvailable,
+                    linearIssues: props.linearIssuesRead,
+                  })
+                }
+                onChange={(sidebarDestinations) => props.onSettingsChange({ sidebarDestinations })}
+              />
+            </SettingRow>
+          ) : null}
+          {isAvailable("sidebar-more") ? (
+            <SettingRow
+              description="Puts destinations you use less under a More button instead of in the account menu."
+              focused={focusedSetting === settingId("sidebar-more")}
+              label="More row in the sidebar"
+              scope="app"
+              settingId="sidebar-more"
+            >
+              <OctantSwitch
+                checked={props.settings.sidebarMoreEnabled}
+                describedBy="sidebar-more-description"
+                label="More row in the sidebar"
+                onCheckedChange={(checked) =>
+                  props.onSettingsChange({ sidebarMoreEnabled: checked })
+                }
+              />
+            </SettingRow>
+          ) : null}
         </div>
       </SettingsSection>
       <SettingsSection title="Background">
@@ -3902,14 +3906,14 @@ function DiagnosticsReportsSection({
       title="Reports"
     >
       <div className="setgroup">
-        <SettingRow
-          description="Choose what to include in a brief or bug report without sending it."
-          focused={focusedSetting === settingId("troubleshoot-octant")}
-          label="Troubleshoot Octant"
-          scope="host"
-          settingId="troubleshoot-octant"
-        >
-          {troubleshoot?.kind === "run" ? (
+        {troubleshoot?.kind === "run" ? (
+          <SettingRow
+            description="Choose what to include in a brief or bug report without sending it."
+            focused={focusedSetting === settingId("troubleshoot-octant")}
+            label="Troubleshoot Octant"
+            scope="host"
+            settingId="troubleshoot-octant"
+          >
             <OctantButton
               type="button"
               className="settings-view__action"
@@ -3918,12 +3922,19 @@ function DiagnosticsReportsSection({
             >
               Troubleshoot Octant
             </OctantButton>
-          ) : (
-            <span className="oct-meta">
-              Open the desktop app, or run <code>octant diagnostics triage</code>.
-            </span>
-          )}
-        </SettingRow>
+          </SettingRow>
+        ) : (
+          <SettingRow
+            description="Run this in a terminal for a brief you can edit; nothing is sent."
+            more="It is for you to share yourself. Run it on the computer that runs Octant, in a terminal outside Octant. Add --report for a bug report. With Octant Nightly on a Mac, type octant-nightly instead of octant. In the desktop app, this row opens the same brief in a window."
+            focused={focusedSetting === settingId("troubleshoot-octant")}
+            label="Troubleshoot Octant"
+            scope="host"
+            settingId="troubleshoot-octant"
+          >
+            <CopyCommand command="octant diagnostics triage" />
+          </SettingRow>
+        )}
         <SettingRow
           description="Saves a file about this computer for you to read and send yourself."
           more="It lists versions, provider status, recent log lines, and activity names, never messages or keys. Nothing is uploaded."

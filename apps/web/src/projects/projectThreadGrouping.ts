@@ -202,13 +202,15 @@ export function groupCoordinatorThreads(threads: ReadonlyArray<ThreadNavigationI
   readonly coordinators: ReadonlyArray<CoordinatorThreadGroup>;
   readonly others: ReadonlyArray<ThreadNavigationItem>;
 } {
-  const coordinatorRows = threads.filter((thread) => thread.coordinator === true);
+  const coordinatorRows = threads.filter(
+    (thread) => thread.coordinator === true || thread.projectConversation === true,
+  );
   if (coordinatorRows.length === 0) return { coordinators: [], others: threads };
   const coordinatorIds = new Set(coordinatorRows.map((thread) => thread.threadId));
   const workersOf = new Map<string, ThreadNavigationItem[]>();
   const others: ThreadNavigationItem[] = [];
   for (const thread of threads) {
-    if (thread.coordinator === true) continue;
+    if (thread.coordinator === true || thread.projectConversation === true) continue;
     const coordinatorId = thread.coordinatorThreadId;
     if (coordinatorId === undefined || !coordinatorIds.has(coordinatorId)) {
       others.push(thread);

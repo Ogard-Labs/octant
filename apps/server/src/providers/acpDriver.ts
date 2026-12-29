@@ -316,8 +316,6 @@ interface SessionState {
   readonly sourceSessionId: string;
   readonly modelId: string;
   readonly executionPolicy: ProviderExecutionPolicy;
-  /** The host answers every approval for one call, as for a helper run. */
-  readonly answersOncePerCall: boolean;
   readonly scope: Scope.Closeable;
   readonly client: AcpClientPort;
   readonly context: AcpEventContext;
@@ -444,7 +442,7 @@ function unnamedPermission(
   }
   if (!acpSubagentsRun(mode, executionPolicy, nativeSetup)) return {};
   return {
-    unnamedPermissionDescription: `A ${profile.displayName} subagent asks to run a tool. ${profile.displayName} doesn't say which.`,
+    unnamedPermissionDescription: `An agent ${profile.displayName} started asks to run a tool. ${profile.displayName} doesn't say which.`,
   };
 }
 
@@ -1983,28 +1981,6 @@ function makeConnection(
           .catch(() => undefined);
         return;
       }
-      // Offered only allow-always, an approval needs an answer that holds for
-      // the session, and a Strict helper run's answers hold for one call.
-      // Asking the person would end in a refusal the run cannot get past, so
-      // the request is denied on arrival and the reason shown on the call.
-      if (
-        mapped.kind === "approval" &&
-        mapped.allowOptionId === undefined &&
-        state.answersOncePerCall
-      ) {
-        void state.client
-          .respondPermission(mapped.providerRequestId, mapped.rejectOptionId)
-          .catch(() => undefined);
-        if (mapped.event.kind === "approval-request" && mapped.event.toolCallId !== undefined)
-          offer(
-            eventFor(state, factories.clock, {
-              kind: "tool-progress",
-              toolCallId: mapped.event.toolCallId,
-              message: `${name} only offers Always allow, which a helper run can't grant; denied.`,
-            }),
-          );
-        return;
-      }
       if (mapped.kind === "question" && profile.userQuestions === "unsupported") {
         void state.client
           .respondPermission(mapped.providerRequestId, mapped.skipOptionId)
@@ -2032,7 +2008,6 @@ function makeConnection(
         readonly sessionId: ProviderSessionId;
         readonly modelId: string;
         readonly executionPolicy: ProviderExecutionPolicy;
-        readonly answersOncePerCall?: boolean;
         readonly tools: ReadonlyArray<ProviderToolDefinition>;
         readonly nativeSetup?: ProviderNativeSetup;
       },
@@ -2090,7 +2065,6 @@ function makeConnection(
         sourceSessionId: source.sessionId,
         modelId: input.modelId,
         executionPolicy: input.executionPolicy,
-        answersOncePerCall: input.answersOncePerCall === true,
         scope,
         client,
         context,
@@ -2237,7 +2211,6 @@ function makeConnection(
       readonly executionPolicy: ProviderExecutionPolicy;
       readonly singleUse?: boolean;
       readonly nativePromptPrediction?: true;
-      readonly answersOncePerCall?: boolean;
       readonly fullAccessSandbox?: boolean;
       readonly strict?: boolean;
       readonly ownChannels?: ProviderOwnChannels;
@@ -3252,7 +3225,6 @@ function makeConnection(
           modelId: changedModel ?? identity.modelId,
           switchingModel: changedModel !== undefined,
           executionPolicy: input.executionPolicy,
-          ...(input.answersOncePerCall === true ? { answersOncePerCall: true } : {}),
           ...(input.fullAccessSandbox === true ? { fullAccessSandbox: true } : {}),
           ...(input.strict === false ? { strict: false } : {}),
           ...(input.ownChannels === undefined ? {} : { ownChannels: input.ownChannels }),
@@ -3539,8 +3511,8 @@ function makeConnection(
             }
             // An agent that offers its own allow-always gets it when the
             // person keeps answers for the session, so it stops asking for
-            // that call, as Octant would; never for a one-call answer (an
-            // automatic reviewer's, or one on a child's behalf), and never
+            // that call, as Octant would; never for a one-call answer (a
+            // child's Allow once, or an automatic reviewer's), and never
             // when answers are kept only as the Project's default. The
             // answer's own persistence, the thread's, comes before the host's.
             const remembers =

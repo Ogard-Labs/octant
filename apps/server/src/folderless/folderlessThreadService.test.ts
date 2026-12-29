@@ -17935,7 +17935,7 @@ describe("continuing a Chat answer a restart cut off", () => {
         threadId: String(thread.id),
         reason: "uncertain-tool-call",
         detail:
-          'Octant stopped while a child agent\'s tool "octant_browser" was running, so it may or may not have taken effect. Check it, then continue.',
+          'Octant stopped while an agent\'s tool "octant_browser" was running, so it may or may not have taken effect. Check it, then continue.',
       },
     ]);
   });

@@ -649,8 +649,12 @@ mechanisms are:
     every narrower choice: [A Project's highest level](#a-projects-highest-level).
   - **How the picker shows them.** The composer's Access menu lists the levels
     under an **Access** caption, one row each with what happens next under its
-    name: Auto by who reviews it, Ask first "You approve each command and
-    edit", Accept edits "Edits go through, you approve commands", Plan "Reads
+    name: Auto by who reviews it, Ask first "You approve commands and edits",
+    Accept edits "Edits go through, asks before some commands" (with Strict off
+    the provider's own rules can decide which; at both levels a command known
+    only to read runs unasked, and so does a command or a file change the
+    person's own provider settings allow, with Strict on as well, 2026-12-29),
+    Plan "Reads
     only: no commands or edits", and Full access "Nothing is asked. No sandbox,
     still recorded"; first run uses the same words. A level that cannot run says
     why in place of its line, and an Auto without a reviewer offers **Choose a
@@ -1948,15 +1952,25 @@ is granted in place of what was taken away.
   beside Deny. A session, Project, tool or server grant stays secondary
   even if there is no one-call answer. Enter never grants permission.
   Space activates the focused permission button.
-  Allow once never remembers an answer, and keeps one for the session only on a
-  helper's ask outside Strict: that card offers no longer choice, and its answer
-  is kept as the host's How long approvals last says
-  ([Delegation and managed child runs](agent-runs.md#delegation-and-managed-child-runs)),
-  which the provider's own card in Settings says too (2026-12-28). Neither is
-  ever the default. The host marks an ask its runtime can keep
-  (`answers.session`, `offered` or `only`) only where answers are kept for the
-  session where the ask stands: a general thread set to Up to the whole session, or
-  a folder thread under that host default. A Simulator or emulator action outside Strict
+  Allow once covers the one thing its card asks about and is never kept for a
+  later ask, on a helper's card as on the thread's own, whatever How long
+  approvals last says (maintainer decision, 2026-12-29). Three answers cover more
+  than one action, and each card says so: a debug session's
+  ([Debugger](debugger.md)), wider access for Codex, which lasts until the turn
+  ends ([Codex](runtime-codex.md)), and OpenCode's in a folder thread where it
+  runs as itself ([Provider runtimes](provider-runtimes.md#key-providers)). A
+  longer answer is never the default. This is a hard line, with Strict off too:
+  a card never says once and means longer. So a helper whose runtime has no
+  one-call allow is refused without a card where answers cover one action at a
+  time, and a line in the helper's thread on the computer says why and names the
+  way out, a line of its own where the ask names no call Octant saw start; the
+  person lifts it with Strict off, by setting How long approvals last to Up to
+  the whole session, whose info mark says it too. The host marks an
+  ask its runtime can keep (`answers.session`, or for a helper's ask
+  `approvalAnswers` beside the session's asks; `offered` or `only`) only where
+  answers are kept for the session where the ask stands: a general thread set to
+  Up to the whole session, or a folder thread or a helper outside Strict under
+  that host default, whatever the parent thread keeps itself. A Simulator or emulator action outside Strict
   is the exception: Octant keeps that answer itself, whatever the thread's
   provider keeps, and the card says what it covers
   ([When a device action asks](device-workbench.md#when-a-device-action-asks)). A row that
@@ -1967,7 +1981,19 @@ is granted in place of what was taken away.
   Decline with a reason: it opens one field, as long as an ordinary message
   may be, and hides the approving answers; Deny is then the only submit, empty
   text is a plain denial, Enter adds a line, and Back closes the field and
-  keeps nothing. Anyone who may answer the ask may give a reason. Claude Code
+  keeps nothing. Focus then returns to the button that opened the field, on the
+  plan's card too: in a card whose answers change under the person, no button
+  takes the place of the one they pressed, so a key held down or pressed twice
+  answers nothing. In the window and a paired browser neither does the second
+  press of a double click, on any card or in any row that answers in place, a
+  proposed worker, a device that asks to pair and the Computer Use preview
+  included: another answer, step or request may stand under the pointer by then.
+  Next and Back in a set of questions answer nothing, so each press of them counts
+  (2026-12-29). There the heading becomes **Decline this command** where the tool's name
+  says it is one, and **Decline this request** otherwise, the whole question stands
+  on the line under it, and the field is labelled **Reason for the agent (optional)** (2026-12-29). The phone keeps Deny in view
+  above its field, so what it sends from the field always carries a written
+  reason. Anyone who may answer the ask may give a reason. Claude Code
   takes it with the denial and the transcript shows it as a message sent into
   the running turn; every other runtime takes no reason, so the answering
   client sends it as its next message. A level change, an app-managed ask, the
@@ -1979,21 +2005,48 @@ is granted in place of what was taken away.
   Only an explicit denial can carry a decline reason
   ([Thread view](thread-view.md#message-queue-and-stop)).
 - **What an approval names.** A provider's tool-call approval names the whole
-  call it gates: the tool, then the command with its line breaks, the files it
-  would touch, or the address it would open. The host words it from the pending
-  call the adapter holds, which is already redacted, and redacts it once more;
-  the text is at most 2 KB and says when it was cut. A file in the Project reads
+  call it gates, once: the tool, then the command with its line breaks, the
+  files it would touch, or the address it would open. The provider's own cut
+  form of the call gives way to it, and so does an agent's own title that is
+  only the call again, after at most the word for what its tool does. Any other
+  title, such as "Delete" before a file to be edited, is the agent's own word,
+  so it never stands in for the call: the call follows it, unless the title
+  names its one file. The host words both from what the adapter holds, which is
+  already redacted, and redacts them once more; the text is at most 2 KB and
+  says when it was cut. A file in the Project reads
   as its path there and one outside as its full path, `~` for the home folder.
+  Files outside the Project are listed first, and a list with no room for them
+  all ends with how many more there are.
   Where a command holds the checkout's own path the text shows `…/` and the
   folder's name, never the adapter's placeholder, while Octant Shield still
-  reads the path itself. A Work approval names files without their folders and
-  hides a path inside a command, since no path reaches a Work window; it keeps
-  the command's line breaks, so a command after a comment line does not read as
-  part of the comment. Control
-  and direction marks are written out, so a command cannot look like another
-  one. A card or row shows the start of a long call and holds the rest in a
-  well. A runtime that names nothing in its call keeps its own sentence, and an
-  approval a helper agent asks for keeps its shorter bound.
+  reads the path itself. A Work approval names files without their folders, says
+  in how many places a name stands where that is more than one, and hides a path
+  inside a command, since no path reaches a Work window; it keeps the command's
+  line breaks, so a command after a comment line does not read as
+  part of the comment. Control and direction marks, and marks that take no room,
+  are written out everywhere in the text, an agent's own title included, so a
+  command cannot look like another one; an agent's card writes them out itself
+  too, for an older host. A card or row shows the start of a long call and holds the rest in a
+  well. A runtime that names nothing in its call keeps its own sentence. Codex
+  names the files of a change apart from its request
+  ([Codex runtime](runtime-codex.md)). A helper's
+  approval is worded the same way, from the folder the helper works in, on the
+  card where it is answered (2026-12-29). That card shows paths in Work too, as it
+  already shows the helper's folder; a row in a list keeps its mode's own bounds.
+  Octant's harness words its own calls within the same bounds, and a command
+  given something of the person's is refused when an approval cannot show all of
+  it (2026-12-29).
+- **What an approval is headed with.** The first line says what wants to happen
+  in plain words ("Run a shell command", "Change files", "Use a connector"),
+  never a tool's or a provider's own name. An agent's request takes the kind of
+  act from its provider's whole name for the call, never from a part of it, since
+  a connector's tool can hold any word. A name Octant does not know is headed
+  "Take an action" and stays on the card, before the call (2026-12-29). The window, the phone and the
+  terminal use the same words, show the same whole call, and name the agent that
+  asks. In the terminal's line mode a bar stands before each further line of
+  the call, so no part of it reads as the prompt. A row in a list and the record
+  of a thread's answers have no heading, so the same words stand before the call
+  there ("Use the terminal: y") (2026-12-29).
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,
@@ -2117,8 +2170,9 @@ is granted in place of what was taken away.
   because the row is how a person finds a request on a thread they are not
   looking at. Answering still goes through that route after the row opens the
   thread. A disabled parent mode is not listed. This pending-request projection lists Work and Code children only;
-  Chat's [Agents dock](workspace-tool-lifecycles.md#subagents) does not extend that scope. An approval a child raises still covers that request only and
-  never offers a remembered grant. A Code turn's Browser site ask
+  Chat's [Agents dock](workspace-tool-lifecycles.md#subagents) does not extend that scope. An approval a child raises covers
+  that request only, unless the person chooses Allow for this session on its
+  card, which only the child's own runtime keeps. The row never offers that. A Code turn's Browser site ask
   is a Code approval and is listed with `browserOrigin`, the site it waits to
   open, which a provider's own approval never carries. Every Code and Work
   approval also says what it approves, `approves: "tool-call"` or

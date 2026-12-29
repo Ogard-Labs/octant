@@ -749,6 +749,45 @@ describe("exclusive Google creation", () => {
     },
   );
 
+  // The page names these parts when a copy is refused.
+  it.each([
+    ["merged cells", { merges: [{ sheetId: 0, startRowIndex: 0, endRowIndex: 2 }] }, {}],
+    ["charts", { charts: [{ chartId: 1 }] }, {}],
+    ["filters", { basicFilter: { range: { sheetId: 0 } } }, {}],
+    ["protected ranges", { protectedRanges: [{ protectedRangeId: 1 }] }, {}],
+    ["dropdowns", {}, { dataValidation: { condition: { type: "ONE_OF_LIST" } } }],
+  ] as const)("creates no copy of a sheet with %s", async (_part, onSheet, onCell) => {
+    const book = workbook();
+    let plain = false;
+    const { adapter, posts } = fixture(({ path, body }) => {
+      if (path === drive + "/files/root") return file("drive", "my-root");
+      if (path === drive + "/files/sheets") return file("sheets");
+      if (path === sheets + "/sheets")
+        return {
+          ...book,
+          sheets: book.sheets.map((sheet) => ({
+            ...sheet,
+            ...(plain ? {} : onSheet),
+            data: [{ rowData: [{ values: [plain ? {} : { ...onCell }] }] }],
+          })),
+        };
+      if (path === sheets && body) return { spreadsheetId: "copy-id" };
+      throw new Error("Unexpected Google request");
+    });
+    const copy = {
+      ...create,
+      kind: "copy",
+      original: grant("sheets"),
+      expectedVersion: "drive:25",
+    } as const;
+    expect(await adapter.write(copy, signal)).toEqual({ outcome: "refused" });
+    expect(posts()).toEqual([]);
+    // Nothing else stands in the way: without that part the copy is sent.
+    plain = true;
+    await adapter.write(copy, signal);
+    expect(posts()).toHaveLength(1);
+  });
+
   it("reads a formula range and copies it in one create with the other cells preserved", async () => {
     const { adapter, posts } = fixture(({ path, query, body }) => {
       if (path === drive + "/files/root") return file("drive", "my-root");

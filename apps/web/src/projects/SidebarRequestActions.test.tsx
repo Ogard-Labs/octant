@@ -2,7 +2,7 @@ import type { PendingRequestClient } from "@octant/client-runtime/pending-reques
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -243,8 +243,12 @@ describe("answering a Needs-you row from the sidebar", () => {
     const clients = answerClients();
     render(<Sidebar source={source([approval], clients)} />);
     const group = await answersOnceRead();
+    // The second press of a double click on the thread's request before this one.
+    for (const name of ["Deny", "Allow once"])
+      fireEvent.click(within(group).getByRole("button", { name }), { detail: 2 });
+    expect(clients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
     await user.click(within(group).getByRole("button", { name: "Allow once" }));
-    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         kind: "answer-provider-approval",
         approvalId: "approval-thread-waiting",

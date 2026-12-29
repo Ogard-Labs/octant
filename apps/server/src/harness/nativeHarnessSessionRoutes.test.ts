@@ -868,6 +868,64 @@ describe("one harness session on every surface", () => {
   });
 });
 
+describe("a child's request whose agent only offers Always allow", () => {
+  const approvalId = "00000000-0000-4000-8000-000000000645";
+  const fixture = () => {
+    const view = {
+      session: { id: sessionId, version: 3, status: "running", mode: "code" },
+      approvals: [{ id: approvalId, status: "pending", source: { runId: "child" } }],
+      approvalAnswers: [{ approvalId, session: "only" }],
+      questions: [],
+    };
+    const handler = createNativeHarnessSessionRouteHandler({
+      windowAuthorityStore: new WindowAuthorityStore(),
+      store: { read: () => view } as never,
+      followUps: {} as never,
+      authorizeThread: () => true,
+      decideApproval: () => "session-answer-only",
+    });
+    return async (decision?: "approve" | "approve-always") => {
+      const request = new Request(
+        `http://127.0.0.1/api/native-harness/sessions/${threadId}${decision === undefined ? "" : "/approvals"}`,
+        decision === undefined
+          ? {}
+          : { method: "POST", body: JSON.stringify({ approvalId, decision }) },
+      );
+      bindPrincipalRouteContext(request, {
+        principal: { kind: "local-window" } as never,
+        scopeId: windowId,
+      });
+      return handler(request);
+    };
+  };
+
+  it("tells the window which longer answer the request can take", async () => {
+    expect(await (await fixture()())?.json()).toMatchObject({
+      view: { approvalAnswers: [{ approvalId, session: "only" }] },
+    });
+  });
+
+  it.each([
+    [
+      "approve",
+      "This agent can only be allowed for its whole session. Choose Allow for this session on a card that offers it, or deny it.",
+    ],
+    [
+      "approve-always",
+      "This agent can only be allowed for its whole session, and answers here now cover one action. Deny it, or have Strict off and How long approvals last at Up to the whole session.",
+    ],
+  ] as const)("refuses %s in words a person can act on", async (decision, message) => {
+    const response = await fixture()(decision);
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toEqual({
+      kind: "approval-refused",
+      approvalId,
+      reason: "not-authorized",
+      message,
+    });
+  });
+});
+
 describe("a paired device answering its own managed child's request", () => {
   const deviceId = "00000000-0000-4000-8000-000000000622";
   const runId = "00000000-0000-4000-8000-000000000633";
@@ -878,6 +936,7 @@ describe("a paired device answering its own managed child's request", () => {
       readonly mode?: ThreadRoute;
       readonly hubActScope?: () => HubActScopePort | undefined;
       readonly threadProjectId?: (threadId: string) => string | undefined;
+      readonly approvalAnswers?: ReadonlyArray<unknown>;
     } = {},
   ) {
     let current = true;
@@ -906,6 +965,10 @@ describe("a paired device answering its own managed child's request", () => {
           activeTools: [{ result: "private-live-result" }],
           followUps: { prompt: "private-follow-up" },
           approvals: [approval, { id: "lead", status: "pending" }],
+          approvalAnswers: extra.approvalAnswers ?? [
+            { approvalId, session: "only" },
+            { approvalId: "lead", session: "only" },
+          ],
           questions: [question],
         }),
       } as never,
@@ -950,7 +1013,17 @@ describe("a paired device answering its own managed child's request", () => {
       view: { approvals: [{ id: approvalId }], questions: [{ id: questionId }] },
     });
     const payload = await (await send())?.json();
-    expect(Object.keys(payload.view).sort()).toEqual(["approvals", "kind", "questions"]);
+    expect(Object.keys(payload.view).sort()).toEqual([
+      "approvalAnswers",
+      "approvals",
+      "kind",
+      "questions",
+    ]);
+    // It keeps no answer for a session, so an ask that could only be kept is
+    // one it can deny, and an ask with a one-call allow is not marked at all.
+    expect(payload.view.approvalAnswers).toEqual([{ approvalId, session: "host-only" }]);
+    const offered = fixture({ approvalAnswers: [{ approvalId, session: "offered" }] });
+    expect((await (await offered.send())?.json()).view).not.toHaveProperty("approvalAnswers");
     expect(JSON.stringify(payload)).not.toContain("private-");
     expect((await send("approvals", { approvalId, decision: "approve" }))?.status).toBe(200);
     expect(decideApproval).toHaveBeenCalledWith(

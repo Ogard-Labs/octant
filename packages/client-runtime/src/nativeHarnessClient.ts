@@ -276,6 +276,9 @@ export function createNativeHarnessClient(
 
             approvals: (view.approvals ?? []).filter((item) => item.source !== undefined),
             questions: view.questions.filter((item) => item.source !== undefined),
+            ...(view.approvalAnswers === undefined
+              ? {}
+              : { approvalAnswers: view.approvalAnswers }),
           }
         : view;
     },

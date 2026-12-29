@@ -6358,7 +6358,7 @@ describe("App", () => {
         ).toHaveTextContent("captured generation 2");
         await user.click(within(reviewDock).getByRole("button", { name: "Back to agent" }));
         expect(
-          screen.queryByRole("region", { name: "Saved child review" }),
+          screen.queryByRole("region", { name: "Saved agent review" }),
         ).not.toBeInTheDocument();
         expect(screen.getByRole("region", { name: "Agent" })).toBeVisible();
         expect(screen.getByRole("complementary", { name: "Side panel" })).toBeVisible();
@@ -6367,7 +6367,7 @@ describe("App", () => {
         await reopenTool(user, "Review");
         expect(await screen.findByRole("button", { name: "Working tree" })).toBeVisible();
         expect(
-          screen.queryByRole("region", { name: "Saved child review" }),
+          screen.queryByRole("region", { name: "Saved agent review" }),
         ).not.toBeInTheDocument();
         return;
       }
@@ -6407,7 +6407,7 @@ describe("App", () => {
           screen.getByRole("region", { name: "Workspace pane: Another Code thread" }),
         );
         expect(
-          screen.queryByRole("region", { name: "Saved child review" }),
+          screen.queryByRole("region", { name: "Saved agent review" }),
         ).not.toBeInTheDocument();
         await user.click(originalPane);
       } else {
@@ -6415,7 +6415,7 @@ describe("App", () => {
         await reopenTool(user, "Review");
       }
       expect(await screen.findByRole("button", { name: "Working tree" })).toBeVisible();
-      expect(screen.queryByRole("region", { name: "Saved child review" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Saved agent review" })).not.toBeInTheDocument();
       expect(review).toHaveBeenCalledTimes(2);
     },
   );
@@ -7988,5 +7988,149 @@ describe("App", () => {
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: "First message" })).toHaveFocus(),
     );
+  });
+
+  it("closes the narrow drawer on navigation, keeps covered panes inert, and returns from nested Settings to Home and back to the draft", async () => {
+    const user = userEvent.setup();
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query === "(max-width: 680px)",
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      render(
+        <App
+          isNarrow={true}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects({ ...projectBootstrap(), availability: [] })}
+          projectWindowCapability={projectWindowCapability}
+          shellClient={client(codeHomeShellBootstrap())}
+        />,
+      );
+
+      const draftComposer = await screen.findByRole("textbox", { name: "First message" });
+      await user.type(draftComposer, "Draft under cover");
+      expect(draftComposer).toHaveValue("Draft under cover");
+
+      // Open narrow drawer and navigate to Home: drawer must dismiss automatically.
+      await user.click(await screen.findByRole("button", { name: "Show sidebar" }));
+      expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Home" }));
+      await screen.findByRole("region", { name: "Home" });
+      await waitFor(() =>
+        expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull(),
+      );
+
+      // Covered workspace panes are hidden and inert so neither Tab nor typing reaches them.
+      const workspaceMain = document.querySelector("main.workspace");
+      expect(workspaceMain).not.toBeNull();
+      expect(workspaceMain).toHaveAttribute("hidden");
+      expect(workspaceMain).toHaveAttribute("inert");
+      expect(draftComposer.closest("[inert]")).not.toBeNull();
+
+      // Typing on the document while Home covers the workspace cannot leak into the hidden draft.
+      (document.activeElement as HTMLElement | null)?.blur();
+      await user.keyboard("xyz");
+      expect(draftComposer).toHaveValue("Draft under cover");
+
+      // Home's own composer (when present) or controls stay outside inert layers.
+      const homeRegion = screen.getByRole("region", { name: "Home" });
+      expect(homeRegion.closest("[inert]")).toBeNull();
+
+      // Nested Settings over Home hides and marks primary-workspace-layer inert, then Back returns to Home.
+      await user.click(await screen.findByRole("button", { name: "Show sidebar" }));
+      await openSettingsFromSidebar(user);
+      await screen.findByRole("region", { name: "Settings" });
+      await waitFor(() =>
+        expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull(),
+      );
+      const primaryLayer = document.querySelector(".primary-workspace-layer");
+      expect(primaryLayer).toHaveAttribute("hidden");
+      expect(primaryLayer).toHaveAttribute("inert");
+
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      expect(await screen.findByRole("region", { name: "Home" })).toBeVisible();
+      expect(primaryLayer).not.toHaveAttribute("hidden");
+
+      // Back from Home returns to the uncovered draft with its unsent text preserved.
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      await waitFor(() => expect(workspaceMain).not.toHaveAttribute("hidden"));
+      expect(workspaceMain).not.toHaveAttribute("inert");
+      expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+        "Draft under cover",
+      );
+
+      // Opening Settings over the draft and leaving with Escape returns directly to the draft.
+      await user.click(await screen.findByRole("button", { name: "Show sidebar" }));
+      await openSettingsFromSidebar(user);
+      await screen.findByRole("region", { name: "Settings" });
+      await leaveSettings(user);
+      await waitFor(() => expect(workspaceMain).not.toHaveAttribute("hidden"));
+      expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+        "Draft under cover",
+      );
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it("preserves a split view across Home and nested Settings, and keeps keyboard Back from triggering an unintended send on a second Enter", async () => {
+    const user = userEvent.setup();
+    const folderlessApi = chats();
+
+    render(
+      <App
+        folderlessThreadClient={folderlessApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(splitChatShellBootstrap())}
+      />,
+    );
+
+    const createdPane = await screen.findByRole("region", {
+      name: "Workspace pane: Exact created chat",
+    });
+    expect(await screen.findByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
+    const activeComposer = await within(createdPane).findByRole("textbox", { name: "Message" });
+    await user.type(activeComposer, "Do not send on second Enter");
+    expect(activeComposer).toHaveValue("Do not send on second Enter");
+
+    // Cover the split view with Home, then visit Settings over Home and step Back to Home.
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("region", { name: "Home" });
+    expect(activeComposer.closest("[inert]")).not.toBeNull();
+
+    await openSettingsFromSidebar(user);
+    await screen.findByRole("region", { name: "Settings" });
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("region", { name: "Home" })).toBeVisible();
+
+    // Activate Back with the keyboard: focus stays on Back (not moved into the composer),
+    // so a second Enter sends nothing unintended.
+    const backButton = screen.getByRole("button", { name: "Back" });
+    await user.keyboard("{Tab}");
+    backButton.focus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull());
+    expect(screen.getByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
+    expect(
+      screen.getByRole("region", { name: "Workspace pane: Exact created chat" }),
+    ).toBeVisible();
+    expect(activeComposer).not.toHaveFocus();
+
+    const sendsBefore = vi.mocked(folderlessApi.execute).mock.calls.length;
+    await user.keyboard("{Enter}");
+    expect(vi.mocked(folderlessApi.execute).mock.calls.length).toBe(sendsBefore);
+    expect(activeComposer).toHaveValue("Do not send on second Enter");
   });
 });

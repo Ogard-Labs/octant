@@ -173,6 +173,35 @@ describe("Decisions", () => {
     for (const selector of hidden) expect(selector).toMatch(/> svg$/);
   });
 
+  it("starts the question, its choices' numbers and the foot on one edge, 8px apart", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/decisions/decisions.css"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\s+/g, " ");
+    const kinds =
+      '.decisions-view__card .pending-request:is([data-kind="decision"], [data-kind="question"])[data-confirm-choice]';
+    const rule = (selector: string) => {
+      const at = styles.indexOf(`${selector} {`);
+      return at < 0 ? "" : styles.slice(at, styles.indexOf("}", at));
+    };
+    expect(rule(kinds)).toContain("gap: var(--oct-space-2);");
+    // A choice's own padding and edge are what it reaches out by, on both sides.
+    const choice = rule(`${kinds} .pending-request__choice`);
+    expect(choice).toContain("--decision-choice-reach: calc(var(--oct-space-1) + 1px);");
+    expect(choice).toContain("padding: var(--oct-space-1);");
+    expect(choice).toContain("margin-inline: calc(-1 * var(--decision-choice-reach));");
+    expect(choice).toContain("width: calc(100% + 2 * var(--decision-choice-reach));");
+    // A small button keeps 8px and its edge before its word.
+    expect(
+      rule(
+        ".decisions-view__card :is(.pending-request__rule, .decision-reply) + :is(button, .pending-request__defer)",
+      ),
+    ).toContain("margin-inline-start: calc(-1 * (var(--oct-space-2) + 1px));");
+    // The list of choices keeps 2px between its rows, which counts towards the 8px.
+    expect(rule(".decisions-view__card :is(.pending-request__rule, .decision-reply)")).toContain(
+      "margin-block: calc(var(--oct-space-2) - 2px);",
+    );
+  });
+
   it("does not promise an option's outcome for a custom reply or invent a missing step", async () => {
     const request = decodeThreadPendingRequest({
       ...decision,

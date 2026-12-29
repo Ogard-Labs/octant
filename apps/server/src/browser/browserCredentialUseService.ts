@@ -216,7 +216,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
           status === "locked"
             ? "Unlock the selected 1Password account, then review the item again."
             : status === "not-linked"
-              ? "Link the secret store in Settings before reviewing this item."
+              ? "Link the password manager in Settings before reviewing this item."
               : "The selected item's website metadata could not be verified. Nothing was allowed.",
         );
   const remove = (

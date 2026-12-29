@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { elapsedLabel } from "../lib/relativeTime";
 import { threadIcons } from "./threadIcons";
-import { preventPermissionEnter } from "../ui/base/AskAnswer";
+import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { PendingRequestAnswerResult, WaitingAskAnswer } from "./pendingRequests";
 import { NO_LONGER_WAITING, PendingRequestSlot } from "./PendingRequestSlot";
@@ -204,7 +204,7 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
           <>
             <OctantButton
               disabled={busy}
-              onClick={() => void answer("decline")}
+              onClick={onFirstPress(() => void answer("decline"))}
               size="sm"
               type="button"
               variant="secondary"
@@ -213,7 +213,7 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
             </OctantButton>
             <OctantButton
               disabled={busy}
-              onClick={() => void answer("approve")}
+              onClick={onFirstPress(() => void answer("approve"))}
               onKeyDown={ask.kind === "tool-approval" ? preventPermissionEnter : undefined}
               size="sm"
               type="button"

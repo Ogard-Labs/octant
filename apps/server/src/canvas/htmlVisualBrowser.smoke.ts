@@ -95,11 +95,13 @@ assert.doesNotMatch(text ?? "", /Private draft|querySelector/);
 // The number exists only after script execution. Its search hit must still
 // open the correct turn after the browser and the first store have let go.
 assert.ok(text);
-const reopened = await reopenSavedVisual(THREAD_ROUTE.text, "Monthly 60", async (publish) => {
-  publish("Budget", source.block, text);
-});
-assert.match((await publishedVisualText(renderer, reopened)) ?? "", /Monthly 60/);
-await exerciseSavedSlider(reopened, executable);
+for (const mode of [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout] as const) {
+  const reopened = await reopenSavedVisual(mode, "Monthly 60", async (publish) => {
+    publish("Budget", source.block, text);
+  });
+  assert.match((await publishedVisualText(renderer, reopened)) ?? "", /Monthly 60/);
+  await exerciseSavedSlider(reopened, executable);
+}
 console.log(
-  "Passed saved slider interaction, viewport and theme, a whole long report, asset refusal and approval, offline isolation and visible text at publication.",
+  "Passed saved slider interaction across Chat, Work and Code, viewport and theme retention, Stop, a whole long report, asset refusal and approval, offline isolation and visible text at publication.",
 );

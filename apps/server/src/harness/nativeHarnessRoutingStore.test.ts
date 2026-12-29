@@ -24,6 +24,7 @@ import { NativeHarnessRoutingStore } from "./nativeHarnessRoutingStore";
 import {
   MAX_WAITING_NATIVE_HARNESS_APPROVALS,
   NativeHarnessApprovalStore,
+  withApprovalAnswers,
 } from "./nativeHarnessApprovals";
 import {
   MAX_WAITING_NATIVE_HARNESS_QUESTIONS,
@@ -1263,6 +1264,95 @@ describe("native harness session store", () => {
     // The old process no longer exists after a restart; its waiters never run.
     vi.clearAllTimers();
     vi.useRealTimers();
+  });
+
+  describe("a child's action whose runtime can keep the answer", () => {
+    const threadId = "00000000-0000-4000-8000-000000000039";
+    const waitingAsk = (kept: () => boolean, offer: "offered" | "only" = "only") => {
+      const uuid = uuidFactory();
+      const sessions = new NativeHarnessSessionStore({
+        journal: journalFor(openConnection()),
+        uuid,
+        actor,
+        clock: () => now,
+      });
+      const approvals = new NativeHarnessApprovalStore({ sessions, uuid, clock: () => now });
+      const asked = approvals.askAgentAction({
+        threadId,
+        mode: "code",
+        lead: candidate("big") as never,
+        toolName: "provider-action",
+        summary: "edit: src/app.ts",
+        approvalClass: "child-provider-action",
+        source: {
+          runId: "00000000-0000-4000-8000-000000000090" as never,
+          providerInstanceId: candidate("big").providerInstanceId as never,
+          modelId: "big" as never,
+        },
+        sessionAnswer: { offer, kept },
+      });
+      const read = () => sessions.read(threadId)?.approvals?.[0];
+      const approvalId = String(read()?.id);
+      return { approvals, asked, approvalId, read };
+    };
+
+    it("refuses an allow for one action and keeps waiting, then keeps the session answer", async () => {
+      const { approvals, asked, approvalId, read } = waitingAsk(() => true);
+      expect(approvals.sessionAnswers(threadId)).toEqual([{ approvalId, session: "only" }]);
+      expect(approvals.sessionAnswers("00000000-0000-4000-8000-000000000040")).toEqual([]);
+      expect(approvals.decide(threadId, approvalId, "approve")).toBe("session-answer-only");
+      expect(read()?.status).toBe("pending");
+      expect(approvals.decide(threadId, approvalId, "approve-always")).toBe("decided");
+      await expect(asked).resolves.toEqual({ outcome: "approved", forSession: true });
+      expect(read()).toMatchObject({ status: "approved", remembered: true });
+      // The child's runtime keeps it; nothing is remembered for the parent thread.
+      expect(approvals.remembers(threadId, "child-provider-action", false)).toBe(false);
+      expect(approvals.sessionAnswers(threadId)).toEqual([]);
+    });
+
+    it("takes only a denial once answers cover one action at a time", async () => {
+      let keeps = true;
+      const { approvals, asked, approvalId, read } = waitingAsk(() => keeps);
+      keeps = false;
+      expect(approvals.decide(threadId, approvalId, "approve-always")).toBe("session-answer-only");
+      expect(approvals.decide(threadId, approvalId, "approve")).toBe("session-answer-only");
+      // Its card must not fall back to Allow once, so the mark stands.
+      expect(approvals.sessionAnswers(threadId)).toEqual([{ approvalId, session: "only" }]);
+      expect(approvals.decide(threadId, approvalId, "deny")).toBe("decided");
+      await expect(asked).resolves.toEqual({ outcome: "denied" });
+      expect(read()?.remembered).not.toBe(true);
+    });
+
+    it.each([
+      ["approve", true, { outcome: "approved" }],
+      ["approve-always", true, { outcome: "approved", forSession: true }],
+      ["approve-always", false, { outcome: "approved" }],
+    ] as const)(
+      "beside a one-call allow, takes %s with answers kept: %s",
+      async (decision, keeps, outcome) => {
+        const { approvals, asked, approvalId, read } = waitingAsk(() => keeps, "offered");
+        // The mark goes with the setting, so its card falls back to Allow once.
+        expect(approvals.sessionAnswers(threadId)).toEqual(
+          keeps ? [{ approvalId, session: "offered" }] : [],
+        );
+        expect(approvals.decide(threadId, approvalId, decision)).toBe("decided");
+        await expect(asked).resolves.toEqual(outcome);
+        expect(read()?.remembered === true).toBe("forSession" in outcome);
+        expect(approvals.remembers(threadId, "child-provider-action", false)).toBe(false);
+      },
+    );
+
+    it("is marked beside the asks of the view that holds it, and an unmarked view is left alone", () => {
+      const approvalId = "00000000-0000-4000-8000-000000000091" as never;
+      const view = (status: string) => ({ approvals: [{ id: approvalId, status }] }) as never;
+      const answers = [{ approvalId, session: "only" as const }];
+      expect(withApprovalAnswers(view("pending"), answers)).toMatchObject({
+        approvalAnswers: answers,
+      });
+      expect(withApprovalAnswers(view("approved"), answers)).not.toHaveProperty("approvalAnswers");
+      const plain = view("pending");
+      expect(withApprovalAnswers(plain, [])).toBe(plain);
+    });
   });
 
   it("queues a steering note, delivers it once to the next tool step, and drops it when the turn ends", () => {

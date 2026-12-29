@@ -31,6 +31,7 @@ import {
   routineScheduleFormValue,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
+import { webhookConditionIssues } from "@octant/domain/webhook-condition-form";
 import { EVENT_SOURCE_PHASES } from "../eventSourcePhases";
 import { RoutineScheduleFields } from "../RoutineScheduleFields";
 import type { WorkflowCommandOutcome } from "./workflowLoads";
@@ -92,6 +93,7 @@ export function WorkflowTriggerFields(props: {
   const { onControl } = props;
   const [adding, setAdding] = useState<"routine" | "finish" | undefined>();
   const [form, setForm] = useState(() => initialRoutineScheduleState(undefined));
+  const [saveAttempts, setSaveAttempts] = useState(0);
   const [missed, setMissed] = useState<"skip" | "run-once">("skip");
   const [eventSources, setEventSources] = useState<ReadonlyArray<AutomationEventSourceChoice>>([]);
   const [targets, setTargets] = useState<ReadonlyArray<AutomationFinishWaitTargetCandidate>>([]);
@@ -327,6 +329,7 @@ export function WorkflowTriggerFields(props: {
               missedRunPolicy={missed}
               onMissedRunPolicyChange={setMissed}
               onTriggerChange={setForm}
+              saveAttempts={saveAttempts}
               trigger={form}
               workflow
             />
@@ -360,7 +363,12 @@ export function WorkflowTriggerFields(props: {
             <OctantButton
               size="sm"
               onClick={() => {
-                if (adding === "routine") add(scheduleFromFields(form));
+                if (adding === "routine") {
+                  // The condition itself says what it lacks.
+                  if (webhookConditionIssues(form).length > 0)
+                    setSaveAttempts((count) => count + 1);
+                  else add(scheduleFromFields(form));
+                }
                 if (adding === "finish" && target !== undefined)
                   add(
                     {

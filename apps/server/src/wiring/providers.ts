@@ -1510,6 +1510,19 @@ export function wireProviders(deps: ProvidersDependencies) {
           scope.threadId === null
             ? deps.resolveHostStrict()
             : deps.resolveThreadStrict(String(scope.threadId)),
+        checkoutContextForScope: (scope) => {
+          if (scope.mode !== THREAD_ROUTE.checkout) return "";
+          if (scope.threadId === null) return undefined;
+          try {
+            const thread = persistence.readThreadWithCheckout(
+              decodeThreadId(String(scope.threadId)),
+            );
+            if (thread === undefined) return undefined;
+            return `${String(thread.repositoryId)}\u0000${String(thread.bindingRevisionId)}\u0000${String(thread.checkoutId)}`;
+          } catch {
+            return undefined;
+          }
+        },
         egressHostsForSource: (sourceRef) => userAddedMcpServers.egressHosts(sourceRef),
         askEveryCallForSource: (sourceRef) => userAddedMcpServers.askEveryCall(sourceRef),
         exclusiveForSource: (sourceRef) => userAddedMcpServers.exclusive(sourceRef),
@@ -2141,7 +2154,7 @@ export function wireProviders(deps: ProvidersDependencies) {
               String(parent.bindingRevisionId),
         });
         return context === undefined
-          ? "Child preparation ownership is unavailable."
+          ? "This agent's worktree cannot be set up for it right now."
           : worktreePreparation.ensure(context);
       },
       service: managedWorktreeService,

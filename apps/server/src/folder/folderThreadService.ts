@@ -7,6 +7,7 @@ import {
 } from "../archivedThreadsPage";
 import type { ProjectModelSelection } from "../providers/threadProviderMentions";
 import type { Journal } from "../persistence/journal";
+import type { ImageJobProjection } from "../image/imageJobProjection";
 import { folderProjectConversationId } from "./folderProjectConversationBinding";
 import {
   ActorId,
@@ -14,6 +15,7 @@ import {
   FolderThreadFailure as FolderThreadFailureSchema,
   EventId,
   UtcTimestamp,
+  decodeImageGenerationScopeId,
   decodeThreadWithFolderGrant,
   decodeFolderThreadBootstrap,
   decodeThreadId,
@@ -39,6 +41,7 @@ import {
   type FolderThreadCommand,
   type FolderThreadCommandResult,
   type FolderThreadFailure,
+  type FolderTurnRequestId,
   type Project,
   type BindingRevisionId,
   type ProjectAccessLimit,
@@ -80,6 +83,14 @@ import {
 } from "../persistence/transcriptSearchText";
 import { Schema } from "effect";
 import { unsupportedModelOptionValues } from "@octant/domain/folderless-thread-policy";
+import {
+  deriveCoordinatorProgress,
+  type CoordinatorProgressThreadFacts,
+} from "@octant/domain/coordinator-progress-policy";
+import {
+  extractFolderTurnMaterialOutcome,
+  isSilentCoordinatorTurnCompletion,
+} from "@octant/domain/coordinator-quiet-policy";
 import { copiedMessageSender } from "@octant/domain/message-sender-policy";
 import { selectCompletionReceiptId } from "@octant/domain/finished-receipt-policy";
 import {
@@ -237,6 +248,7 @@ export interface FolderThreadServiceDependencies {
       | undefined;
     readonly readProject: (projectId: ProjectId) => Project | undefined;
     readonly readProviderInstance: (instanceId: ProviderInstanceId) => ProviderInstance | undefined;
+    readonly imageJobProjection?: Pick<ImageJobProjection, "listByScope">;
     readonly journal: {
       append: (request: {
         readonly aggregate: {
@@ -280,6 +292,8 @@ export interface FolderThreadServiceDependencies {
      * compares with how far it has read; absent when the thread has none.
      */
     readonly lastSequenceOf?: (threadId: ThreadId) => number | undefined;
+    /** Latest journal position observed for one turn request; used for coordinator unread rules. */
+    readonly turnLastSequenceOf?: (requestId: FolderTurnRequestId) => number | undefined;
     /** Takes a fork's carried turns once they are journaled; absent, a fork is refused. */
     readonly apply?: (event: FolderTurnAccepted | FolderTurnUpdated) => void;
     /** Takes what the person sent into a carried turn while it ran. */
@@ -378,6 +392,13 @@ export interface FolderThreadServiceDependencies {
   readonly runningTerminalCounts?: () => ReadonlyMap<string, number>;
   /** Active designated Work coordinator thread ids, included in bootstrap and navigation. */
   readonly coordinatorThreadIds?: () => ReadonlyArray<ThreadId>;
+  /**
+   * Snapshot-scoped resolver for whether coordinator progress lines may
+   * include worker titles and live tool arguments for a destination Project.
+   * Called at most once per Work navigation read, and only when at least one
+   * coordinator exists. Defaults to false (fail-closed).
+   */
+  readonly readWorkerTitlePolicy?: () => (projectId: ProjectId) => boolean;
   /**
    * Whether model roles are set up for helpers, read when a thread's helper
    * choice names them. Absent, none are.
@@ -504,6 +525,7 @@ export class FolderThreadService {
   readonly #runningSubagentCounts: FolderThreadServiceDependencies["runningSubagentCounts"];
   readonly #runningTerminalCounts: FolderThreadServiceDependencies["runningTerminalCounts"];
   readonly #coordinatorThreadIds: FolderThreadServiceDependencies["coordinatorThreadIds"];
+  readonly #readWorkerTitlePolicy: FolderThreadServiceDependencies["readWorkerTitlePolicy"];
   readonly #helperModelRolesSetUp: FolderThreadServiceDependencies["helperModelRolesSetUp"];
 
   constructor(dependencies: FolderThreadServiceDependencies) {
@@ -516,6 +538,7 @@ export class FolderThreadService {
     this.#runningSubagentCounts = dependencies.runningSubagentCounts;
     this.#runningTerminalCounts = dependencies.runningTerminalCounts;
     this.#coordinatorThreadIds = dependencies.coordinatorThreadIds;
+    this.#readWorkerTitlePolicy = dependencies.readWorkerTitlePolicy;
     this.#helperModelRolesSetUp = dependencies.helperModelRolesSetUp;
     this.#persistence = dependencies.persistence;
     this.#projects = dependencies.projects;
@@ -834,9 +857,15 @@ export class FolderThreadService {
             (accessible.has(String(thread.projectId)) ||
               this.#serverProjects?.holdsThread(thread) === true),
         );
-      const runtime = await this.#runtimeRows(threads, "bootstrap");
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
       const projectConversationIds = this.#visibleProjectConversationIds(threads);
+      const runtime = await this.#runtimeRows(
+        threads,
+        "bootstrap",
+        undefined,
+        coordinatorThreadIds,
+        projectConversationIds,
+      );
       const activity = this.#visibleActivity(threads, runtime);
       return decodeFolderThreadBootstrap({
         threads,
@@ -877,18 +906,24 @@ export class FolderThreadService {
     threads: ReadonlyArray<ThreadWithFolderGrant>,
     kind: "navigation" | "bootstrap",
     projects?: ReadonlyMap<string, Project | undefined>,
+    coordinatorThreadIds?: ReadonlyArray<ThreadId>,
+    projectConversationIds?: ReadonlyArray<ThreadId>,
   ): Promise<ReadonlyArray<FolderThreadNavigationRuntime>> {
     const reminders = await this.#dueRemindersByThread(threads, projects);
     const waits = this.#visibleWaits(threads);
     const runningSubagents = this.#runningSubagentCounts?.();
     const runningTerminals = this.#runningTerminalCounts?.();
+    const coordinatorSet = new Set((coordinatorThreadIds ?? []).map(String));
+    const conversationSet = new Set((projectConversationIds ?? []).map(String));
+    const hasCoordinators = coordinatorSet.size > 0 || conversationSet.size > 0;
     if (
       kind === "bootstrap" &&
       this.#observeRuntime === undefined &&
       reminders.size === 0 &&
       !waits?.size &&
       !runningSubagents?.size &&
-      !runningTerminals?.size
+      !runningTerminals?.size &&
+      !hasCoordinators
     )
       return [];
     const runtime: FolderThreadNavigationRuntime[] = [];
@@ -928,6 +963,132 @@ export class FolderThreadService {
       if (sequence !== undefined) row.lastSequence = decodeTurnSequence(sequence);
       if (turn?.updatedAt !== undefined) row.lastTurnAt = turn.updatedAt;
       runtime.push(row);
+    }
+    if (hasCoordinators) {
+      // Resolve worker-title policy once per Work navigation snapshot rather
+      // than reading settings SQL on every listed thread and coordinator.
+      const allowWorkerTitlesForProject = this.#readWorkerTitlePolicy?.();
+      const readImageJobs = (threadId: ThreadId): ReadonlyArray<{ readonly createdAt: string }> => {
+        const projection = this.#persistence.imageJobProjection;
+        if (projection === undefined) return [];
+        try {
+          return projection.listByScope(decodeImageGenerationScopeId(String(threadId)));
+        } catch {
+          return [];
+        }
+      };
+      const factsByThread = new Map<string, CoordinatorProgressThreadFacts>();
+      const workersByCoordinator = new Map<string, CoordinatorProgressThreadFacts[]>();
+      for (let index = 0; index < threads.length; index += 1) {
+        const thread = threads[index];
+        const runtimeRow = runtime[index];
+        if (thread === undefined || runtimeRow === undefined) continue;
+        const latestTurn = this.#turnProjection.listForThread(thread.id).at(-1);
+        const lastTurnCompletedAt =
+          latestTurn !== undefined && latestTurn.status === "completed"
+            ? latestTurn.updatedAt
+            : undefined;
+        const hasObservedLiveState =
+          runtimeRow.executing ||
+          runtimeRow.awaitingKind !== undefined ||
+          runtimeRow.limited !== undefined;
+        const observedAt =
+          runtimeRow.lastTurnAt ??
+          runtimeRow.waitingSince ??
+          runtimeRow.turnStartedAt ??
+          (hasObservedLiveState ? thread.updatedAt : undefined);
+        const allowTitlesForThread = allowWorkerTitlesForProject?.(thread.projectId) === true;
+        const redactedLiveStep =
+          !allowTitlesForThread && runtimeRow.liveStep?.kind === "tool"
+            ? { kind: "tool" as const, tool: runtimeRow.liveStep.tool }
+            : runtimeRow.liveStep;
+        const facts: CoordinatorProgressThreadFacts = {
+          threadId: String(thread.id),
+          title: allowTitlesForThread ? thread.title : undefined,
+          executing: runtimeRow.executing,
+          awaitingKind: runtimeRow.awaitingKind,
+          liveStep: redactedLiveStep,
+          latestTurnFailed: runtimeRow.latestTurnFailed === true,
+          limited: runtimeRow.limited !== undefined,
+          waitingSince: runtimeRow.waitingSince,
+          completedAt: thread.completedAt,
+          lastTurnCompletedAt,
+          updatedAt: observedAt,
+        };
+        factsByThread.set(String(thread.id), facts);
+        if (thread.coordinatorThreadId !== undefined) {
+          const ownerId = String(thread.coordinatorThreadId);
+          const list = workersByCoordinator.get(ownerId);
+          if (list === undefined) workersByCoordinator.set(ownerId, [facts]);
+          else list.push(facts);
+        }
+      }
+      for (let index = 0; index < threads.length; index += 1) {
+        const thread = threads[index];
+        const runtimeRow = runtime[index];
+        if (thread === undefined || runtimeRow === undefined) continue;
+        const id = String(thread.id);
+        if (!coordinatorSet.has(id) && !conversationSet.has(id)) continue;
+        const coordinatorFacts = factsByThread.get(id);
+        if (coordinatorFacts === undefined) continue;
+        const workers = workersByCoordinator.get(id) ?? [];
+        const allowWorkerTitles =
+          allowWorkerTitlesForProject?.(thread.projectId) === true ||
+          workers.some((worker) => worker.title !== undefined);
+        const progress = deriveCoordinatorProgress({
+          coordinator: coordinatorFacts,
+          workers,
+          allowWorkerTitles,
+        });
+        const mutableRuntime = runtimeRow as {
+          -readonly [K in keyof FolderThreadNavigationRuntime]: FolderThreadNavigationRuntime[K];
+        };
+        if (progress !== undefined) {
+          mutableRuntime.coordinatorProgress = progress;
+        }
+        const turns = this.#turnProjection.listForThread(thread.id);
+        const latestTurn = turns.at(-1);
+        const imageJobs = readImageJobs(thread.id);
+        const latestEligible =
+          latestTurn !== undefined &&
+          (latestTurn.status === "accepted" ||
+            latestTurn.status === "running" ||
+            latestTurn.status === "completed");
+        if (
+          latestEligible &&
+          runtimeRow.awaitingInput !== true &&
+          runtimeRow.latestTurnFailed !== true &&
+          isSilentCoordinatorTurnCompletion({
+            isCoordinator: true,
+            sender: latestTurn.sender,
+            ...extractFolderTurnMaterialOutcome(latestTurn, { imageJobs }),
+          })
+        ) {
+          mutableRuntime.routineBackgroundOnly = true;
+          for (let priorIndex = turns.length - 2; priorIndex >= 0; priorIndex -= 1) {
+            const prior = turns[priorIndex];
+            if (prior === undefined) continue;
+            const nextTurn = turns[priorIndex + 1];
+            const priorSilent =
+              prior.status === "completed" &&
+              isSilentCoordinatorTurnCompletion({
+                isCoordinator: true,
+                sender: prior.sender,
+                ...extractFolderTurnMaterialOutcome(prior, {
+                  imageJobs,
+                  nextTurnAcceptedAt: nextTurn?.acceptedAt,
+                }),
+              });
+            if (!priorSilent) {
+              const priorSequence = this.#turnProjection.turnLastSequenceOf?.(prior.requestId);
+              if (priorSequence !== undefined) {
+                mutableRuntime.notableLastSequence = decodeTurnSequence(priorSequence);
+              }
+              break;
+            }
+          }
+        }
+      }
     }
     return runtime;
   }
@@ -1217,9 +1378,15 @@ export class FolderThreadService {
     this.#assertReady();
     try {
       const { threads, projects } = this.#activeThreads();
-      const runtime = await this.#runtimeRows(threads, "navigation", projects);
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
       const projectConversationIds = this.#visibleProjectConversationIds(threads);
+      const runtime = await this.#runtimeRows(
+        threads,
+        "navigation",
+        projects,
+        coordinatorThreadIds,
+        projectConversationIds,
+      );
       // The projection already checked the thread records. Only the current
       // runtime facts above are assembled here.
       return {

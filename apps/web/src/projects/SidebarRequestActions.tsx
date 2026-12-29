@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { SidebarThreadAsk } from "./sidebarPendingRequests";
 
@@ -52,7 +53,7 @@ export function SidebarRequestActions(props: {
           <>
             <OctantButton
               disabled={busy}
-              onClick={() => void send(false)}
+              onClick={onFirstPress(() => void send(false))}
               type="button"
               variant="secondary"
             >
@@ -60,7 +61,7 @@ export function SidebarRequestActions(props: {
             </OctantButton>
             <OctantButton
               disabled={busy}
-              onClick={() => void send(true)}
+              onClick={onFirstPress(() => void send(true))}
               type="button"
               variant="solid"
             >

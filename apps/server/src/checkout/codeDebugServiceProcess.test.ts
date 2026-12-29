@@ -1807,6 +1807,7 @@ describe("the agent's debug tool", () => {
     expect((await tools.call({ operation: "state" })).result).toMatchObject({ session: "stopped" });
     expect(tools.asked).toHaveLength(1);
     expect(tools.asked[0]).toContain("Run the fixture");
+    expect(tools.asked[0]).toContain("This one answer covers the session:");
     // The answer holds for the session on the thread's next turn too.
     const next = agentTools(test, { approvals });
     expect((await next.call({ operation: "threads" })).isError).toBe(false);

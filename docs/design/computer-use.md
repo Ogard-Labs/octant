@@ -41,7 +41,11 @@ intent at the moment of action instead:
 - Outside Strict, Computer use requires no first-action approval at any
   level (maintainer decisions, 2026-11-19 and 2026-12-07: Octant's own tools
   show no card outside Strict). Under Strict, the first Computer action on each application in a
-  thread asks once: no app grant exists until the person approves one. A
+  thread asks once: no app grant exists until the person approves one. An
+  agent the thread started asks on a card that offers Allow once, so its answer
+  covers that one action and leaves no grant, at Full access too, and the card
+  offers no Project remember option; an app remembered for the Project still
+  covers it (maintainer decision, 2026-12-29). A
   thread grant lasts the thread and covers that application, owner, and
   authority only. It has no clock: it ends when the task is stopped, when the
   thread is archived or otherwise stops being active, when its provider,

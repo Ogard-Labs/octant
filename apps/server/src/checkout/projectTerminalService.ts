@@ -654,7 +654,10 @@ export class ProjectTerminalService {
   ): Promise<ProjectTerminalResult> {
     const authority = this.#authority(windowId, command.projectId);
     if (authority.kind !== "allowed" || authority.project.type !== THREAD_ROUTE.checkout)
-      return refused("unauthorized", "Child source review requires this Project's local window.");
+      return refused(
+        "unauthorized",
+        "What agents start from can be reviewed only in this Project's local window.",
+      );
     const checkout = await this.#options
       .resolveActionCheckout?.(windowId, command.projectId, command.thread)
       .catch(() => undefined);
@@ -681,7 +684,7 @@ export class ProjectTerminalService {
     } catch {
       return refused(
         "unavailable",
-        "Child source could not be recorded. Inspect the checkout and review the source again.",
+        "What agents start from could not be saved. Inspect the checkout and review the source again.",
       );
     }
   }

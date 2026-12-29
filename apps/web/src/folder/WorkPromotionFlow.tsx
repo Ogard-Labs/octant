@@ -5,6 +5,7 @@ import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/prov
 import { useState } from "react";
 import type { WorkPromotionController } from "./useWorkPromotionController";
 import { SurfaceSection } from "../surface/SurfaceHeader";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -198,7 +199,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
                     disabled={noUsableCodeModel}
                     type="button"
                     variant="secondary"
-                    onClick={() => {
+                    onClick={onFirstPress(() => {
                       const choice = props.providerChoices[Number(providerIndex)];
                       if (choice === undefined) return;
                       const deliveryTarget = props.controller.deliveryTargetsByProject.get(
@@ -234,7 +235,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
                             ]);
                           }
                         });
-                    }}
+                    })}
                   >
                     Approve
                   </OctantButton>
@@ -242,10 +243,10 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
                     className="project-button project-button--quiet"
                     type="button"
                     variant="ghost"
-                    onClick={() => {
+                    onClick={onFirstPress(() => {
                       setLocalError(undefined);
                       void props.controller.dismiss(proposal);
-                    }}
+                    })}
                   >
                     Dismiss
                   </OctantButton>

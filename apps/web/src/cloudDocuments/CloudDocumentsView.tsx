@@ -96,8 +96,7 @@ export function CloudDocumentsView(props: {
                         </span>
                         <span className="oct-meta block">
                           {hiding || display.enabled ? "Account " + (index + 1) : location.account}
-                          {" · "}
-                          {rootSignIn(location, display)}
+                          {dot + rootSignIn(location, display)}
                         </span>
                       </span>
                       <ChevronRight
@@ -140,6 +139,9 @@ function rootLabel(root: CloudRoot, display: ReturnType<typeof useFileDisplay>) 
   return display.text(root.label);
 }
 
+/** Between two facts on one line: it stays with the first, so no line starts with a dot. */
+const dot = "\u00a0· ";
+
 /** Whose sign-in reaches the account, beside the account's own name. */
 function rootSignIn(root: CloudRoot, display: ReturnType<typeof useFileDisplay>) {
   if (root.route === "Personal") return "Your Google sign-in";
@@ -165,16 +167,21 @@ function CloudBrowser(props: {
   const choose = (next: CloudDocumentEntry) => setPath([...path, { entry: next, query: "" }]);
   const [rootQuery, setRootQuery] = useState("");
   const label = rootLabel(root, display);
+  // The account's own files are titled with the service, and say whose sign-in
+  // reaches them. What is opened from there names the service instead, and only
+  // a sign-in that isn't the person's own.
+  const atRoot = path.length === 0;
+  const ownSignIn = root.route === "Personal" || root.route === "Microsoft";
   const detail = (
     <>
-      {/* At the account's own files the pane's title is this name already. */}
-      {path.length === 0 ? null : <>{label} · </>}
+      {!atRoot && label + dot}
       {display.enabled ? (
         "Account " + (documents.roots.indexOf(root) + 1)
       ) : (
         <MaskedIdentity kind="account" value={root.account} />
-      )}{" "}
-      · {rootSignIn(root, display)} · {rootAccess(root)}
+      )}
+      {(atRoot || !ownSignIn) && dot + rootSignIn(root, display)}
+      {dot + rootAccess(root)}
     </>
   );
   if (entry && entry.kind !== "folder") {

@@ -6,7 +6,11 @@ import type { ArchivedThreadEntry, ArchiveReaders } from "../shell/archivedThrea
 import type { ContextHealth } from "@octant/contracts/context";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
-import { decodeThreadId, type ThreadId } from "@octant/contracts";
+import {
+  decodeThreadId,
+  type CoordinatorWorkerListingByProject,
+  type ThreadId,
+} from "@octant/contracts";
 import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import {
   isEnvironmentSelected,
@@ -97,6 +101,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import type { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 import type { ShellActions, ThreadMoveRequest } from "./shellActions";
 import type { ShellNavigationModel } from "./shellNavigationModel";
+import type { SidebarCoordinatorVisibility } from "../shell/coordinatorFilter";
 import type { RailPins } from "./useRailPins";
 
 const NO_TRACE_ACT = "leave the thread out of memory";
@@ -145,6 +150,10 @@ export interface SidebarContainerProps {
     | "editCheckoutThreadCoordinatorBounds"
     | "enterZen"
     | "setCoordinatorFilter"
+    | "setShowProjectConversations"
+    | "setShowNamedCoordinators"
+    | "setShowWorkersInSidebar"
+    | "resetCoordinatorFilters"
     | "markFolderlessThreadRead"
     | "markCodeFollowUp"
     | "restoreCheckoutThreadDoneMark"
@@ -219,6 +228,9 @@ export interface SidebarContainerProps {
   readonly activeCheckoutThreadId?: ThreadId;
   readonly activeMode: ThreadRoute;
   readonly coordinatorFilter: boolean;
+  readonly coordinatorVisibility?: SidebarCoordinatorVisibility;
+  readonly showWorkersInSidebar?: boolean;
+  readonly workerListingByProject?: CoordinatorWorkerListingByProject;
   readonly activeProjectId?: ProjectId;
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
   /** Whether Home's page is open over the workspace. */
@@ -741,8 +753,16 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         navigation,
         server,
         coordinators: props.coordinatorFilter,
+        coordinatorVisibility: props.coordinatorVisibility,
       }),
-    [allProjects, readyModes, navigation, server, props.coordinatorFilter],
+    [
+      allProjects,
+      readyModes,
+      navigation,
+      server,
+      props.coordinatorFilter,
+      props.coordinatorVisibility,
+    ],
   );
   const selectThread = useCallback(
     (threadId: string, mode?: ThreadRoute) => {
@@ -1103,6 +1123,34 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     coordinatorFilter={{
                       active: props.coordinatorFilter,
                       onChange: actions.setCoordinatorFilter,
+                      ...(props.coordinatorVisibility === undefined
+                        ? {}
+                        : {
+                            showProjectConversations:
+                              props.coordinatorVisibility.projectConversations,
+                            showNamedCoordinators: props.coordinatorVisibility.namedCoordinators,
+                          }),
+                      ...(actions.setShowProjectConversations === undefined
+                        ? {}
+                        : {
+                            onShowProjectConversationsChange: actions.setShowProjectConversations,
+                          }),
+                      ...(actions.setShowNamedCoordinators === undefined
+                        ? {}
+                        : { onShowNamedCoordinatorsChange: actions.setShowNamedCoordinators }),
+                      ...(props.showWorkersInSidebar === undefined ||
+                      actions.setShowWorkersInSidebar === undefined
+                        ? {}
+                        : {
+                            showWorkersInSidebar: props.showWorkersInSidebar,
+                            onShowWorkersInSidebarChange: actions.setShowWorkersInSidebar,
+                          }),
+                      ...(props.workerListingByProject === undefined
+                        ? {}
+                        : { workerListingByProject: props.workerListingByProject }),
+                      ...(actions.resetCoordinatorFilters === undefined
+                        ? {}
+                        : { onReset: actions.resetCoordinatorFilters }),
                     }}
                     statusHeadings={settings.sidebarListHeadings === true}
                     groupsBelow={{
@@ -1184,6 +1232,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       ? {}
                       : { openThreadIds: openThreadKeys })}
                     hiddenProjectWorkers={navigation.hiddenProjectWorkers}
+                    {...(navigation.projectCoordinatorProgress === undefined ||
+                    props.coordinatorVisibility?.projectConversations === false
+                      ? {}
+                      : { projectCoordinatorProgress: navigation.projectCoordinatorProgress })}
                     archivedProjects={projects.archived}
                     availabilityByProject={availabilityByProject}
                     contextHealthByProject={contextHealthByProject}

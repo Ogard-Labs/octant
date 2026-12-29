@@ -3127,8 +3127,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     levelSubject === undefined || offlineDemo || !standing.actsAsHostPerson
       ? undefined
       : tShared(accessLevelName(mobileThreadLevel(levelSubject)));
-  // Outside content holds nothing back at Full access, so it is told in the
-  // thread's details there and takes no room over the composer.
+  // At Full access outside content makes a tool ask only under Strict, so it is
+  // told in the thread's details there and takes no room over the composer.
   const atFullAccess =
     levelSubject !== undefined && mobileThreadLevel(levelSubject) === "full-access";
   const hasGroundPicture = hasActiveGroundPicture({
@@ -4698,6 +4698,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 style={{ paddingHorizontal: mobileSpacing.md, paddingBottom: mobileSpacing.xs }}
               >
                 <CoordinatorWorkerAsksBar
+                  actsAsHostPerson={standing.actsAsHostPerson}
+                  offline={unreachable || transport === undefined || saved.shown !== undefined}
+                  onAnswered={() => {
+                    void refreshThreads();
+                    void refresh();
+                  }}
                   onOpenThread={props.onOpenThread}
                   rows={allThreadRows}
                   selected={
@@ -4705,6 +4711,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       ? { ...selected, coordinator: true }
                       : selected
                   }
+                  transport={offlineDemo ? undefined : transport}
+                  watchingOnly={watchingOnly}
                 />
               </View>
             ) : null}
@@ -5386,6 +5394,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         />
         <OutsideContentReviewSheet
           actsAsHostPerson={standing.actsAsHostPerson}
+          atFullAccess={atFullAccess}
           mode={selected.mode}
           onClose={() => setOutsideContentOpen(false)}
           onUpdated={setOutsideContent}

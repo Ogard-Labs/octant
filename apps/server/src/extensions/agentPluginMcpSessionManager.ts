@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { constants, realpathSync } from "node:fs";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { access, mkdtemp, open, realpath, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, isAbsolute, join, relative, win32 } from "node:path";
@@ -98,6 +98,56 @@ interface PreparedMcpTool {
   readonly validateInput?: ValidateFunction<unknown>;
 }
 
+/**
+ * Complete, validated tool listing cached in memory for an equivalent local
+ * stdio MCP server launch. Never stores raw secrets, approvals, call results,
+ * live processes, or thread-qualified tool names.
+ */
+interface CachedStdioToolCatalog {
+  readonly cacheKey: string;
+  readonly catalogDigest: string;
+  readonly extensionId: string;
+  readonly packageId: string;
+  readonly componentId: string;
+  readonly version: string;
+  readonly digest: string;
+  readonly serverName: string;
+  readonly reach: ExtensionToolReach;
+  readonly tools: ReadonlyArray<McpToolDefinition>;
+  readonly cachedAtMs: number;
+  readonly expiresAtMs: number;
+}
+
+/**
+ * Scope-bound view of a deferred local stdio MCP server whose tools came from
+ * an unexpired, equivalent in-memory catalog cache entry. No process is running
+ * until a first tool call starts and validates a live supervised session.
+ */
+interface DeferredStdioSessionRecord extends AgentPluginMcpSessionKey {
+  readonly target: AgentPluginMcpSessionTarget;
+  readonly cacheKey: string;
+  readonly catalogDigest: string;
+  readonly serverName: string;
+  readonly tools: ReadonlyArray<PreparedMcpTool>;
+  readonly reach: ExtensionToolReach;
+  readonly strict: boolean;
+  readonly allowNetwork?: true;
+  readonly askEveryCall: ReadonlyArray<string>;
+  readonly authenticationGeneration: number;
+  readonly toolDefinitionDigests: ReadonlyMap<string, string>;
+  readonly cachedAtMs: number;
+  readonly expiresAtMs: number;
+  readonly abortController: AbortController;
+}
+
+interface PreparedTargetLaunch {
+  readonly launch: AgentPluginsMcpLaunchSpec;
+  readonly relaxedStdio: boolean;
+  readonly service: ReturnType<typeof googleWorkspaceServiceForResource>;
+  readonly editor: ReturnType<typeof googleEditorTools>;
+  readonly documentTurn: boolean;
+}
+
 export interface AgentPluginMcpSessionRecord extends AgentPluginMcpSessionKey {
   readonly serverName: string;
   readonly session: AgentPluginMcpSession;
@@ -168,6 +218,8 @@ export interface McpAuthenticationChange {
 /** A component the manager should keep connected, with the server name its mcp.json uses. */
 type AgentPluginMcpSessionTarget = AgentPluginMcpSessionKey & {
   readonly serverNameHint: string;
+  /** Package source reference when present, for rechecking host-managed options before lazy start. */
+  readonly sourceRef?: string;
   /** True for a package the host wrote for a server the person added by hand. */
   readonly userAdded: boolean;
   /**
@@ -208,6 +260,20 @@ export interface AgentPluginMcpSessionManagerOptions {
   readonly connectionTimeoutMs?: number;
   readonly toolCallTimeoutMs?: number;
   readonly idleTimeoutMs?: number;
+  /** Lifetime for cached validated stdio MCP tool catalogs in memory (default 10 minutes). */
+  readonly toolCatalogCacheTtlMs?: number;
+  /** Maximum cached validated stdio MCP tool catalogs kept in memory (default 64; 0 disables). */
+  readonly toolCatalogCacheMaxEntries?: number;
+  /**
+   * Identifies a Code scope's checkout context (such as repository + binding
+   * revision + checkout id) so cached stdio tool catalogs are never shared
+   * across different checkouts unless equivalence is proven. Returning
+   * `undefined` for a Code scope treats equivalence as unknown and uses normal
+   * discovery.
+   */
+  readonly checkoutContextForScope?: (
+    scope: ExtensionEffectiveSnapshot["scope"],
+  ) => string | undefined;
   readonly stdioSupervisor?: Pick<ExtensionSupervisor, "startInteractive">;
   readonly baseEnv?: Readonly<Record<string, string>>;
   /** The host platform; determines which confinement profile and executable checks apply. */
@@ -278,6 +344,14 @@ export class AgentPluginMcpSessionManager {
   readonly #connectionTimeoutMs: number;
   readonly #toolCallTimeoutMs: number;
   readonly #idleTimeoutMs: number;
+  readonly #toolCatalogCacheTtlMs: number;
+  readonly #toolCatalogCacheMaxEntries: number;
+  readonly #checkoutContextForScope:
+    | AgentPluginMcpSessionManagerOptions["checkoutContextForScope"]
+    | undefined;
+  readonly #cacheKeySecret: Buffer = randomBytes(32);
+  readonly #stdioToolCatalogCache = new Map<string, CachedStdioToolCatalog>();
+  readonly #deferredSessions = new Map<string, DeferredStdioSessionRecord>();
   readonly #stdioSupervisor: Pick<ExtensionSupervisor, "startInteractive"> | undefined;
   readonly #baseEnv: Readonly<Record<string, string>>;
   readonly #platform: NodeJS.Platform;
@@ -312,9 +386,14 @@ export class AgentPluginMcpSessionManager {
       readonly generation: number;
       readonly controller: AbortController;
       readonly promise: Promise<void>;
+      readonly expectedDeferred?: DeferredStdioSessionRecord;
+      eager: boolean;
+      waiters: number;
     }
   >();
   readonly #idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Active in-flight tool/resource calls per live session; holds idle retirement. */
+  readonly #inFlightCalls = new Map<AgentPluginMcpSessionRecord, number>();
   /**
    * Authority scopes (a scope includes its thread) with a tool call waiting
    * for a person's approval, and how many. While one waits, none of that
@@ -365,6 +444,17 @@ export class AgentPluginMcpSessionManager {
     this.#connectionTimeoutMs = options.connectionTimeoutMs ?? 5_000;
     this.#toolCallTimeoutMs = boundedTimeout(options.toolCallTimeoutMs, 30_000, 60_000);
     this.#idleTimeoutMs = boundedTimeout(options.idleTimeoutMs, 5 * 60_000, 30 * 60_000);
+    this.#toolCatalogCacheTtlMs = boundedTimeout(
+      options.toolCatalogCacheTtlMs,
+      10 * 60_000,
+      60 * 60_000,
+    );
+    this.#toolCatalogCacheMaxEntries = boundedCacheLimit(
+      options.toolCatalogCacheMaxEntries,
+      64,
+      256,
+    );
+    this.#checkoutContextForScope = options.checkoutContextForScope;
     this.#stdioSupervisor = options.stdioSupervisor;
     this.#platform = options.platform ?? process.platform;
     this.#baseEnv = options.baseEnv ?? approvedAgentPluginMcpBaseEnvironment(this.#platform);
@@ -501,7 +591,8 @@ export class AgentPluginMcpSessionManager {
   }
 
   toolDefinitions(): ReadonlyArray<ProviderToolDefinition> {
-    return this.#definitions([...this.#sessions.values()]);
+    this.#pruneExpiredAndEvictedDeferred();
+    return this.#definitions([...this.#sessions.values(), ...this.#deferredSessions.values()]);
   }
 
   toolDefinitionsFor(
@@ -509,9 +600,10 @@ export class AgentPluginMcpSessionManager {
     componentId: string,
     scope: ExtensionEffectiveSnapshot["scope"],
   ): ReadonlyArray<ProviderToolDefinition> {
+    this.#pruneExpiredAndEvictedDeferred();
     const requestedScope = authorityScopeKey(scope);
     return this.#definitions(
-      [...this.#sessions.values()].filter(
+      [...this.#sessions.values(), ...this.#deferredSessions.values()].filter(
         (record) =>
           record.packageId === packageId &&
           record.componentId === componentId &&
@@ -609,35 +701,205 @@ export class AgentPluginMcpSessionManager {
         return googleToolReferenceSet(references);
       },
       availability: ({ definitions }) => {
+        this.#pruneExpiredAndEvictedDeferred();
         if (definitions.length === 0) return "unavailable";
         const missing = definitions.some((definition) => !this.#toolIndex.has(definition.name));
         return missing ? "unavailable" : "available";
       },
       execute: async ({ windowId, thread, name, inputJson, signal, selectionCurrent }) => {
+        this.#pruneExpiredAndEvictedDeferred();
         const indexed = this.#toolIndex.get(name);
         if (indexed === undefined) {
           return { result: { error: "extension-tool-unavailable" }, isError: true };
         }
-        const record = this.#sessions.get(indexed.sessionKey);
+        let record = this.#sessions.get(indexed.sessionKey);
         if (record === undefined) {
-          return { result: { error: "extension-tool-unavailable" }, isError: true };
+          const deferred = this.#deferredSessions.get(indexed.sessionKey);
+          if (deferred === undefined || !this.#currentDeferred(indexed.sessionKey, deferred)) {
+            return { result: { error: "extension-tool-unavailable" }, isError: true };
+          }
+          if (
+            String(deferred.scope.threadId) !== String(thread.id) ||
+            String(deferred.scope.projectId ?? "") !== String(thread.projectId ?? "")
+          ) {
+            return { result: { error: "extension-tool-authority-mismatch" }, isError: true };
+          }
+          const deferredTool = deferred.tools.find(
+            (candidate) => candidate.listed.name === indexed.toolName,
+          );
+          if (!deferredTool?.validateInput || !offeredTo(deferredTool.listed, "model")) {
+            return { result: { error: "extension-tool-unavailable" }, isError: true };
+          }
+          let deferredArgs: unknown;
+          try {
+            deferredArgs = inputJson.trim() === "" ? {} : JSON.parse(inputJson);
+          } catch {
+            return { result: { error: "extension-tool-input-invalid" }, isError: true };
+          }
+          if (!deferredTool.validateInput(deferredArgs)) {
+            return { result: { error: "extension-tool-input-invalid" }, isError: true };
+          }
+          if (
+            forgeConnectorToolChanges(`${deferred.serverName}/${indexed.toolName}`).length > 0 &&
+            this.#agentsMayMerge?.(String(thread.id)) === false
+          ) {
+            return { result: { error: FORGE_CONNECTOR_MERGE_REFUSAL }, isError: true };
+          }
+          const deferredDigest = deferred.toolDefinitionDigests.get(indexed.toolName);
+          if (this.#authorizeToolCall === undefined || deferredDigest === undefined) {
+            return { result: { error: "extension-tool-approval-required" }, isError: true };
+          }
+          if (signal?.aborted) {
+            return {
+              result: { error: "MCP tool call was cancelled before dispatch." },
+              isError: true,
+            };
+          }
+          if (
+            (await this.#connectorCallsOff?.(deferred.target)) === true ||
+            !this.#currentDeferred(indexed.sessionKey, deferred)
+          ) {
+            this.#retireDeferred(indexed.sessionKey, deferred, true);
+            return { result: { error: "extension-tool-authentication-changed" }, isError: true };
+          }
+          const currentStrict = this.#strictForScope(deferred.target.scope);
+          const currentAllowNetwork =
+            deferred.target.addedByHand === true &&
+            deferred.target.sourceRef !== undefined &&
+            this.#allowNetworkForSource?.(deferred.target.sourceRef) === true;
+          if (
+            currentStrict !== deferred.strict ||
+            currentAllowNetwork !== (deferred.allowNetwork === true)
+          ) {
+            this.#retireDeferred(indexed.sessionKey, deferred, true);
+            return {
+              result: {
+                error:
+                  "MCP server policy changed since its tools were cached. Refresh this task's extension tools before trying again; no tool call was sent.",
+              },
+              isError: true,
+            };
+          }
+          const startupSignal =
+            signal === undefined
+              ? deferred.abortController.signal
+              : AbortSignal.any([signal, deferred.abortController.signal]);
+          const verifiedKey = await this.#verifyDeferredEquivalence(deferred, startupSignal);
+          if (signal?.aborted) {
+            return {
+              result: { error: "MCP tool call was cancelled before dispatch." },
+              isError: true,
+            };
+          }
+          if (deferred.abortController.signal.aborted) {
+            return { result: { error: "extension-tool-authentication-changed" }, isError: true };
+          }
+          if (!verifiedKey) {
+            this.#retireDeferred(indexed.sessionKey, deferred, true);
+            return {
+              result: {
+                error:
+                  "MCP server inputs changed since its tools were cached. Refresh this task's extension tools before trying again; no tool call was sent.",
+              },
+              isError: true,
+            };
+          }
+          if (!this.#currentDeferred(indexed.sessionKey, deferred)) {
+            const promoted = this.#sessions.get(indexed.sessionKey);
+            if (promoted === undefined) {
+              return { result: { error: "extension-tool-authentication-changed" }, isError: true };
+            }
+            record = promoted;
+          } else {
+            try {
+              await this.#connectLazy(deferred, signal);
+            } catch (error) {
+              if (signal?.aborted) {
+                return {
+                  result: { error: "MCP tool call was cancelled before dispatch." },
+                  isError: true,
+                };
+              }
+              if (error instanceof DeferredValidationError) {
+                this.#retireDeferred(indexed.sessionKey, deferred, true);
+                return {
+                  result: { error: error.message },
+                  isError: true,
+                };
+              }
+              if (deferred.abortController.signal.aborted) {
+                return {
+                  result: { error: "extension-tool-authentication-changed" },
+                  isError: true,
+                };
+              }
+              this.#retireDeferred(indexed.sessionKey, deferred, true);
+              return {
+                result: {
+                  error:
+                    error instanceof Error
+                      ? error.message
+                      : "MCP server could not be started for this call.",
+                },
+                isError: true,
+              };
+            }
+            if (signal?.aborted) {
+              return {
+                result: { error: "MCP tool call was cancelled before dispatch." },
+                isError: true,
+              };
+            }
+            record = this.#sessions.get(indexed.sessionKey);
+            if (record === undefined || !this.#currentRecord(indexed.sessionKey, record)) {
+              return { result: { error: "extension-tool-authentication-changed" }, isError: true };
+            }
+          }
+          const liveTool = record.tools.find(
+            (candidate) => candidate.listed.name === indexed.toolName,
+          );
+          const liveDigest = record.toolDefinitionDigests.get(indexed.toolName);
+          if (
+            liveTool === undefined ||
+            !liveTool.validateInput ||
+            !offeredTo(liveTool.listed, "model") ||
+            liveDigest !== deferredDigest ||
+            !liveTool.validateInput(deferredArgs) ||
+            record.reach !== deferred.reach ||
+            record.strict !== deferred.strict ||
+            (record.allowNetwork === true) !== (deferred.allowNetwork === true)
+          ) {
+            this.#evictStdioCatalogForComponent(deferred.target);
+            this.#desired.delete(indexed.sessionKey);
+            await this.#close(indexed.sessionKey, record);
+            return {
+              result: {
+                error:
+                  "MCP server tool definition changed when the server started. Refresh this task's extension tools before trying again; no tool call was sent.",
+              },
+              isError: true,
+            };
+          }
         }
+        const liveRecord = record;
         const current = () =>
-          this.#currentRecord(indexed.sessionKey, record) &&
-          (!record.googleEditor || selectionCurrent?.() === true);
+          this.#currentRecord(indexed.sessionKey, liveRecord) &&
+          (!liveRecord.googleEditor || selectionCurrent?.() === true);
         if (!current()) return { result: { error: "extension-tool-unavailable" }, isError: true };
         if (
-          String(record.scope.threadId) !== String(thread.id) ||
-          String(record.scope.projectId ?? "") !== String(thread.projectId ?? "")
+          String(liveRecord.scope.threadId) !== String(thread.id) ||
+          String(liveRecord.scope.projectId ?? "") !== String(thread.projectId ?? "")
         ) {
           return { result: { error: "extension-tool-authority-mismatch" }, isError: true };
         }
-        const tool = record.tools.find((candidate) => candidate.listed.name === indexed.toolName);
+        const tool = liveRecord.tools.find(
+          (candidate) => candidate.listed.name === indexed.toolName,
+        );
         // A tool offered to its app alone was never in the model's definitions.
         if (
           !tool?.validateInput ||
           !offeredTo(tool.listed, "model") ||
-          (record.googleEditor && !isToolAllowedByAllowlist(thread.toolConstraints ?? [], name))
+          (liveRecord.googleEditor && !isToolAllowedByAllowlist(thread.toolConstraints ?? [], name))
         ) {
           return { result: { error: "extension-tool-unavailable" }, isError: true };
         }
@@ -654,18 +916,18 @@ export class AgentPluginMcpSessionManager {
         // (maintainer decision, 2026-12-15). It is refused before any approval
         // is asked, so no prompt stands for a merge the switch does not allow.
         const mergeRefused = () =>
-          forgeConnectorToolChanges(`${record.serverName}/${indexed.toolName}`).length > 0 &&
+          forgeConnectorToolChanges(`${liveRecord.serverName}/${indexed.toolName}`).length > 0 &&
           this.#agentsMayMerge?.(String(thread.id)) === false;
         if (mergeRefused()) {
           return { result: { error: FORGE_CONNECTOR_MERGE_REFUSAL }, isError: true };
         }
-        const definitionDigest = record.toolDefinitionDigests.get(indexed.toolName);
+        const definitionDigest = liveRecord.toolDefinitionDigests.get(indexed.toolName);
         if (this.#authorizeToolCall === undefined || definitionDigest === undefined)
           return { result: { error: "extension-tool-approval-required" }, isError: true };
         if (
           thread.planTurn &&
-          record.session.googleApproval &&
-          !record.authentication?.googleReadOnly
+          liveRecord.session.googleApproval &&
+          !liveRecord.authentication?.googleReadOnly
         )
           return {
             result: { error: "Plan requires a read-only Google connection." },
@@ -674,15 +936,15 @@ export class AgentPluginMcpSessionManager {
         const call: ExtensionToolCall = {
           thread,
           windowId,
-          extensionId: record.extensionId,
-          packageId: record.packageId,
-          componentId: record.componentId,
-          serverName: record.serverName,
-          version: record.version,
-          digest: record.digest,
+          extensionId: liveRecord.extensionId,
+          packageId: liveRecord.packageId,
+          componentId: liveRecord.componentId,
+          serverName: liveRecord.serverName,
+          version: liveRecord.version,
+          digest: liveRecord.digest,
           definitionDigest,
-          reach: record.reach,
-          ...(record.askEveryCall.includes(indexed.toolName) ? { askEveryCall: true } : {}),
+          reach: liveRecord.reach,
+          ...(liveRecord.askEveryCall.includes(indexed.toolName) ? { askEveryCall: true } : {}),
           providerToolName: name,
           mcpToolName: indexed.toolName,
           inputJson,
@@ -690,7 +952,7 @@ export class AgentPluginMcpSessionManager {
         };
         const approved = await this.#whileAuthorizing(
           indexed.sessionKey,
-          record,
+          liveRecord,
           this.#authorizeToolCall,
           call,
         );
@@ -703,14 +965,14 @@ export class AgentPluginMcpSessionManager {
         }
         if (!current())
           return { result: { error: "extension-tool-authentication-changed" }, isError: true };
-        if (record.authentication !== undefined) {
-          const authentication = await record.authentication
+        if (liveRecord.authentication !== undefined) {
+          const authentication = await liveRecord.authentication
             .check()
             .catch(() => "unavailable" as const);
           if (!current())
             return { result: { error: "extension-tool-authentication-changed" }, isError: true };
           if (authentication !== "unchanged") {
-            await this.invalidateAuthentication(record.extensionId, record.componentId);
+            await this.invalidateAuthentication(liveRecord.extensionId, liveRecord.componentId);
             return {
               result: {
                 error:
@@ -722,7 +984,7 @@ export class AgentPluginMcpSessionManager {
             };
           }
         }
-        if ((await this.#connectorCallsOff?.(record)) === true || !current()) {
+        if ((await this.#connectorCallsOff?.(liveRecord)) === true || !current()) {
           return { result: { error: "extension-tool-authentication-changed" }, isError: true };
         }
         if (signal?.aborted)
@@ -730,7 +992,7 @@ export class AgentPluginMcpSessionManager {
             result: { error: "MCP tool call was cancelled before dispatch." },
             isError: true,
           };
-        this.#touchIdle(indexed.sessionKey);
+        const endInFlight = this.#beginInFlightCall(indexed.sessionKey, liveRecord);
         const controller = new AbortController();
         const onCallerAbort = () => controller.abort();
         if (signal?.aborted) controller.abort();
@@ -747,9 +1009,9 @@ export class AgentPluginMcpSessionManager {
         let timeout = startTimeout();
         let connectorSource: ContentProvenance["connectorSource"];
         try {
-          connectorSource = await this.#connectorResultSource?.(record);
+          connectorSource = await this.#connectorResultSource?.(liveRecord);
           if (
-            (record.googleEditor && connectorSource !== record.referenceSource) ||
+            (liveRecord.googleEditor && connectorSource !== liveRecord.referenceSource) ||
             !current() ||
             controller.signal.aborted
           )
@@ -762,19 +1024,19 @@ export class AgentPluginMcpSessionManager {
           // after the last wait, so a merge goes out only while it is on.
           if (mergeRefused())
             return { result: { error: FORGE_CONNECTOR_MERGE_REFUSAL }, isError: true };
-          let result = await record.session.callTool(indexed.toolName, args, controller.signal);
+          let result = await liveRecord.session.callTool(indexed.toolName, args, controller.signal);
           if (isMcpInputRequired(result) && current()) {
             // The editor surface admits known reads only. It cannot authorize
             // a continuation that may commit a change.
-            if (record.googleEditor)
+            if (liveRecord.googleEditor)
               return { result: { error: "extension-tool-unavailable" }, isError: true };
             clearTimeout(timeout);
             const authorize = this.#authorizeGoogleToolCall;
-            const form = record.session.googleApproval ? readGoogleMcpForm(result) : undefined;
+            const form = liveRecord.session.googleApproval ? readGoogleMcpForm(result) : undefined;
             if (
               form === undefined ||
               authorize === undefined ||
-              record.authentication === undefined
+              liveRecord.authentication === undefined
             )
               return {
                 result: { error: "The service requested a confirmation Octant cannot complete." },
@@ -783,7 +1045,7 @@ export class AgentPluginMcpSessionManager {
             let choice: GoogleToolApprovalChoice | undefined;
             const answered = await this.#whileAuthorizing(
               indexed.sessionKey,
-              record,
+              liveRecord,
               async (pending) => {
                 choice = await authorize(pending, form.approval);
                 return choice !== undefined;
@@ -795,12 +1057,12 @@ export class AgentPluginMcpSessionManager {
                 result: { error: "The Google confirmation ended before the action continued." },
                 isError: true,
               };
-            const authentication = await record.authentication
+            const authentication = await liveRecord.authentication
               .check()
               .catch(() => "unavailable" as const);
             if (
               authentication !== "unchanged" ||
-              (await this.#connectorCallsOff?.(record)) === true ||
+              (await this.#connectorCallsOff?.(liveRecord)) === true ||
               !current() ||
               controller.signal.aborted
             )
@@ -812,7 +1074,7 @@ export class AgentPluginMcpSessionManager {
                 isError: true,
               };
             timeout = startTimeout();
-            result = await record.session.callTool(indexed.toolName, args, controller.signal, {
+            result = await liveRecord.session.callTool(indexed.toolName, args, controller.signal, {
               requestState: form.requestState,
               choice,
             });
@@ -834,9 +1096,9 @@ export class AgentPluginMcpSessionManager {
               };
           }
           if (
-            record.googleEditor &&
-            ((await this.#connectorResultSource?.(record)) !== record.referenceSource ||
-              (await this.#connectorCallsOff?.(record)) === true ||
+            liveRecord.googleEditor &&
+            ((await this.#connectorResultSource?.(liveRecord)) !== liveRecord.referenceSource ||
+              (await this.#connectorCallsOff?.(liveRecord)) === true ||
               controller.signal.aborted)
           )
             return { result: { error: "extension-tool-authentication-changed" }, isError: true };
@@ -856,7 +1118,7 @@ export class AgentPluginMcpSessionManager {
           }
           const framed = this.#taintToolResult(thread.id, result, connectorSource);
           if (
-            record.session.googleApproval &&
+            liveRecord.session.googleApproval &&
             typeof result === "object" &&
             result !== null &&
             "isError" in result &&
@@ -873,7 +1135,7 @@ export class AgentPluginMcpSessionManager {
             "isError" in result &&
             result.isError === true;
           const connectorApp =
-            record.googleEditor ||
+            liveRecord.googleEditor ||
             framed.isError === true ||
             resultIsError ||
             tool.listed.app === undefined
@@ -881,7 +1143,7 @@ export class AgentPluginMcpSessionManager {
               : await this.#readConnectorApp({
                   sessionKey: indexed.sessionKey,
                   thread,
-                  record,
+                  record: liveRecord,
                   tool: tool.listed,
                   inputJson,
                   result,
@@ -899,8 +1161,8 @@ export class AgentPluginMcpSessionManager {
               isError: true,
             };
           if (error instanceof McpHttpStatusError && error.status === 401) {
-            const rejected = record.authentication?.rejected().catch(() => undefined);
-            await this.invalidateAuthentication(record.extensionId, record.componentId);
+            const rejected = liveRecord.authentication?.rejected().catch(() => undefined);
+            await this.invalidateAuthentication(liveRecord.extensionId, liveRecord.componentId);
             await rejected;
             return {
               result: {
@@ -912,10 +1174,10 @@ export class AgentPluginMcpSessionManager {
           }
           if (error instanceof McpJsonRpcError) {
             if (
-              record.googleEditor &&
-              ((await this.#connectorResultSource?.(record).catch(() => undefined)) !==
-                record.referenceSource ||
-                (await this.#connectorCallsOff?.(record).catch(() => true)) === true ||
+              liveRecord.googleEditor &&
+              ((await this.#connectorResultSource?.(liveRecord).catch(() => undefined)) !==
+                liveRecord.referenceSource ||
+                (await this.#connectorCallsOff?.(liveRecord).catch(() => true)) === true ||
                 !current() ||
                 controller.signal.aborted)
             )
@@ -925,7 +1187,7 @@ export class AgentPluginMcpSessionManager {
               isError: true,
             };
           }
-          if (controller.signal.aborted) await this.#retireAborted(indexed.sessionKey, record);
+          if (controller.signal.aborted) await this.#retireAborted(indexed.sessionKey, liveRecord);
           return {
             result: {
               error: timedOut ? "MCP tool call timed out." : "MCP tool call failed.",
@@ -935,6 +1197,7 @@ export class AgentPluginMcpSessionManager {
         } finally {
           clearTimeout(timeout);
           signal?.removeEventListener("abort", onCallerAbort);
+          endInFlight();
         }
       },
     };
@@ -945,6 +1208,7 @@ export class AgentPluginMcpSessionManager {
    * state: it is closed, and comes back only through reconciliation.
    */
   async #retireAborted(sessionKey: string, record: AgentPluginMcpSessionRecord): Promise<void> {
+    this.#evictStdioCatalogForComponent(record);
     await this.#close(sessionKey, record);
     const desired = this.#desired.get(sessionKey);
     if (
@@ -1021,7 +1285,7 @@ export class AgentPluginMcpSessionManager {
     if (!approved || signal?.aborted) return refused("declined");
     if (!(await this.#appSessionReady(sessionKey, record)))
       return refused("connector-not-connected");
-    this.#touchIdle(sessionKey);
+    const endInFlight = this.#beginInFlightCall(sessionKey, record);
     const controller = new AbortController();
     const onCallerAbort = () => controller.abort();
     if (signal?.aborted) controller.abort();
@@ -1071,6 +1335,7 @@ export class AgentPluginMcpSessionManager {
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener("abort", onCallerAbort);
+      endInFlight();
     }
   }
 
@@ -1172,7 +1437,7 @@ export class AgentPluginMcpSessionManager {
     // sign-in lapsed reads nothing until it is signed in again.
     if (!(await this.#appSessionReady(sessionKey, record)))
       return refused("connector-not-connected");
-    this.#touchIdle(sessionKey);
+    const endInFlight = this.#beginInFlightCall(sessionKey, record);
     const controller = new AbortController();
     const onCallerAbort = () => controller.abort();
     if (input.signal?.aborted) controller.abort();
@@ -1228,6 +1493,7 @@ export class AgentPluginMcpSessionManager {
     } finally {
       clearTimeout(timeout);
       input.signal?.removeEventListener("abort", onCallerAbort);
+      endInFlight();
     }
   }
 
@@ -1469,6 +1735,7 @@ export class AgentPluginMcpSessionManager {
           configurationEntryPoint: componentState.component.entryPoint ?? "mcp.json",
           scope: effective.scope,
           serverNameHint: componentState.component.displayName,
+          ...(sourceRef === undefined ? {} : { sourceRef }),
           userAdded,
           strict,
           ...(addedByHand ? { addedByHand: true as const } : {}),
@@ -1489,11 +1756,33 @@ export class AgentPluginMcpSessionManager {
     }
     for (const [key, target] of desired) this.#desired.set(key, target);
 
+    const abortedConnections: Promise<void>[] = [];
+    for (const [key, connection] of this.#connections) {
+      if (authorityScopeKey(connection.target.scope) !== currentScope) continue;
+      const nextTarget = desired.get(key);
+      if (nextTarget === undefined || !this.#targetMatches(connection.target, nextTarget)) {
+        connection.controller.abort();
+        if (this.#connections.get(key) === connection) this.#connections.delete(key);
+        abortedConnections.push(connection.promise);
+      }
+    }
+    if (abortedConnections.length > 0) await Promise.allSettled(abortedConnections);
+
     for (const [key, record] of this.#sessions) {
       if (authorityScopeKey(record.scope) === currentScope && !desired.has(key)) {
         await this.#close(key, record);
       }
     }
+
+    let deferredChanged = false;
+    for (const [key, deferred] of this.#deferredSessions) {
+      if (authorityScopeKey(deferred.scope) === currentScope && !desired.has(key)) {
+        deferred.abortController.abort();
+        this.#deferredSessions.delete(key);
+        deferredChanged = true;
+      }
+    }
+    if (deferredChanged) this.#reindex();
 
     for (const [key, failure] of this.#failures) {
       if (authorityScopeKey(failure.target.scope) === currentScope && !desired.has(key)) {
@@ -1516,6 +1805,30 @@ export class AgentPluginMcpSessionManager {
         continue;
       }
       if (existing !== undefined) await this.#close(key, existing);
+      const existingDeferred = this.#deferredSessions.get(key);
+      if (existingDeferred !== undefined) {
+        const deferredMatches =
+          this.#targetMatches(existingDeferred.target, target) &&
+          existingDeferred.authenticationGeneration === authenticationGeneration &&
+          this.#isDeferredFresh(existingDeferred);
+        if (!deferredMatches) {
+          this.#retireDeferred(key, existingDeferred, false);
+        } else if (
+          starts !== undefined &&
+          !starts.has(`${String(target.packageId)}\u0000${String(target.componentId)}`)
+        ) {
+          continue;
+        } else if (!this.#failures.has(key)) {
+          const stillEquivalent = await this.#verifyDeferredEquivalence(existingDeferred);
+          if (stillEquivalent && this.#currentDeferred(key, existingDeferred)) {
+            this.#failures.delete(key);
+            continue;
+          }
+          this.#retireDeferred(key, existingDeferred, false);
+        } else {
+          this.#retireDeferred(key, existingDeferred, false);
+        }
+      }
       if (
         starts !== undefined &&
         !starts.has(`${String(target.packageId)}\u0000${String(target.componentId)}`)
@@ -1527,7 +1840,15 @@ export class AgentPluginMcpSessionManager {
       )
         continue;
       try {
-        await this.#connectOnce(target);
+        if (
+          !this.#failures.has(key) &&
+          (await this.#tryHydrateDeferredFromCache(key, target, authenticationGeneration))
+        ) {
+          if (authenticationGeneration !== this.#authenticationGeneration(target)) continue;
+          this.#failures.delete(key);
+          continue;
+        }
+        await this.#connectOnce(target, true);
         if (authenticationGeneration !== this.#authenticationGeneration(target)) continue;
         this.#failures.delete(key);
       } catch (error) {
@@ -1578,6 +1899,16 @@ export class AgentPluginMcpSessionManager {
         if (this.#connections.get(key) === connection) this.#connections.delete(key);
       }
     for (const [key, target] of this.#desired) if (matches(target)) this.#desired.delete(key);
+    this.#evictStdioCatalogForComponent(identity);
+    let droppedDeferred = false;
+    for (const [key, deferred] of this.#deferredSessions) {
+      if (matches(deferred)) {
+        deferred.abortController.abort();
+        this.#deferredSessions.delete(key);
+        droppedDeferred = true;
+      }
+    }
+    if (droppedDeferred) this.#reindex();
     // Kept only while it is still the component's newest fact, so a cancel
     // never brings back an older refusal over a later failure or connection.
     let newest:
@@ -1617,9 +1948,185 @@ export class AgentPluginMcpSessionManager {
     );
   }
 
+  #targetMatches(a: AgentPluginMcpSessionTarget, b: AgentPluginMcpSessionTarget): boolean {
+    return (
+      a.extensionId === b.extensionId &&
+      a.packageId === b.packageId &&
+      a.componentId === b.componentId &&
+      a.version === b.version &&
+      a.digest === b.digest &&
+      a.configurationEntryPoint === b.configurationEntryPoint &&
+      authorityScopeKey(a.scope) === authorityScopeKey(b.scope) &&
+      a.strict === b.strict &&
+      (a.allowNetwork === true) === (b.allowNetwork === true) &&
+      a.userAdded === b.userAdded &&
+      (a.addedByHand === true) === (b.addedByHand === true) &&
+      (a.exclusive === true) === (b.exclusive === true) &&
+      a.sourceRef === b.sourceRef &&
+      canonicalJson(a.egressHosts ?? []) === canonicalJson(b.egressHosts ?? []) &&
+      canonicalJson(a.askEveryCall ?? []) === canonicalJson(b.askEveryCall ?? [])
+    );
+  }
+
+  #desiredMatches(key: string, target: AgentPluginMcpSessionTarget): boolean {
+    const desired = this.#desired.get(key);
+    return desired !== undefined && this.#targetMatches(desired, target);
+  }
+
+  #policyMatchesTarget(target: AgentPluginMcpSessionTarget): boolean {
+    const currentStrict = this.#strictForScope(target.scope);
+    const currentAllowNetwork =
+      target.addedByHand === true &&
+      target.sourceRef !== undefined &&
+      this.#allowNetworkForSource?.(target.sourceRef) === true;
+    return (
+      currentStrict === target.strict && currentAllowNetwork === (target.allowNetwork === true)
+    );
+  }
+
+  #isDeferredFresh(deferred: DeferredStdioSessionRecord, nowMs = this.#now().getTime()): boolean {
+    if (nowMs >= deferred.expiresAtMs) return false;
+    const cached = this.#stdioToolCatalogCache.get(deferred.cacheKey);
+    if (cached === undefined) return false;
+    if (nowMs >= cached.expiresAtMs) return false;
+    return cached.catalogDigest === deferred.catalogDigest;
+  }
+
+  #currentDeferred(key: string, deferred: DeferredStdioSessionRecord): boolean {
+    return (
+      this.#deferredSessions.get(key) === deferred &&
+      this.#desiredMatches(key, deferred.target) &&
+      deferred.authenticationGeneration === this.#authenticationGeneration(deferred) &&
+      this.#isDeferredFresh(deferred)
+    );
+  }
+
+  #retireDeferredForCacheKey(cacheKey: string): void {
+    let changed = false;
+    for (const [key, deferred] of this.#deferredSessions) {
+      if (deferred.cacheKey === cacheKey) {
+        deferred.abortController.abort();
+        this.#deferredSessions.delete(key);
+        const connection = this.#connections.get(key);
+        if (connection?.expectedDeferred === deferred) {
+          connection.controller.abort();
+          this.#connections.delete(key);
+        }
+        changed = true;
+      }
+    }
+    if (changed) this.#reindex();
+  }
+
+  #pruneExpiredAndEvictedDeferred(): void {
+    const nowMs = this.#now().getTime();
+    for (const [cacheKey, entry] of this.#stdioToolCatalogCache) {
+      if (nowMs >= entry.expiresAtMs) {
+        this.#stdioToolCatalogCache.delete(cacheKey);
+      }
+    }
+    let changed = false;
+    for (const [key, deferred] of this.#deferredSessions) {
+      if (!this.#isDeferredFresh(deferred, nowMs)) {
+        deferred.abortController.abort();
+        this.#deferredSessions.delete(key);
+        const connection = this.#connections.get(key);
+        if (connection?.expectedDeferred === deferred) {
+          connection.controller.abort();
+          this.#connections.delete(key);
+        }
+        changed = true;
+      }
+    }
+    if (changed) this.#reindex();
+  }
+
+  #retireDeferred(
+    key: string,
+    deferred: DeferredStdioSessionRecord,
+    evictComponentCatalog: boolean,
+  ): void {
+    deferred.abortController.abort();
+    const connection = this.#connections.get(key);
+    if (connection?.expectedDeferred === deferred) {
+      connection.controller.abort();
+      this.#connections.delete(key);
+    }
+    if (this.#deferredSessions.get(key) === deferred) {
+      this.#deferredSessions.delete(key);
+      this.#reindex();
+    }
+    if (evictComponentCatalog) this.#evictStdioCatalogForComponent(deferred);
+  }
+
+  #evictStdioCatalogForComponent(
+    target: Pick<AgentPluginMcpSessionKey, "extensionId" | "componentId">,
+  ): void {
+    const evictedKeys: string[] = [];
+    for (const [cacheKey, entry] of this.#stdioToolCatalogCache) {
+      if (entry.extensionId === target.extensionId && entry.componentId === target.componentId) {
+        this.#stdioToolCatalogCache.delete(cacheKey);
+        evictedKeys.push(cacheKey);
+      }
+    }
+    for (const cacheKey of evictedKeys) this.#retireDeferredForCacheKey(cacheKey);
+  }
+
+  #lookupStdioToolCatalog(cacheKey: string): CachedStdioToolCatalog | undefined {
+    if (this.#toolCatalogCacheMaxEntries === 0) return undefined;
+    const entry = this.#stdioToolCatalogCache.get(cacheKey);
+    if (entry === undefined) return undefined;
+    if (this.#now().getTime() >= entry.expiresAtMs) {
+      this.#stdioToolCatalogCache.delete(cacheKey);
+      this.#retireDeferredForCacheKey(cacheKey);
+      return undefined;
+    }
+    // Refresh recency for LRU eviction.
+    this.#stdioToolCatalogCache.delete(cacheKey);
+    this.#stdioToolCatalogCache.set(cacheKey, entry);
+    return entry;
+  }
+
+  #storeStdioToolCatalog(
+    entry: Omit<CachedStdioToolCatalog, "catalogDigest" | "cachedAtMs" | "expiresAtMs">,
+  ): void {
+    if (this.#toolCatalogCacheMaxEntries === 0) return;
+    const nowMs = this.#now().getTime();
+    const evictedKeys: string[] = [];
+    for (const [key, existing] of this.#stdioToolCatalogCache) {
+      if (nowMs >= existing.expiresAtMs) {
+        this.#stdioToolCatalogCache.delete(key);
+        evictedKeys.push(key);
+      }
+    }
+    const catalogDigest = stdioToolCatalogDigest(entry);
+    const previous = this.#stdioToolCatalogCache.get(entry.cacheKey);
+    if (previous !== undefined && previous.catalogDigest !== catalogDigest) {
+      evictedKeys.push(entry.cacheKey);
+    }
+    this.#stdioToolCatalogCache.delete(entry.cacheKey);
+    this.#stdioToolCatalogCache.set(entry.cacheKey, {
+      ...entry,
+      catalogDigest,
+      cachedAtMs: nowMs,
+      expiresAtMs: nowMs + this.#toolCatalogCacheTtlMs,
+    });
+    while (this.#stdioToolCatalogCache.size > this.#toolCatalogCacheMaxEntries) {
+      const oldest = this.#stdioToolCatalogCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.#stdioToolCatalogCache.delete(oldest);
+      evictedKeys.push(oldest);
+    }
+    for (const evictedKey of evictedKeys) this.#retireDeferredForCacheKey(evictedKey);
+  }
+
   async drainAll(): Promise<void> {
     this.#desired.clear();
     this.#failures.clear();
+    for (const deferred of this.#deferredSessions.values()) deferred.abortController.abort();
+    this.#deferredSessions.clear();
+    this.#stdioToolCatalogCache.clear();
+    this.#toolIndex.clear();
     for (const timer of this.#idleTimers.values()) clearTimeout(timer);
     this.#idleTimers.clear();
     for (const connection of this.#connections.values()) connection.controller.abort();
@@ -1653,11 +2160,52 @@ export class AgentPluginMcpSessionManager {
     };
     for (const [key, target] of this.#desired) if (stillEffective(target)) retained.add(key);
 
-    for (const [key, record] of this.#sessions) {
-      if (!retained.has(key)) await this.#close(key, record);
-    }
     for (const key of this.#desired.keys()) {
       if (!retained.has(key)) this.#desired.delete(key);
+    }
+
+    const abortedConnections: Promise<void>[] = [];
+    for (const [key, connection] of this.#connections) {
+      if (!retained.has(key)) {
+        connection.controller.abort();
+        if (this.#connections.get(key) === connection) this.#connections.delete(key);
+        abortedConnections.push(connection.promise);
+      }
+    }
+
+    let droppedDeferred = false;
+    for (const [key, deferred] of this.#deferredSessions) {
+      if (!retained.has(key)) {
+        deferred.abortController.abort();
+        this.#deferredSessions.delete(key);
+        droppedDeferred = true;
+      }
+    }
+    if (droppedDeferred) this.#reindex();
+
+    const evictedCacheKeys: string[] = [];
+    for (const [cacheKey, entry] of this.#stdioToolCatalogCache) {
+      const packageState = snapshot.packages.find(
+        (candidate) =>
+          candidate.extensionId === entry.extensionId &&
+          candidate.packageId === entry.packageId &&
+          candidate.version === entry.version &&
+          candidate.digest === entry.digest,
+      );
+      const componentState = packageState?.components.find(
+        (candidate) => candidate.component.id === entry.componentId,
+      );
+      if (componentState?.effectiveState.kind !== "effective") {
+        this.#stdioToolCatalogCache.delete(cacheKey);
+        evictedCacheKeys.push(cacheKey);
+      }
+    }
+    for (const cacheKey of evictedCacheKeys) this.#retireDeferredForCacheKey(cacheKey);
+
+    if (abortedConnections.length > 0) await Promise.allSettled(abortedConnections);
+
+    for (const [key, record] of this.#sessions) {
+      if (!retained.has(key)) await this.#close(key, record);
     }
     // A cancelled first sign-in keeps its refusal without a desired session
     // (see invalidateAuthentication), so that refusal is judged by its own
@@ -1680,12 +2228,11 @@ export class AgentPluginMcpSessionManager {
     }
   }
 
-  async #connect(
+  async #prepareTargetLaunch(
     target: AgentPluginMcpSessionTarget,
     authenticationGeneration: number,
-    controller: AbortController,
-  ): Promise<void> {
-    if ((await this.#connectorCallsOff?.(target)) === true || controller.signal.aborted) return;
+    signal?: AbortSignal,
+  ): Promise<PreparedTargetLaunch | undefined> {
     const versionRef = {
       extensionId: target.extensionId,
       packageId: target.packageId,
@@ -1743,11 +2290,8 @@ export class AgentPluginMcpSessionManager {
             componentId: target.componentId,
           })
         : selectedLaunch;
-    if (
-      controller.signal.aborted ||
-      authenticationGeneration !== this.#authenticationGeneration(target)
-    )
-      return;
+    if (signal?.aborted || authenticationGeneration !== this.#authenticationGeneration(target))
+      return undefined;
     const launch =
       withSecrets.transport === "stdio" &&
       !isAbsoluteForPlatform(withSecrets.command, this.#platform)
@@ -1767,9 +2311,282 @@ export class AgentPluginMcpSessionManager {
                 ),
           }
         : withSecrets;
+    if (signal?.aborted || authenticationGeneration !== this.#authenticationGeneration(target))
+      return undefined;
+    return { launch, relaxedStdio, service, editor, documentTurn };
+  }
+
+  async #computeStdioCacheKey(
+    target: AgentPluginMcpSessionTarget,
+    launch: Extract<AgentPluginsMcpLaunchSpec, { readonly transport: "stdio" }>,
+    relaxedStdio: boolean,
+    authenticationGeneration: number,
+  ): Promise<string | undefined> {
+    if (this.#toolCatalogCacheMaxEntries === 0) return undefined;
+    let checkoutContext = "";
+    if (this.#checkoutContextForScope !== undefined) {
+      const resolved = this.#checkoutContextForScope(target.scope);
+      if (target.scope.mode === THREAD_ROUTE.checkout && resolved === undefined) return undefined;
+      checkoutContext = resolved ?? "";
+    }
+    let connectorSource: ContentProvenance["connectorSource"] | null = null;
+    if (this.#connectorResultSource !== undefined) {
+      try {
+        connectorSource = (await this.#connectorResultSource(target)) ?? null;
+      } catch {
+        return undefined;
+      }
+    }
+    // Hash all equivalence inputs with an ephemeral per-manager secret so raw
+    // secrets never appear in cache keys or entries, while any change to
+    // server identity, launch inputs, Project, working directory, checkout
+    // context, account/credential generation, or policy misses the cache.
+    const equivalence = canonicalJson({
+      hostId: String(target.scope.hostId),
+      mode: target.scope.mode,
+      projectId: target.scope.projectId === null ? null : String(target.scope.projectId),
+      checkoutContext,
+      extensionId: target.extensionId,
+      packageId: target.packageId,
+      componentId: target.componentId,
+      version: target.version,
+      digest: target.digest,
+      configurationEntryPoint: target.configurationEntryPoint,
+      serverName: launch.name,
+      authenticationGeneration,
+      connectorSource,
+      platform: this.#platform,
+      strict: target.strict,
+      relaxedStdio,
+      userAdded: target.userAdded,
+      addedByHand: target.addedByHand === true,
+      allowNetwork: target.allowNetwork === true,
+      egressHosts: target.egressHosts ?? [],
+      askEveryCall: target.askEveryCall ?? [],
+      exclusive: target.exclusive === true,
+      hostPath: relaxedStdio ? this.#hostPath : "",
+      command: launch.command,
+      args: launch.args,
+      cwd: launch.cwd,
+      env: launch.env,
+    });
+    return createHmac("sha256", this.#cacheKeySecret).update(equivalence).digest("hex");
+  }
+
+  async #tryHydrateDeferredFromCache(
+    key: string,
+    target: AgentPluginMcpSessionTarget,
+    authenticationGeneration: number,
+  ): Promise<boolean> {
+    if (this.#toolCatalogCacheMaxEntries === 0 || this.#stdioSupervisor === undefined) return false;
+    const prepared = await this.#prepareTargetLaunch(target, authenticationGeneration);
+    if (prepared === undefined || prepared.launch.transport !== "stdio") return false;
+    await validateStdioLaunchPreconditions({
+      launch: prepared.launch,
+      platform: this.#platform,
+      relaxedStdio: prepared.relaxedStdio,
+      ...(target.egressHosts === undefined ? {} : { egressHosts: target.egressHosts }),
+    });
+    const cacheKey = await this.#computeStdioCacheKey(
+      target,
+      prepared.launch,
+      prepared.relaxedStdio,
+      authenticationGeneration,
+    );
+    if (cacheKey === undefined) return false;
+    const cached = this.#lookupStdioToolCatalog(cacheKey);
+    if (cached === undefined) return false;
+    const compileInput = mcpCatalogueCompiler();
+    const tools: PreparedMcpTool[] = [];
+    for (const listed of cached.tools) {
+      const rebuilt = await prepareMcpTool(target, listed, compileInput, false);
+      if (rebuilt === undefined) {
+        this.#stdioToolCatalogCache.delete(cacheKey);
+        return false;
+      }
+      tools.push(rebuilt);
+    }
+    if (
+      (await this.#connectorCallsOff?.(target)) === true ||
+      authenticationGeneration !== this.#authenticationGeneration(target) ||
+      !this.#desiredMatches(key, target) ||
+      this.#sessions.has(key) ||
+      this.#stdioToolCatalogCache.get(cacheKey)?.catalogDigest !== cached.catalogDigest ||
+      this.#now().getTime() >= cached.expiresAtMs
+    ) {
+      return false;
+    }
+    const deferred: DeferredStdioSessionRecord = {
+      extensionId: target.extensionId,
+      packageId: target.packageId,
+      componentId: target.componentId,
+      version: target.version,
+      digest: target.digest,
+      configurationEntryPoint: target.configurationEntryPoint,
+      scope: target.scope,
+      target,
+      cacheKey,
+      catalogDigest: cached.catalogDigest,
+      serverName: cached.serverName,
+      tools,
+      reach: cached.reach,
+      strict: target.strict,
+      ...(target.allowNetwork === true ? { allowNetwork: true as const } : {}),
+      askEveryCall: target.askEveryCall ?? [],
+      authenticationGeneration,
+      toolDefinitionDigests: new Map(
+        tools.map((tool) => [tool.listed.name, extensionToolDefinitionDigest(tool.listed)]),
+      ),
+      cachedAtMs: cached.cachedAtMs,
+      expiresAtMs: cached.expiresAtMs,
+      abortController: new AbortController(),
+    };
+    this.#deferredSessions.set(key, deferred);
+    this.#reindex();
+    return true;
+  }
+
+  #deferredCatalogMatchesLive(
+    deferred: DeferredStdioSessionRecord,
+    record: AgentPluginMcpSessionRecord,
+  ): boolean {
+    if (
+      record.serverName !== deferred.serverName ||
+      record.reach !== deferred.reach ||
+      record.strict !== deferred.strict ||
+      (record.allowNetwork === true) !== (deferred.allowNetwork === true)
+    ) {
+      return false;
+    }
+    const liveCatalogDigest = stdioToolCatalogDigest({
+      serverName: record.serverName,
+      reach: record.reach,
+      tools: record.tools.map((tool) => tool.listed),
+    });
+    if (liveCatalogDigest !== deferred.catalogDigest) return false;
+    if (record.tools.length !== deferred.tools.length) return false;
+    const liveByName = new Map(record.tools.map((tool) => [tool.listed.name, tool]));
+    const deferredModelCount = deferred.tools.filter((tool) =>
+      offeredTo(tool.listed, "model"),
+    ).length;
+    const liveModelCount = record.tools.filter((tool) => offeredTo(tool.listed, "model")).length;
+    if (deferredModelCount !== liveModelCount) return false;
+    for (const deferredTool of deferred.tools) {
+      const liveTool = liveByName.get(deferredTool.listed.name);
+      if (liveTool === undefined) return false;
+      if (Boolean(liveTool.validateInput) !== Boolean(deferredTool.validateInput)) return false;
+      if (offeredTo(liveTool.listed, "model") !== offeredTo(deferredTool.listed, "model")) {
+        return false;
+      }
+      if (offeredTo(liveTool.listed, "app") !== offeredTo(deferredTool.listed, "app")) {
+        return false;
+      }
+      if ((liveTool.listed.readOnly === true) !== (deferredTool.listed.readOnly === true)) {
+        return false;
+      }
+      if (
+        (liveTool.listed.app?.resourceUri ?? undefined) !==
+        (deferredTool.listed.app?.resourceUri ?? undefined)
+      ) {
+        return false;
+      }
+      if (
+        record.toolDefinitionDigests.get(deferredTool.listed.name) !==
+        deferred.toolDefinitionDigests.get(deferredTool.listed.name)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  async #verifyDeferredEquivalence(
+    deferred: DeferredStdioSessionRecord,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    try {
+      const prepared = await this.#prepareTargetLaunch(
+        deferred.target,
+        deferred.authenticationGeneration,
+        signal,
+      );
+      if (prepared === undefined || prepared.launch.transport !== "stdio") return false;
+      await validateStdioLaunchPreconditions({
+        launch: prepared.launch,
+        platform: this.#platform,
+        relaxedStdio: prepared.relaxedStdio,
+        ...(deferred.target.egressHosts === undefined
+          ? {}
+          : { egressHosts: deferred.target.egressHosts }),
+      });
+      const currentKey = await this.#computeStdioCacheKey(
+        deferred.target,
+        prepared.launch,
+        prepared.relaxedStdio,
+        deferred.authenticationGeneration,
+      );
+      return currentKey === deferred.cacheKey;
+    } catch {
+      return false;
+    }
+  }
+
+  async #connect(
+    target: AgentPluginMcpSessionTarget,
+    authenticationGeneration: number,
+    controller: AbortController,
+    expectedDeferred?: DeferredStdioSessionRecord,
+  ): Promise<void> {
+    const key = sessionKey(target);
     if (
       controller.signal.aborted ||
-      authenticationGeneration !== this.#authenticationGeneration(target)
+      authenticationGeneration !== this.#authenticationGeneration(target) ||
+      !this.#desiredMatches(key, target)
+    ) {
+      return;
+    }
+    if (expectedDeferred !== undefined) {
+      if (!this.#currentDeferred(key, expectedDeferred)) return;
+      if (!this.#policyMatchesTarget(target)) {
+        this.#retireDeferred(key, expectedDeferred, true);
+        throw new DeferredValidationError(
+          "MCP server policy changed since its tools were cached. Refresh this task's extension tools before trying again; no tool call was sent.",
+        );
+      }
+    }
+    if ((await this.#connectorCallsOff?.(target)) === true || controller.signal.aborted) {
+      if (expectedDeferred !== undefined) this.#retireDeferred(key, expectedDeferred, true);
+      return;
+    }
+    const prepared = await this.#prepareTargetLaunch(
+      target,
+      authenticationGeneration,
+      controller.signal,
+    );
+    if (prepared === undefined) return;
+    const { launch, relaxedStdio, service, editor, documentTurn } = prepared;
+    if (expectedDeferred !== undefined) {
+      if (launch.transport !== "stdio") {
+        this.#retireDeferred(key, expectedDeferred, true);
+        throw new DeferredValidationError(
+          "MCP server inputs changed since its tools were cached. Refresh this task's extension tools before trying again; no tool call was sent.",
+        );
+      }
+      await validateStdioLaunchPreconditions({
+        launch,
+        platform: this.#platform,
+        relaxedStdio,
+        ...(target.egressHosts === undefined ? {} : { egressHosts: target.egressHosts }),
+      });
+    }
+    const stdioCacheKey =
+      launch.transport === "stdio"
+        ? await this.#computeStdioCacheKey(target, launch, relaxedStdio, authenticationGeneration)
+        : undefined;
+    if (
+      controller.signal.aborted ||
+      authenticationGeneration !== this.#authenticationGeneration(target) ||
+      !this.#desiredMatches(key, target)
     )
       return;
     const authentication =
@@ -1784,11 +2601,35 @@ export class AgentPluginMcpSessionManager {
     const referenceSource = source && /^sha256:[a-f0-9]{64}$/.test(source) ? source : undefined;
     if (editor && (!referenceSource || authentication?.googleGrantCurrent?.() !== true))
       throw new Error("Google document tools require an active catalog connection.");
+    // Revalidate eligibility, policy, desired-session identity, and expected
+    // deferred equivalence immediately before spawning the supervised process.
     if (
       controller.signal.aborted ||
-      authenticationGeneration !== this.#authenticationGeneration(target)
-    )
+      authenticationGeneration !== this.#authenticationGeneration(target) ||
+      !this.#desiredMatches(key, target) ||
+      (await this.#connectorCallsOff?.(target)) === true
+    ) {
+      if (expectedDeferred !== undefined) this.#retireDeferred(key, expectedDeferred, true);
       return;
+    }
+    if (!this.#policyMatchesTarget(target)) {
+      if (expectedDeferred !== undefined) {
+        this.#retireDeferred(key, expectedDeferred, true);
+        throw new DeferredValidationError(
+          "MCP server policy changed since its tools were cached. Refresh this task's extension tools before trying again; no tool call was sent.",
+        );
+      }
+      return;
+    }
+    if (expectedDeferred !== undefined) {
+      if (!this.#currentDeferred(key, expectedDeferred)) return;
+      if (stdioCacheKey === undefined || stdioCacheKey !== expectedDeferred.cacheKey) {
+        this.#retireDeferred(key, expectedDeferred, true);
+        throw new DeferredValidationError(
+          "MCP server inputs changed since its tools were cached. Refresh this task's extension tools before trying again; no tool call was sent.",
+        );
+      }
+    }
     const timeout = setTimeout(() => controller.abort(), this.#connectionTimeoutMs);
     timeout.unref?.();
     let session: AgentPluginMcpSession;
@@ -1798,7 +2639,7 @@ export class AgentPluginMcpSessionManager {
         signal: controller.signal,
         onTransportClosed: () =>
           this.#handleTransportClosed(
-            sessionKey(target),
+            key,
             target,
             authenticationGeneration,
             controller,
@@ -1823,16 +2664,16 @@ export class AgentPluginMcpSessionManager {
                   ? {
                       exclusive: {
                         acquire: () => {
-                          const key = `${target.extensionId}:${target.packageId}:${target.componentId}`;
-                          if (this.#exclusiveHolders.has(key)) return undefined;
-                          this.#exclusiveHolders.add(key);
+                          const exclusiveKey = `${target.extensionId}:${target.packageId}:${target.componentId}`;
+                          if (this.#exclusiveHolders.has(exclusiveKey)) return undefined;
+                          this.#exclusiveHolders.add(exclusiveKey);
                           // Effective once: a late second release (exit, then stop)
                           // must not delete a later holder's entry.
                           let released = false;
                           return () => {
                             if (released) return;
                             released = true;
-                            this.#exclusiveHolders.delete(key);
+                            this.#exclusiveHolders.delete(exclusiveKey);
                           };
                         },
                       },
@@ -1915,25 +2756,53 @@ export class AgentPluginMcpSessionManager {
         tools.map((tool) => [tool.listed.name, extensionToolDefinitionDigest(tool.listed)]),
       ),
     };
-    const key = sessionKey(target);
     if (
       controller.signal.aborted ||
       (referenceSource !== undefined && authentication?.googleGrantCurrent?.() !== true) ||
       authenticationGeneration !== this.#authenticationGeneration(target) ||
-      !this.#desired.has(key) ||
-      this.#sessions.has(key)
+      !this.#desiredMatches(key, target) ||
+      !this.#policyMatchesTarget(target) ||
+      this.#sessions.has(key) ||
+      (expectedDeferred !== undefined && !this.#currentDeferred(key, expectedDeferred))
     ) {
       await this.#closeTransport(session);
       if (
         controller.signal.aborted &&
         authenticationGeneration === this.#authenticationGeneration(target) &&
-        this.#desired.has(key)
+        this.#desiredMatches(key, target)
       )
         throw new Error("MCP connection closed before initialization completed.");
       return;
     }
+    // Validate the ENTIRE offered deferred catalog before promoting the live
+    // session, storing any cache entry, or updating the global tool index.
+    if (
+      expectedDeferred !== undefined &&
+      !this.#deferredCatalogMatchesLive(expectedDeferred, record)
+    ) {
+      this.#desired.delete(key);
+      await this.#closeTransport(session);
+      this.#retireDeferred(key, expectedDeferred, true);
+      throw new DeferredValidationError(
+        "MCP server tool definition changed when the server started. Refresh this task's extension tools before trying again; no tool call was sent.",
+      );
+    }
+    this.#deferredSessions.delete(key);
     this.#sessions.set(key, record);
     connectedSession = session;
+    if (session.transport === "stdio" && stdioCacheKey !== undefined) {
+      this.#storeStdioToolCatalog({
+        cacheKey: stdioCacheKey,
+        extensionId: target.extensionId,
+        packageId: target.packageId,
+        componentId: target.componentId,
+        version: target.version,
+        digest: target.digest,
+        serverName: launch.name,
+        reach: record.reach,
+        tools: tools.map((preparedTool) => preparedTool.listed),
+      });
+    }
     this.#lastConnected.set(authenticationKey(target), {
       target,
       at: this.#now().toISOString(),
@@ -1942,22 +2811,104 @@ export class AgentPluginMcpSessionManager {
     this.#reindex();
   }
 
-  #connectOnce(target: AgentPluginMcpSessionTarget): Promise<void> {
+  #connectOnce(
+    target: AgentPluginMcpSessionTarget,
+    eager = true,
+    expectedDeferred?: DeferredStdioSessionRecord,
+  ): Promise<void> {
     const key = sessionKey(target);
     const generation = this.#authenticationGeneration(target);
     const existing = this.#connections.get(key);
     if (
       existing !== undefined &&
       existing.generation === generation &&
-      !existing.controller.signal.aborted
-    )
+      !existing.controller.signal.aborted &&
+      this.#targetMatches(existing.target, target) &&
+      existing.expectedDeferred === expectedDeferred
+    ) {
+      if (eager) existing.eager = true;
       return existing.promise;
+    }
     const controller = new AbortController();
-    const pending = this.#connect(target, generation, controller).finally(() => {
+    const onDeferredAbort = () => controller.abort();
+    if (expectedDeferred !== undefined) {
+      if (expectedDeferred.abortController.signal.aborted) controller.abort();
+      else
+        expectedDeferred.abortController.signal.addEventListener("abort", onDeferredAbort, {
+          once: true,
+        });
+    }
+    const pending = this.#connect(target, generation, controller, expectedDeferred).finally(() => {
+      expectedDeferred?.abortController.signal.removeEventListener("abort", onDeferredAbort);
       if (this.#connections.get(key)?.promise === pending) this.#connections.delete(key);
     });
-    this.#connections.set(key, { target, generation, controller, promise: pending });
+    this.#connections.set(key, {
+      target,
+      generation,
+      controller,
+      promise: pending,
+      ...(expectedDeferred === undefined ? {} : { expectedDeferred }),
+      eager,
+      waiters: 0,
+    });
     return pending;
+  }
+
+  /**
+   * Starts a deferred local stdio session on first tool call, coalescing
+   * concurrent first calls within this one eligible session. If every waiting
+   * caller cancels before startup finishes, the startup controller is aborted
+   * so the spawned process is stopped and released.
+   */
+  async #connectLazy(deferred: DeferredStdioSessionRecord, signal?: AbortSignal): Promise<void> {
+    const key = sessionKey(deferred.target);
+    const promise = this.#connectOnce(deferred.target, false, deferred);
+    const entry = this.#connections.get(key);
+    if (entry === undefined) {
+      await promise;
+      return;
+    }
+    entry.waiters += 1;
+    let released = false;
+    const releaseWaiter = (aborted: boolean) => {
+      if (released) return;
+      released = true;
+      entry.waiters = Math.max(0, entry.waiters - 1);
+      if (aborted && !entry.eager && entry.waiters === 0) {
+        entry.controller.abort();
+      }
+    };
+    if (signal === undefined) {
+      try {
+        await promise;
+      } finally {
+        releaseWaiter(false);
+      }
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        releaseWaiter(true);
+        reject(new DOMException("MCP tool call was cancelled before dispatch.", "AbortError"));
+      };
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+      promise.then(
+        () => {
+          signal.removeEventListener("abort", onAbort);
+          releaseWaiter(false);
+          resolve();
+        },
+        (error: unknown) => {
+          signal.removeEventListener("abort", onAbort);
+          releaseWaiter(false);
+          reject(error);
+        },
+      );
+    });
   }
 
   #handleTransportClosed(
@@ -1977,6 +2928,8 @@ export class AgentPluginMcpSessionManager {
     this.#idleTimers.delete(key);
     const retired = this.#sessions.get(key);
     this.#sessions.delete(key);
+    this.#deferredSessions.delete(key);
+    this.#evictStdioCatalogForComponent(target);
     this.#reindex();
     if (retired !== undefined) this.#withdrawAuthorizations(retired);
     this.#failures.set(key, {
@@ -2057,7 +3010,11 @@ export class AgentPluginMcpSessionManager {
       this.#awaitingAuthorization.delete(scope);
       // A sibling whose idle period ran out under the hold starts a new one.
       for (const [siblingKey, sibling] of this.#sessions)
-        if (authorityScopeKey(sibling.scope) === scope && !this.#idleTimers.has(siblingKey))
+        if (
+          authorityScopeKey(sibling.scope) === scope &&
+          !this.#idleTimers.has(siblingKey) &&
+          (this.#inFlightCalls.get(sibling) ?? 0) === 0
+        )
           this.#touchIdle(siblingKey);
     };
     const authorization = {
@@ -2086,16 +3043,43 @@ export class AgentPluginMcpSessionManager {
     }
   }
 
+  #beginInFlightCall(key: string, record: AgentPluginMcpSessionRecord): () => void {
+    this.#inFlightCalls.set(record, (this.#inFlightCalls.get(record) ?? 0) + 1);
+    const existing = this.#idleTimers.get(key);
+    if (existing !== undefined) {
+      clearTimeout(existing);
+      this.#idleTimers.delete(key);
+    }
+    let ended = false;
+    return () => {
+      if (ended) return;
+      ended = true;
+      const remaining = (this.#inFlightCalls.get(record) ?? 1) - 1;
+      if (remaining > 0) {
+        this.#inFlightCalls.set(record, remaining);
+        return;
+      }
+      this.#inFlightCalls.delete(record);
+      if (this.#sessions.get(key) === record) this.#touchIdle(key);
+    };
+  }
+
   #touchIdle(key: string): void {
     const existing = this.#idleTimers.get(key);
-    if (existing !== undefined) clearTimeout(existing);
+    if (existing !== undefined) {
+      clearTimeout(existing);
+      this.#idleTimers.delete(key);
+    }
+    const current = this.#sessions.get(key);
+    if (current !== undefined && (this.#inFlightCalls.get(current) ?? 0) > 0) return;
     const timer = setTimeout(() => {
       this.#idleTimers.delete(key);
       const record = this.#sessions.get(key);
       if (record === undefined) return;
-      // Held while an approval in its scope waits; the scope's last answer
-      // starts a new period.
+      // Held while an approval in its scope waits or any tool/resource call is
+      // actively in flight; settlement restarts a fresh idle period.
       if (this.#awaitingAuthorization.has(authorityScopeKey(record.scope))) return;
+      if ((this.#inFlightCalls.get(record) ?? 0) > 0) return;
       // Retire the scope entirely so an intentional idle close cannot trigger
       // reconnect. The next turn's authority reconciliation recreates it.
       this.#desired.delete(key);
@@ -2115,10 +3099,19 @@ export class AgentPluginMcpSessionManager {
         });
       }
     }
+    for (const [key, deferred] of this.#deferredSessions) {
+      if (this.#sessions.has(key)) continue;
+      for (const tool of deferred.tools) {
+        this.#toolIndex.set(tool.providerDefinition.name, {
+          sessionKey: key,
+          toolName: tool.listed.name,
+        });
+      }
+    }
   }
 
   #definitions(
-    records: ReadonlyArray<AgentPluginMcpSessionRecord>,
+    records: ReadonlyArray<Pick<AgentPluginMcpSessionRecord, "tools">>,
   ): ReadonlyArray<ProviderToolDefinition> {
     // A tool offered to its app alone is never offered to the model.
     return records.flatMap((record) =>
@@ -2128,6 +3121,12 @@ export class AgentPluginMcpSessionManager {
     );
   }
 }
+
+/**
+ * Refusal raised when a deferred local stdio session's policy, launch inputs,
+ * or live tool catalog no longer match what was offered from cache.
+ */
+class DeferredValidationError extends Error {}
 
 /** The package, version and thread scope a kept app came from. */
 interface AppSessionMatch {
@@ -2620,6 +3619,58 @@ async function resolveTrustedHostExecutable(
   throw new Error(`MCP stdio executable ${command} was not found on this computer's PATH.`);
 }
 
+async function validateStdioLaunchPreconditions(input: {
+  readonly launch: Extract<AgentPluginsMcpLaunchSpec, { readonly transport: "stdio" }>;
+  readonly platform: NodeJS.Platform;
+  readonly relaxedStdio: boolean;
+  readonly egressHosts?: ReadonlyArray<string>;
+}): Promise<{
+  readonly pluginRoot: string;
+  readonly pluginData: string;
+  readonly insidePlugin: boolean;
+}> {
+  const { launch, platform, relaxedStdio } = input;
+  if (!isAbsoluteForPlatform(launch.command, platform)) {
+    throw new Error("MCP stdio command was not resolved before supervisor admission.");
+  }
+  const pluginRoot = launch.env.PLUGIN_ROOT;
+  const pluginData = launch.env.PLUGIN_DATA;
+  if (
+    typeof pluginRoot !== "string" ||
+    typeof pluginData !== "string" ||
+    !isAbsoluteForPlatform(pluginRoot, platform) ||
+    !isAbsoluteForPlatform(pluginData, platform)
+  ) {
+    throw new Error("MCP stdio sandbox roots are unavailable.");
+  }
+  const insidePlugin = isContainedPathForPlatform(pluginRoot, launch.command, platform);
+  if (!relaxedStdio) {
+    if (platform === "win32") {
+      if (input.egressHosts !== undefined) {
+        throw new Error(
+          "Windows AppContainer confinement does not support host loopback egress proxies for MCP servers.",
+        );
+      }
+      if (!/\.exe$/iu.test(launch.command)) {
+        throw new Error(
+          "Windows confinement starts only a .exe program; scripts and .cmd shims are not launched.",
+        );
+      }
+    }
+    if (platform === "darwin" && isSandboxedPythonLauncher(launch.command, launch.args)) {
+      throw new Error(pythonLauncherRefusal(launch.name, launch.command));
+    }
+    if ((insidePlugin || platform === "darwin") && (await startsWithShebang(launch.command))) {
+      throw new Error(
+        insidePlugin
+          ? shebangCommandRefusal(launch.name)
+          : launcherCommandRefusal(launch.name, launch.command),
+      );
+    }
+  }
+  return { pluginRoot, pluginData, insidePlugin };
+}
+
 function supervisedStdioProcessPort(input: {
   readonly supervisor: Pick<ExtensionSupervisor, "startInteractive">;
   readonly target: AgentPluginMcpSessionKey;
@@ -2634,48 +3685,13 @@ function supervisedStdioProcessPort(input: {
 }): AgentPluginMcpStdioProcessPort {
   return {
     start: async (launch, signal) => {
-      if (!isAbsoluteForPlatform(launch.command, input.platform)) {
-        throw new Error("MCP stdio command was not resolved before supervisor admission.");
-      }
-      const pluginRoot = launch.env.PLUGIN_ROOT;
-      const pluginData = launch.env.PLUGIN_DATA;
-      if (
-        typeof pluginRoot !== "string" ||
-        typeof pluginData !== "string" ||
-        !isAbsoluteForPlatform(pluginRoot, input.platform) ||
-        !isAbsoluteForPlatform(pluginData, input.platform)
-      ) {
-        throw new Error("MCP stdio sandbox roots are unavailable.");
-      }
       const relaxed = input.relaxedStdio === true;
-      const insidePlugin = isContainedPathForPlatform(pluginRoot, launch.command, input.platform);
-      if (!relaxed) {
-        if (input.platform === "win32") {
-          if (input.egressHosts !== undefined) {
-            throw new Error(
-              "Windows AppContainer confinement does not support host loopback egress proxies for MCP servers.",
-            );
-          }
-          if (!/\.exe$/iu.test(launch.command)) {
-            throw new Error(
-              "Windows confinement starts only a .exe program; scripts and .cmd shims are not launched.",
-            );
-          }
-        }
-        if (input.platform === "darwin" && isSandboxedPythonLauncher(launch.command, launch.args)) {
-          throw new Error(pythonLauncherRefusal(launch.name, launch.command));
-        }
-        if (
-          (insidePlugin || input.platform === "darwin") &&
-          (await startsWithShebang(launch.command))
-        ) {
-          throw new Error(
-            insidePlugin
-              ? shebangCommandRefusal(launch.name)
-              : launcherCommandRefusal(launch.name, launch.command),
-          );
-        }
-      }
+      const { pluginRoot, pluginData, insidePlugin } = await validateStdioLaunchPreconditions({
+        launch,
+        platform: input.platform,
+        relaxedStdio: relaxed,
+        ...(input.egressHosts === undefined ? {} : { egressHosts: input.egressHosts }),
+      });
       const release = input.exclusive?.acquire();
       if (input.exclusive !== undefined && release === undefined) {
         throw new Error(
@@ -2861,6 +3877,22 @@ export function extensionToolDefinitionDigest(tool: McpToolDefinition): string {
   return `sha256:${createHash("sha256").update(listed).digest("hex")}`;
 }
 
+function stdioToolCatalogDigest(
+  entry: Pick<CachedStdioToolCatalog, "serverName" | "reach" | "tools">,
+): string {
+  const catalog = canonicalJson({
+    serverName: entry.serverName,
+    reach: entry.reach,
+    tools: entry.tools.map((tool) => ({
+      digest: extensionToolDefinitionDigest(tool),
+      offeredTo: tool.offeredTo ?? ["model", "app"],
+      readOnly: tool.readOnly === true,
+      appUri: tool.app?.resourceUri ?? null,
+    })),
+  });
+  return `sha256:${createHash("sha256").update(catalog).digest("hex")}`;
+}
+
 /** JSON with object keys in a fixed order, so equal listings hash equally. */
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -2957,6 +3989,12 @@ function boundedTimeout(value: number | undefined, fallback: number, maximum: nu
   return value === undefined || !Number.isFinite(value)
     ? fallback
     : Math.max(1, Math.min(Math.floor(value), maximum));
+}
+
+function boundedCacheLimit(value: number | undefined, fallback: number, maximum: number): number {
+  return value === undefined || !Number.isFinite(value)
+    ? fallback
+    : Math.max(0, Math.min(Math.floor(value), maximum));
 }
 
 function boundedToolDescription(

@@ -207,6 +207,35 @@ describe("a connector app page's calls on the phone", () => {
     controller.abort();
     expect(await late).toMatchObject({ kind: "refused" });
     expect(openURL).not.toHaveBeenCalled();
+
+    // A late save-files resolution after Stop must never invoke the share sheet.
+    let resolveHost: ((outcome: ConnectorAppHostOutcome) => void) | undefined;
+    const lateSave = vi.fn(async () => true);
+    const stoppedController = new AbortController();
+    const stoppedAnswers = phoneConnectorAppAnswers({
+      tool: async () => ({ kind: "refused", reason: "failed" }),
+      host: () =>
+        new Promise<ConnectorAppHostOutcome>((resolve) => {
+          resolveHost = resolve;
+        }),
+      save: lateSave,
+      touchedAt: () => time,
+      now: () => 10_000,
+      confirmLink,
+      openURL,
+      displayMode,
+    });
+    const pendingSave = stoppedAnswers(
+      { id: 9, request: { kind: "save-files", files: [{ name: "late.txt", text: "x" }] } },
+      stoppedController.signal,
+    );
+    stoppedController.abort();
+    resolveHost?.({
+      kind: "files",
+      files: [{ name: "late.txt", mimeType: "text/plain", base64: "eA==" }],
+    });
+    expect(await pendingSave).toMatchObject({ kind: "refused" });
+    expect(lateSave).not.toHaveBeenCalled();
   });
 
   it("one touch in the app opens at most one link, and a scroll is not a touch", async () => {

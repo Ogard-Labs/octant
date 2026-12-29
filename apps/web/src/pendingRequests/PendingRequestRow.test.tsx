@@ -1,6 +1,6 @@
 import { decodeThreadPendingRequest, decodeUtcTimestamp } from "@octant/contracts";
-import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { decodeWaitingAsk, type ThreadPendingRequest } from "@octant/contracts/pending-requests";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -20,6 +20,7 @@ import {
 } from "../automation/workflows/workflowRunsAccess";
 import { workflowQuestionFixture } from "../automation/workflows/workflowTestFixtures";
 import { PendingRequestRow } from "./PendingRequestRow";
+import { WaitingAskRow } from "./WaitingAskRow";
 import { WorkflowQuestionRow } from "./WorkflowQuestionRow";
 import {
   answerPendingRequest,
@@ -783,6 +784,57 @@ it("keeps the chosen reminder across clock ticks and clears it after deferral", 
   } finally {
     clock.mockRestore();
   }
+});
+
+describe("the second press of a double click", () => {
+  // The row that was answered has left, and the next one stands in its place.
+  const toolApproval = decodeWaitingAsk({
+    kind: "tool-approval",
+    askId: "00000000-0000-4000-8000-0000000000a1",
+    mode: "code",
+    threadId: "40000000-0000-4000-8000-0000000000a1",
+    threadTitle: "Fix the flaky build",
+    text: "Run search_issues from Linear?",
+    requestedAt: "2026-10-06T08:00:00.000Z",
+    inPlace: true,
+  });
+  const onAnswer = vi.fn(async () => ({ status: "answered" as const }));
+  const shared = { now: NOW, onAnswer, onOpenThread: vi.fn() };
+  const answerQuestion = vi.fn(async () => ({ status: "answered" as const }));
+
+  it.each([
+    ["an approval in a list", <PendingRequestRow {...shared} request={workApproval()} />],
+    [
+      "an approval in a Home slot",
+      <PendingRequestRow {...shared} presentation="slot" request={workApproval()} />,
+    ],
+    ["a question's choice", <PendingRequestRow {...shared} request={codeQuestion()} />],
+    ["a tool's approval in a list", <WaitingAskRow {...shared} ask={toolApproval} />],
+    [
+      "a tool's approval in a Home slot",
+      <WaitingAskRow {...shared} ask={toolApproval} presentation="slot" />,
+    ],
+    [
+      "a workflow's choice",
+      <WorkflowRunsContext.Provider
+        value={{ readTurnOwner: vi.fn(), answerQuestion, openRun: vi.fn() }}
+      >
+        <WorkflowQuestionRow
+          now={NOW}
+          question={workflowQuestionFixture({ choices: [{ value: "Run" }] })}
+        />
+      </WorkflowRunsContext.Provider>,
+    ],
+  ])("answers nothing: %s", (_, row) => {
+    render(row);
+    const answers = screen
+      .getAllByRole("button")
+      .filter((button) => /^(?:Deny|Approve|Allow once|Run|\d?main)$/.test(button.textContent));
+    expect(answers).not.toHaveLength(0);
+    for (const answer of answers) fireEvent.click(answer, { detail: 2 });
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(answerQuestion).not.toHaveBeenCalled();
+  });
 });
 
 describe("a waiting request in a Home slot", () => {

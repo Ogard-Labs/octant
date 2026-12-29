@@ -11,10 +11,34 @@ const WebhookDeliveryText = Schema.String.check(
   Schema.isMaxLength(AUTOMATION_WEBHOOK_DELIVERY_SHOWN_BYTES),
 );
 
+/**
+ * What came of an accepted delivery for one routine. The answer carries the
+ * word as plain text, so a word a later host adds never refuses the whole
+ * list in a window from before it.
+ */
+export const AUTOMATION_WEBHOOK_DELIVERY_RESULTS = [
+  /** It started a run of the routine. */
+  "started",
+  /** The routine saw it and will run it when it can. */
+  "waiting",
+  /** The routine stopped with it, until the person reviews it. */
+  "held",
+  "conditions",
+  "repeated",
+  "folded",
+  "too-old",
+  "before-first-check",
+  /** It started no run, and the host cannot tell for certain why. */
+  "left-out",
+] as const;
+export type AutomationWebhookDeliveryResult = (typeof AUTOMATION_WEBHOOK_DELIVERY_RESULTS)[number];
+
 /** One entry of a webhook routine's endpoint log: when, what became of it, and the delivery. */
 export const AutomationWebhookDeliveryLogEntry = Schema.Struct({
   at: NonNegativeInt,
   outcome: Schema.String.check(Schema.isMaxLength(64)),
+  /** One of AUTOMATION_WEBHOOK_DELIVERY_RESULTS; absent when the host knows none. */
+  result: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
   deliveryId: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256))),
 });
 export type AutomationWebhookDeliveryLogEntry = typeof AutomationWebhookDeliveryLogEntry.Type;

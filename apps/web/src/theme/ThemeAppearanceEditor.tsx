@@ -57,6 +57,14 @@ const FEATURED_ACCENTS: ReadonlyArray<AccentSwatchId> = [
   "mono",
 ];
 
+/** What the chosen accent does; the swatches carry their own names. */
+function accentSentence(shown: AccentSwatchId | "custom"): string {
+  if (shown === "theme") return "Follows your theme, and changes with its preset.";
+  if (shown === "mono") return "Mono uses neutral tones in place of most accent color.";
+  const label = ACCENT_SWATCHES.find((candidate) => candidate.id === shown)?.label;
+  return `${label ?? "A custom color"} replaces your theme's own accent color.`;
+}
+
 export function ThemeAppearanceEditor(props: {
   /**
    * Which page's half of the theme this draws. Appearance takes the look
@@ -141,8 +149,6 @@ export function ThemeAppearanceEditor(props: {
   const visibleAccents = ACCENT_SWATCHES.filter(
     (swatch) => allAccents || swatch.id === shownAccent || FEATURED_ACCENTS.includes(swatch.id),
   );
-  const shownAccentLabel =
-    ACCENT_SWATCHES.find((candidate) => candidate.id === shownAccent)?.label ?? "Custom";
   const themeAccent = resolveEffectiveTokens(
     {
       ...draft,
@@ -209,7 +215,7 @@ export function ThemeAppearanceEditor(props: {
                 />
               </SettingRow>
               <SettingRow
-                description={shownAccentLabel}
+                description={accentSentence(shownAccent)}
                 focused={focusedSetting === "appearance.scheme.accent"}
                 label="Accent"
                 scope="app"
@@ -398,7 +404,7 @@ export function ThemeAppearanceEditor(props: {
               <SettingRow
                 atDefault={shownDepth === "flat"}
                 defaultValue="Flat"
-                description="Highlights and shadows on cards, except under Increased contrast."
+                description="How much cards stand out from the page; Increased contrast keeps them flat."
                 focused={focusedSetting === "appearance.depth"}
                 label="Depth"
                 scope="app"

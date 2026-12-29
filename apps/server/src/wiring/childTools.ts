@@ -318,7 +318,7 @@ export function wireChildTools(deps: ChildToolsDependencies): {
     ledger,
     describe: (effect, thread) => {
       const checkout = childCheckoutThreads.read(host)?.checkout;
-      if (checkout === undefined) return "Allow a device action for a helper?";
+      if (checkout === undefined) return "Allow a device action for an agent?";
       const { message, detail } = approvalPrompt(effect, thread, checkout, undefined);
       return `${message}\n${detail}`;
     },

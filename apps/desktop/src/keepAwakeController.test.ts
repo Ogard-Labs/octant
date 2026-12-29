@@ -175,7 +175,7 @@ describe("KeepAwakeController", () => {
     expect(power.stoppedIds).toEqual([]);
     expect(controller.status()).toEqual({
       state: "active",
-      summary: "Kept awake: 1 turn, 1 child run",
+      summary: "Kept awake: 1 turn, 1 agent",
     });
 
     // Work ends again and stays idle: assertion releases after a minute.
@@ -491,7 +491,7 @@ describe("KeepAwakeController", () => {
         coordinatorWorkers: 0,
         routineDueSoon: false,
       }),
-    ).toBe("Kept awake: 1 turn, 1 child run");
+    ).toBe("Kept awake: 1 turn, 1 agent");
     expect(
       formatKeepAwakeSummary({
         totalTurns: 0,
@@ -507,7 +507,7 @@ describe("KeepAwakeController", () => {
         coordinatorWorkers: 1,
         routineDueSoon: true,
       }),
-    ).toBe("Kept awake: 1 turn, 2 child runs, 1 worker, routine due soon");
+    ).toBe("Kept awake: 1 turn, 2 agents, 1 worker, routine due soon");
   });
 
   it("verifies host liveness and instanceId before sending the desktop broker secret to /api/desktop/agent-work", async () => {

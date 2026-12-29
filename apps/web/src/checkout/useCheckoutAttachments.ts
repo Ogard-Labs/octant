@@ -36,6 +36,17 @@ interface DetachedCheckoutAttachment {
   readonly threadId: ThreadId | undefined;
 }
 
+interface ReservedUpload {
+  readonly scope: string;
+  readonly size: number;
+}
+
+interface QueueAttachmentClaim {
+  readonly client: Pick<CheckoutThreadClient, "discardAttachment">;
+  readonly scope: string;
+  readonly threadId: ThreadId;
+}
+
 export interface CheckoutAttachments {
   readonly claimForQueue: () => ReadonlyArray<StagedCheckoutAttachment>;
   readonly releaseQueueClaim: (entries: ReadonlyArray<StagedCheckoutAttachment>) => void;
@@ -86,9 +97,11 @@ export { attachmentMediaType, isImageAttachment };
  */
 export function useCheckoutAttachments(input: {
   readonly client: Pick<CheckoutThreadClient, "putAttachment" | "discardAttachment">;
+  readonly hostId?: string | undefined;
   readonly threadId: ThreadId | undefined;
 }): CheckoutAttachments {
-  const { client, threadId } = input;
+  const { client, hostId, threadId } = input;
+  const attachmentScope = threadId === undefined ? undefined : `${hostId ?? "local"}:${threadId}`;
   const [staged, setStaged] = useState<ReadonlyArray<StagedCheckoutAttachment>>([]);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -97,15 +110,19 @@ export function useCheckoutAttachments(input: {
   // awaits — not only at the next render.
   const current = useRef<ReadonlyArray<StagedCheckoutAttachment>>([]);
   const detached = useRef<ReadonlyArray<DetachedCheckoutAttachment>>([]);
-  const inFlight = useRef(0);
+  const inFlightByScope = useRef(new Map<string, number>());
   // A place and the scaled size of each file still on its way, by attempt. A
   // paste or drop can start while another is uploading, and each must count
   // the other's file before either reaches the list.
-  const reserved = useRef(new Map<symbol, number>());
-  const queueClaims = useRef(new Set<string>());
+  const reserved = useRef(new Map<symbol, ReservedUpload>());
+  const queueClaims = useRef(new Map<string, QueueAttachmentClaim>());
   const mounted = useRef(true);
-  const activeThread = useRef(threadId);
-  activeThread.current = threadId;
+  const activeScope = useRef(attachmentScope);
+  activeScope.current = attachmentScope;
+
+  const isScopeBusy = useCallback((scope: string | undefined): boolean => {
+    return scope !== undefined && (inFlightByScope.current.get(scope) ?? 0) > 0;
+  }, []);
 
   const apply = useCallback(
     (
@@ -124,15 +141,17 @@ export function useCheckoutAttachments(input: {
     URL.revokeObjectURL(previewUrl);
   }, []);
 
-  // Switching threads leaves the previous thread's chips behind: an image is
-  // staged against the thread it was pasted into, not against the composer.
+  // Switching threads or hosts leaves the previous thread's chips behind: an
+  // image is staged against the host and thread it was pasted into, not
+  // against the composer.
   useEffect(() => {
     apply((list) => {
       for (const attachment of list) forget(attachment.previewUrl);
       return [];
     });
     setMessage(undefined);
-  }, [apply, forget, threadId]);
+    setBusy(isScopeBusy(attachmentScope));
+  }, [apply, attachmentScope, forget, isScopeBusy]);
 
   useEffect(() => {
     mounted.current = true;
@@ -155,14 +174,18 @@ export function useCheckoutAttachments(input: {
   }, []);
 
   const stageFile = useCallback(
-    async (file: File, owner: ThreadId): Promise<StagedCheckoutAttachment> => {
+    async (
+      file: File,
+      owner: ThreadId,
+      ownerClient: Pick<CheckoutThreadClient, "putAttachment">,
+    ): Promise<StagedCheckoutAttachment> => {
       const mediaType = attachmentMediaType(file);
       const image = IMAGES.has(mediaType);
       const attachmentId = decodeCheckoutAttachmentId(globalThis.crypto.randomUUID());
       const displayName =
         file.name.trim() === "" ? (image ? "Pasted image" : "Pasted file") : file.name;
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const reference = await client.putAttachment({
+      const reference = await ownerClient.putAttachment({
         threadId: owner,
         attachmentId,
         displayName,
@@ -173,35 +196,46 @@ export function useCheckoutAttachments(input: {
       if (image) previews.current.add(previewUrl);
       return { file, reference, previewUrl };
     },
-    [client],
+    [],
   );
 
   const attach = useCallback(
     async (files: ReadonlyArray<File>): Promise<string | undefined> => {
-      if (threadId === undefined || files.length === 0) return "Attachments are unavailable.";
+      if (threadId === undefined || attachmentScope === undefined || files.length === 0) {
+        return "Attachments are unavailable.";
+      }
+      const capturedScope = attachmentScope;
+      const capturedThreadId = threadId;
+      const capturedClient = client;
       let attached = false;
       let refusal: string | undefined;
-      setBusy(true);
-      inFlight.current += 1;
+      const nextInFlight = (inFlightByScope.current.get(capturedScope) ?? 0) + 1;
+      inFlightByScope.current.set(capturedScope, nextInFlight);
+      if (mounted.current && activeScope.current === capturedScope) setBusy(true);
       try {
         for (const chosen of files) {
+          if (!mounted.current || activeScope.current !== capturedScope) break;
           if (chosen.size === 0) {
             refusal = `${chosen.name || "The file"} is empty.`;
             setMessage(refusal);
             continue;
           }
-          if (current.current.length + reserved.current.size >= MAX_CHECKOUT_TURN_ATTACHMENTS) {
+          let reservedCount = 0;
+          for (const entry of reserved.current.values()) {
+            if (entry.scope === capturedScope) reservedCount += 1;
+          }
+          if (current.current.length + reservedCount >= MAX_CHECKOUT_TURN_ATTACHMENTS) {
             refusal = attachmentCountRefusal(MAX_CHECKOUT_TURN_ATTACHMENTS);
             setMessage(refusal);
             break;
           }
           const slot = Symbol(chosen.name);
-          reserved.current.set(slot, 0);
+          reserved.current.set(slot, { scope: capturedScope, size: 0 });
           try {
             // A large picture is scaled down first, so the limits below are on
             // what is sent, not on what the screen happened to capture.
             const file = await fitAttachmentImage(chosen);
-            if (!mounted.current || String(activeThread.current ?? "") !== String(threadId)) {
+            if (!mounted.current || activeScope.current !== capturedScope) {
               break;
             }
             if (file.size > MAX_CHECKOUT_ATTACHMENT_BYTES) {
@@ -209,21 +243,24 @@ export function useCheckoutAttachments(input: {
               setMessage(refusal);
               continue;
             }
+            let reservedBytes = 0;
+            for (const entry of reserved.current.values()) {
+              if (entry.scope === capturedScope) reservedBytes += entry.size;
+            }
             const held =
-              current.current.reduce((bytes, entry) => bytes + entry.file.size, 0) +
-              [...reserved.current.values()].reduce((bytes, size) => bytes + size, 0);
+              current.current.reduce((bytes, entry) => bytes + entry.file.size, 0) + reservedBytes;
             const past = attachmentTotalRefusal(held, file);
             if (past !== undefined) {
               refusal = past;
               setMessage(refusal);
               continue;
             }
-            reserved.current.set(slot, file.size);
-            const entry = await stageFile(file, threadId);
-            if (!mounted.current || String(activeThread.current ?? "") !== String(threadId)) {
+            reserved.current.set(slot, { scope: capturedScope, size: file.size });
+            const entry = await stageFile(file, capturedThreadId, capturedClient);
+            if (!mounted.current || activeScope.current !== capturedScope) {
               forget(entry.previewUrl);
-              void client
-                .discardAttachment(threadId, entry.reference.attachmentId)
+              void capturedClient
+                .discardAttachment(capturedThreadId, entry.reference.attachmentId)
                 .catch(() => undefined);
               break;
             }
@@ -236,17 +273,19 @@ export function useCheckoutAttachments(input: {
           }
         }
       } catch {
-        if (mounted.current && String(activeThread.current ?? "") === String(threadId)) {
+        if (mounted.current && activeScope.current === capturedScope) {
           refusal = "The file could not be attached.";
           setMessage(refusal);
         }
       } finally {
-        inFlight.current = Math.max(0, inFlight.current - 1);
-        if (mounted.current) setBusy(inFlight.current > 0);
+        const remaining = (inFlightByScope.current.get(capturedScope) ?? 1) - 1;
+        if (remaining <= 0) inFlightByScope.current.delete(capturedScope);
+        else inFlightByScope.current.set(capturedScope, remaining);
+        if (mounted.current) setBusy(isScopeBusy(activeScope.current));
       }
       return attached ? undefined : refusal;
     },
-    [apply, client, forget, stageFile, threadId],
+    [apply, attachmentScope, client, forget, isScopeBusy, stageFile, threadId],
   );
 
   const remove = useCallback(
@@ -355,8 +394,8 @@ export function useCheckoutAttachments(input: {
   );
 
   const peekAbandoned = useCallback(
-    (): boolean => current.current.length > 0 || inFlight.current > 0,
-    [],
+    (): boolean => current.current.length > 0 || isScopeBusy(activeScope.current),
+    [isScopeBusy],
   );
 
   const takeForSend = useCallback((): ReadonlyArray<CheckoutAttachmentReference> => {
@@ -371,29 +410,39 @@ export function useCheckoutAttachments(input: {
 
   return {
     claimForQueue: () => {
-      const entries = current.current;
-      for (const entry of entries) queueClaims.current.add(String(entry.reference.attachmentId));
+      if (threadId === undefined || attachmentScope === undefined) return [];
+      const entries = [...current.current];
+      for (const entry of entries) {
+        queueClaims.current.set(String(entry.reference.attachmentId), {
+          client,
+          scope: attachmentScope,
+          threadId,
+        });
+      }
       return entries;
     },
     releaseQueueClaim: (entries) => {
       for (const entry of entries) {
-        if (!queueClaims.current.delete(String(entry.reference.attachmentId))) continue;
-        if (
-          threadId === undefined ||
-          (mounted.current && String(activeThread.current) === String(threadId))
-        )
-          continue;
-        void client
-          .discardAttachment(threadId, entry.reference.attachmentId)
+        const key = String(entry.reference.attachmentId);
+        const claim = queueClaims.current.get(key);
+        if (claim === undefined) continue;
+        queueClaims.current.delete(key);
+        if (mounted.current && activeScope.current === claim.scope) continue;
+        void claim.client
+          .discardAttachment(claim.threadId, entry.reference.attachmentId)
           .catch(() => undefined);
       }
     },
     acceptQueueClaim: (entries) => {
-      const ids = new Set(entries.map((entry) => String(entry.reference.attachmentId)));
+      const ids = new Set<string>();
       for (const entry of entries) {
-        queueClaims.current.delete(String(entry.reference.attachmentId));
+        const key = String(entry.reference.attachmentId);
+        const claim = queueClaims.current.get(key);
+        queueClaims.current.delete(key);
         forget(entry.previewUrl);
+        if (claim === undefined || activeScope.current === claim.scope) ids.add(key);
       }
+      if (ids.size === 0) return;
       apply((list) => list.filter((entry) => !ids.has(String(entry.reference.attachmentId))));
     },
     staged,
@@ -401,25 +450,41 @@ export function useCheckoutAttachments(input: {
     busy,
     attach,
     prepareDraftFiles: async (files) => {
-      if (threadId === undefined) {
+      if (threadId === undefined || attachmentScope === undefined) {
         return files.length === 0
           ? { kind: "ready", apply: () => {} }
           : { kind: "refused", reason: "Attachments are unavailable in this thread." };
       }
-      if (inFlight.current > 0 || queueClaims.current.size > 0) {
+      const capturedScope = attachmentScope;
+      const capturedThreadId = threadId;
+      const capturedClient = client;
+      let hasScopedClaim = false;
+      for (const claim of queueClaims.current.values()) {
+        if (claim.scope === capturedScope) {
+          hasScopedClaim = true;
+          break;
+        }
+      }
+      if (isScopeBusy(capturedScope) || hasScopedClaim) {
         return { kind: "refused", reason: "Wait for the current attachment action to finish." };
       }
       return prepareComposerStashFiles({
         current: current.current,
         files,
-        stage: async (file) => ({ kind: "staged", entry: await stageFile(file, threadId) }),
+        stage: async (file) => ({
+          kind: "staged",
+          entry: await stageFile(file, capturedThreadId, capturedClient),
+        }),
         discard: (entry) => {
           forget(entry.previewUrl);
-          void client
-            .discardAttachment(threadId, entry.reference.attachmentId)
+          void capturedClient
+            .discardAttachment(capturedThreadId, entry.reference.attachmentId)
             .catch(() => undefined);
         },
-        apply: (entries) => apply(() => entries),
+        apply: (entries) => {
+          if (!mounted.current || activeScope.current !== capturedScope) return;
+          apply(() => entries);
+        },
       });
     },
     refuse: setMessage,

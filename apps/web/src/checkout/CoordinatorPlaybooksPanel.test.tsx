@@ -60,7 +60,7 @@ describe("the coordinator's Playbooks panel", () => {
     const run = await screen.findByRole("article", { name: "Fix the build" });
     const steps = within(run).getAllByRole("listitem");
     expect(steps.map((step) => step.textContent)).toEqual([
-      expect.stringContaining("Finished, result from a helper"),
+      expect.stringContaining("Finished, result from an agent"),
       expect.stringContaining("Needs you"),
       expect.stringContaining("Not started"),
     ]);

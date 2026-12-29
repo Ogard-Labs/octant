@@ -72,6 +72,7 @@ import {
   triggerWithoutWebhookEndpoint,
   type AutomationFollowUpThreadFacts,
   type ThreadFinishTargetFacts,
+  type WebhookLeftOutReason,
 } from "@octant/domain";
 import { ClientPrincipalError, WINDOW_CAPABILITY_HEADER } from "../clientPrincipal";
 import { resolvePrincipalRouteContext, type PrincipalRouteContext } from "../principalRouteContext";
@@ -85,6 +86,11 @@ import {
 } from "./automationCommandService";
 import type { AutomationProjection } from "./automationProjection";
 import type { RoutineProposalService } from "./routineProposalService";
+import {
+  webhookDeliveryResults,
+  webhookRunResult,
+  type WebhookDeliveryRow,
+} from "./webhookDeliveryResults";
 import { webhookRoutineSaveRefusal } from "./webhookRoutineInputs";
 import type { ThreadRoutineDraftInput, ThreadRoutineDraftResult } from "./threadRoutineDraft";
 import type {
@@ -107,11 +113,13 @@ export interface AutomationRouteDependencies {
   readonly eventSourceChoices?: () => Promise<ReadonlyArray<AutomationEventSourceChoice>>;
   /** The spoke's log of a webhook endpoint's latest deliveries and the requests it kept. */
   readonly webhookDeliveries?: {
-    readonly log: (endpointId: string) => ReadonlyArray<{
-      readonly at: number;
-      readonly outcome: string;
-      readonly deliveryId?: string;
-    }>;
+    readonly log: (endpointId: string) => ReadonlyArray<WebhookDeliveryRow>;
+    /** Why a routine's rules left out these events of its endpoint; one it cannot tell is absent. */
+    readonly leftOutReasons: (input: {
+      readonly endpointId: string;
+      readonly filters: Readonly<Record<string, string>>;
+      readonly events: ReadonlyArray<{ readonly id: string; readonly at: number }>;
+    }) => Promise<ReadonlyMap<string, WebhookLeftOutReason>>;
     readonly detail: (
       endpointId: string,
       deliveryId: string,
@@ -643,20 +651,30 @@ async function handleWebhookDeliveries(
   }
   const deliveryId = url.searchParams.get("deliveryId");
   if (deliveryId === null) {
+    const { webhookDeliveries, projection } = dependencies;
+    const filters = trigger?.kind === "integration-event" ? trigger.filters : {};
+    const rows = webhookDeliveries.log(endpointId).slice(0, 50);
+    const results = await webhookDeliveryResults({
+      rows,
+      createdAt: definition.createdAt,
+      lifecycle: definition.lifecycle,
+      runs: projection.listRuns({ automationId, limit: MAX_AUTOMATION_HISTORY_ENTRIES }).runs,
+      checkpoint: projection.getEventSource(automationId),
+      unstarted: projection.getUnstartedEvents(automationId),
+      leftOutReasons: (events) => webhookDeliveries.leftOutReasons({ endpointId, filters, events }),
+    });
     return jsonResponse(
       decodeAutomationWebhookDeliveryQueryResponse({
         kind: "automation-webhook-deliveries",
         automationId,
         // The spoke's rows carry more than the contract names (the endpoint
         // id among them), and the strict decode refuses an extra key.
-        deliveries: dependencies.webhookDeliveries
-          .log(endpointId)
-          .slice(0, 50)
-          .map((entry) => ({
-            at: entry.at,
-            outcome: entry.outcome,
-            ...(entry.deliveryId === undefined ? {} : { deliveryId: entry.deliveryId }),
-          })),
+        deliveries: rows.map((entry, index) => ({
+          at: entry.at,
+          outcome: entry.outcome,
+          ...(entry.deliveryId === undefined ? {} : { deliveryId: entry.deliveryId }),
+          ...(results[index] === undefined ? {} : { result: results[index] }),
+        })),
       }),
       200,
       origin,
@@ -671,7 +689,12 @@ async function handleWebhookDeliveries(
   }
   const run = dependencies.projection
     .listRuns({ automationId, limit: MAX_AUTOMATION_HISTORY_ENTRIES })
-    .runs.find((candidate) => automationRunEventSource(candidate)?.event.id === detail.eventId);
+    .runs.find(
+      (candidate) =>
+        automationRunEventSource(candidate)?.event.id === detail.eventId &&
+        // A run that has not started received no prompt.
+        webhookRunResult(candidate) === "started",
+    );
   const prompt =
     run === undefined || !isAutomationThreadRun(run)
       ? undefined

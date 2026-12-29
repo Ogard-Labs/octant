@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { AskStack } from "../ui/base/OctantApprovalCard";
 import { approvalReason } from "./approvalReason";
 import { ProviderApprovalPrompt } from "./ProviderApprovalPrompt";
 
@@ -131,7 +132,7 @@ describe("provider approval prompt", () => {
       "This thread asks before it runs commands or changes files.",
     );
     expect(approvalReason("accept-edits")).toBe(
-      "This thread edits files on its own and asks before it runs commands.",
+      "This thread edits files on its own and asks before some commands.",
     );
     expect(approvalReason("auto")).toBe("This thread's reviewer left this one to you.");
     expect(approvalReason("plan")).toBe("This thread is planning, read-only, so it asks first.");
@@ -222,7 +223,7 @@ describe("provider approval prompt", () => {
         .getAllByRole("button")
         .map((button) => button.textContent),
     ).toEqual(["Back", "Deny"]);
-    const field = screen.getByLabelText("Why you decline, for the agent");
+    const field = screen.getByLabelText("Reason for the agent (optional)");
     expect(document.activeElement).toBe(field);
     await user.type(field, "  Run only the web tests.  ");
     await user.click(screen.getByRole("button", { name: "Deny" }));
@@ -242,16 +243,94 @@ describe("provider approval prompt", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
-    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Not now");
+    await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Not now");
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("button", { name: "Allow once" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
     expect(
-      (screen.getByLabelText("Why you decline, for the agent") as HTMLTextAreaElement).value,
+      (screen.getByLabelText("Reason for the agent (optional)") as HTMLTextAreaElement).value,
     ).toBe("");
     await user.click(screen.getByRole("button", { name: "Deny" }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith("denied");
     expect(declineWithReason).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      ask: { kind: "command", summary: "Run this command?", command: "rm -rf dist" },
+      heading: "Decline this command",
+      kept: ["Run this command?", "rm -rf dist"],
+    },
+    {
+      // What makes this call special stands only in the question, not in the well.
+      ask: {
+        kind: "command",
+        summary: "Bash outside the sandbox · git push origin main",
+        command: "git push origin main",
+      },
+      heading: "Decline this command",
+      kept: ["Bash outside the sandbox · git push origin main", "git push origin main"],
+    },
+    {
+      // The question already said the whole call, so no well repeats it.
+      ask: { kind: "command", summary: "Bash · ls" },
+      heading: "Decline this command",
+      kept: ["Bash · ls"],
+    },
+    {
+      ask: { kind: "edit", summary: "Edit this file?", command: "docs/notes.md" },
+      heading: "Decline this request",
+      kept: ["Edit this file?", "docs/notes.md"],
+    },
+    {
+      ask: { summary: "Read the shared brief?" },
+      heading: "Decline this request",
+      kept: ["Read the shared brief?"],
+    },
+  ] as const)("says $heading and keeps “$ask.summary” in view", async (step) => {
+    const user = userEvent.setup();
+    render(
+      <ProviderApprovalPrompt
+        {...step.ask}
+        declineWithReason={vi.fn()}
+        onAnswer={vi.fn()}
+        reason="This thread asks first."
+      />,
+    );
+    const card = screen.getByRole("group", { name: "Provider approval" });
+    const heading = () => card.querySelector(".ask-card__title")?.textContent;
+    expect(heading()).toBe(step.ask.summary);
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    expect(heading()).toBe(step.heading);
+    for (const words of step.kept) expect(within(card).getByText(words)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(heading()).toBe(step.ask.summary);
+    expect(within(card).getByText("This thread asks first.")).toBeVisible();
+  });
+
+  it("names what was asked, not the declining step, on the line it folds to", async () => {
+    const user = userEvent.setup();
+    render(
+      <AskStack>
+        <ProviderApprovalPrompt
+          command="rm -rf dist"
+          declineWithReason={vi.fn()}
+          kind="command"
+          onAnswer={vi.fn()}
+          summary="Bash · rm -rf dist"
+        />
+      </AskStack>,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Keep it");
+    await user.click(screen.getByRole("button", { name: "Fold this request" }));
+    const line = screen.getByRole("button", {
+      name: "Permission. Bash · rm -rf dist. Waiting for you",
+    });
+    expect(line).toHaveTextContent("Bash · rm -rf dist");
+    expect(line).not.toHaveTextContent("Decline this command");
+    await user.click(line);
+    expect(screen.getByLabelText("Reason for the agent (optional)")).toHaveValue("Keep it");
   });
 
   it("adds a line on Enter and never answers", async () => {
@@ -269,7 +348,7 @@ describe("provider approval prompt", () => {
       </div>,
     );
     await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
-    const field = screen.getByLabelText("Why you decline, for the agent") as HTMLTextAreaElement;
+    const field = screen.getByLabelText("Reason for the agent (optional)") as HTMLTextAreaElement;
     await user.type(field, "First{Enter}Second{Shift>}{Enter}{/Shift}Third");
     expect(field.value).toBe("First\nSecond\nThird");
     expect(onAnswer).not.toHaveBeenCalled();
@@ -390,4 +469,76 @@ describe("provider approval prompt", () => {
     expect(declineWithReason).toHaveBeenCalledExactlyOnceWith("Cover error rollback too.");
     expect(onAnswer).not.toHaveBeenCalled();
   });
+
+  it.each([
+    {
+      name: "an ordinary request",
+      props: { summary: "Run the composer tests?" },
+      denies: "Deny",
+      opener: "Decline with a reason",
+      field: "Reason for the agent (optional)",
+    },
+    {
+      name: "a plan",
+      props: {
+        summary: "Approve plan: Roll out plan",
+        levelChange: { to: "auto-accept-edits", plan: "1. Read the files." },
+      },
+      denies: "Keep planning",
+      opener: "Request changes",
+      field: "What should change in the plan",
+    },
+  ] as const)(
+    "goes back on $name to the button that opened the field, and no key answers on the way",
+    async (step) => {
+      const user = userEvent.setup();
+      const onAnswer = vi.fn();
+      const declineWithReason = vi.fn();
+      const keepsAnswer = vi.fn();
+      render(
+        <ProviderApprovalPrompt
+          {...step.props}
+          declineWithReason={declineWithReason}
+          onAllowForSession={keepsAnswer}
+          onAnswer={onAnswer}
+          onRememberForProject={keepsAnswer}
+        />,
+      );
+      const opener = () => screen.getByRole("button", { name: step.opener });
+      // The card takes no focus by itself.
+      expect(document.body).toHaveFocus();
+      opener().focus();
+      await user.keyboard("{Enter}");
+      expect(screen.getByLabelText(step.field)).toHaveFocus();
+
+      // Enter held down on Back closes the field once.
+      screen.getByRole("button", { name: "Back" }).focus();
+      await user.keyboard("{Enter>4/}");
+      expect(screen.queryByLabelText(step.field)).toBeNull();
+      expect(opener()).toHaveFocus();
+
+      // Pressed twice, it opens the field again; Space goes back the same way.
+      await user.keyboard("{Enter}");
+      expect(screen.getByLabelText(step.field)).toHaveFocus();
+      screen.getByRole("button", { name: "Back" }).focus();
+      await user.keyboard("[Space]");
+      expect(opener()).toHaveFocus();
+
+      // A double click on Back or on the opener ends on whichever answer has
+      // moved in under it, in a wide card or a narrow one, and answers nothing.
+      for (const answer of screen.getAllByRole("button")) fireEvent.click(answer, { detail: 2 });
+      expect(screen.queryByLabelText(step.field)).toBeNull();
+      await user.click(opener());
+      expect(screen.getByLabelText(step.field)).toHaveFocus();
+      for (const answer of screen.getAllByRole("button")) fireEvent.click(answer, { detail: 2 });
+      expect(screen.getByLabelText(step.field)).toBeInTheDocument();
+      expect(onAnswer).not.toHaveBeenCalled();
+      expect(declineWithReason).not.toHaveBeenCalled();
+      expect(keepsAnswer).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      fireEvent.click(screen.getByRole("button", { name: step.denies }));
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith("denied");
+    },
+  );
 });

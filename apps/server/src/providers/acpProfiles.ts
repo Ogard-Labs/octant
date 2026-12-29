@@ -996,7 +996,7 @@ const vibeProfile: AcpProviderProfile = {
   // A subagent's request names only an entry Octant never saw; see
   // `VIBE_ENABLE_SUBAGENTS`.
   unnamedPermissionDescription:
-    "A Mistral Vibe subagent asks to run a tool. Vibe doesn't say which.",
+    "An agent Mistral Vibe started asks to run a tool. Vibe doesn't say which.",
   // A subagent's own calls stay in its own history; `explore` is Vibe's
   // built-in that reads the Project only (grep, read_file, skill in 3.0.3).
   unseenChildCalls: { readOnlyAgents: ["explore"] },

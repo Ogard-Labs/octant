@@ -395,8 +395,8 @@ export class AgentRunOrchestrationService {
           reason: "unsupported-transition",
           message:
             current.lifecycleStatus === "completed"
-              ? "This execution cannot resume a saved child session. Start a new delegation from the parent."
-              : "This execution cannot resume a saved child session. Use Retry for a fresh session.",
+              ? "This agent's saved session cannot be resumed. Start a new agent from its thread."
+              : "This agent's saved session cannot be resumed. Use Retry for a fresh session.",
         };
       }
       if (
@@ -407,7 +407,7 @@ export class AgentRunOrchestrationService {
         return {
           kind: "run-command-failed",
           reason: "unsupported-transition",
-          message: "Only waiting, interrupted or completed children can resume.",
+          message: "Only a waiting, interrupted or finished agent can resume.",
         };
       }
       if (
@@ -419,7 +419,7 @@ export class AgentRunOrchestrationService {
         return {
           kind: "run-command-failed",
           reason: "unsupported-transition",
-          message: "A completed child requires an explicit follow-up message.",
+          message: "A finished agent needs a follow-up message to continue.",
         };
       }
     }
@@ -428,7 +428,7 @@ export class AgentRunOrchestrationService {
         return {
           kind: "run-command-failed",
           reason: "unsupported-transition",
-          message: "The child approval or extension grant has changed.",
+          message: "This agent's approval or extension grant has changed.",
         };
       }
       if (current.lifecycleStatus === "queued") {
@@ -489,7 +489,7 @@ export class AgentRunOrchestrationService {
               kind: "run-command-failed",
               reason: "limit-reached",
               message:
-                "The child cannot resume until a concurrency slot is free. Its saved conversation is unchanged.",
+                "This agent cannot resume until another agent finishes. Its saved conversation is unchanged.",
             };
           }
           this.#reservations.set(runId, reservation.reservationId);
@@ -848,7 +848,7 @@ export class AgentRunOrchestrationService {
     this.#interruptWaiter(
       run,
       run.version,
-      "authority-drift: The parent thread no longer lets this helper start. Delegate it again from the parent.",
+      "authority-drift: The parent thread no longer lets this agent start. Start it again from its thread.",
     );
   }
 
@@ -976,8 +976,8 @@ export class AgentRunOrchestrationService {
         kind: "run-command-failed",
         reason: "unsupported-transition",
         message: waitingOnDependencies
-          ? "This subagent has not started yet: it waits for another subagent to finish. Send your message once it runs."
-          : "This subagent has not started yet: it waits for room at its provider. Send your message once it runs.",
+          ? "This agent has not started yet: it waits for another agent to finish. Send your message once it runs."
+          : "This agent has not started yet: it waits for room at its provider. Send your message once it runs.",
       };
     }
     const readiness =
@@ -1009,7 +1009,7 @@ export class AgentRunOrchestrationService {
         message:
           readiness?.status === "refused"
             ? readiness.message
-            : "This execution cannot verify a saved conversation for a completed child. Start a new delegation from the parent.",
+            : "This agent's saved conversation cannot be verified. Start a new agent from its thread.",
       };
     // The filesystem preflight can yield. The start boundary repeats version,
     // lifecycle and authority checks before reserving or advancing a generation.
@@ -1079,7 +1079,7 @@ export class AgentRunOrchestrationService {
       return {
         kind: "run-command-failed",
         reason: "unsupported-transition",
-        message: "This host cannot steer the selected child execution.",
+        message: "This computer cannot steer this agent.",
       };
     }
     const outcome = await this.#processes.steer({
@@ -1091,7 +1091,7 @@ export class AgentRunOrchestrationService {
       return {
         kind: "run-command-failed",
         reason: "unsupported-transition",
-        message: "The live child could not be steered.",
+        message: "This agent could not be steered.",
       };
     }
     return { kind: "run-updated", run: current };
@@ -1670,7 +1670,7 @@ export class AgentRunOrchestrationService {
   }
 }
 
-const RESULT_TRUNCATION_MARKER = `\n\n[octant: child reply truncated at ${String(
+const RESULT_TRUNCATION_MARKER = `\n\n[octant: agent reply truncated at ${String(
   MAX_AGENT_RUN_RESULT_CHARACTERS,
 )} characters]`;
 

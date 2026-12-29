@@ -15,7 +15,7 @@ import { firstSelectableProviderSelection } from "../providers/firstSelectablePr
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { ComputerUseOnLinuxScene } from "./computerUseScene";
 import { ConnectionsMapScene } from "./connectionsMapScene";
-import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
+import { COORDINATOR_RENDERERS, VISUAL_PLAYBOOK_CLIENT } from "./coordinatorScenes";
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
 import { SceneDictation } from "./sceneDictation";
 import { THREAD_MESSAGE_RENDERERS } from "./threadMessageScenes";
@@ -29,6 +29,7 @@ import { AGENT_TOOL_RENDERERS } from "./agentToolScenes";
 import { BROWSER_PANEL_RENDERERS } from "./browserPanelScenes";
 import { THREAD_TOOL_RENDERERS } from "./threadToolScenes";
 import { ZEN_RENDERERS } from "./zenScenes";
+import { HOST_SETTINGS_RENDERERS } from "./hostSettingsScenes";
 import { MENU_RENDERERS } from "./menuScenes";
 import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
@@ -67,7 +68,11 @@ import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
 import { AutomationEventSourceStatus } from "../automation/AutomationEventSourceStatus";
 import { RoutineEventFields } from "../automation/RoutineEventFields";
-import { initialRoutineScheduleState } from "@octant/domain/routine-schedule-form";
+import { RoutineFileArrivalFields } from "../automation/RoutineFileArrivalFields";
+import {
+  initialRoutineScheduleState,
+  type RoutineScheduleFormState,
+} from "@octant/domain/routine-schedule-form";
 import { CodeWhereControl } from "../checkout/composer/CodeWhereControl";
 import { PermissionModePicker } from "../checkout/PermissionModePicker";
 import {
@@ -291,14 +296,71 @@ const WEBHOOK_SOURCE: AutomationEventSourceChoice = {
       required: true,
       options: [{ value: "Cb1xQ3vT9kLmN2pR4sUw8y", label: "Repository events" }],
     },
-    ...Array.from({ length: 16 }, (_, index) => ({
+    ...Array.from({ length: 32 }, (_, index) => ({
       id: `when-${index + 1}`,
       label: `Condition ${index + 1}`,
       required: false,
-      placeholder: "body.ref starts-with refs/heads/",
     })),
+    {
+      id: "fold-seconds",
+      label: "Fold a burst into one run (seconds, up to seven days)",
+      required: false,
+      placeholder: "60",
+    },
+    {
+      id: "fold-by",
+      label: "Fold only deliveries with the same",
+      required: false,
+      placeholder: "body.pull_request.number",
+    },
+    {
+      id: "max-age-minutes",
+      label: "Skip deliveries older than (minutes, up to seven days)",
+      required: false,
+      placeholder: "60",
+    },
+    {
+      id: "replay-key",
+      label: "Skip a delivery whose key was seen in the last seven days",
+      required: false,
+      placeholder: "{{body.id}}",
+    },
   ],
 };
+
+/** A webhook automation's event form, working; `asked` is a Save that stopped at its conditions. */
+function WebhookConditionsScene(props: {
+  readonly form: Partial<RoutineScheduleFormState>;
+  readonly asked?: boolean;
+}) {
+  const [trigger, setTrigger] = useState(() =>
+    initialRoutineScheduleState(undefined, {
+      kind: "integration-event",
+      integrationId: WEBHOOK_SOURCE.integrationId,
+      sourceId: WEBHOOK_SOURCE.sourceId,
+      sourceLabel: WEBHOOK_SOURCE.label,
+      pollMinutes: "5",
+      automaticStartLimit: "8",
+      ...props.form,
+    }),
+  );
+  const [saveAttempts, setSaveAttempts] = useState(0);
+  useEffect(() => {
+    if (props.asked === true) setSaveAttempts(1);
+  }, [props.asked]);
+  return (
+    <Pane padded>
+      <form className="automation-editor" aria-label="Webhook routine" noValidate>
+        <RoutineEventFields
+          onChange={setTrigger}
+          saveAttempts={saveAttempts}
+          sources={[WEBHOOK_SOURCE]}
+          trigger={trigger}
+        />
+      </form>
+    </Pane>
+  );
+}
 
 function Stage(props: { readonly children: ReactNode }) {
   return <div className="visual-check__stage">{props.children}</div>;
@@ -1360,6 +1422,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       />
     ),
   },
+  ...HOST_SETTINGS_RENDERERS,
   { id: "settings-connections-map", render: () => <ConnectionsMapScene /> },
   { id: "settings-connections-map-details", render: () => <ConnectionsMapScene /> },
   {
@@ -1529,6 +1592,73 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    id: "settings-instructions-empty",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "instructions" }}
+        nativeBoundsAvailable
+        octantInstructionsClient={
+          {
+            read: async () => ({
+              kind: "octant-instructions",
+              instructions: "",
+              orchestration: "",
+              version: 0,
+              orchestrationVersion: 0,
+              canChange: true,
+            }),
+          } as never
+        }
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+      />
+    ),
+  },
+  {
+    id: "settings-web-search",
+    render: () => (
+      <SettingsView
+        hostControlClient={{ readWebSearch: async () => WEB_SEARCH } as never}
+        initialDeepLink={{ section: "integrations" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+      />
+    ),
+  },
+  {
+    id: "settings-secret-stores-unavailable",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "secret-stores" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        secretStoresClient={
+          {
+            read: async () => ({ kind: "secret-stores-view", brokerAvailable: false, stores: [] }),
+            execute: async () => ({ kind: "secret-stores-aws-cli-key", reference: null }),
+          } as never
+        }
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+      />
+    ),
+  },
+  {
     id: "settings-usage-unpriced",
     render: () => (
       <SettingsView
@@ -1619,25 +1749,103 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    id: "automations-playbooks",
+    render: () => {
+      const baseCatalog = automationCatalog();
+      const firstProjectId = String(baseCatalog.projects[0]?.projectId ?? "project-1");
+      return (
+        <Pane>
+          <AutomationCenter
+            catalog={{
+              ...baseCatalog,
+              coordinators: [
+                {
+                  hostId: "local",
+                  projectId: firstProjectId,
+                  projectName: "Docs Project",
+                  threadId: "11111111-1111-4111-8111-111111111111",
+                  title: "Release lead",
+                },
+                {
+                  hostId: "local",
+                  projectId: "22222222-2222-4222-8222-222222222222",
+                  projectName: "Octant",
+                  threadId: "22222222-2222-4222-8222-222222222222",
+                  title: "Triage lead",
+                },
+              ],
+            }}
+            client={automationClient()}
+            displayTimeZone="UTC"
+            localHostId="local"
+            now={() => VISUAL_NOW}
+            playbooks={{
+              serverUrl: "http://127.0.0.1:1",
+              windowCapability: "visual-check",
+              client: VISUAL_PLAYBOOK_CLIENT,
+            }}
+          />
+        </Pane>
+      );
+    },
+  },
+  {
     id: "routine-webhook-conditions",
     render: () => (
+      <WebhookConditionsScene
+        form={{
+          eventFilters: {
+            endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
+            "when-1": "headers.x-github-event is pull_request",
+            "when-2": "body.action is opened, reopened",
+            "when-3": "body.pull_request.base.ref exists",
+          },
+        }}
+      />
+    ),
+  },
+  {
+    // Save stopped at a condition without a value; the one under it was
+    // written by a version of Octant that knows more tests than this one.
+    id: "routine-webhook-condition-problems",
+    render: () => (
+      <WebhookConditionsScene
+        asked
+        form={{
+          eventFilters: {
+            endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
+            "when-1": "headers.x-github-event is pull_request",
+            "when-3": "body.labels[0].name contains bug",
+          },
+          conditionEdits: {
+            "when-2": { kind: "parts", field: "body.action", comparison: "is", value: "" },
+            "when-4": {
+              kind: "parts",
+              field: "body.pull_request.title",
+              comparison: "starts-with",
+              value: "Fix, ",
+            },
+          },
+        }}
+      />
+    ),
+  },
+  {
+    // The file part of the form, for a Project whose runs get checkouts: the
+    // case with the most to say before it is turned on.
+    id: "routine-file-form",
+    render: () => (
       <Pane padded>
-        <form className="automation-editor" aria-label="Webhook routine" noValidate>
-          <RoutineEventFields
+        <form className="automation-editor" aria-label="File routine" noValidate>
+          <RoutineFileArrivalFields
+            mode={THREAD_ROUTE.checkout}
             trigger={initialRoutineScheduleState(undefined, {
-              kind: "integration-event",
-              integrationId: WEBHOOK_SOURCE.integrationId,
-              sourceId: WEBHOOK_SOURCE.sourceId,
-              sourceLabel: WEBHOOK_SOURCE.label,
-              eventFilters: {
-                endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
-                "when-1": "headers.x-github-event is pull_request",
-                "when-2": "body.action is opened, reopened",
-              },
-              pollMinutes: "5",
+              kind: "file-arrival",
+              fileDirectory: "Inbox",
+              fileExtensions: "pdf, txt",
+              fileExclusions: "processed",
               automaticStartLimit: "8",
             })}
-            sources={[WEBHOOK_SOURCE]}
             onChange={noop}
           />
         </form>
@@ -2103,11 +2311,16 @@ function SubagentProgressScene() {
         <ChildResultCards text={SUBAGENT_RESULT_DELIVERY} />
       </ThreadSubagentsContext>
       <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
-        <EnvironmentSubagents
-          client={SCENE_SUBAGENTS_CLIENT}
-          onOpenAgents={noop}
-          threadId={String(CODE_TAB.threadId)}
-        />
+        {/* The card's own lists, whose insets put every value on one edge. */}
+        <div className="thread-environment-dock">
+          <div className="environment-list">
+            <EnvironmentSubagents
+              client={SCENE_SUBAGENTS_CLIENT}
+              onOpenAgents={noop}
+              threadId={String(CODE_TAB.threadId)}
+            />
+          </div>
+        </div>
       </ThreadSubagentsContext>
     </Pane>
   );
@@ -2144,6 +2357,38 @@ function FirstRunScene({ withProvider = true }: { readonly withProvider?: boolea
     />
   );
 }
+
+/** Two search services of a person who keeps to the EU: one ready, one held back. */
+const WEB_SEARCH = {
+  source: "saved",
+  settings: {
+    policy: "eu-only",
+    backends: [
+      {
+        id: "00000000-0000-4000-8000-0000000000b1",
+        kind: "searxng",
+        address: "https://search.example/",
+        enabled: true,
+        statesZdr: false,
+        statesEuProcessing: true,
+      },
+      {
+        id: "00000000-0000-4000-8000-0000000000b2",
+        kind: "mojeek",
+        enabled: true,
+        statesZdr: true,
+        statesEuProcessing: false,
+      },
+    ],
+  },
+  states: [
+    { id: "00000000-0000-4000-8000-0000000000b1", state: { kind: "ready" } },
+    {
+      id: "00000000-0000-4000-8000-0000000000b2",
+      state: { kind: "not-eligible", reason: "eu-processing-not-stated" },
+    },
+  ],
+};
 
 export const SCENES: ReadonlyArray<VisualScene> = [...SCENE_LIST, ...MEASURED_SCENES].map(
   (meta) => {

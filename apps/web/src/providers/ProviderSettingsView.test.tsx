@@ -36,8 +36,6 @@ const id = decodeProviderInstanceId("80000000-0000-4000-8000-000000000092");
 // What the card says of an approval, whatever How long approvals last is set to.
 const APPROVAL_REACH =
   "An approval covers only what its card asks about, unless you choose something longer there, such as Allow for this session.";
-// A provider that can keep an answer keeps an agent's for the session at the default.
-const APPROVAL_REACH_WITH_AGENTS = `${APPROVAL_REACH} For an agent, Allow once can last its whole session, unless How long approvals last is One action at a time.`;
 
 // Settings here run against a macOS host, which keeps keys in its Keychain,
 // unless a test names another host platform.
@@ -1692,11 +1690,11 @@ describe("ProviderSettingsView", () => {
     expect(within(card).queryByText(/\bCLI$/)).toBeNull();
     expect(within(card).getByText(/Sign in to Codex/)).toBeVisible();
     expect(within(card).getByLabelText("Account directory")).toHaveValue("~/.codex");
-    expect(within(card).getByText(APPROVAL_REACH_WITH_AGENTS)).toBeInTheDocument();
+    expect(within(card).getByText(APPROVAL_REACH)).toBeInTheDocument();
     expect(card.textContent).not.toMatch(/account identity|config\.toml|access token/i);
   });
 
-  it("says nothing lasts for an agent on a provider that only hears yes or no", () => {
+  it("says the same of an approval on a provider that only hears yes or no", () => {
     for (const instance of [piProvider(), ohMyPiProvider()]) {
       const { unmount } = renderExpanded(<ProviderSettingsView {...fixture({ instance })} />);
       const card = screen.getByRole("article", { name: instance.displayName });
@@ -2120,7 +2118,7 @@ describe("ProviderSettingsView", () => {
     const card = screen.getByRole("article", { name: "Claude local" });
     expect(within(card).getByText("Claude Code")).toBeVisible();
     expect(within(card).getAllByText(/official Claude Code/i)).toHaveLength(2);
-    expect(within(card).getByText(APPROVAL_REACH_WITH_AGENTS)).toBeInTheDocument();
+    expect(within(card).getByText(APPROVAL_REACH)).toBeInTheDocument();
     expect(within(card).getByLabelText("Claude authentication for Claude local")).toHaveTextContent(
       "Claude subscription",
     );

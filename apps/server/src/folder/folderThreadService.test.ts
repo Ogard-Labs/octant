@@ -422,6 +422,329 @@ describe("FolderThreadService", () => {
     expect(bootstrap.activity).toEqual([{ threadId: turned.id, lastSequence: 41 }]);
   });
 
+  it("reports notableLastSequence alongside routineBackgroundOnly when a routine coordinator turn follows a user reply", async () => {
+    const coord = thread({ id: "72000000-0000-4000-8000-000000000021" as never });
+    const routineOnlyCoord = thread({ id: "72000000-0000-4000-8000-000000000022" as never });
+    const userReq = "73000000-0000-4000-8000-000000000001" as never;
+    const routineReq1 = "73000000-0000-4000-8000-000000000002" as never;
+    const routineReq2 = "73000000-0000-4000-8000-000000000003" as never;
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: "72000000-0000-4000-8000-000000000099", change: "finished" as const },
+    };
+    const turnSeq = new Map<string, number>([
+      [String(userReq), 5],
+      [String(routineReq1), 6],
+      [String(routineReq2), 8],
+    ]);
+    const fixture = serviceFixture({
+      threads: [coord, routineOnlyCoord],
+      coordinatorThreadIds: () => [coord.id, routineOnlyCoord.id],
+      turnProjection: {
+        listForThread: (threadId) =>
+          threadId === coord.id
+            ? ([
+                {
+                  requestId: userReq,
+                  status: "completed",
+                  updatedAt: "2026-07-27T08:00:00.000Z",
+                },
+                {
+                  requestId: routineReq1,
+                  status: "completed",
+                  sender: routineSender,
+                  updatedAt: "2026-07-27T08:01:00.000Z",
+                },
+              ] as never)
+            : ([
+                {
+                  requestId: routineReq2,
+                  status: "completed",
+                  sender: routineSender,
+                  updatedAt: "2026-07-27T08:02:00.000Z",
+                },
+              ] as never),
+        lastSequenceOf: (threadId) => (threadId === coord.id ? 6 : 8),
+        turnLastSequenceOf: (requestId) => turnSeq.get(String(requestId)),
+      },
+    });
+
+    const navigation = await fixture.service.navigation(ids.window);
+    expect(navigation.runtime.find((row) => row.threadId === coord.id)).toMatchObject({
+      lastSequence: 6,
+      routineBackgroundOnly: true,
+      notableLastSequence: 5,
+    });
+    const onlyRoutineRow = navigation.runtime.find((row) => row.threadId === routineOnlyCoord.id);
+    expect(onlyRoutineRow).toMatchObject({
+      lastSequence: 8,
+      routineBackgroundOnly: true,
+    });
+    expect(onlyRoutineRow?.notableLastSequence).toBeUndefined();
+  });
+
+  it("keeps in-flight routine Work coordinator turns quiet, promotes on failure/approval/material outcomes, and never treats self-wakes as routine", async () => {
+    const coord = thread({ id: "72000000-0000-4000-8000-000000000031" as never });
+    const worker = thread({
+      id: "72000000-0000-4000-8000-000000000032" as never,
+      title: "Secret docs worker",
+      coordinatorThreadId: coord.id,
+      updatedAt: "2026-07-27T09:00:00.000Z" as UtcTimestamp,
+    });
+    const userReq = "73000000-0000-4000-8000-000000000011" as never;
+    const routineReq = "73000000-0000-4000-8000-000000000012" as never;
+    const workerReq = "73000000-0000-4000-8000-000000000013" as never;
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: String(worker.id), change: "finished" as const },
+    };
+    let latestTurn: Record<string, unknown> = {
+      requestId: routineReq,
+      status: "running",
+      sender: routineSender,
+      updatedAt: "2026-07-27T08:01:00.000Z",
+    };
+    let workerTurns: Array<Record<string, unknown>> = [];
+    let awaiting = false;
+    let executing = true;
+    const turnSeq = new Map<string, number>([
+      [String(userReq), 5],
+      [String(routineReq), 9],
+    ]);
+    const fixture = serviceFixture({
+      threads: [coord, worker],
+      coordinatorThreadIds: () => [coord.id],
+      observeRuntime: (threadId) =>
+        threadId === coord.id
+          ? {
+              executing,
+              ...(awaiting ? { awaitingInput: true, awaitingKind: "approval" as const } : {}),
+            }
+          : { executing: false },
+      turnProjection: {
+        listForThread: (threadId) =>
+          threadId === coord.id
+            ? ([
+                {
+                  requestId: userReq,
+                  status: "completed",
+                  updatedAt: "2026-07-27T08:00:00.000Z",
+                },
+                latestTurn,
+              ] as never)
+            : (workerTurns as never),
+        lastSequenceOf: (threadId) => (threadId === coord.id ? 9 : undefined),
+        turnLastSequenceOf: (requestId) => turnSeq.get(String(requestId)),
+      },
+    });
+
+    // While running, routine turn does NOT flip unread: routineBackgroundOnly is true and notableLastSequence stays at 5.
+    // Also, worker with no completed turn must NOT emit "finished".
+    const whileRunning = await fixture.service.navigation(ids.window);
+    const runningRow = whileRunning.runtime.find((row) => row.threadId === coord.id);
+    expect(runningRow).toMatchObject({
+      executing: true,
+      lastSequence: 9,
+      routineBackgroundOnly: true,
+      notableLastSequence: 5,
+    });
+    expect(runningRow?.coordinatorProgress?.text).not.toContain("finished");
+
+    // Asking for approval during the in-flight turn immediately promotes it.
+    awaiting = true;
+    const whileAwaiting = await fixture.service.navigation(ids.window);
+    expect(
+      whileAwaiting.runtime.find((row) => row.threadId === coord.id)?.routineBackgroundOnly,
+    ).toBeUndefined();
+
+    // A scheduled self-wake (wake with no worker payload) is never silenced.
+    awaiting = false;
+    executing = false;
+    latestTurn = {
+      requestId: routineReq,
+      status: "completed",
+      sender: { kind: "wake", threadId: String(coord.id) },
+      updatedAt: "2026-07-27T08:02:00.000Z",
+    };
+    const afterSelfWake = await fixture.service.navigation(ids.window);
+    expect(
+      afterSelfWake.runtime.find((row) => row.threadId === coord.id)?.routineBackgroundOnly,
+    ).toBeUndefined();
+
+    // A worker turn with a credential tool step stays notable even when completed.
+    latestTurn = {
+      requestId: routineReq,
+      status: "completed",
+      sender: { kind: "worker", threadId: String(worker.id) },
+      toolSteps: [{ toolCallId: "t-1", toolName: "octant_request_secret", state: "completed" }],
+      updatedAt: "2026-07-27T08:02:30.000Z",
+    };
+    const afterCredential = await fixture.service.navigation(ids.window);
+    expect(
+      afterCredential.runtime.find((row) => row.threadId === coord.id)?.routineBackgroundOnly,
+    ).toBeUndefined();
+
+    // Once the worker positively completes a turn, progress emits generic finished text (hiding worker title) with the turn completion timestamp.
+    workerTurns = [
+      {
+        requestId: workerReq,
+        status: "completed",
+        updatedAt: "2026-07-27T08:03:00.000Z",
+      },
+    ];
+    const afterWorkerDone = await fixture.service.navigation(ids.window);
+    expect(
+      afterWorkerDone.runtime.find((row) => row.threadId === coord.id)?.coordinatorProgress,
+    ).toEqual({
+      text: "1 worker finished",
+      kind: "changed",
+      updatedAt: "2026-07-27T08:03:00.000Z",
+    });
+
+    // Mixed sent+refused delivery receipts stay notable (not routineBackgroundOnly).
+    latestTurn = {
+      requestId: routineReq,
+      status: "completed",
+      sender: { kind: "worker", threadId: String(worker.id) },
+      toolSteps: [
+        {
+          toolCallId: "t-send",
+          toolName: "octant_threads",
+          state: "completed",
+          sentMessages: [
+            { threadId: String(worker.id), state: "sent" },
+            {
+              threadId: "72000000-0000-4000-8000-000000000039",
+              state: "refused",
+              reason: "Thread is closed",
+            },
+          ],
+        },
+      ],
+      updatedAt: "2026-07-27T08:03:30.000Z",
+    };
+    const afterRefusedDelivery = await fixture.service.navigation(ids.window);
+    expect(
+      afterRefusedDelivery.runtime.find((row) => row.threadId === coord.id)?.routineBackgroundOnly,
+    ).toBeUndefined();
+  });
+
+  it("reads worker-title settings 0 times without coordinators and at most once per multi-coordinator Work list", async () => {
+    const projectHidden = ids.project;
+    const projectVisible = "72000000-0000-4000-8000-0000000000aa" as typeof ids.project;
+    const readSettings = vi.fn(() => ({
+      coordinatorWorkerListing: { sidebar: true, board: false },
+      coordinatorWorkerListingByProject: {
+        [String(projectHidden)]: { sidebar: false, board: true },
+      },
+    }));
+    const readWorkerTitlePolicy = () => {
+      const settings = readSettings();
+      return (projectId: typeof ids.project) => {
+        const own =
+          settings.coordinatorWorkerListingByProject[
+            String(projectId) as keyof typeof settings.coordinatorWorkerListingByProject
+          ];
+        return (own ?? settings.coordinatorWorkerListing).sidebar === true;
+      };
+    };
+
+    // 0 coordinators -> 0 settings reads.
+    const plainFixture = serviceFixture({
+      threads: [thread(), thread({ id: "72000000-0000-4000-8000-000000000041" as never })],
+      readWorkerTitlePolicy,
+    });
+    await plainFixture.service.navigation(ids.window);
+    expect(readSettings).toHaveBeenCalledTimes(0);
+
+    // Multiple coordinators + multiple workers across Projects -> exactly 1 settings read,
+    // and per-Project { sidebar: false, board: true } hides worker titles while keeping visible Projects detailed.
+    const coordHidden = thread({
+      id: "72000000-0000-4000-8000-000000000051" as never,
+      projectId: projectHidden,
+    });
+    const workerHidden = thread({
+      id: "72000000-0000-4000-8000-000000000052" as never,
+      projectId: projectHidden,
+      title: "Secret payroll worker",
+      coordinatorThreadId: coordHidden.id,
+    });
+    const coordVisible = thread({
+      id: "72000000-0000-4000-8000-000000000053" as never,
+      projectId: projectVisible,
+    });
+    const workerVisible = thread({
+      id: "72000000-0000-4000-8000-000000000054" as never,
+      projectId: projectVisible,
+      title: "Public docs worker",
+      coordinatorThreadId: coordVisible.id,
+    });
+    const multiFixture = serviceFixture({
+      threads: [coordHidden, workerHidden, coordVisible, workerVisible],
+      accessibleProjects: [
+        { id: String(projectHidden), type: "work", name: "Hidden", lifecycle: "active" },
+        { id: String(projectVisible), type: "work", name: "Visible", lifecycle: "active" },
+      ],
+      coordinatorThreadIds: () => [coordHidden.id, coordVisible.id],
+      readWorkerTitlePolicy,
+      observeRuntime: (threadId) =>
+        threadId === workerHidden.id || threadId === workerVisible.id
+          ? {
+              executing: true,
+              liveStep: { kind: "tool", tool: "shell", argument: "cat secret.env" },
+            }
+          : { executing: false },
+    });
+    const nav = await multiFixture.service.navigation(ids.window);
+    expect(readSettings).toHaveBeenCalledTimes(1);
+    const hiddenProgress = nav.runtime.find(
+      (row) => row.threadId === coordHidden.id,
+    )?.coordinatorProgress;
+    expect(hiddenProgress?.text).toBe("1 worker running");
+    expect(hiddenProgress?.text).not.toContain("Secret payroll worker");
+    expect(hiddenProgress?.text).not.toContain("secret.env");
+    const visibleProgress = nav.runtime.find(
+      (row) => row.threadId === coordVisible.id,
+    )?.coordinatorProgress;
+    expect(visibleProgress?.text).toContain("Public docs worker");
+    expect(visibleProgress?.genericText).toBe("1 worker running");
+  });
+
+  it("keeps Work routine wakes notable when a standalone image job belongs to the turn", async () => {
+    const coord = thread({ id: "72000000-0000-4000-8000-000000000061" as never });
+    const worker = thread({
+      id: "72000000-0000-4000-8000-000000000062" as never,
+      coordinatorThreadId: coord.id,
+    });
+    const routineReq = "73000000-0000-4000-8000-000000000063" as never;
+    const fixture = serviceFixture({
+      threads: [coord, worker],
+      coordinatorThreadIds: () => [coord.id],
+      imageJobs: [{ createdAt: "2026-07-27T08:05:10.000Z" }],
+      turnProjection: {
+        listForThread: (threadId) =>
+          threadId === coord.id
+            ? ([
+                {
+                  requestId: routineReq,
+                  status: "completed",
+                  sender: {
+                    kind: "wake",
+                    worker: { threadId: String(worker.id), change: "finished" },
+                  },
+                  acceptedAt: "2026-07-27T08:05:00.000Z",
+                  updatedAt: "2026-07-27T08:05:20.000Z",
+                },
+              ] as never)
+            : [],
+      },
+    });
+    const nav = await fixture.service.navigation(ids.window);
+    expect(
+      nav.runtime.find((row) => row.threadId === coord.id)?.routineBackgroundOnly,
+    ).toBeUndefined();
+  });
+
   it("marks only the Project's newest open thread when a status date is due", async () => {
     const older = thread();
     const newest = thread({
@@ -2612,7 +2935,7 @@ describe("FolderThreadService", () => {
       }),
     ).rejects.toMatchObject({
       failure: {
-        message: expect.stringMatching(/child run “Compare the exports” is still running/),
+        message: expect.stringMatching(/agent “Compare the exports” is still running/),
       },
     });
   });
@@ -3255,6 +3578,8 @@ function serviceFixture(
     readonly serverProjects?: FolderThreadServiceDependencies["serverProjects"];
     readonly newThreadOfferIds?: FolderThreadServiceDependencies["newThreadOfferIds"];
     readonly coordinatorThreadIds?: FolderThreadServiceDependencies["coordinatorThreadIds"];
+    readonly readWorkerTitlePolicy?: FolderThreadServiceDependencies["readWorkerTitlePolicy"];
+    readonly imageJobs?: ReadonlyArray<{ readonly createdAt: string }>;
     readonly helperModelRolesSetUp?: FolderThreadServiceDependencies["helperModelRolesSetUp"];
   } = {},
 ) {
@@ -3307,6 +3632,13 @@ function serviceFixture(
       replay: vi.fn(() => options.events ?? []),
       transaction: vi.fn(<A>(body: () => A): A => body()),
     },
+    ...(options.imageJobs === undefined
+      ? {}
+      : {
+          imageJobProjection: {
+            listByScope: () => options.imageJobs as never,
+          },
+        }),
   };
   const projects = {
     bootstrap: vi.fn().mockResolvedValue({
@@ -3377,6 +3709,9 @@ function serviceFixture(
     ...(options.coordinatorThreadIds === undefined
       ? {}
       : { coordinatorThreadIds: options.coordinatorThreadIds }),
+    ...(options.readWorkerTitlePolicy === undefined
+      ? {}
+      : { readWorkerTitlePolicy: options.readWorkerTitlePolicy }),
     ...(options.helperModelRolesSetUp === undefined
       ? {}
       : { helperModelRolesSetUp: options.helperModelRolesSetUp }),

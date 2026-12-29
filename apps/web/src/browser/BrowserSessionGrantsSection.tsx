@@ -363,7 +363,7 @@ export function BrowserSessionGrantsSection(props: {
           settingId="browser-session-permissions"
           focused={props.focusedSetting === "browser-session-permissions"}
           description={blockedReason === undefined ? purpose : `${purpose} ${blockedReason}`}
-          more="An automation's or child's permission is kept across a restart until it expires, is revoked or its caller changes; a terminal's ends when Octant stops. File transfers and login or script permissions stay separate. Reviewing a permission starts nothing."
+          more="An automation's or agent's permission is kept across a restart until it expires, is revoked or its caller changes; a terminal's ends when Octant stops. File transfers and login or script permissions stay separate. Reviewing a permission starts nothing."
         >
           <div className="host-settings__controls">
             <OctantButton
