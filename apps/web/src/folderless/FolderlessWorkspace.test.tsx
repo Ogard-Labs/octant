@@ -3074,6 +3074,51 @@ describe("FolderlessWorkspace", () => {
     } satisfies FolderlessThreadCommand);
   });
 
+  it.each([
+    [
+      "no search service may receive a query",
+      { appManagedTools: "supported", webSearchReady: false },
+      "No search service is ready. Add one, or check the data policy, in Settings › Integrations.",
+    ],
+    [
+      "the provider cannot use one that is ready",
+      { appManagedTools: "unsupported", webSearchReady: true },
+      "Web search is not available with this provider and model.",
+    ],
+    [
+      "the provider could not use one if it were added",
+      { appManagedTools: "unsupported", webSearchReady: false },
+      "Web search is not available with this provider and model.",
+    ],
+  ] as const)("says why research is unavailable when %s", (_when, facts, reason) => {
+    const base = controllerFixture({}, { researchEnabled: true });
+    const snapshot = providerSnapshot();
+    const observed = snapshot.observedStates[0]!;
+    render(
+      <FolderlessWorkspace
+        controller={{
+          ...base,
+          bootstrap: { ...base.bootstrap!, webSearchReady: facts.webSearchReady },
+        }}
+        providerSnapshot={{
+          ...snapshot,
+          observedStates: [
+            {
+              ...observed,
+              capabilities: {
+                ...observed.capabilities,
+                appManagedTools: facts.appManagedTools,
+                nativeWebResearch: "unsupported",
+              },
+            },
+          ],
+        }}
+      />,
+    );
+    expect(noticePill()).toHaveTextContent("Research unavailable");
+    expect(noticePill()).toHaveTextContent(reason);
+  });
+
   it("shows disconnected state without inventing a durable attempt outcome", () => {
     render(
       <FolderlessWorkspace

@@ -3271,9 +3271,16 @@ function researchBackend(
   if (webSearchReady && effectiveAppManagedTools) {
     return { kind: "selected", backend: "searxng" };
   }
-  return observation?.capabilities.nativeWebResearch === "supported"
-    ? { kind: "selected", backend: "provider-native" }
-    : { kind: "unavailable", reason: "No search service works with this provider." };
+  if (observation?.capabilities.nativeWebResearch === "supported") {
+    return { kind: "selected", backend: "provider-native" };
+  }
+  // The provider comes first: a search service cannot help one that cannot use it.
+  return {
+    kind: "unavailable",
+    reason: effectiveAppManagedTools
+      ? "No search service is ready. Add one, or check the data policy, in Settings › Integrations."
+      : "Web search is not available with this provider and model.",
+  };
 }
 
 /** The person's own prompts in a text thread, newest first: none that anyone else sent. */
