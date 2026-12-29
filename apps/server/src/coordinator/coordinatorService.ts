@@ -44,6 +44,7 @@ import {
   type ProviderModelId,
   type ProviderModelOption,
   type ProviderModelOptionValues,
+  type EventActor,
   type SiblingThreadState,
   type WindowId,
   type WorkerWake,
@@ -304,6 +305,8 @@ export interface CoordinatorServicePorts {
     worker: ThreadWithCheckout,
     model: WorkerModelRef,
     choice: CoordinatorWorkerChoice,
+    /** The person whose approval moves the worker. Absent, the host moves it. */
+    approvedBy?: EventActor,
   ) => Promise<"moved" | "refused">;
   /**
    * Whether a worker's first turn failed for availability before any output
@@ -607,6 +610,11 @@ interface ResolvedWorkerModel {
  * starts the same worker on the next model. The prompt stays in memory only
  * and is dropped when the watch ends.
  */
+/** The model a worker sat on before a fallback moved it, with the choice that explained it. */
+interface FallbackMovedFrom extends WorkerModelRef {
+  readonly choice?: CoordinatorWorkerChoice | undefined;
+}
+
 interface WatchedFirstTurn {
   readonly operationId: string;
   /** The model the watched turn runs on; a change by anyone else ends the watch. */
@@ -689,7 +697,18 @@ export class CoordinatorService {
       /** Strictly anchored to `watch.startedAt + FIRST_TURN_WATCH_MS` (original prompt lifetime). */
       readonly expiresAtMs: number;
       readonly movedToProposed?: true;
+      /** Where the worker was before the move, so an offer that ends unused puts it back. */
+      readonly movedFrom?: FallbackMovedFrom;
     }
+  >();
+  /**
+   * Offers that ended after their worker was already moved. The sweep puts
+   * those workers back. A graph read ends an expired offer too, and a read
+   * must change no thread, so it only leaves the work here.
+   */
+  readonly #fallbackReturns = new Map<
+    string,
+    { readonly review: CoordinatorFallbackReview; readonly movedFrom: FallbackMovedFrom }
   >();
   /** Host-written lines each coordinator's next turn reads once. */
   readonly #rosterAlerts = new Map<string, Array<string>>();
@@ -3376,50 +3395,161 @@ export class CoordinatorService {
       const meta = this.#fallbackWatchMeta.get(fallbackId);
       const expiresAtMs = meta?.expiresAtMs ?? Date.parse(review.createdAt) + FIRST_TURN_WATCH_MS;
       if (Number.isFinite(expiresAtMs) && nowMs >= expiresAtMs) {
-        this.#fallbackReviews.set(fallbackId, {
+        const expired: CoordinatorFallbackReview = {
           ...review,
           status: "superseded",
           version: (Number(review.version) + 1) as AggregateVersion,
           updatedAt: decodeUtcTimestamp(new Date(nowMs).toISOString()),
           resultNote: "Replacement model offer expired after 15 minutes.",
-        });
+        };
+        this.#fallbackReviews.set(fallbackId, expired);
+        if (meta?.movedFrom !== undefined) {
+          this.#fallbackReturns.set(fallbackId, { review: expired, movedFrom: meta.movedFrom });
+        }
         this.#fallbackWatchMeta.delete(fallbackId);
       }
     }
   }
 
+  /**
+   * Puts a worker back on the model it failed on, when an offer that had
+   * already moved it ends without a turn. Without this the worker would stay
+   * on a model nobody agreed to, and its next message would run there.
+   *
+   * Only an untouched worker goes back: still on the offered model, with the
+   * failed turn still its latest. Anything else means a person or a turn has
+   * taken the worker on since, and it is theirs.
+   */
+  async #returnMovedWorker(input: {
+    readonly workerThreadId: string;
+    readonly offered: WorkerModelRef;
+    readonly failedOperationId: string;
+    readonly movedFrom: FallbackMovedFrom;
+    readonly offeredChoice: CoordinatorWorkerChoice;
+  }): Promise<"returned" | "left"> {
+    const move = this.#ports.moveWorkerToModel;
+    const worker = this.#ports.readThread(input.workerThreadId);
+    if (
+      move === undefined ||
+      worker === undefined ||
+      String(worker.providerInstanceId) !== String(input.offered.providerInstanceId) ||
+      String(worker.modelId) !== String(input.offered.modelId) ||
+      this.#ports.threadActivity(input.workerThreadId).latestTurn?.id !== input.failedOperationId
+    ) {
+      return "left";
+    }
+    const moved = await move(
+      worker,
+      {
+        providerInstanceId: input.movedFrom.providerInstanceId,
+        modelId: input.movedFrom.modelId,
+      },
+      // A worker with no recorded choice keeps none, whatever is passed here.
+      input.movedFrom.choice ?? input.offeredChoice,
+    ).catch(() => "refused" as const);
+    return moved === "moved" ? "returned" : "left";
+  }
+
+  #returnReviewedWorker(
+    review: CoordinatorFallbackReview,
+    movedFrom: FallbackMovedFrom,
+  ): Promise<"returned" | "left"> {
+    return this.#returnMovedWorker({
+      workerThreadId: String(review.workerThreadId),
+      offered: {
+        providerInstanceId: review.proposedProviderInstanceId,
+        modelId: review.proposedModelId,
+      },
+      failedOperationId: review.failedOperationId,
+      movedFrom,
+      offeredChoice: review.choice,
+    });
+  }
+
+  /** Whether the worker of a review sits on the model the review offered. */
+  #onOfferedModel(review: CoordinatorFallbackReview): boolean {
+    const worker = this.#ports.readThread(String(review.workerThreadId));
+    return (
+      worker !== undefined &&
+      String(worker.providerInstanceId) === String(review.proposedProviderInstanceId) &&
+      String(worker.modelId) === String(review.proposedModelId)
+    );
+  }
+
+  /** Puts back the workers of offers that ended after the move, and says so on the review. */
+  async #returnWorkersOfEndedFallbacks(): Promise<void> {
+    for (const [fallbackId, ended] of Array.from(this.#fallbackReturns)) {
+      this.#fallbackReturns.delete(fallbackId);
+      const back = await this.#returnReviewedWorker(ended.review, ended.movedFrom);
+      const current = this.#fallbackReviews.get(fallbackId);
+      if (current === undefined || current.status === "pending" || current.status === "running") {
+        continue;
+      }
+      const where =
+        back === "returned"
+          ? `The worker is back on ${current.failedModelName}.`
+          : this.#onOfferedModel(current)
+            ? `The worker is still on ${current.proposedModelName}. Change its model before it runs again.`
+            : undefined;
+      if (where === undefined) continue;
+      this.#fallbackReviews.set(fallbackId, {
+        ...current,
+        version: (Number(current.version) + 1) as AggregateVersion,
+        updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+        resultNote: clampBoundedText(`${current.resultNote ?? ""} ${where}`, 400),
+      });
+    }
+  }
+
   async #watchFirstTurns(): Promise<void> {
     this.#expireStaleFallbackReviews();
-    // Refresh running first-turn fallback reviews so completion updates status.
+    await this.#returnWorkersOfEndedFallbacks().catch((error: unknown) =>
+      this.#ports.onError?.("A worker could not return to its model.", error),
+    );
+    // Refresh running first-turn fallback reviews so the status follows the turn.
     for (const [fallbackId, review] of Array.from(this.#fallbackReviews)) {
       if (review.status !== "running") continue;
       const worker = this.#ports.readThread(String(review.workerThreadId));
       const { state, latestTurn } = this.#ports.threadActivity(String(review.workerThreadId));
-      if (worker === undefined || worker.lifecycle === "archived") {
+      const close = (status: "completed" | "superseded", resultNote?: string): void => {
         this.#fallbackReviews.set(fallbackId, {
           ...review,
-          status: "superseded",
+          status,
           version: (Number(review.version) + 1) as AggregateVersion,
           updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+          ...(resultNote === undefined ? {} : { resultNote: clampBoundedText(resultNote, 400) }),
         });
+      };
+      if (worker === undefined || worker.lifecycle === "archived") {
+        close("superseded");
         continue;
       }
-      if (
-        review.startedOperationId !== undefined &&
-        latestTurn?.id === review.startedOperationId &&
-        state !== "working" &&
-        latestTurn.failed !== true
-      ) {
-        this.#fallbackReviews.set(fallbackId, {
-          ...review,
-          status: "completed",
-          version: (Number(review.version) + 1) as AggregateVersion,
-          updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
-          resultNote: clampBoundedText(
-            `Fallback turn on ${review.proposedModelName} completed.`,
-            400,
-          ),
-        });
+      if (review.startedOperationId === undefined || latestTurn === undefined) continue;
+      if (latestTurn.id !== review.startedOperationId) {
+        // The failed turn still reading as latest means the new one has not
+        // been projected yet. Any other turn began after the replacement
+        // turn, which a thread runs one at a time, so that turn is over.
+        if (latestTurn.id !== review.failedOperationId) {
+          close("completed", `The turn on ${review.proposedModelName} ended.`);
+        }
+        continue;
+      }
+      // A turn parked on a question or cut short at a usage limit is not
+      // over. Calling it completed would hide that the worker still waits.
+      const underWay =
+        state === "working" ||
+        latestTurn.parked === true ||
+        (latestTurn.running ?? state === "waiting-for-person");
+      if (underWay) continue;
+      if (latestTurn.failed) {
+        close(
+          "superseded",
+          `The turn on ${review.proposedModelName} failed. Open the worker to see why.`,
+        );
+      } else if (latestTurn.stopped === true) {
+        close("superseded", `The turn on ${review.proposedModelName} was stopped.`);
+      } else {
+        close("completed", `Fallback turn on ${review.proposedModelName} completed.`);
       }
     }
     // A copy: a restart sets its worker's new watch, which this pass must not visit.
@@ -3521,8 +3651,26 @@ export class CoordinatorService {
       return;
     }
     if (resolved.choice === undefined || this.#ports.moveWorkerToModel === undefined) return;
-    const moved = await this.#ports.moveWorkerToModel(worker, choice.candidate, resolved.choice);
+    const offeredChoice = resolved.choice;
+    const movedFrom: FallbackMovedFrom = {
+      providerInstanceId: worker.providerInstanceId,
+      modelId: worker.modelId,
+      choice: worker.coordinatorChoice,
+    };
+    const moved = await this.#ports.moveWorkerToModel(worker, choice.candidate, offeredChoice);
     if (moved !== "moved") return;
+    // From here the worker sits on a model it has not run on. Every way out
+    // that starts no turn puts it back first, so it is never left on a model
+    // nobody agreed to, and a host that stops has seconds, not the length of
+    // an offer, in which to strand it there.
+    const putBack = () =>
+      this.#returnMovedWorker({
+        workerThreadId: String(worker.id),
+        offered: choice.candidate,
+        failedOperationId: watch.operationId,
+        movedFrom,
+        offeredChoice,
+      });
     // Revalidate live coordinator, project, worker, original 15-minute prompt
     // lifetime, live role eligibility, and Ask before using consent AFTER the
     // async move and IMMEDIATELY BEFORE admitting the replacement turn.
@@ -3548,6 +3696,7 @@ export class CoordinatorService {
       liveRoles === undefined ||
       !workerRolesConfigured(liveRoles)
     ) {
+      await putBack();
       return;
     }
     const { latestTurn } = this.#ports.threadActivity(String(liveWorker.id));
@@ -3556,6 +3705,7 @@ export class CoordinatorService {
       String(liveWorker.providerInstanceId) !== String(choice.candidate.providerInstanceId) ||
       String(liveWorker.modelId) !== String(choice.candidate.modelId)
     ) {
+      // A person or another turn has taken the worker on. It is theirs.
       return;
     }
     const expectedSlotRole: CoordinatorWorkerRole =
@@ -3604,19 +3754,34 @@ export class CoordinatorService {
           candidateFact.usageLimit === undefined &&
           candidateFact.allowed &&
           candidateFact.toolsVerified));
-    if (!candidateEligible) return;
+    if (!candidateEligible) {
+      await putBack();
+      return;
+    }
     const liveChoice = chooseWorkerModel(liveRoles, liveChoiceFacts, {
       ...watch.request,
       model: undefined,
     });
-    if (liveChoice.kind === "refused") return;
+    if (liveChoice.kind === "refused") {
+      await putBack();
+      return;
+    }
     const requiresLiveConsent =
       liveChoice.kind === "propose" ||
       effectiveWorkerRoleSlot(liveRoles, choice.role)?.askBeforeUsing === true ||
       liveSlot?.askBeforeUsing === true;
+    // What the offer needs once the worker is back where it was. A worker the
+    // host could not put back keeps the record of the move, so a decline or
+    // the end of the offer tries again.
+    const offerAfter = (back: "returned" | "left") =>
+      back === "returned" ? {} : { movedToProposed: true as const, movedFrom };
     if (requiresLiveConsent) {
       const consentRole: CoordinatorWorkerRole =
         liveSlot?.askBeforeUsing === true ? expectedSlotRole : choice.role;
+      // The setting asked for a person only after the move. The worker goes
+      // back before the offer is made, so it waits where it failed and not on
+      // the model the person has yet to agree to.
+      const back = await putBack();
       this.#recordPendingFallbackReview({
         coordinator: liveCoordinator,
         project: liveProject,
@@ -3629,19 +3794,54 @@ export class CoordinatorService {
         candidate: choice.candidate,
         role: choice.role,
         consentRole,
-        choice: resolved.choice,
+        choice: offeredChoice,
         resolvedModelName: resolved.modelName,
         expiresAtMs,
-        movedToProposed: true,
+        ...offerAfter(back),
       });
       return;
     }
-    const turn = await this.#ports.startHostTurn(
-      liveWorker.id,
-      watch.prompt,
-      coordinatorSender(liveCoordinator),
-    );
-    if (turn.status !== "started") return;
+    const turn = await this.#ports
+      .startHostTurn(liveWorker.id, watch.prompt, coordinatorSender(liveCoordinator))
+      .catch(
+        (error: unknown) =>
+          ({
+            status: "refused",
+            message:
+              error instanceof Error && error.message.length > 0
+                ? error.message.slice(0, 400)
+                : "The turn did not start.",
+          }) as const,
+      );
+    if (turn.status !== "started") {
+      // The host chose this model by itself and then could not start on it.
+      // The watch is over, so nothing would try again. The worker goes back
+      // and the start becomes an offer a person can approve to retry.
+      const back = await putBack();
+      const proposedName =
+        this.#ports.candidateFacts?.(liveProject, choice.candidate).label ??
+        resolved.modelName ??
+        String(choice.candidate.modelId);
+      this.#recordPendingFallbackReview({
+        coordinator: liveCoordinator,
+        project: liveProject,
+        workerThreadId: liveWorker.id,
+        workerTitle: liveWorker.title,
+        failedProviderInstanceId: worker.providerInstanceId,
+        failedModelId: worker.modelId,
+        failedName,
+        watch,
+        candidate: choice.candidate,
+        role: choice.role,
+        consentRole: choice.role,
+        choice: offeredChoice,
+        resolvedModelName: resolved.modelName,
+        expiresAtMs,
+        reason: `${failedName} failed before any work, and the start on ${proposedName} was refused: ${turn.message}`,
+        ...offerAfter(back),
+      });
+      return;
+    }
     this.#ports.counts.recordHostTurn(String(liveWorker.id), {
       operationId: turn.operationId,
       hop: this.#ports.counts.hostTurn(String(liveWorker.id))?.hop ?? 0,
@@ -3672,6 +3872,9 @@ export class CoordinatorService {
     readonly resolvedModelName: string | undefined;
     readonly expiresAtMs: number;
     readonly movedToProposed?: true;
+    readonly movedFrom?: FallbackMovedFrom;
+    /** Why a person is asked, when it is not the role's Ask before using. */
+    readonly reason?: string;
   }): void {
     const existing = [...this.#fallbackReviews.values()].find(
       (item) =>
@@ -3703,7 +3906,8 @@ export class CoordinatorService {
       role: input.role,
       choice: input.choice,
       reasonForConsent: clampBoundedText(
-        `${input.failedName} failed before any work; ${WORKER_ROLE_NAMES[input.consentRole]} asks before using ${proposedModelName}.`,
+        input.reason ??
+          `${input.failedName} failed before any work; ${WORKER_ROLE_NAMES[input.consentRole]} asks before using ${proposedModelName}.`,
         400,
       ),
       requiresApproval: true,
@@ -3719,6 +3923,7 @@ export class CoordinatorService {
       choice: input.choice,
       expiresAtMs: input.expiresAtMs,
       ...(input.movedToProposed === true ? { movedToProposed: true as const } : {}),
+      ...(input.movedFrom === undefined ? {} : { movedFrom: input.movedFrom }),
     });
   }
 
@@ -3824,7 +4029,16 @@ export class CoordinatorService {
     const failedBeforeAnyWork =
       this.#ports.firstTurnFailedBeforeWork?.(String(worker.id), review.failedOperationId) === true;
     const candidateFact = this.#ports.candidateFacts?.(project, meta.candidate);
-    const choiceFacts = liveRoles === undefined ? undefined : this.#choiceFacts(project, liveRoles);
+    // The models this worker already failed on. An offer outlives the few
+    // minutes a failed provider reads as down, and once that mark clears the
+    // failed model would count as the better choice again and refuse the
+    // approval. The automatic path skips them the same way.
+    const tried = [
+      ...meta.watch.tried,
+      `${String(review.failedProviderInstanceId)}:${String(review.failedModelId)}`,
+    ];
+    const choiceFacts =
+      liveRoles === undefined ? undefined : this.#choiceFacts(project, liveRoles, tried);
     const imagesSatisfied =
       meta.watch.request.needsImages !== true ||
       candidateFact === undefined ||
@@ -3841,6 +4055,7 @@ export class CoordinatorService {
         return (
           cf !== undefined &&
           cf.providerKind !== reviewedKind &&
+          !tried.includes(`${String(candidate.providerInstanceId)}:${String(candidate.modelId)}`) &&
           cf.notReady === undefined &&
           cf.usageLimit === undefined &&
           cf.allowed &&
@@ -3894,6 +4109,8 @@ export class CoordinatorService {
   async resolveFallbackReview(
     coordinatorThreadId: string,
     command: CoordinatorFallbackCommand,
+    /** The person deciding, as the route resolved them. Journaled on the move. */
+    actor?: EventActor,
   ): Promise<CoordinatorFallbackOutcome> {
     this.#expireStaleFallbackReviews();
     const review = this.#fallbackReviews.get(command.fallbackId);
@@ -3945,12 +4162,31 @@ export class CoordinatorService {
     const nowMs = this.#ports.now();
     const nowIso = decodeUtcTimestamp(new Date(nowMs).toISOString());
     if (command.kind === "decline-first-turn-fallback") {
+      // A start that was refused after the move left the worker on the model
+      // now being declined. It goes back first, so declining means the worker
+      // does not run there.
+      const movedFrom = this.#fallbackWatchMeta.get(review.fallbackId)?.movedFrom;
+      let where = "";
+      if (movedFrom !== undefined) {
+        this.#fallbackInFlight.add(review.fallbackId);
+        try {
+          const back = await this.#returnReviewedWorker(review, movedFrom);
+          where =
+            back === "returned"
+              ? ` The worker is back on ${review.failedModelName}.`
+              : this.#onOfferedModel(review)
+                ? ` The worker is still on ${review.proposedModelName}. Change its model before it runs again.`
+                : "";
+        } finally {
+          this.#fallbackInFlight.delete(review.fallbackId);
+        }
+      }
       const declined: CoordinatorFallbackReview = {
         ...review,
         status: "declined",
         version: (Number(review.version) + 1) as AggregateVersion,
-        updatedAt: nowIso,
-        resultNote: "Replacement model declined.",
+        updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+        resultNote: clampBoundedText(`Replacement model declined.${where}`, 400),
       };
       this.#fallbackReviews.set(review.fallbackId, declined);
       this.#fallbackWatchMeta.delete(review.fallbackId);
@@ -3973,13 +4209,20 @@ export class CoordinatorService {
     );
     if (!preCheck.ok) {
       if (preCheck.settleReview !== undefined) {
-        this.#fallbackReviews.set(review.fallbackId, {
+        const settled: CoordinatorFallbackReview = {
           ...review,
           status: preCheck.settleReview.status,
           version: (Number(review.version) + 1) as AggregateVersion,
           updatedAt: nowIso,
           resultNote: preCheck.settleReview.resultNote,
-        });
+        };
+        this.#fallbackReviews.set(review.fallbackId, settled);
+        if (meta.movedFrom !== undefined) {
+          this.#fallbackReturns.set(review.fallbackId, {
+            review: settled,
+            movedFrom: meta.movedFrom,
+          });
+        }
         this.#fallbackWatchMeta.delete(review.fallbackId);
       }
       return preCheck.outcome;
@@ -3999,7 +4242,12 @@ export class CoordinatorService {
       let activeWorker = preCheck.worker;
       let activeCoordinator = preCheck.coordinator;
       if (!alreadyMovedToProposed && moveWorkerToModel !== undefined) {
-        const moved = await moveWorkerToModel(activeWorker, meta.candidate, meta.choice);
+        const movedFrom: FallbackMovedFrom = {
+          providerInstanceId: activeWorker.providerInstanceId,
+          modelId: activeWorker.modelId,
+          choice: activeWorker.coordinatorChoice,
+        };
+        const moved = await moveWorkerToModel(activeWorker, meta.candidate, meta.choice, actor);
         if (moved !== "moved") {
           return {
             status: "refused",
@@ -4009,8 +4257,10 @@ export class CoordinatorService {
         }
         // Persist recoverable post-move state so a temporary turn refusal
         // (e.g. spend ceiling or capacity) can retry without tripping
-        // `personChangedModel` or re-moving the worker.
-        const movedMeta = { ...meta, movedToProposed: true as const };
+        // `personChangedModel` or re-moving the worker. It also records where
+        // the worker came from, so a decline or the end of the offer puts it
+        // back.
+        const movedMeta = { ...meta, movedToProposed: true as const, movedFrom };
         this.#fallbackWatchMeta.set(review.fallbackId, movedMeta);
         // Revalidate live coordinator, project, worker, expiry, and role
         // eligibility AFTER `await moveWorkerToModel` and BEFORE admitting the
@@ -4024,13 +4274,15 @@ export class CoordinatorService {
         );
         if (!postCheck.ok) {
           if (postCheck.settleReview !== undefined) {
-            this.#fallbackReviews.set(review.fallbackId, {
+            const settled: CoordinatorFallbackReview = {
               ...review,
               status: postCheck.settleReview.status,
               version: (Number(review.version) + 1) as AggregateVersion,
               updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
               resultNote: postCheck.settleReview.resultNote,
-            });
+            };
+            this.#fallbackReviews.set(review.fallbackId, settled);
+            this.#fallbackReturns.set(review.fallbackId, { review: settled, movedFrom });
             this.#fallbackWatchMeta.delete(review.fallbackId);
           }
           return postCheck.outcome;

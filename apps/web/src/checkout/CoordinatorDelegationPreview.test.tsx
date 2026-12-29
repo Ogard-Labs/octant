@@ -764,6 +764,30 @@ describe("CoordinatorDelegationPreview", () => {
           createdAt: NOW,
           updatedAt: NOW,
         },
+        {
+          fallbackId: "90000000-0000-4000-8000-000000000013",
+          coordinatorThreadId: COORD_ID,
+          projectId: PROJECT_ID,
+          workerThreadId: BUILD_ID,
+          workerTitle: "Tag the release",
+          failedOperationId: "op-3",
+          failedProviderInstanceId: PROVIDER_OPENAI,
+          failedModelId: "gpt-5" as ProviderModelId,
+          failedModelName: "GPT-5",
+          proposedProviderInstanceId: PROVIDER_ANTHROPIC,
+          proposedModelId: "claude-haiku-4-5" as ProviderModelId,
+          proposedModelName: "Claude Haiku 4.5",
+          role: "default",
+          choice: { role: "default", rank: "chosen" },
+          reasonForConsent: "Approved earlier.",
+          requiresApproval: true,
+          status: "superseded",
+          version: 3 as never,
+          createdAt: NOW,
+          updatedAt: NOW,
+          startedOperationId: "op-4",
+          resultNote: "The turn on Claude Haiku 4.5 failed. Open the worker to see why.",
+        },
       ],
     });
 
@@ -807,6 +831,15 @@ describe("CoordinatorDelegationPreview", () => {
     expect(
       within(fallbackSection).queryByRole("button", { name: "Approve Claude Sonnet 4.6" }),
     ).toBeNull();
+
+    // An offer that ended says what became of it and offers no decision.
+    const ended = within(fallbackSection).getByText("Tag the release").closest("li");
+    if (ended === null) throw new Error("expected the ended offer's row");
+    expect(within(ended).getByText("Ended")).toBeVisible();
+    expect(
+      within(ended).getByText("The turn on Claude Haiku 4.5 failed. Open the worker to see why."),
+    ).toBeVisible();
+    expect(within(ended).queryByRole("button")).toBeNull();
 
     fireEvent.click(
       within(fallbackSection).getByRole("button", { name: "Approve Claude Opus 4.6" }),

@@ -1331,6 +1331,28 @@ first-turn replacement model requires consent.
   spend ceiling), the host preserves recoverable post-move state so retrying
   the approval starts the turn cleanly once ready. A failed turn that already
   produced edits routes to worker recovery in **Workers -> Graph** instead.
+  A worker is never left on a model nobody agreed to. When an offer that
+  already moved its worker is declined, expires or ends for another reason,
+  the host puts the worker back on the model it failed on. It does so only
+  for an untouched worker, one still on the offered model with the failed turn
+  as its latest. Anything else means a person or a turn has taken the worker
+  on. A graph read ends an expired offer and moves nothing, and the next sweep
+  moves the worker. When the host moves a worker by itself and then starts no
+  turn, it puts the worker back at once. If a setting has begun to ask first,
+  the offer is made with the worker back where it failed. If the start was
+  refused, the start becomes an offer a person can approve to retry, since
+  the watch that would have tried again is over. Offers live in memory, so
+  the one case a restart can leave moved is a replacement a person approved
+  whose start was refused, and that person agreed to the model.
+  A move a person approved is journaled as that person's, and the host's own
+  moves as the host's. A running offer follows its turn. It stays running
+  while the turn runs or waits on a question or a usage limit, reads
+  completed when the turn ends, and ends with the reason when the turn fails
+  or is stopped. A later turn on the worker ends it too. Approval skips the
+  models the worker already failed on when it looks for a better choice, as
+  the automatic path does. Without that an offer could not be approved once
+  the failed provider's five-minute down mark cleared inside the offer's
+  fifteen minutes.
 
 ## Live worker dependency graph
 

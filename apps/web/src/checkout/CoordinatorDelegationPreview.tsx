@@ -1280,7 +1280,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                             : review.status === "completed"
                               ? "Fallback completed"
                               : review.status === "superseded"
-                                ? "Superseded"
+                                ? "Ended"
                                 : "Declined"}
                       </span>
                     </div>
@@ -1288,6 +1288,11 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                       {`${review.failedModelName} unavailable → Proposed: ${review.proposedModelName}`}
                     </p>
                     <p className="delegation-preview__meta">{review.reasonForConsent}</p>
+                    {/* What became of the offer: where the worker is now, or why
+                        its turn did not run. A running one says so below. */}
+                    {review.status === "running" || review.resultNote === undefined ? null : (
+                      <p className="delegation-preview__meta">{review.resultNote}</p>
+                    )}
                     {review.status === "pending" && review.requiresApproval ? (
                       <div className="delegation-preview__actions" role="group">
                         <OctantButton

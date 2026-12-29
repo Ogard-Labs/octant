@@ -1610,6 +1610,354 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(harness.createdCommands[0]?.executionPolicy).toBe("plan");
   });
 
+  /**
+   * A coordinator whose worker starts on GPT-5 and fails its first request.
+   * The next model is Claude Opus: behind Ask before using when
+   * `nextModelAsks`, so a person is offered it, or in the same role, so the
+   * host moves the worker by itself.
+   */
+  function makeReplacementHarness(input: {
+    readonly nextModelAsks: boolean;
+    /**
+     * The worker reviews work an Anthropic model wrote, both models share one
+     * role, and that role starts asking only after the worker has started.
+     */
+    readonly reviewsAnthropicWork?: true;
+  }) {
+    const { connection, journal } = createDb();
+    let clock = NOW_MS;
+    let sharedRoleAsks = false;
+    const stagedStarts = createCoordinatorStagedStartJournal({
+      journal,
+      connection,
+      clock: () => new Date(clock).toISOString(),
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [
+        String(COORD_ID),
+        makeThread(COORD_ID, {
+          title: "Release 2.0",
+          coordinator: true,
+          executionPolicy: "auto-accept-edits",
+        }),
+      ],
+      ...(input.reviewsAnthropicWork === true
+        ? [
+            [
+              String(BUILD_ID),
+              makeThread(BUILD_ID, {
+                title: "Build release candidate",
+                coordinatorThreadId: COORD_ID,
+                providerInstanceId: PROVIDER_B,
+                modelId: "claude-opus-4-6",
+                completedAt: NOW,
+              }),
+            ] as const,
+          ]
+        : []),
+    ]);
+    const sharesRole = !input.nextModelAsks || input.reviewsAnthropicWork === true;
+    const opus = {
+      hostId: "00000000-0000-4000-8000-0000000000aa",
+      providerInstanceId: PROVIDER_B,
+      modelId: "claude-opus-4-6",
+    };
+    const moves: Array<{ readonly modelId: string; readonly approvedBy: unknown }> = [];
+    let firstTurnFailed = false;
+    let workerTurn: Record<string, unknown> | undefined;
+    let workerState: "working" | "waiting-for-person" | "idle" = "working";
+    let turns = 0;
+    let refuseTurns: string | undefined;
+    const service = new CoordinatorService({
+      now: () => clock,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => ({ coordinatorStarting: "start-without-asking" }),
+      readRoles: () => ({
+        host: {
+          slots: [
+            {
+              id: "default",
+              ...(sharedRoleAsks ? { askBeforeUsing: true } : {}),
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: PROVIDER_A,
+                  modelId: "gpt-5",
+                },
+                ...(sharesRole ? [opus] : []),
+              ],
+            },
+            ...(sharesRole ? [] : [{ id: "deep", askBeforeUsing: true, candidates: [opus] }]),
+          ],
+        },
+      }),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: (id: string) =>
+        id === String(COORD_ID) || id === String(BUILD_ID)
+          ? { state: "idle", latestTurn: undefined }
+          : { state: workerState, latestTurn: workerTurn as never },
+      firstTurnFailedBeforeWork: () => firstTurnFailed,
+      providerKnown: () => true,
+      candidateFacts: (
+        _project: Project,
+        candidate: { readonly providerInstanceId: string; readonly modelId: string },
+      ) => ({
+        label: String(candidate.modelId) === "gpt-5" ? "GPT-5" : "Claude Opus 4.6",
+        providerName: String(candidate.providerInstanceId) === PROVIDER_A ? "OpenAI" : "Anthropic",
+        providerKind: String(candidate.providerInstanceId) === PROVIDER_A ? "openai" : "anthropic",
+        allowed: true,
+        toolsVerified: true,
+        readsImages: true,
+      }),
+      executeCode: async (_windowId: WindowId, command: CheckoutThreadCommand) => {
+        if (command.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            projectId: PROJECT_ID,
+            bindingRevisionId: BINDING_ID,
+            branches: ["main"],
+          } as never;
+        }
+        if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+          const created = makeThread(decodeThreadId(String(command.threadId)), {
+            title: command.title,
+            coordinatorThreadId: COORD_ID,
+            providerInstanceId: command.providerInstanceId,
+            modelId: command.modelId,
+          });
+          threads.set(String(created.id), created);
+          return { kind: "managed-thread-created", thread: created } as never;
+        }
+        return { kind: "branches-listed", branches: ["main"] } as never;
+      },
+      startHostTurn: async () => {
+        if (refuseTurns !== undefined) return { status: "refused", message: refuseTurns };
+        turns += 1;
+        return { status: "started", operationId: `op-${String(turns)}` };
+      },
+      moveWorkerToModel: async (
+        worker: ThreadWithCheckout,
+        candidate: { readonly providerInstanceId: string; readonly modelId: string },
+        _choice: unknown,
+        approvedBy: unknown,
+      ) => {
+        moves.push({ modelId: String(candidate.modelId), approvedBy });
+        threads.set(String(worker.id), {
+          ...worker,
+          providerInstanceId:
+            candidate.providerInstanceId as ThreadWithCheckout["providerInstanceId"],
+          modelId: candidate.modelId as ThreadWithCheckout["modelId"],
+        });
+        return "moved";
+      },
+      propose: () => ({ status: "refused", message: "unused" }),
+      stagedStarts,
+      counts: createCoordinatorCountStore(connection),
+    } as never);
+    const worker = () => {
+      const found = [...threads.values()].find(
+        (thread) =>
+          String(thread.id) !== String(COORD_ID) && String(thread.id) !== String(BUILD_ID),
+      );
+      if (found === undefined) throw new Error("expected the worker");
+      return found;
+    };
+    const review = () => {
+      const found = service.fallbackReviewsOf(String(COORD_ID))[0];
+      if (found === undefined) throw new Error("expected a replacement offer");
+      return found;
+    };
+    return {
+      service,
+      moves,
+      worker,
+      review,
+      reviews: () => service.fallbackReviewsOf(String(COORD_ID)),
+      turns: () => turns,
+      refuseTurns: (message: string | undefined) => {
+        refuseTurns = message;
+      },
+      advanceMs: (ms: number) => {
+        clock += ms;
+      },
+      setWorkerTurn: (
+        turn: Record<string, unknown>,
+        state: "working" | "waiting-for-person" | "idle",
+      ) => {
+        workerTurn = turn;
+        workerState = state;
+      },
+      /** Starts the worker on GPT-5 and fails its first request before any work. */
+      failFirstRequest: async () => {
+        await service.start({
+          callerThreadId: String(COORD_ID),
+          windowId: WINDOW_ID,
+          profileAllowsStart: true,
+          fields:
+            input.reviewsAnthropicWork === true
+              ? {
+                  operation: "start",
+                  title: "Review the build",
+                  prompt: "Review the release build.",
+                  task: "review",
+                  size: "normal",
+                  reviews: String(BUILD_ID),
+                }
+              : {
+                  operation: "start",
+                  title: "Update site",
+                  prompt: "Update Release 2.0 site copy.",
+                  task: "feature",
+                  size: "normal",
+                },
+        });
+        if (input.reviewsAnthropicWork === true && input.nextModelAsks) sharedRoleAsks = true;
+        workerState = "idle";
+        firstTurnFailed = true;
+        workerTurn = { id: "op-1", failed: true };
+        await service.sweep();
+      },
+      decide: (
+        kind: "approve-first-turn-fallback" | "decline-first-turn-fallback",
+        actor?: unknown,
+      ) =>
+        service.resolveFallbackReview(
+          String(COORD_ID),
+          {
+            kind,
+            coordinatorThreadId: COORD_ID,
+            fallbackId: review().fallbackId,
+            expectedVersion: review().version,
+          },
+          actor as never,
+        ),
+    };
+  }
+
+  it("puts the worker back when a replacement is declined after its start was refused", async () => {
+    const h = makeReplacementHarness({ nextModelAsks: true });
+    await h.failFirstRequest();
+    expect(h.review().status).toBe("pending");
+
+    // The person approves, the worker moves, and the turn is refused.
+    h.refuseTurns("Spend ceiling reached.");
+    const person = { kind: "local-user", actorId: "00000000-0000-4000-8000-0000000000c1" };
+    const refused = await h.decide("approve-first-turn-fallback", person);
+    expect(refused.status).toBe("refused");
+    expect(String(h.worker().modelId)).toBe("claude-opus-4-6");
+    // The move is the approving person's on the record, not the host's.
+    expect(h.moves).toEqual([{ modelId: "claude-opus-4-6", approvedBy: person }]);
+
+    // Declining now means the worker does not run on that model.
+    const declined = await h.decide("decline-first-turn-fallback");
+    expect(declined.status).toBe("declined");
+    expect(String(h.worker().modelId)).toBe("gpt-5");
+    expect(h.review().resultNote).toBe("Replacement model declined. The worker is back on GPT-5.");
+    expect(h.turns()).toBe(1);
+  });
+
+  it("puts the worker back when an offer expires after its start was refused, and not from a read", async () => {
+    const h = makeReplacementHarness({ nextModelAsks: true });
+    await h.failFirstRequest();
+    h.refuseTurns("Spend ceiling reached.");
+    await h.decide("approve-first-turn-fallback");
+    expect(String(h.worker().modelId)).toBe("claude-opus-4-6");
+
+    h.advanceMs(16 * 60_000);
+    // Reading the offers ends the expired one and changes no thread.
+    expect(h.review().status).toBe("superseded");
+    expect(String(h.worker().modelId)).toBe("claude-opus-4-6");
+
+    await h.service.sweep();
+    expect(String(h.worker().modelId)).toBe("gpt-5");
+    expect(h.review().resultNote).toBe(
+      "Replacement model offer expired after 15 minutes. The worker is back on GPT-5.",
+    );
+  });
+
+  it("keeps a replacement turn reading as running while it waits, and closes it when it fails or another turn follows", async () => {
+    const started = async () => {
+      const h = makeReplacementHarness({ nextModelAsks: true });
+      await h.failFirstRequest();
+      expect((await h.decide("approve-first-turn-fallback")).status).toBe("started");
+      return h;
+    };
+
+    // Parked on a question: not over, so not completed.
+    const waiting = await started();
+    waiting.setWorkerTurn({ id: "op-2", failed: false, running: true }, "waiting-for-person");
+    await waiting.service.sweep();
+    expect(waiting.review().status).toBe("running");
+    waiting.setWorkerTurn({ id: "op-2", failed: false, running: false }, "idle");
+    await waiting.service.sweep();
+    expect(waiting.review().status).toBe("completed");
+
+    // A failed replacement turn closes the offer and says so.
+    const failed = await started();
+    failed.setWorkerTurn({ id: "op-2", failed: true, running: false }, "idle");
+    await failed.service.sweep();
+    const closed = failed.reviews().find((entry) => entry.startedOperationId === "op-2");
+    expect(closed?.status).toBe("superseded");
+    expect(closed?.resultNote).toBe(
+      "The turn on Claude Opus 4.6 failed. Open the worker to see why.",
+    );
+
+    // A later turn means the replacement turn ended, whenever the sweep looks.
+    const followed = await started();
+    followed.setWorkerTurn({ id: "op-9", failed: false, running: true }, "working");
+    await followed.service.sweep();
+    expect(followed.review().status).toBe("completed");
+  });
+
+  it("puts the worker back and offers a retry when the host's own replacement start is refused", async () => {
+    const h = makeReplacementHarness({ nextModelAsks: false });
+    h.refuseTurns(undefined);
+    // The first start succeeds, then every later start is refused.
+    const original = h.service.start.bind(h.service);
+    h.service.start = (async (...args: Parameters<typeof original>) => {
+      const answer = await original(...args);
+      h.refuseTurns("Too many turns are running.");
+      return answer;
+    }) as typeof original;
+    await h.failFirstRequest();
+
+    // The host moved the worker by itself and could not start it. It is not
+    // left on the new model with nothing to say why.
+    expect(h.moves.map((move) => move.modelId)).toEqual(["claude-opus-4-6", "gpt-5"]);
+    expect(String(h.worker().modelId)).toBe("gpt-5");
+    expect(h.review().status).toBe("pending");
+    expect(h.review().reasonForConsent).toBe(
+      "GPT-5 failed before any work, and the start on Claude Opus 4.6 was refused: Too many turns are running.",
+    );
+
+    // Approving retries it once there is room.
+    h.refuseTurns(undefined);
+    expect((await h.decide("approve-first-turn-fallback")).status).toBe("started");
+    expect(String(h.worker().modelId)).toBe("claude-opus-4-6");
+    expect(h.turns()).toBe(2);
+  });
+
+  it("approves a same-provider reviewer though the failed model reads as available again", async () => {
+    // The reviewer started on GPT-5, the other provider from the work it
+    // reviews, and failed. The offer is Claude Opus, the same provider as that
+    // work. Nothing marks GPT-5 as down here, as after the few minutes that
+    // mark lasts. It must not count as the better choice it just failed to be.
+    const h = makeReplacementHarness({ nextModelAsks: true, reviewsAnthropicWork: true });
+    await h.failFirstRequest();
+    expect(String(h.worker().modelId)).toBe("gpt-5");
+    expect(h.review().proposedModelId).toBe("claude-opus-4-6");
+
+    const approved = await h.decide("approve-first-turn-fallback");
+    expect(approved.status).toBe("started");
+    expect(String(h.worker().modelId)).toBe("claude-opus-4-6");
+  });
+
   it("validates proposals against LIVE host Strict policy and permits legitimate fixed Full access on an Ask-first coordinator", () => {
     const { connection } = createDb();
     let liveStrict = false;
@@ -3552,7 +3900,8 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         h.removeDeepRole();
       });
       await h.service.sweep();
-      expect(h.counts().moveCalls).toBe(1);
+      // One move to the replacement, and one back when no turn can start on it.
+      expect(h.counts().moveCalls).toBe(2);
       expect(h.counts().replacementTurnStarts).toBe(0);
       expect(h.service.fallbackReviewsOf(String(COORD_ID))).toHaveLength(0);
     }
@@ -3565,7 +3914,9 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         h.enableAskBeforeUsingOnDeep();
       });
       await h.service.sweep();
-      expect(h.counts().moveCalls).toBe(1);
+      // The worker goes back before the offer is made, so it does not wait on
+      // a model the person has yet to agree to.
+      expect(h.counts().moveCalls).toBe(2);
       expect(h.counts().replacementTurnStarts).toBe(0);
       const reviews = h.service.fallbackReviewsOf(String(COORD_ID));
       expect(reviews).toHaveLength(1);
@@ -3573,7 +3924,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       expect(reviews[0]?.requiresApproval).toBe(true);
       expect(reviews[0]?.proposedModelId).toBe("claude-opus-4-6");
 
-      // Explicit approval within the 15-minute original turn lifetime starts the turn without moving a second time.
+      // Explicit approval within the 15-minute original turn lifetime moves the worker and starts the turn.
       const approved = await h.service.resolveFallbackReview(String(COORD_ID), {
         kind: "approve-first-turn-fallback",
         coordinatorThreadId: COORD_ID,
@@ -3581,7 +3932,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         expectedVersion: reviews[0]!.version,
       });
       expect(approved.status).toBe("started");
-      expect(h.counts().moveCalls).toBe(1);
+      expect(h.counts().moveCalls).toBe(3);
       expect(h.counts().replacementTurnStarts).toBe(1);
     }
 
@@ -3594,7 +3945,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         h.advanceMs(16 * 60_000);
       });
       await h.service.sweep();
-      expect(h.counts().moveCalls).toBe(1);
+      expect(h.counts().moveCalls).toBe(2);
       expect(h.counts().replacementTurnStarts).toBe(0);
       expect(h.service.fallbackReviewsOf(String(COORD_ID))).toHaveLength(0);
     }

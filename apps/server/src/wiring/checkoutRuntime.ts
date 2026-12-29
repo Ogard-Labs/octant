@@ -4450,7 +4450,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       },
       // The host moves a worker whose first request failed before any work as
       // the host, like the usage-limit hand-off, never as the person.
-      moveWorkerToModel: async (worker, model, choice) => {
+      moveWorkerToModel: async (worker, model, choice, approvedBy) => {
         if (!(checkoutThreadService instanceof CheckoutThreadService)) return "refused";
         const moved = await checkoutThreadService.execute(
           ROUTINE_HOST_SCOPE_ID,
@@ -4463,7 +4463,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           },
           undefined,
           {
-            actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+            // A move a person approved is theirs on the record. Any other is
+            // the host's own.
+            actor: approvedBy ?? { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
             coordinatorChoice: choice,
           },
         );
@@ -5619,7 +5621,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           canViewProject: (projectId) => canAccessCheckoutProject(windowId, projectId),
         });
       },
-      executeCoordinatorFallback: async (windowId, command) => {
+      executeCoordinatorFallback: async (windowId, command, actor) => {
         const thread = persistence.readThreadWithCheckout(command.coordinatorThreadId);
         if (thread === undefined || !canAccessCheckoutProject(windowId, thread.projectId)) {
           return {
@@ -5631,6 +5633,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         return await coordinatorService.resolveFallbackReview(
           String(command.coordinatorThreadId),
           command,
+          actor,
         );
       },
       queryProjectPullRequests: async (windowId, query) =>
