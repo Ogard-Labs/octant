@@ -2597,10 +2597,12 @@ A new card neither squeezes nor tiles a desk that stands whole in its window
 place can run past the edge. The window then gives that card the nearest place
 that stands whole inside, above the Navigator bar's row where the card is low
 enough, and stores it, once. A person's own drag still stops at the window's
-edge. The new card may stand over others, and steps 32px aside where one has its
-corner on that very spot. No other card moves. On a desk arranged in a larger
-window it keeps the place it came with, until the window has room for the others
-and gives it one.
+edge. The new card may stand over others, and steps 32px right and up where one
+has its corner on that very spot. From the top right corner it goes on from the
+left edge at the foot. No other card moves. On a desk arranged in a larger window
+it keeps the place it came with, until the window has room for the others and
+gives it one. A card already there when a window first draws the desk counts as
+part of the arrangement.
 
 A conversation that waits for an answer has the height to be answered in
 (2026-12-28). On a tiled desk the rows of timers, notes, lists and links give
@@ -2610,8 +2612,9 @@ those light ones down to 100px, then from terminals and artifacts down to 154px,
 then from other conversations down to 178px and only as much as its answers need. A
 squeezed desk is tiled where its tiles show more of what waits. The heights stay
 once a request is answered, so nothing moves under the pointer that answered it,
-and a card the person has placed on a tiled desk holds them all. A desk drawn
-whole is the person's own, and no request lays it out again.
+unless that gives another request room for its answers. A card the person has
+placed on a tiled desk holds them all. A desk drawn whole is the person's own,
+and no request lays it out again.
 
 In the card the request comes before the rest of its thread. The conversation
 gives way first, then the composer, though never while a message is being written
@@ -2631,9 +2634,10 @@ those columns, and rises where the rows would run past its foot, down to columns
 of 200px. Where that still leaves too many rows, the windows stand 8px apart and
 not 16 (2026-12-28). All twenty a space can hold then stand inside the smallest
 window, 900 by 600px, none over another; past sixteen, the last row there reaches
-under the Navigator bar. A space that has never been arranged is tiled the same
-way once, when it opens, and that tiling is written down as each window's own
-geometry, so nothing jumps when a person first drags one.
+under the Navigator bar. A request in the middle of that row is read once its card
+is moved up. A space that has never been arranged is tiled the same way once, when
+it opens, and that tiling is written down as each window's own geometry, so
+nothing jumps when a person first drags one.
 
 A window's title bar is one 42px line: a mark, its name, what places it, and one
 ×. A thread's mark is its Project's, whose tooltip says the computer, the mode

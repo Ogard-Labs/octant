@@ -239,8 +239,9 @@ export function wholeDesk(
  * A tile too low for the request its conversation waits with (`waiting`) is made
  * higher where the other rows can spare it, and a squeezed desk is tiled where
  * its tiles show more of the requests. Both stay when the request is answered,
- * so nothing moves under the pointer that answered it, and once a person has
- * placed a card on a tiled desk no request moves one.
+ * so nothing moves under the pointer that answered it, unless that gives another
+ * request room for its answers. Once a person has placed a card on a tiled desk
+ * no request moves one.
  *
  * A window keeps what it now holds and draws again for it, so every drawing is
  * final: drawn again with the `held` it returns, the desk returns that very
@@ -318,7 +319,14 @@ export function fitDesk(
       }),
     };
   };
-  if (tiled) return tile(drawn.places.size > 0 ? drawn : holdRequests(drawn, waiting));
+  if (tiled) {
+    const still = tile(drawn);
+    if (drawn.places.size > 0) return still;
+    const shared = tile(holdRequests(drawn, waiting));
+    const asksAnew = [...waiting].some(([card, room]) => !sameRoom(drawn.rooms.get(card), room));
+    const showsMore = requestsShown(shared, waiting) > requestsShown(still, waiting);
+    return asksAnew || showsMore ? shared : still;
+  }
 
   const view = { tiled, ...shares, reach, room: reach, held: drawn };
   if (shares.shareX === 1 && shares.shareY === 1) return { ...view, elements };
@@ -345,11 +353,15 @@ function requestsShown({ elements }: ZenDeskView, waiting: ZenRequestRooms): num
 function holdRequests(desk: ZenHeldDesk, waiting: ZenRequestRooms): ZenHeldDesk {
   const stood = [...desk.rooms];
   const rooms = new Map([...waiting, ...stood.filter(([card]) => !waiting.has(card))]);
-  const same = [...rooms].every(([card, { least, whole }], index) => {
-    const [stoodCard, room] = stood[index] ?? [];
-    return stoodCard === card && room?.least === least && room.whole === whole;
+  const same = [...rooms].every(([card, room], index) => {
+    const [stoodCard, stoodRoom] = stood[index] ?? [];
+    return stoodCard === card && sameRoom(stoodRoom, room);
   });
   return same && rooms.size === stood.length ? desk : { ...desk, rooms };
+}
+
+function sameRoom(left: ZenRequestRoom | undefined, right: ZenRequestRoom): boolean {
+  return left?.least === right.least && left.whole === right.whole;
 }
 
 /**
@@ -509,8 +521,8 @@ const STEP_ASIDE = 32;
  * hides what stands under it, where the card is low enough. The host puts a
  * space's next card below the last ones and knows no window, and the whole desk
  * would be squeezed or tiled for that one. A card may stand over others, and
- * steps aside, as far as there is room, from one with its corner on that very
- * spot, which it would hide.
+ * steps aside from one with its corner on that very spot, which it would hide:
+ * right and up to the top right corner, then on from the left edge at the foot.
  *
  * There are none where a card the window knows stands past the edge: that desk
  * was arranged in a larger window, and is fitted to this one. A new card keeps
@@ -530,11 +542,14 @@ export function placeArrivals(
   const corners = elements.filter((card) => !past.includes(card)).map(({ geometry }) => geometry);
   return past.flatMap((card) => {
     const room = drawnHeight(card) <= above.height ? above : desk;
-    let geometry = standWithin(card, room);
+    const at = (x: number, y: number) =>
+      standWithin({ ...card, geometry: { ...card.geometry, x, y } }, room);
+    let geometry = at(card.geometry.x, card.geometry.y);
     const taken = () => corners.some(({ x, y }) => x === geometry.x && y === geometry.y);
     for (let step = 0; step < elements.length && taken(); step += 1) {
-      const aside = translateGeometry(geometry, STEP_ASIDE, -STEP_ASIDE);
-      geometry = standWithin({ ...card, geometry: aside }, room);
+      const aside = at(geometry.x + STEP_ASIDE, geometry.y - STEP_ASIDE);
+      const stuck = aside.x === geometry.x && aside.y === geometry.y;
+      geometry = stuck ? at(0, room.height) : aside;
     }
     const placed = { ...card, geometry };
     // One larger than the window has no such place, and a locked one keeps its own.

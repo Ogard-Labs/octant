@@ -460,6 +460,14 @@ describe("placeArrivals", () => {
       width: 420,
       height: 260,
     });
+  /** A conversation where the host puts it then. */
+  const pinned = (onDesk: number): ZenElementPayload =>
+    threadElement(id(onDesk), onDesk + 1, {
+      x: 64 + onDesk * 32,
+      y: 96 + onDesk * 32,
+      width: 520,
+      height: 480,
+    });
   const desk = [added(0), added(1)];
   const { held } = fitDesk(desk, WINDOW, insets);
   const placed = (...arrivals: ReadonlyArray<ZenElementPayload>) =>
@@ -487,22 +495,29 @@ describe("placeArrivals", () => {
     expect(folded[0]?.geometry).toMatchObject({ x: 64, y: 576 });
   });
 
-  it("puts no note's corner on another's, until a small window holds all a space can have", () => {
-    const small = { width: 900, height: 600 };
-    let cards: ReadonlyArray<ZenElementPayload> = [];
-    for (let onDesk = 0; onDesk < 20; onDesk += 1) {
-      const view = fitDesk(cards, small, insets);
-      expect(view.elements).toBe(cards);
-      const next = added(onDesk);
-      cards = [...cards, placeArrivals([...cards, next], small, insets, view.held)[0] ?? next];
-    }
-    expect(new Set(cards.map(({ geometry }) => `${geometry.x},${geometry.y}`)).size).toBe(20);
-    for (const { geometry } of cards) {
-      expect(geometry).toMatchObject({ width: 420, height: 260 });
-      expect(geometry.x + geometry.width).toBeLessThanOrEqual(900);
-      expect(geometry.y + geometry.height).toBeLessThanOrEqual(600);
-    }
-  });
+  it.each([
+    ["note", added],
+    ["conversation", pinned],
+  ])(
+    "puts no %s's corner on another's in a small window with all a space can hold",
+    (_, arrive) => {
+      const small = { width: 900, height: 600 };
+      let cards: ReadonlyArray<ZenElementPayload> = [];
+      for (let onDesk = 0; onDesk < 20; onDesk += 1) {
+        const view = fitDesk(cards, small, insets);
+        expect(view.elements).toBe(cards);
+        const next = arrive(onDesk);
+        cards = [...cards, placeArrivals([...cards, next], small, insets, view.held)[0] ?? next];
+      }
+      expect(new Set(cards.map(({ geometry }) => `${geometry.x},${geometry.y}`)).size).toBe(20);
+      const { width, height } = arrive(0).geometry;
+      for (const { geometry } of cards) {
+        expect(geometry).toMatchObject({ width, height });
+        expect(geometry.x + geometry.width).toBeLessThanOrEqual(900);
+        expect(geometry.y + geometry.height).toBeLessThanOrEqual(600);
+      }
+    },
+  );
 
   it("moves no card that is locked, and none too large to stand whole here", () => {
     const locked = { ...added(6), locked: true };
@@ -563,6 +578,12 @@ describe("a desk where a conversation waits for an answer", () => {
     notesElement("note", 5, { x: 1316, y: 388, width: 236, height: 164 }),
     notesElement("list", 6, { x: 48, y: 568, width: 492, height: 236 }),
   ];
+  /** The same with a third conversation in the terminal's place, so there are two rows of them. */
+  const rows = [
+    ...desk.slice(0, 2),
+    threadElement("third", 3, desk[2]!.geometry),
+    ...desk.slice(3),
+  ];
   const waits = (rooms: Readonly<Record<string, ZenRequestRoom>>): ZenRequestRooms =>
     new Map(Object.entries(rooms));
   const heightOf = (elements: ReadonlyArray<ZenElementPayload>, id: string) =>
@@ -577,6 +598,7 @@ describe("a desk where a conversation waits for an answer", () => {
   // window and 356 wide in the second.
   const COMMAND = { least: 230, whole: 246 };
   const EDIT = { least: 290, whole: 306 };
+  const QUESTION = { least: 246, whole: 372 };
 
   it.each([
     ["a command", LAPTOP, COMMAND, [354, 354, 354, 154, 154, 154]],
@@ -584,7 +606,7 @@ describe("a desk where a conversation waits for an answer", () => {
     ["a question", LAPTOP, { least: 272, whole: 438 }, [354, 354, 354, 154, 154, 154]],
     ["a command", NARROW, COMMAND, [288, 288, 197, 197, 107, 107]],
     ["an edit", NARROW, EDIT, [338, 338, 154, 154, 100, 100]],
-    ["a question", NARROW, { least: 246, whole: 372 }, [338, 338, 154, 154, 100, 100]],
+    ["a question", NARROW, QUESTION, [338, 338, 154, 154, 100, 100]],
   ])("holds %s with its answers in a %o window", (_asked, window, room, expected) => {
     const { elements, tiled } = fitDesk(desk, window, insets, undefined, waits({ thread: room }));
     expect(tiled).toBe(true);
@@ -632,11 +654,6 @@ describe("a desk where a conversation waits for an answer", () => {
   });
 
   it("takes no height from a request that waits for one that came later", () => {
-    const rows = [
-      ...desk.slice(0, 2),
-      threadElement("third", 3, desk[2]!.geometry),
-      ...desk.slice(3),
-    ];
     const first = fitDesk(rows, NARROW, insets, undefined, waits({ third: COMMAND }));
     expect(roomIn(first.elements, "third")).toBeGreaterThanOrEqual(COMMAND.least);
     const both = waits({ third: COMMAND, thread: EDIT });
@@ -645,6 +662,22 @@ describe("a desk where a conversation waits for an answer", () => {
     // Once the first is answered its height may go to the one that waits.
     const third = fitDesk(rows, NARROW, insets, second.held, waits({ thread: COMMAND }));
     expect(roomIn(third.elements, "thread")).toBeGreaterThanOrEqual(COMMAND.least);
+  });
+
+  it("moves no card when one of two requests is answered, unless the other can be then", () => {
+    const both = waits({ thread: QUESTION, other: COMMAND });
+    const asked = fitDesk(desk, NARROW, insets, undefined, both);
+    expect(roomIn(asked.elements, "other")).toBeGreaterThanOrEqual(COMMAND.least);
+    const answered = fitDesk(desk, NARROW, insets, asked.held, waits({ other: COMMAND }));
+    expect(answered.elements).toEqual(asked.elements);
+    expect(answered.held).toBe(asked.held);
+
+    // In another row the second had to wait for the height the first one took.
+    const twoRows = waits({ third: COMMAND, thread: QUESTION });
+    const low = fitDesk(rows, NARROW, insets, undefined, twoRows);
+    expect(roomIn(low.elements, "thread")).toBeLessThan(QUESTION.least);
+    const next = fitDesk(rows, NARROW, insets, low.held, waits({ thread: QUESTION }));
+    expect(roomIn(next.elements, "thread")).toBeGreaterThanOrEqual(QUESTION.least);
   });
 
   it("moves no card on a tiled desk where a person has placed one", () => {
