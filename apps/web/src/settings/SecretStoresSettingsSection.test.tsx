@@ -266,15 +266,18 @@ describe("SecretStoresSettingsSection", () => {
   it("says linking happens on the host when this client is not on it", () => {
     render(<SecretStoresSettingsSection client={undefined} />);
     expect(
-      screen.getByText("Link a secret store in the Octant app on the computer running Octant."),
+      screen.getByText("Link a password manager in the Octant app on the computer running Octant."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("says plainly that a host with no keychain Octant can use cannot link a store", async () => {
+  it("says plainly that a host with no keychain cannot link a password manager, and where one can", async () => {
     const { client } = fakeClient(viewOf(false, "ready", false));
     render(<SecretStoresSettingsSection client={client} />);
-    expect(await screen.findByText(/no keychain Octant can use/)).toBeVisible();
+    expect(await screen.findByText("This computer cannot link a password manager")).toBeVisible();
+    expect(screen.getByText(/link 1Password in the Octant app on a Mac/)).toBeVisible();
+    // One word for the tool the person knows: the page's own line says password manager.
+    expect(screen.queryByText(/secret store|keychain/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /Link/ })).not.toBeInTheDocument();
   });
 

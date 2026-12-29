@@ -167,7 +167,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
     return (
       <div className="settings-section-stack" id="settings-secret-stores">
         <SettingsSection
-          description="Link a secret store in the Octant app on the computer running Octant."
+          description="Link a password manager in the Octant app on the computer running Octant."
           title="Linked secret stores"
         />
       </div>
@@ -354,7 +354,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
               title={
                 view.brokerAvailable
                   ? "Use the password manager you already have"
-                  : "This computer cannot link a secret store"
+                  : "This computer cannot link a password manager"
               }
               {...(!view.brokerAvailable || unlinkedStore === undefined
                 ? {}
@@ -374,7 +374,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
             >
               {view.brokerAvailable
                 ? "Octant asks it for a key each time one is needed, and never stores, logs or shows the key."
-                : "It has no keychain Octant can use. The Octant app on macOS and a Linux computer with a keyring provide one."}
+                : "You can link 1Password in the Octant app on a Mac, or on a Linux computer with a keyring."}
             </SettingsEmptyPage>
           </SettingAnchor>
           {notReady}

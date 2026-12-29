@@ -1554,6 +1554,28 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    id: "settings-secret-stores-unavailable",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "secret-stores" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        secretStoresClient={
+          {
+            read: async () => ({ kind: "secret-stores-view", brokerAvailable: false, stores: [] }),
+            execute: async () => ({ kind: "secret-stores-aws-cli-key", reference: null }),
+          } as never
+        }
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+      />
+    ),
+  },
+  {
     id: "settings-usage-unpriced",
     render: () => (
       <SettingsView

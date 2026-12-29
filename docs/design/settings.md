@@ -2313,7 +2313,10 @@ Settings › Secret stores sits with Permissions under Safety and is
 host-scoped. Until a store is linked the page is one composed group: **Use the
 password manager you already have**, one sentence (Octant asks it for a key each
 time and never stores, logs or shows one), and one button, **Link 1Password**. On
-a host with no keychain Octant can use, the group says so and offers no button.
+a host with no keychain Octant can use, the group says that this computer cannot
+link a password manager and where 1Password can be linked, and offers no button; it
+uses the page's own word, password manager, since secret store, keychain and keyring
+read as three names for one thing (2026-12-29).
 A store that is locked, not installed or out of reach says so on a line of its
 own under the group, with the warning or error mark and **Retry**, never at the
 end of the sentence on what linking gives. The line under the page's title names

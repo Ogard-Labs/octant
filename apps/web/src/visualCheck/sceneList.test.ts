@@ -94,6 +94,7 @@ it("measures a thread of a few words under Environment's card, a desk where four
     ["settings-usage-unpriced", [NARROW]],
     ["settings-threads-access", [NARROW]],
     ["settings-web-search", [NARROW]],
+    ["settings-secret-stores-unavailable", [NARROW]],
     ["settings-instructions-empty", [NARROW]],
     ["connector-library", [NARROW]],
   ]);
