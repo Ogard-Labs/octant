@@ -936,7 +936,6 @@
 .setrow[data-setting-id="skill-folders-added"],
 .setrow[data-setting-id="provider-credential-pass-through-add"],
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control),
-.setrow[data-setting-id="troubleshoot-octant"]:has(> .setrow-control > .oct-meta),
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
 .setrow:has(> .setrow-control .settings-ground-tiles) {
   grid-template-columns: minmax(0, 1fr);
@@ -957,7 +956,6 @@
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control)
   > .setrow-control,
-.setrow[data-setting-id="troubleshoot-octant"]:has(> .setrow-control > .oct-meta) > .setrow-control,
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
 .setrow:has(> .setrow-control .settings-ground-tiles) > .setrow-control {
   grid-column: 1;
@@ -3206,15 +3204,22 @@ html[data-octant-increased-contrast="true"]
 
 .gitlab-settings__line,
 .gitlab-settings__note,
-.gitlab-settings__command {
+.gitlab-settings__host > .settings-command {
   grid-column: 1 / -1;
 }
 
-.gitlab-settings__command {
+/* A command to run in a terminal and its Copy button (`CopyCommand`). */
+.settings-command {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+/* Beside a row's sentence the mono face stands a step under it: at the row
+   label's size the command was the largest text in its section. */
+.setrow-control > .settings-command > code {
+  font-size: var(--oct-text-xs);
 }
 
 .gitlab-settings__flag {

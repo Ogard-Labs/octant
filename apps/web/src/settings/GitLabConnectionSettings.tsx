@@ -7,6 +7,7 @@ import type {
 } from "@octant/contracts/gitlab-connection";
 import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import { OctantButton } from "../ui/base/OctantButton";
+import { CopyCommand } from "./CopyCommand";
 import {
   SettingRow,
   SettingsEmptyRow,
@@ -68,29 +69,12 @@ function hostKey(host: GitlabHostConnection, index: number): string {
 
 function SignInCommand(props: { readonly command: string; readonly hostName: string }) {
   const display = useSettingsDisplay();
-  const [copied, setCopied] = useState(false);
   return (
-    <span className="gitlab-settings__command">
-      <code className="oct-meta--mono">{display.text(props.command, "host")}</code>
-      <OctantButton
-        aria-label={
-          display.enabled
-            ? `Copy GitLab sign-in command for ${props.hostName}`
-            : `Copy ${props.command}`
-        }
-        onClick={() => {
-          void navigator.clipboard?.writeText(props.command).then(
-            () => setCopied(true),
-            () => {},
-          );
-        }}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        {copied ? "Copied" : "Copy"}
-      </OctantButton>
-    </span>
+    <CopyCommand
+      command={props.command}
+      shown={display.text(props.command, "host")}
+      {...(display.enabled ? { label: `Copy GitLab sign-in command for ${props.hostName}` } : {})}
+    />
   );
 }
 

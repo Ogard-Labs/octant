@@ -3513,6 +3513,25 @@ describe("SettingsView", () => {
     expect(client.exportSupportBundle).not.toHaveBeenCalled();
   });
 
+  it("gives the command that prints the brief, with Copy, where no window can open it", async () => {
+    const user = userEvent.setup();
+    renderSettings({
+      diagnosticsExportClient: {
+        readJournalGrowth: vi.fn(async () => new Promise<never>(() => undefined)),
+        exportEvidence: vi.fn(),
+        readSupportBundlePreview: vi.fn(),
+        exportSupportBundle: vi.fn(),
+      } as never,
+    });
+    navigateTo("Diagnostics");
+    const row = screen.getByRole("group", { name: "Troubleshoot Octant setting" });
+    expect(row).toHaveAccessibleDescription(expect.stringContaining("nothing is sent"));
+    const copy = within(row).getByRole("button", { name: "Copy octant diagnostics triage" });
+    await user.click(copy);
+    expect(await navigator.clipboard.readText()).toBe("octant diagnostics triage");
+    expect(copy).toHaveTextContent("Copied");
+  });
+
   it("offers Save diagnostics on the Diagnostics page beside the failure report", async () => {
     const diagnosticsExportClient = {
       readJournalGrowth: vi.fn(async () => new Promise<never>(() => undefined)),

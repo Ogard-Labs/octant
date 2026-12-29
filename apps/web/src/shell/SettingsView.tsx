@@ -5,6 +5,7 @@ import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-al
 import type { AccessActivitySettings } from "../host/AccessActivitySection";
 import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
 import type { SandboxSettingsScope } from "../settings/SandboxRestrictionsSettings";
+import { CopyCommand } from "../settings/CopyCommand";
 import { HostResourceSettings } from "../settings/HostResourceSettings";
 import { ExperimentalSettings } from "../settings/ExperimentalSettings";
 import { ExperimentalProviderSettings } from "../settings/ExperimentalProviderSettings";
@@ -3913,14 +3914,14 @@ function DiagnosticsReportsSection({
       title="Reports"
     >
       <div className="setgroup">
-        <SettingRow
-          description="Choose what to include in a brief or bug report without sending it."
-          focused={focusedSetting === settingId("troubleshoot-octant")}
-          label="Troubleshoot Octant"
-          scope="host"
-          settingId="troubleshoot-octant"
-        >
-          {troubleshoot?.kind === "run" ? (
+        {troubleshoot?.kind === "run" ? (
+          <SettingRow
+            description="Choose what to include in a brief or bug report without sending it."
+            focused={focusedSetting === settingId("troubleshoot-octant")}
+            label="Troubleshoot Octant"
+            scope="host"
+            settingId="troubleshoot-octant"
+          >
             <OctantButton
               type="button"
               className="settings-view__action"
@@ -3929,12 +3930,19 @@ function DiagnosticsReportsSection({
             >
               Troubleshoot Octant
             </OctantButton>
-          ) : (
-            <span className="oct-meta">
-              Open the desktop app, or run <code>octant diagnostics triage</code>.
-            </span>
-          )}
-        </SettingRow>
+          </SettingRow>
+        ) : (
+          <SettingRow
+            description="Run this in a terminal for a brief you can edit; nothing is sent."
+            more="It is for you to share yourself. Run it on the computer that runs Octant. Add --report for a bug report. With Octant Nightly on a Mac, type octant-nightly instead of octant. In the desktop app, this row opens the same brief in a window."
+            focused={focusedSetting === settingId("troubleshoot-octant")}
+            label="Troubleshoot Octant"
+            scope="host"
+            settingId="troubleshoot-octant"
+          >
+            <CopyCommand command="octant diagnostics triage" />
+          </SettingRow>
+        )}
         <SettingRow
           description="Saves a file about this computer for you to read and send yourself."
           more="It lists versions, provider status, recent log lines, and activity names, never messages or keys. Nothing is uploaded."
