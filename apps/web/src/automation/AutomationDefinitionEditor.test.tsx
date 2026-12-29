@@ -296,14 +296,19 @@ describe("AutomationDefinitionEditor creation", () => {
     });
     expect(screen.getByLabelText("Stop after this many runs")).toHaveValue(8);
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "first scan only sets a baseline",
+      "The first check only notes what is there and starts nothing.",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "Stops after 8 runs until you review it and turn it on again",
+      "It stops after 8 runs until you review it and turn it on again",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "cannot tell which program wrote a file",
+      "wait for your review, because Octant cannot tell which program wrote them",
     );
+    expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
+      "Octant stops checking a folder that is too large, was replaced or cannot be read.",
+    );
+    // Copies in a checkout belong to a Project that has one.
+    expect(screen.queryByText(/its own copies of the files in its checkout/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
     await waitFor(() => expect(submit).toHaveBeenCalledOnce());
     expect(submit.mock.calls[0]?.[0]).toMatchObject({

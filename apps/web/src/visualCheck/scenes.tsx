@@ -68,6 +68,7 @@ import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
 import { AutomationEventSourceStatus } from "../automation/AutomationEventSourceStatus";
 import { RoutineEventFields } from "../automation/RoutineEventFields";
+import { RoutineFileArrivalFields } from "../automation/RoutineFileArrivalFields";
 import { initialRoutineScheduleState } from "@octant/domain/routine-schedule-form";
 import { CodeWhereControl } from "../checkout/composer/CodeWhereControl";
 import { PermissionModePicker } from "../checkout/PermissionModePicker";
@@ -1687,6 +1688,28 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
               automaticStartLimit: "8",
             })}
             sources={[WEBHOOK_SOURCE]}
+            onChange={noop}
+          />
+        </form>
+      </Pane>
+    ),
+  },
+  {
+    // The file part of the form, for a Project whose runs get checkouts: the
+    // case with the most to say before it is turned on.
+    id: "routine-file-form",
+    render: () => (
+      <Pane padded>
+        <form className="automation-editor" aria-label="File routine" noValidate>
+          <RoutineFileArrivalFields
+            mode={THREAD_ROUTE.checkout}
+            trigger={initialRoutineScheduleState(undefined, {
+              kind: "file-arrival",
+              fileDirectory: "Inbox",
+              fileExtensions: "pdf, txt",
+              fileExclusions: "processed",
+              automaticStartLimit: "8",
+            })}
             onChange={noop}
           />
         </form>

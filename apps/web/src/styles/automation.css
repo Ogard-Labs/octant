@@ -845,6 +845,20 @@
   gap: var(--oct-space-3);
 }
 
+/* What a file automation does before it is turned on: the bulleted list a
+   message uses, so each promise stands apart from the next. */
+.automation-file-preview {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding-inline-start: var(--oct-space-4);
+  list-style: disc;
+}
+
+.automation-file-preview li::marker {
+  color: var(--oct-meta);
+}
+
 .automation-file-source code {
   overflow-wrap: anywhere;
   white-space: normal;

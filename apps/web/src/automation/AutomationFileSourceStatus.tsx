@@ -137,9 +137,8 @@ export function AutomationFileSourceStatus(props: {
       </p>
       {reason === "activity-history-limit" ? (
         <p>
-          This automation started more runs than its activity history holds, so it cannot tell when
-          its input is quiet. Finish its Project threads and cleanup, then clear its activity
-          history below.
+          Its activity history is full, so it cannot tell when its input is quiet. Finish its
+          threads and their cleanup, then clear the history below.
         </p>
       ) : null}
       {source !== undefined && automation.lifecycle !== "archived" ? (
@@ -163,18 +162,18 @@ export function AutomationFileSourceStatus(props: {
       ) : null}
       {reason === "known-activity" || reason === "activity-unknown" ? (
         <p>
-          Finish or stop known Project work and its cleanup, then check this input again; first-turn
-          completion alone does not prove it is quiet.
+          Finish or stop the Project's work and its cleanup, then check this input again. A thread
+          may still be writing after its first answer.
         </p>
       ) : null}
       {source?.coverageGap ? (
         <p>Octant missed some changes. Only changed files that still exist can be recovered.</p>
       ) : null}
       <p>
-        Any matching change through a busy activity window is held for review. Existing files are
-        ignored on the first baseline; hidden, linked, excluded and protected entries stay out of
-        the input.
+        The first check only notes what is there and starts nothing. Files that change while the
+        automation or its Project is busy are held for review.
       </p>
+      <p>Hidden files, links, excluded folders and protected files are ignored.</p>
       {source?.phase === "held" ? (
         <p>Run now starts a separate thread. The held files still wait for your review.</p>
       ) : null}

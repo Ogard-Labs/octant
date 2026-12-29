@@ -93,7 +93,10 @@ describe("what a file automation's page says about its folder", () => {
     expect(paused.review).toBe(false);
     // Work that went on when it was paused is nothing to finish now.
     const worked = files("paused", { ...held, phase: "paused", reason: "known-activity" });
-    expect(worked.text).not.toContain("Finish or stop known Project work");
+    expect(worked.text).not.toContain("Finish or stop the Project's work");
+    expect(files("enabled", { ...held, reason: "known-activity" }).text).toContain(
+      "Finish or stop the Project's work",
+    );
     const on = files("enabled", held);
     expect(on.text).toContain("Input held for review");
     expect(on.text).toContain("It still waits for your review.");

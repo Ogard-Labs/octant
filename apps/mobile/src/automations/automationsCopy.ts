@@ -155,7 +155,7 @@ export const AUTOMATIONS_COPY = {
   startsLeft: (count: number) => t`${String(count)} automatic starts remaining`,
   fileReasons: {
     "activity-history-limit": t(
-      "This automation started more runs than its activity history holds, so it cannot tell when its input is quiet. Finish its Project threads and cleanup, then clear its activity history.",
+      "Its activity history is full, so it cannot tell when its input is quiet. Finish its threads and their cleanup, then clear the history.",
     ),
     "source-limit": t(
       "Choose a smaller folder or narrower filters: at most 4,096 entries, 256 matching files, 16 MiB per file and 64 MiB total can be observed.",
@@ -167,10 +167,10 @@ export const AUTOMATIONS_COPY = {
       "The input folder or its Project authority changed. Edit and save this setup before reviewing current input.",
     ),
     "known-activity": t(
-      "Finish or stop known Project work and its cleanup, then check this input again; first-turn completion alone does not prove it is quiet.",
+      "Finish or stop the Project's work and its cleanup, then check this input again. A thread may still be writing after its first answer.",
     ),
     "activity-unknown": t(
-      "Finish or stop known Project work and its cleanup, then check this input again; first-turn completion alone does not prove it is quiet.",
+      "Finish or stop the Project's work and its cleanup, then check this input again. A thread may still be writing after its first answer.",
     ),
   },
   fileGap: t("Octant missed some changes. Only changed files that still exist can be recovered."),
@@ -328,12 +328,12 @@ export const AUTOMATIONS_COPY = {
   fileSuffixesNote: t("Comma-separated suffixes, or leave blank for all permitted regular files."),
   fileExclusions: t("Excluded folders"),
   fileExclusionsNote: t(
-    "Comma-separated folders relative to the input folder; a separate output folder helps avoid feedback.",
+    "Folders inside the input folder, separated by commas. Exclude the folder the runs write to, so their output starts nothing.",
   ),
   settle: t("Settling time (seconds)"),
   stopAfter: t("Stop after this many runs"),
   filePreview: t(
-    "The first scan only sets a baseline, so existing files do not start a run. Changes made while the automation or known Project activity is busy are held for your review.",
+    "The first check only notes what is there and starts nothing. Files that change while the automation or its Project is busy wait for your review.",
   ),
   eventSource: t("Event source"),
   chooseEventSource: t("Choose a connected source"),
