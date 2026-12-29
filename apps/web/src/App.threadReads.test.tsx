@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
+  bootstrap as shellBootstrap,
   chats,
   client,
   checkoutShellBootstrap,
@@ -241,6 +242,63 @@ describe("a thread on the Zen desk that waits for an answer", () => {
       approvalId: approval.approvalId,
       decision: "denied",
     });
+  });
+
+  it("reads each other kind of request over the connections a pane reads it over", async () => {
+    const checkoutThreadClient = await twoThreads();
+    const { checkouts, threads } = await checkoutThreadClient.bootstrap();
+    const shown = threads[1];
+    if (shown === undefined) throw new Error("There is no second thread.");
+    // No pane of this window shows a thread, so the card alone reads these.
+    const kinds = [
+      "/api/agent-runs/parent-summary",
+      "/api/automations/proposals",
+      "/api/browser/approvals",
+      "/api/offers",
+    ];
+    const read = new Set<string>();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      read.add(new URL(input instanceof Request ? input.url : input).pathname);
+      return new Response("not found", { status: 404 });
+    });
+    const projectClient = projects();
+    // What a subagent asks is in the agent's own session, and brings its list.
+    const session = vi.fn(async () => ({
+      session: { id: "00000000-0000-4000-8000-000000000941", mode: "code", status: "running" },
+      questions: [],
+      approvals: [{ id: "00000000-0000-4000-8000-000000000942", status: "pending", source: {} }],
+    }));
+    try {
+      render(
+        <App
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={{
+            ...checkoutThreadClient,
+            thread: async () =>
+              ({ checkout: checkouts[0], lastSequence: 4, thread: shown }) as never,
+          }}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          nativeHarnessClient={{ routing: () => new Promise(() => {}), session } as never}
+          projectClient={projectClient}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(shellBootstrap())}
+          zenClient={zenShowing(String(shown.id), shown.title)}
+        />,
+      );
+      await screen.findByRole("navigation", { name: "Projects" });
+      expect(kinds.filter((path) => read.has(path))).toEqual([]);
+      expect(projectClient.listMemoryProposals).not.toHaveBeenCalled();
+      fireEvent.keyDown(window, { key: "e", ctrlKey: true, altKey: true });
+      await screen.findByRole("region", { name: "Zen workspace" });
+      await waitFor(() => expect(kinds.filter((path) => read.has(path))).toEqual(kinds), {
+        timeout: 10_000,
+      });
+      await waitFor(() => expect(projectClient.listMemoryProposals).toHaveBeenCalled());
+      expect(session).toHaveBeenCalledWith(String(shown.id));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("says so on a folded card, from the list the window reads as the desk opens", async () => {
