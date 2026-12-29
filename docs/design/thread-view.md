@@ -2379,7 +2379,7 @@ wider than the composer. The menu reads, from the top
   trailing check on the chosen one. Each line says what happens next, not which
   mechanism does it: **Auto** ("The provider's own reviewer
   approves" or "Octant's reviewer approves, asks if unsure"), **Ask
-  first** ("You approve each command and edit"), **Accept edits** ("Edits go
+  first** ("You approve commands and edits"), **Accept edits** ("Edits go
   through, asks before some commands"), **Plan** ("Reads only: no commands or
   edits") and **Full access** ("Nothing is asked. No sandbox, still recorded").
   A level the thread cannot use stays listed and disabled, with its reason in

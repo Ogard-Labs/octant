@@ -392,7 +392,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
 
       {view?.brokerAvailable === true && (linked || (awsKey ?? null) !== null) ? (
         <SettingsSection
-          description="Let the AWS command line in Octant's own shell sign in without your credentials file. Point it at the two items that hold your access key pair. Each command gets a session that lasts one hour, made from that pair; the pair itself never leaves Octant's keychain."
+          description="Let the AWS command line in Octant's own shell sign in without your credentials file. Point it at the two items that hold your access key pair. Each command gets a session that lasts one hour, made from that pair, and never the pair itself."
           title="AWS command line"
         >
           <form aria-label="AWS command line" className="setgroup" noValidate onSubmit={pointAws}>

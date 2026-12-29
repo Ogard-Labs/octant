@@ -23,7 +23,7 @@ describe("FolderSettingsView", () => {
     const work = controller();
     render(<FolderSettingsView controller={work} />);
 
-    expect(screen.getByText("You approve each command and file change.")).toBeVisible();
+    expect(screen.getByText("You approve commands and file changes.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Accept edits" }));
     expect(work.update).toHaveBeenCalledWith({ defaultAccess: "auto-accept-edits" });
   });
@@ -73,7 +73,7 @@ describe("FolderSettingsView", () => {
     ]);
     // Outside Strict a provider can run a command unasked, so no level promises more.
     expect(acceptEdits.row).toContain("Codex runs them in its own sandbox");
-    expect(access({}).row).toContain("can let some actions run without asking");
+    expect(access({}).row).toContain("can run without asking");
     expect(open.row).toContain("read protected files such as SSH and cloud keys");
     expect(strict.row).not.toContain("no sandbox");
   });

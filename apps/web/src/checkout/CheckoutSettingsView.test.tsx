@@ -319,7 +319,7 @@ describe("CheckoutSettingsView", () => {
     ].map(({ sentence }) => sentence);
     expect(sentences).toEqual([
       "A reviewer approves actions for you, and you decide when it cannot.",
-      "You approve each command and file change.",
+      "You approve commands and file changes.",
       "Agents change files in the thread's folder, and may ask you before a command.",
       "Agents only read and propose a plan, and change nothing until you approve it.",
       "Agents change any file and run any command without asking, with no sandbox.",
@@ -328,8 +328,14 @@ describe("CheckoutSettingsView", () => {
     // Held in a record, so the check that reads every row's source cannot see them.
     for (const sentence of sentences) expect(sentence.length).toBeLessThanOrEqual(84);
     expect(auto.row).toContain("Auto is recommended.");
-    // Outside Strict a provider can run a command unasked, so neither level promises more.
-    expect(askFirst.row).toContain("can let some actions run without asking");
+    // A command known only to read, or one the person's own provider settings
+    // allow, runs unasked under Strict too, so neither level promises more.
+    expect(askFirst.row).toContain(
+      "Commands known only to read, and those your own provider settings allow, can run without asking.",
+    );
+    expect(acceptEdits.row).toContain(
+      "unless it is known only to read or your own provider settings allow it",
+    );
     expect(acceptEdits.row).toContain("Codex runs them in its own sandbox");
     expect(auto.row).not.toContain("Strict");
     expect(fullAccess.row).toContain("read protected files such as SSH and cloud keys");

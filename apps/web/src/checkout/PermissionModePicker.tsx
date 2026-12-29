@@ -113,7 +113,7 @@ export const PERMISSION_MODE_OPTIONS: ReadonlyArray<{
   {
     id: "ask-first",
     label: accessLevelName("ask-first"),
-    detail: "You approve each command and edit",
+    detail: "You approve commands and edits",
   },
   {
     id: "accept-edits",

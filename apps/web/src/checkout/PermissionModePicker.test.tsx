@@ -123,7 +123,7 @@ describe("the Access menu", () => {
     ]);
     const described = [
       ["Auto Recommended", "The provider's own reviewer approves"],
-      ["Ask first", "You approve each command and edit"],
+      ["Ask first", "You approve commands and edits"],
       ["Accept edits", "Edits go through, asks before some commands"],
       ["Plan", "Reads only: no commands or edits"],
       ["Full access", "Nothing is asked. No sandbox, still recorded"],
@@ -242,7 +242,7 @@ describe("the approval control", () => {
     expect(trigger).toHaveTextContent("Ask first");
     expect(trigger.querySelectorAll("svg")).toHaveLength(2);
     expect(trigger.getAttribute("title")).toMatch(/^Access: Ask first\./);
-    expect(trigger).toHaveAccessibleDescription("You approve each command and edit");
+    expect(trigger).toHaveAccessibleDescription("You approve commands and edits");
     await userEvent.click(trigger);
     expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
   });
