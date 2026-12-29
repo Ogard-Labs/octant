@@ -652,15 +652,24 @@ export class CoordinatorService {
     string,
     Map<string, CoordinatorAutomaticRoutingRecord>
   >();
-  /** Latest verified pull-request observations from host done-when sweeps, keyed by PR key. */
+  /** Latest pull-request observations from host done-when sweeps, keyed by PR key. */
   readonly #lastObservedPullRequests = new Map<
     string,
-    {
-      readonly fact: Extract<CoordinatorDoneWhenPullRequestFact, { readonly status: "observed" }>;
-      readonly workerHeadSha?: string | undefined;
-      readonly workerChecks?: "passing" | "pending" | "failing" | "unknown" | undefined;
-      readonly workerState?: "open" | "draft" | "merged" | "closed" | undefined;
-    }
+    | {
+        readonly status: "observed";
+        readonly fact: Extract<CoordinatorDoneWhenPullRequestFact, { readonly status: "observed" }>;
+        readonly observedAt: number;
+        readonly workerHeadSha?: string | undefined;
+        readonly workerChecks?: "passing" | "pending" | "failing" | "unknown" | undefined;
+        readonly workerState?: "open" | "draft" | "merged" | "closed" | undefined;
+      }
+    | {
+        readonly status: "unavailable";
+        readonly observedAt: number;
+        readonly workerHeadSha?: string | undefined;
+        readonly workerChecks?: "passing" | "pending" | "failing" | "unknown" | undefined;
+        readonly workerState?: "open" | "draft" | "merged" | "closed" | undefined;
+      }
   >();
   /** Pending, running, and resolved first-turn fallback reviews keyed by fallbackId. */
   readonly #fallbackReviews = new Map<string, CoordinatorFallbackReview>();
@@ -2876,6 +2885,7 @@ export class CoordinatorService {
     }
     const pullRequests = new Map<string, CoordinatorDoneWhenPullRequestFact>();
     for (const [key, target] of prRequests) {
+      const workerPrBefore = this.#matchingWorkerPullRequest(coordinator, target);
       const fact: CoordinatorDoneWhenPullRequestFact =
         this.#ports.observePullRequest === undefined
           ? { status: "unavailable" }
@@ -2890,11 +2900,76 @@ export class CoordinatorService {
                 { requiredChecks: target.requiredChecks },
               )
               .catch(() => ({ status: "unavailable" as const }));
-      pullRequests.set(key, fact);
+      // Re-read the worker's live PR revision and check state AFTER awaiting the
+      // forge response and BEFORE recording observations or Done when satisfaction.
+      const matchingWorkerPr = this.#matchingWorkerPullRequest(coordinator, target);
+      const observedAt = this.#ports.now();
       if (fact.status === "observed") {
-        const matchingWorkerPr = this.#matchingWorkerPullRequest(coordinator, target);
+        let effectiveFact = fact;
+        if (matchingWorkerPr !== undefined) {
+          const liveHeadSha = matchingWorkerPr.headSha;
+          const liveWorkerState: "open" | "merged" | "closed" =
+            matchingWorkerPr.state === "draft" ? "open" : matchingWorkerPr.state;
+          const headShaConflict =
+            liveHeadSha !== undefined &&
+            ((fact.headSha !== undefined &&
+              liveHeadSha.toLowerCase() !== fact.headSha.toLowerCase()) ||
+              (fact.checksHeadSha !== undefined &&
+                liveHeadSha.toLowerCase() !== fact.checksHeadSha.toLowerCase()) ||
+              (workerPrBefore?.headSha !== undefined &&
+                workerPrBefore.headSha.toLowerCase() !== liveHeadSha.toLowerCase()));
+          const liveChecksChangedDuringRead =
+            matchingWorkerPr.checks !== undefined &&
+            matchingWorkerPr.checks !== workerPrBefore?.checks;
+          const liveChecksConflict =
+            matchingWorkerPr.checks !== undefined &&
+            fact.requiredChecks !== undefined &&
+            (matchingWorkerPr.checks === "failing" ||
+              (liveChecksChangedDuringRead && matchingWorkerPr.checks !== "passing"));
+          const liveStateConflict =
+            workerPrBefore !== undefined &&
+            workerPrBefore.state !== matchingWorkerPr.state &&
+            liveWorkerState !== fact.state;
+          if (headShaConflict || liveChecksConflict || liveStateConflict) {
+            const reconciledState = liveStateConflict ? liveWorkerState : fact.state;
+            const reconciledHeadSha = liveHeadSha ?? fact.headSha;
+            const liveChecksStatus: "failing" | "pending" | "unavailable" | undefined =
+              matchingWorkerPr.checks === "failing"
+                ? "failing"
+                : matchingWorkerPr.checks === "pending"
+                  ? "pending"
+                  : matchingWorkerPr.checks === "unknown"
+                    ? "unavailable"
+                    : undefined;
+            const reconciledChecks =
+              fact.requiredChecks === undefined
+                ? undefined
+                : (liveChecksStatus ?? fact.requiredChecks);
+            const reconciledChecksHeadSha =
+              liveChecksStatus !== undefined
+                ? (matchingWorkerPr.checksHeadSha ?? fact.checksHeadSha)
+                : fact.checksHeadSha;
+            effectiveFact = {
+              status: "observed",
+              state: reconciledState,
+              ...(fact.repositoryOwner === undefined
+                ? {}
+                : { repositoryOwner: fact.repositoryOwner }),
+              ...(fact.repositoryName === undefined ? {} : { repositoryName: fact.repositoryName }),
+              ...(fact.number === undefined ? {} : { number: fact.number }),
+              ...(reconciledHeadSha === undefined ? {} : { headSha: reconciledHeadSha }),
+              ...(reconciledChecksHeadSha === undefined
+                ? {}
+                : { checksHeadSha: reconciledChecksHeadSha }),
+              ...(reconciledChecks === undefined ? {} : { requiredChecks: reconciledChecks }),
+            };
+          }
+        }
+        pullRequests.set(key, effectiveFact);
         this.#lastObservedPullRequests.set(key, {
-          fact,
+          status: "observed",
+          fact: effectiveFact,
+          observedAt,
           ...(matchingWorkerPr?.headSha === undefined
             ? {}
             : { workerHeadSha: matchingWorkerPr.headSha }),
@@ -2904,7 +2979,18 @@ export class CoordinatorService {
           ...(matchingWorkerPr?.state === undefined ? {} : { workerState: matchingWorkerPr.state }),
         });
       } else {
-        this.#lastObservedPullRequests.delete(key);
+        pullRequests.set(key, fact);
+        this.#lastObservedPullRequests.set(key, {
+          status: "unavailable",
+          observedAt,
+          ...(matchingWorkerPr?.headSha === undefined
+            ? {}
+            : { workerHeadSha: matchingWorkerPr.headSha }),
+          ...(matchingWorkerPr?.checks === undefined
+            ? {}
+            : { workerChecks: matchingWorkerPr.checks }),
+          ...(matchingWorkerPr?.state === undefined ? {} : { workerState: matchingWorkerPr.state }),
+        });
       }
     }
     const threadFacts = new Map<string, CoordinatorDoneWhenThreadFact>();
@@ -3393,60 +3479,30 @@ export class CoordinatorService {
     );
     if (choice.kind === "propose") {
       if (resolved.choice === undefined) return;
+      const expectedSlotRole: CoordinatorWorkerRole =
+        typeof resolved.choice.rank === "object" && "borrowed" in resolved.choice.rank
+          ? resolved.choice.rank.borrowed
+          : choice.role;
+      const consentRole: CoordinatorWorkerRole =
+        effectiveWorkerRoleSlot(roles, expectedSlotRole)?.askBeforeUsing === true
+          ? expectedSlotRole
+          : choice.role;
       // Record a versioned first-turn fallback review so the person can review
       // the replacement model, cost, and reason before starting it once.
-      const existing = [...this.#fallbackReviews.values()].find(
-        (item) =>
-          String(item.workerThreadId) === String(worker.id) &&
-          item.failedOperationId === watch.operationId &&
-          (item.status === "pending" || item.status === "running"),
-      );
-      if (existing !== undefined) return;
-      const proposedFact = this.#ports.candidateFacts?.(project, choice.candidate);
-      const proposedModelName =
-        proposedFact?.label ?? resolved.modelName ?? String(choice.candidate.modelId);
-      const nowMs = this.#ports.now();
-      if (nowMs >= expiresAtMs) return;
-      const nowIso = decodeUtcTimestamp(new Date(nowMs).toISOString());
-      const fallbackId = this.#ports.uuid();
-      const review: CoordinatorFallbackReview = {
-        fallbackId,
-        coordinatorThreadId: coordinator.id,
-        projectId: project.id,
+      this.#recordPendingFallbackReview({
+        coordinator,
+        project,
         workerThreadId: worker.id,
-        workerTitle: clampBoundedText(worker.title, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
-        failedOperationId: clampBoundedText(watch.operationId, 128),
+        workerTitle: worker.title,
         failedProviderInstanceId: worker.providerInstanceId,
         failedModelId: worker.modelId,
-        failedModelName: clampBoundedText(failedName, 256),
-        proposedProviderInstanceId: choice.candidate.providerInstanceId,
-        proposedModelId: choice.candidate.modelId,
-        proposedModelName: clampBoundedText(proposedModelName, 256),
-        role: choice.role,
-        choice: resolved.choice,
-        reasonForConsent: clampBoundedText(
-          `${failedName} failed before any work; ${WORKER_ROLE_NAMES[choice.role]} asks before using ${proposedModelName}.`,
-          400,
-        ),
-        requiresApproval: true,
-        costEstimate: estimateProposedWorkerCost({
-          modelId: String(choice.candidate.modelId),
-          ...(proposedFact?.providerKind === undefined
-            ? {}
-            : { providerKind: proposedFact.providerKind }),
-          task: watch.request.task,
-          size: watch.request.size,
-        }),
-        status: "pending",
-        version: 1 as AggregateVersion,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-      this.#fallbackReviews.set(fallbackId, review);
-      this.#fallbackWatchMeta.set(fallbackId, {
+        failedName,
         watch,
         candidate: choice.candidate,
+        role: choice.role,
+        consentRole,
         choice: resolved.choice,
+        resolvedModelName: resolved.modelName,
         expiresAtMs,
       });
       return;
@@ -3454,11 +3510,17 @@ export class CoordinatorService {
     if (resolved.choice === undefined || this.#ports.moveWorkerToModel === undefined) return;
     const moved = await this.#ports.moveWorkerToModel(worker, choice.candidate, resolved.choice);
     if (moved !== "moved") return;
-    // Revalidate live coordinator, worker, and original prompt lifetime after the async move.
+    // Revalidate live coordinator, project, worker, original 15-minute prompt
+    // lifetime, live role eligibility, and Ask before using consent AFTER the
+    // async move and IMMEDIATELY BEFORE admitting the replacement turn.
+    const nowMs = this.#ports.now();
     const liveCoordinator = this.#ports.readThread(String(coordinator.id));
     const liveWorker = this.#ports.readThread(String(worker.id));
+    const liveProject =
+      liveWorker === undefined ? undefined : this.#ports.readProject(liveWorker.projectId);
+    const liveRoles = liveWorker === undefined ? undefined : this.#rolesFor(liveWorker);
     if (
-      this.#ports.now() >= expiresAtMs ||
+      nowMs >= expiresAtMs ||
       liveCoordinator === undefined ||
       liveCoordinator.lifecycle !== "active" ||
       this.#isCoordinatorDone(liveCoordinator) ||
@@ -3466,8 +3528,99 @@ export class CoordinatorService {
       liveWorker === undefined ||
       liveWorker.lifecycle !== "active" ||
       liveWorker.completedAt !== undefined ||
-      liveWorker.markedDoneAt !== undefined
+      liveWorker.markedDoneAt !== undefined ||
+      liveProject === undefined ||
+      liveProject.type !== THREAD_ROUTE.checkout ||
+      liveProject.lifecycle !== "active" ||
+      liveRoles === undefined ||
+      !workerRolesConfigured(liveRoles)
     ) {
+      return;
+    }
+    const { latestTurn } = this.#ports.threadActivity(String(liveWorker.id));
+    if (
+      latestTurn?.id !== watch.operationId ||
+      String(liveWorker.providerInstanceId) !== String(choice.candidate.providerInstanceId) ||
+      String(liveWorker.modelId) !== String(choice.candidate.modelId)
+    ) {
+      return;
+    }
+    const expectedSlotRole: CoordinatorWorkerRole =
+      typeof resolved.choice.rank === "object" && "borrowed" in resolved.choice.rank
+        ? resolved.choice.rank.borrowed
+        : choice.role;
+    const liveSlot = effectiveWorkerRoleSlot(liveRoles, expectedSlotRole);
+    const stillListedInLiveRole =
+      liveSlot !== undefined &&
+      liveSlot.candidates.some(
+        (candidate) =>
+          String(candidate.providerInstanceId) === String(choice.candidate.providerInstanceId) &&
+          String(candidate.modelId) === String(choice.candidate.modelId),
+      );
+    const liveChoiceFacts = this.#choiceFacts(liveProject, liveRoles, tried);
+    const candidateFact = this.#ports.candidateFacts?.(liveProject, choice.candidate);
+    const imagesSatisfied =
+      watch.request.needsImages !== true ||
+      candidateFact === undefined ||
+      candidateFact.readsImages ||
+      liveChoiceFacts.seesImagesAvailable === true;
+    const reviewedKind = watch.request.reviewedProviderKind;
+    const independentReviewSatisfied =
+      reviewedKind === undefined ||
+      candidateFact === undefined ||
+      candidateFact.providerKind !== reviewedKind ||
+      liveSlot === undefined ||
+      !liveSlot.candidates.some((candidate) => {
+        const cf = this.#ports.candidateFacts?.(liveProject, candidate);
+        return (
+          cf !== undefined &&
+          cf.providerKind !== reviewedKind &&
+          !tried.includes(`${String(candidate.providerInstanceId)}:${String(candidate.modelId)}`) &&
+          cf.notReady === undefined &&
+          cf.usageLimit === undefined &&
+          cf.allowed &&
+          cf.toolsVerified
+        );
+      });
+    const candidateEligible =
+      stillListedInLiveRole &&
+      imagesSatisfied &&
+      independentReviewSatisfied &&
+      (candidateFact === undefined ||
+        (candidateFact.notReady === undefined &&
+          candidateFact.usageLimit === undefined &&
+          candidateFact.allowed &&
+          candidateFact.toolsVerified));
+    if (!candidateEligible) return;
+    const liveChoice = chooseWorkerModel(liveRoles, liveChoiceFacts, {
+      ...watch.request,
+      model: undefined,
+    });
+    if (liveChoice.kind === "refused") return;
+    const requiresLiveConsent =
+      liveChoice.kind === "propose" ||
+      effectiveWorkerRoleSlot(liveRoles, choice.role)?.askBeforeUsing === true ||
+      liveSlot?.askBeforeUsing === true;
+    if (requiresLiveConsent) {
+      const consentRole: CoordinatorWorkerRole =
+        liveSlot?.askBeforeUsing === true ? expectedSlotRole : choice.role;
+      this.#recordPendingFallbackReview({
+        coordinator: liveCoordinator,
+        project: liveProject,
+        workerThreadId: liveWorker.id,
+        workerTitle: liveWorker.title,
+        failedProviderInstanceId: worker.providerInstanceId,
+        failedModelId: worker.modelId,
+        failedName,
+        watch,
+        candidate: choice.candidate,
+        role: choice.role,
+        consentRole,
+        choice: resolved.choice,
+        resolvedModelName: resolved.modelName,
+        expiresAtMs,
+        movedToProposed: true,
+      });
       return;
     }
     const turn = await this.#ports.startHostTurn(
@@ -3487,6 +3640,80 @@ export class CoordinatorService {
       modelId: resolved.modelId,
       tried: [...tried, `${resolved.providerInstanceId}:${resolved.modelId}`],
       startedAt: watch.startedAt,
+    });
+  }
+
+  #recordPendingFallbackReview(input: {
+    readonly coordinator: ThreadWithCheckout;
+    readonly project: Project;
+    readonly workerThreadId: ThreadId;
+    readonly workerTitle: string;
+    readonly failedProviderInstanceId: ThreadWithCheckout["providerInstanceId"];
+    readonly failedModelId: ThreadWithCheckout["modelId"];
+    readonly failedName: string;
+    readonly watch: WatchedFirstTurn;
+    readonly candidate: NativeHarnessSlotCandidate;
+    readonly role: CoordinatorWorkerRole;
+    readonly consentRole: CoordinatorWorkerRole;
+    readonly choice: CoordinatorWorkerChoice;
+    readonly resolvedModelName: string | undefined;
+    readonly expiresAtMs: number;
+    readonly movedToProposed?: true;
+  }): void {
+    const existing = [...this.#fallbackReviews.values()].find(
+      (item) =>
+        String(item.workerThreadId) === String(input.workerThreadId) &&
+        item.failedOperationId === input.watch.operationId &&
+        (item.status === "pending" || item.status === "running"),
+    );
+    if (existing !== undefined) return;
+    const nowMs = this.#ports.now();
+    if (nowMs >= input.expiresAtMs) return;
+    const proposedFact = this.#ports.candidateFacts?.(input.project, input.candidate);
+    const proposedModelName =
+      proposedFact?.label ?? input.resolvedModelName ?? String(input.candidate.modelId);
+    const nowIso = decodeUtcTimestamp(new Date(nowMs).toISOString());
+    const fallbackId = this.#ports.uuid();
+    const review: CoordinatorFallbackReview = {
+      fallbackId,
+      coordinatorThreadId: input.coordinator.id,
+      projectId: input.project.id,
+      workerThreadId: input.workerThreadId,
+      workerTitle: clampBoundedText(input.workerTitle, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
+      failedOperationId: clampBoundedText(input.watch.operationId, 128),
+      failedProviderInstanceId: input.failedProviderInstanceId,
+      failedModelId: input.failedModelId,
+      failedModelName: clampBoundedText(input.failedName, 256),
+      proposedProviderInstanceId: input.candidate.providerInstanceId,
+      proposedModelId: input.candidate.modelId,
+      proposedModelName: clampBoundedText(proposedModelName, 256),
+      role: input.role,
+      choice: input.choice,
+      reasonForConsent: clampBoundedText(
+        `${input.failedName} failed before any work; ${WORKER_ROLE_NAMES[input.consentRole]} asks before using ${proposedModelName}.`,
+        400,
+      ),
+      requiresApproval: true,
+      costEstimate: estimateProposedWorkerCost({
+        modelId: String(input.candidate.modelId),
+        ...(proposedFact?.providerKind === undefined
+          ? {}
+          : { providerKind: proposedFact.providerKind }),
+        task: input.watch.request.task,
+        size: input.watch.request.size,
+      }),
+      status: "pending",
+      version: 1 as AggregateVersion,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    this.#fallbackReviews.set(fallbackId, review);
+    this.#fallbackWatchMeta.set(fallbackId, {
+      watch: input.watch,
+      candidate: input.candidate,
+      choice: input.choice,
+      expiresAtMs: input.expiresAtMs,
+      ...(input.movedToProposed === true ? { movedToProposed: true as const } : {}),
     });
   }
 
@@ -4501,7 +4728,6 @@ export class CoordinatorService {
         item.number,
       );
       const recorded = this.#lastObservedPullRequests.get(prKey);
-      const liveObserved = recorded?.fact;
       const matchingWorker = workers.find((worker) => {
         const pr = this.#ports.workerPullRequestHead?.(String(worker.id));
         return (
@@ -4515,6 +4741,37 @@ export class CoordinatorService {
         matchingWorker === undefined
           ? undefined
           : this.#ports.workerPullRequestHead?.(String(matchingWorker.id));
+      // Honor an explicit unavailable forge observation instead of falling back
+      // to cached worker PR checks until new verified forge evidence arrives.
+      if (recorded?.status === "unavailable") {
+        const expectedHeadSha = workerPr?.headSha ?? recorded.workerHeadSha;
+        results.push({
+          itemKey,
+          kind: item.kind,
+          label: clampBoundedText(
+            item.kind === "pull-request-merged"
+              ? `Pull request ${prLabel} merged`
+              : `Required checks on ${prLabel}`,
+            256,
+          ),
+          met: false,
+          statusReason: clampBoundedText(
+            item.kind === "pull-request-merged"
+              ? "Pull request status is unavailable and could not be verified from the forge."
+              : "Required checks are unavailable and could not be verified from the forge.",
+            400,
+          ),
+          ...(matchingWorker === undefined ? {} : { workerThreadId: matchingWorker.id }),
+          repositoryOwner: clampBoundedText(item.repositoryOwner, 128),
+          repositoryName: clampBoundedText(item.repositoryName, 128),
+          pullRequestNumber: item.number,
+          ...(expectedHeadSha === undefined
+            ? {}
+            : { expectedHeadSha: clampBoundedText(expectedHeadSha, 64) }),
+        });
+        continue;
+      }
+      const liveObserved = recorded?.fact;
       // Never let a historical done-when observation on an older remote head
       // (or stale check/merge state) override newer live worker PR evidence.
       const workerHeadChangedSinceObserved =

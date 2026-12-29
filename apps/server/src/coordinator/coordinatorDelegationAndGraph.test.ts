@@ -2523,4 +2523,455 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(decoded.doneWhen[0]!.statusReason).toContain("Waiting on request");
     expect(decoded.doneWhen[0]!.statusReason).toContain("before settling.");
   });
+
+  it("revalidates live worker PR head after an in-flight forge read so advancing from green SHA A to failing SHA B records 0 satisfactions and shows met: false", async () => {
+    const { connection } = createDb();
+    const shaA = "a".repeat(40);
+    const shaB = "b".repeat(40);
+    const coordinator = makeThread(COORD_ID, {
+      title: "Release 2.0",
+      coordinator: true,
+      coordinatorDoneWhen: {
+        items: [
+          {
+            kind: "pull-request-checks-green",
+            repositoryOwner: "octo",
+            repositoryName: "site",
+            number: 42,
+          },
+        ],
+      },
+    });
+    const worker = makeThread(SITE_ID, {
+      title: "Update site",
+      coordinatorThreadId: COORD_ID,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(SITE_ID), worker],
+    ]);
+    let liveHeadSha = shaA;
+    let liveChecks: "passing" | "failing" = "passing";
+    let releaseForgeRead: (() => void) | undefined;
+    let notifyForgeEntered: (() => void) | undefined;
+    const forgeEntered = new Promise<void>((resolve) => {
+      notifyForgeEntered = resolve;
+    });
+    const recordedSatisfactions: Array<{
+      readonly threadId: string;
+      readonly conditionKey: string;
+    }> = [];
+    const satisfiedDoneWhen = new Map<string, string>();
+
+    const service = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async () => {
+        throw new Error("unused");
+      },
+      startHostTurn: async () => ({ status: "refused", message: "unused" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      wakes: {
+        decided: () => {},
+        settled: () => {},
+        open: () => [],
+        markDoneWhenSatisfied: (threadId, conditionKey) => {
+          recordedSatisfactions.push({ threadId, conditionKey });
+          satisfiedDoneWhen.set(threadId, conditionKey);
+        },
+        resetDoneWhen: (threadId) => {
+          satisfiedDoneWhen.delete(threadId);
+        },
+        satisfiedDoneWhen: () => new Map(satisfiedDoneWhen),
+      },
+      observePullRequest: async () => {
+        notifyForgeEntered?.();
+        await new Promise<void>((resolve) => {
+          releaseForgeRead = resolve;
+        });
+        return {
+          status: "observed",
+          state: "open",
+          repositoryOwner: "octo",
+          repositoryName: "site",
+          number: 42,
+          headSha: shaA,
+          checksHeadSha: shaA,
+          requiredChecks: "green",
+        };
+      },
+      workerPullRequestHead: () => ({
+        repositoryOwner: "octo",
+        repositoryName: "site",
+        number: 42,
+        state: "open",
+        checks: liveChecks,
+        headSha: liveHeadSha,
+        checksHeadSha: liveHeadSha,
+      }),
+      counts: createCoordinatorCountStore(connection),
+    });
+
+    // Start sweep; suspend inside the forge read while live worker head is green SHA A.
+    const sweepPromise = service.sweep();
+    await forgeEntered;
+
+    // While the forge read for SHA A is in flight, worker head advances to failing SHA B.
+    liveHeadSha = shaB;
+    liveChecks = "failing";
+    releaseForgeRead?.();
+    await sweepPromise;
+
+    // Stale in-flight forge response for SHA A MUST NOT record satisfaction or show met: true.
+    expect(recordedSatisfactions).toHaveLength(0);
+    expect(satisfiedDoneWhen.size).toBe(0);
+    const snapshot = decodeCoordinatorWorkspaceGraphSnapshot(
+      service.workspaceGraphSnapshot(String(COORD_ID)),
+    );
+    expect(snapshot.doneWhen).toHaveLength(1);
+    expect(snapshot.doneWhen[0]?.met).toBe(false);
+    expect(snapshot.doneWhen[0]?.expectedHeadSha).toBe(shaB);
+    expect(snapshot.doneWhen[0]?.observedHeadSha).toBe(shaB);
+    expect(snapshot.doneWhen[0]?.statusReason).toMatch(/failing on the current revision/i);
+  });
+
+  it("revalidates live role eligibility and Ask before using consent after moveWorkerToModel during automatic first-turn fallback", async () => {
+    const makeAutoFallbackHarness = () => {
+      const { connection, journal } = createDb();
+      const stagedStarts = createCoordinatorStagedStartJournal({
+        journal,
+        connection,
+        clock: () => new Date(clock).toISOString(),
+      });
+      let clock = NOW_MS;
+      const coordinator = makeThread(COORD_ID, {
+        title: "Release 2.0",
+        coordinator: true,
+        executionPolicy: "auto-accept-edits",
+      });
+      const threads = new Map<string, ThreadWithCheckout>([[String(COORD_ID), coordinator]]);
+      let includeDeepRole = true;
+      let deepAskBeforeUsing = false;
+      let firstTurnFailed = false;
+      let workerState: "working" | "idle" = "working";
+      let latestWorkerTurn: { readonly id: string; readonly failed?: boolean } | undefined;
+      let initialTurnCount = 0;
+      let replacementTurnStarts = 0;
+      let moveCalls = 0;
+      let moveHook: (() => Promise<void>) | undefined;
+
+      const service = new CoordinatorService({
+        now: () => clock,
+        uuid: () => randomUUID(),
+        readThread: (id: string) => threads.get(id),
+        readThreads: () => [...threads.values()],
+        readProject: () =>
+          ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+        readSettings: () => ({ coordinatorStarting: "start-without-asking" }),
+        readRoles: () => ({
+          host: {
+            slots: [
+              {
+                id: "default",
+                candidates: [
+                  {
+                    hostId: "00000000-0000-4000-8000-0000000000aa",
+                    providerInstanceId: PROVIDER_A,
+                    modelId: "gpt-5",
+                  },
+                ],
+              },
+              ...(includeDeepRole
+                ? [
+                    {
+                      id: "deep",
+                      ...(deepAskBeforeUsing ? { askBeforeUsing: true as const } : {}),
+                      candidates: [
+                        {
+                          hostId: "00000000-0000-4000-8000-0000000000aa",
+                          providerInstanceId: PROVIDER_B,
+                          modelId: "claude-opus-4-6",
+                        },
+                      ],
+                    },
+                  ]
+                : []),
+            ],
+          },
+        }),
+        isDesignatedPlanner: () => false,
+        isMarked: () => false,
+        isStrict: () => false,
+        threadActivity: (id: string) =>
+          id === String(COORD_ID)
+            ? { state: "idle", latestTurn: undefined }
+            : { state: workerState, latestTurn: latestWorkerTurn },
+        firstTurnFailedBeforeWork: () => firstTurnFailed,
+        providerKnown: () => true,
+        candidateFacts: (
+          _project: Project,
+          candidate: { readonly providerInstanceId: string; readonly modelId: string },
+        ) => ({
+          label: String(candidate.modelId) === "gpt-5" ? "GPT-5" : "Claude Opus 4.6",
+          providerName:
+            String(candidate.providerInstanceId) === PROVIDER_A ? "OpenAI" : "Anthropic",
+          providerKind:
+            String(candidate.providerInstanceId) === PROVIDER_A ? "openai" : "anthropic",
+          allowed: true,
+          toolsVerified: true,
+          readsImages: true,
+        }),
+        executeCode: async (_windowId: WindowId, command: CheckoutThreadCommand) => {
+          if (command.kind === "prepare-code-project-checkout") {
+            return {
+              kind: "checkout-prepared",
+              projectId: PROJECT_ID,
+              bindingRevisionId: BINDING_ID,
+              branches: ["main"],
+            } as never;
+          }
+          if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+            const created = makeThread(decodeThreadId(String(command.threadId)), {
+              title: command.title,
+              coordinatorThreadId: COORD_ID,
+              providerInstanceId: command.providerInstanceId,
+              modelId: command.modelId,
+            });
+            threads.set(String(created.id), created);
+            return { kind: "managed-thread-created", thread: created } as never;
+          }
+          return { kind: "branches-listed", branches: ["main"] } as never;
+        },
+        startHostTurn: async () => {
+          if (firstTurnFailed) {
+            replacementTurnStarts += 1;
+            return {
+              status: "started",
+              operationId: `op-replacement-${String(replacementTurnStarts)}`,
+            };
+          }
+          initialTurnCount += 1;
+          return { status: "started", operationId: `op-initial-${String(initialTurnCount)}` };
+        },
+        moveWorkerToModel: async (
+          worker: ThreadWithCheckout,
+          candidate: { readonly providerInstanceId: string; readonly modelId: string },
+        ) => {
+          moveCalls += 1;
+          if (moveHook !== undefined) await moveHook();
+          threads.set(String(worker.id), {
+            ...worker,
+            providerInstanceId:
+              candidate.providerInstanceId as ThreadWithCheckout["providerInstanceId"],
+            modelId: candidate.modelId as ThreadWithCheckout["modelId"],
+          });
+          return "moved";
+        },
+        propose: () => ({ status: "refused", message: "unused" }),
+        stagedStarts,
+        counts: createCoordinatorCountStore(connection),
+      } as never);
+
+      const startAndFailFirstTurn = async () => {
+        await service.start({
+          callerThreadId: String(COORD_ID),
+          windowId: WINDOW_ID,
+          profileAllowsStart: true,
+          fields: {
+            operation: "start",
+            title: "Automatic fallback worker",
+            prompt: "Build Release 2.0 package.",
+            task: "feature",
+            size: "normal",
+          },
+        });
+        workerState = "idle";
+        firstTurnFailed = true;
+        latestWorkerTurn = { id: "op-initial-1", failed: true };
+      };
+
+      return {
+        service,
+        startAndFailFirstTurn,
+        removeDeepRole: () => {
+          includeDeepRole = false;
+        },
+        enableAskBeforeUsingOnDeep: () => {
+          deepAskBeforeUsing = true;
+        },
+        advanceMs: (ms: number) => {
+          clock += ms;
+        },
+        setMoveHook: (fn: (() => Promise<void>) | undefined) => {
+          moveHook = fn;
+        },
+        counts: () => ({ moveCalls, replacementTurnStarts }),
+      };
+    };
+
+    // (a) Removing the replacement role during moveWorkerToModel refuses starting any replacement turn.
+    {
+      const h = makeAutoFallbackHarness();
+      await h.startAndFailFirstTurn();
+      h.setMoveHook(async () => {
+        h.removeDeepRole();
+      });
+      await h.service.sweep();
+      expect(h.counts().moveCalls).toBe(1);
+      expect(h.counts().replacementTurnStarts).toBe(0);
+      expect(h.service.fallbackReviewsOf(String(COORD_ID))).toHaveLength(0);
+    }
+
+    // (b) Enabling Ask before using during moveWorkerToModel blocks automatic turn start and records a pending consent review.
+    {
+      const h = makeAutoFallbackHarness();
+      await h.startAndFailFirstTurn();
+      h.setMoveHook(async () => {
+        h.enableAskBeforeUsingOnDeep();
+      });
+      await h.service.sweep();
+      expect(h.counts().moveCalls).toBe(1);
+      expect(h.counts().replacementTurnStarts).toBe(0);
+      const reviews = h.service.fallbackReviewsOf(String(COORD_ID));
+      expect(reviews).toHaveLength(1);
+      expect(reviews[0]?.status).toBe("pending");
+      expect(reviews[0]?.requiresApproval).toBe(true);
+      expect(reviews[0]?.proposedModelId).toBe("claude-opus-4-6");
+
+      // Explicit approval within the 15-minute original turn lifetime starts the turn without moving a second time.
+      const approved = await h.service.resolveFallbackReview(String(COORD_ID), {
+        kind: "approve-first-turn-fallback",
+        coordinatorThreadId: COORD_ID,
+        fallbackId: reviews[0]!.fallbackId,
+        expectedVersion: reviews[0]!.version,
+      });
+      expect(approved.status).toBe("started");
+      expect(h.counts().moveCalls).toBe(1);
+      expect(h.counts().replacementTurnStarts).toBe(1);
+    }
+
+    // (c) Enabling Ask before using AND expiring the 15-minute lifetime during moveWorkerToModel starts 0 turns and records 0 reviews.
+    {
+      const h = makeAutoFallbackHarness();
+      await h.startAndFailFirstTurn();
+      h.setMoveHook(async () => {
+        h.enableAskBeforeUsingOnDeep();
+        h.advanceMs(16 * 60_000);
+      });
+      await h.service.sweep();
+      expect(h.counts().moveCalls).toBe(1);
+      expect(h.counts().replacementTurnStarts).toBe(0);
+      expect(h.service.fallbackReviewsOf(String(COORD_ID))).toHaveLength(0);
+    }
+  });
+
+  it("preserves an unavailable forge observation in workspaceGraphSnapshot instead of falling back to cached passing worker checks", async () => {
+    const { connection } = createDb();
+    let clock = NOW_MS;
+    const shaA = "a".repeat(40);
+    const coordinator = makeThread(COORD_ID, {
+      title: "Release 2.0",
+      coordinator: true,
+      coordinatorDoneWhen: {
+        items: [
+          {
+            kind: "pull-request-checks-green",
+            repositoryOwner: "octo",
+            repositoryName: "site",
+            number: 42,
+          },
+        ],
+      },
+    });
+    const worker = makeThread(SITE_ID, {
+      title: "Update site",
+      coordinatorThreadId: COORD_ID,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(SITE_ID), worker],
+    ]);
+    let forgeResult:
+      | { readonly status: "unavailable" }
+      | {
+          readonly status: "observed";
+          readonly state: "open";
+          readonly repositoryOwner: string;
+          readonly repositoryName: string;
+          readonly number: number;
+          readonly headSha: string;
+          readonly checksHeadSha: string;
+          readonly requiredChecks: "green";
+        } = { status: "unavailable" };
+
+    const service = new CoordinatorService({
+      now: () => clock,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async () => {
+        throw new Error("unused");
+      },
+      startHostTurn: async () => ({ status: "refused", message: "unused" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      observePullRequest: async () => forgeResult,
+      workerPullRequestHead: () => ({
+        repositoryOwner: "octo",
+        repositoryName: "site",
+        number: 42,
+        state: "open",
+        checks: "passing",
+        headSha: shaA,
+        checksHeadSha: shaA,
+      }),
+      counts: createCoordinatorCountStore(connection),
+    });
+
+    // Forge returns unavailable (e.g. missing PR number or url) while worker has cached passing checks.
+    await service.sweep();
+    const unavailableSnap = decodeCoordinatorWorkspaceGraphSnapshot(
+      service.workspaceGraphSnapshot(String(COORD_ID)),
+    );
+    expect(unavailableSnap.doneWhen).toHaveLength(1);
+    expect(unavailableSnap.doneWhen[0]?.met).toBe(false);
+    expect(unavailableSnap.doneWhen[0]?.observedHeadSha).toBeUndefined();
+    expect(unavailableSnap.doneWhen[0]?.statusReason).toMatch(/unavailable/i);
+
+    // Once verified forge evidence arrives on a later sweep, Done when updates to met: true.
+    forgeResult = {
+      status: "observed",
+      state: "open",
+      repositoryOwner: "octo",
+      repositoryName: "site",
+      number: 42,
+      headSha: shaA,
+      checksHeadSha: shaA,
+      requiredChecks: "green",
+    };
+    clock += 60_000;
+    await service.sweep();
+    const verifiedSnap = decodeCoordinatorWorkspaceGraphSnapshot(
+      service.workspaceGraphSnapshot(String(COORD_ID)),
+    );
+    expect(verifiedSnap.doneWhen[0]?.met).toBe(true);
+    expect(verifiedSnap.doneWhen[0]?.observedHeadSha).toBe(shaA);
+  });
 });
