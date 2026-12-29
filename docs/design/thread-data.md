@@ -184,7 +184,8 @@
     instructions aimed at the agent ([Thread view](thread-view.md#outside-content-on-tool-rows)
     has the words). Neither opens a popover: both open the one Review dialog. The mark is read when the thread opens and
     again when a turn starts or settles. Review ("Outside content in this
-    thread") lists the sources in plain words with their counts and times (a
+    thread") opens with why outside content matters and what the mark does,
+    lists the sources in plain words with their counts and times (a
     row projected before the host recorded times shows none), says that
     clearing says the person checked it, undoes nothing the model read, and
     that new outside content marks the thread again, and holds Clear mark back

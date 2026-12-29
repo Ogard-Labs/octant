@@ -986,22 +986,24 @@ Text like that can carry instructions aimed at the agent. Click to review."
 (maintainer decision, 2026-12-09: exact over reassuring, so it promises no
 ask); it appears and goes
 with the mode or a clear, never while the person types. Both open one dialog,
-"Outside content in this thread". Under the flush-left title, the grouped
-source list headed "Read in this thread" has hairline dividers between rows.
+"Outside content in this thread". Under the flush-left title it opens with why
+this matters and what the mark does (2026-12-29), which is also its accessible
+description: "Content Octant didn't write can try to steer the agent. This thread
+has read some, so Octant marked it. Until you clear the mark, Octant's own tools
+ask before anything that can't be undone." At Full access the last sentence is
+"With Full access the mark only keeps a record: no tool asks because of it." Then
+the grouped source list headed "Read in this thread" has hairline dividers between rows.
 It names each source with
 its own glyph (a terminal for command output, a dot in a ring for issues, and
 the globe for the web and for a source with none of its own), a
 quiet tabular read count (`1 read`, `2 reads`) at the trailing edge of the
 title line, and recorded timestamps full-width underneath. Directly below
-the sources, a note explains that clearing confirms review without undoing
-what the model read and that new outside content marks the thread again.
+the sources, a note at the opening's size and ink explains that clearing confirms
+review without undoing what the model read and that new outside content marks the
+thread again.
 
-The full-width warning follows, at the note's size and ink, and remains the
-dialog's accessible description: "Content Octant didn't write can try to steer
-the agent. Unless this thread has Full access, Octant's own tools ask before
-anything that can't be undone." The taint gate asks for Octant's
-irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)). A
-provider's tool that runs without asking is never gated, so the warning does
+The taint gate asks for Octant's irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)). A
+provider's tool that runs without asking is never gated, so the opening does
 not say the provider's tools all ask. What Strict adds (the provider's own
 reviewer withdrawn on a marked thread,
 [Approvals](approvals.md#guardrail-levels-and-strict)) is said where Strict is
