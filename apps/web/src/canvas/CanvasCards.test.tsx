@@ -1374,6 +1374,75 @@ describe("Canvas create panel and card list", () => {
         localStorage.clear();
       });
 
+      it("forwards theme updates to a running inline visual without restarting it and ignores late bridge messages after Stop", async () => {
+        const user = userEvent.setup();
+        localStorage.clear();
+        const root = document.documentElement;
+        const previous = root.dataset.octantThemeMode;
+        root.dataset.octantThemeMode = "light";
+        try {
+          const visual = {
+            blockId: "inline-visual",
+            schemaVersion: 32,
+            kind: "design",
+            title: "Seatmeter",
+            size: "document",
+            theme: "workspace",
+            runsScript: true,
+            frames: [
+              {
+                frameId: "page",
+                title: "Seatmeter",
+                customSize: { width: 728, height: 320 },
+                html: '<input type="range" value="5">',
+              },
+            ],
+          };
+          const { client, runDesign } = clientShowing([visual]);
+          render(<ThreadCanvases cards={[inlineCard()]} client={client} />);
+
+          const frame = (await screen.findByTitle(
+            "Seatmeter, running prototype",
+          )) as HTMLIFrameElement;
+          const page = frame.contentWindow;
+          const posted = vi.spyOn(page as Window, "postMessage");
+          fireEvent.load(frame);
+          expect(runDesign).toHaveBeenCalledTimes(1);
+
+          // Changing the workspace theme updates the live frame in place without re-running it.
+          await act(async () => {
+            root.dataset.octantThemeMode = "dark";
+          });
+          await waitFor(() =>
+            expect(posted).toHaveBeenCalledWith(
+              expect.objectContaining({ type: "theme", scheme: "dark" }),
+              "*",
+            ),
+          );
+          expect(frame.isConnected).toBe(true);
+          expect(runDesign).toHaveBeenCalledTimes(1);
+
+          // Stop detaches the frame and ignores late size/bridge events from the old page.
+          await user.click(screen.getByRole("button", { name: "Stop" }));
+          expect(frame.isConnected).toBe(false);
+          act(() => {
+            window.dispatchEvent(
+              new MessageEvent("message", {
+                data: { type: "size", height: 900 },
+                origin: "null",
+                source: page,
+              }),
+            );
+          });
+          expect(screen.queryByTitle("Seatmeter, running prototype")).toBeNull();
+          expect(runDesign).toHaveBeenCalledTimes(1);
+        } finally {
+          if (previous === undefined) delete root.dataset.octantThemeMode;
+          else root.dataset.octantThemeMode = previous;
+          localStorage.clear();
+        }
+      });
+
       it("resolves declared workspace images inline for static inline HTML visuals", async () => {
         localStorage.clear();
         const staticVisual = {

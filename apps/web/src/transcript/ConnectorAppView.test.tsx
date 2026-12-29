@@ -855,5 +855,50 @@ describe("a connector call's app in the thread", () => {
       await userEvent.keyboard("{Escape}");
       expect(region.className).not.toContain("full-screen");
     });
+
+    it("ignores late actions posted or resolved after Stop", async () => {
+      const created = vi.fn(() => "blob:late");
+      Object.assign(URL, { createObjectURL: created, revokeObjectURL: () => undefined });
+      let resolveSave: ((outcome: ConnectorAppHostOutcome) => void) | undefined;
+      const { frame, send, ask } = await framedApp(
+        () =>
+          new Promise<ConnectorAppHostOutcome>((resolve) => {
+            resolveSave = resolve;
+          }),
+      );
+      const oldPage = frame.contentWindow;
+      send({ kind: "save-files", files: [{ name: "late.txt", text: "stale" }] });
+      await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+
+      await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+      expect(frame.isConnected).toBe(false);
+      expect(ask.mock.calls[0]?.[1].aborted).toBe(true);
+
+      // A late resolution from the stopped call must never trigger a download.
+      await act(async () => {
+        resolveSave?.({
+          kind: "files",
+          files: [{ name: "late.txt", mimeType: "text/plain", base64: "c3RhbGU=" }],
+        });
+      });
+      expect(created).not.toHaveBeenCalled();
+
+      // A late bridge call posted from the stopped window must be ignored completely.
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: {
+              channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+              type: "app-call",
+              id: 99,
+              payload: JSON.stringify({ request: { kind: "message", text: "Late message" } }),
+            },
+            origin: "null",
+            source: oldPage,
+          }),
+        );
+      });
+      expect(ask).toHaveBeenCalledTimes(1);
+    });
   });
 });

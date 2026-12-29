@@ -626,6 +626,7 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         method === "GET" ||
         (method === "PUT" &&
           (path === "/api/agent-run-settings" ||
+            path === "/api/code/evidence" ||
             path === "/api/native-harness/routing" ||
             path === "/api/review-flows")))
     ) {
@@ -635,10 +636,12 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
       if (config.handleProductRequest !== undefined) {
         let body: unknown;
         try {
-          // A form upload reaches the handler as the exact bytes the proof covers.
-          body = new Headers(init?.headers).get("content-type")?.startsWith("multipart/form-data")
-            ? init?.body
-            : parseRequestBody(init?.body);
+          const contentType = new Headers(init?.headers).get("content-type") ?? "";
+          // Form uploads and plain-text evidence reach the handler as the exact body the proof covers.
+          body =
+            contentType.startsWith("multipart/form-data") || contentType.startsWith("text/plain")
+              ? init?.body
+              : parseRequestBody(init?.body);
         } catch {
           return Response.json({ category: "invalid" }, { status: 400 });
         }

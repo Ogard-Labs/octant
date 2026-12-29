@@ -696,6 +696,28 @@ describe("a connector app's requests", () => {
       expect(prompt).toHaveBeenCalledTimes(7);
       expect(readFileSync(notes, "utf8")).toBe("saved\nsaved\n");
       expect(calls.slice(4)).toEqual(["save", "refresh"]);
+
+      // Under Strict as well as ordinary launch, reconnecting keeps the saved
+      // output intact, never replays prior writes, and lets a fresh write be declined.
+      const strictToolCall = createConnectorAppToolCalls({
+        ...connected,
+        findApp: async (_scope, key) => {
+          const stored = readThreadConnectorApp(connection, key);
+          return stored === undefined ? undefined : { app: stored, strict: true };
+        },
+        ledger: { forTurn: () => ({ tools: (set) => set, observe: () => undefined }) },
+        uuid: () => "strict-app-call",
+      });
+      expect(await strictToolCall(host, { ...id, name: "refresh", inputJson: "{}" })).toMatchObject(
+        { kind: "result" },
+      );
+      expect(await strictToolCall(host, { ...id, name: "save", inputJson: "{}" })).toEqual({
+        kind: "refused",
+        reason: "declined",
+      });
+      expect(prompt).toHaveBeenCalledTimes(8);
+      expect(readFileSync(notes, "utf8")).toBe("saved\nsaved\n");
+      expect(calls).toEqual(["show", "refresh", "save", "refresh", "save", "refresh", "refresh"]);
     } finally {
       await manager.drainAll();
       connection.close();
