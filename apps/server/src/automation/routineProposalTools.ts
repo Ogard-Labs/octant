@@ -395,7 +395,7 @@ export function createRoutineProposalTools(input: {
             );
           }
           const summary = [
-            `Create automation "${parsed.name}"?`,
+            `Create automation "${cardLine(parsed.name)}"?`,
             `Each new event of ${cardLine(trigger.label)} starts a new thread, ${accessLevelPhrase(runLevel ?? "ask-first")}, with the event framed as outside content.`,
             ...Object.entries(trigger.filters).map(
               ([key, value]) => `${cardLine(key)}: ${cardLine(value)}`,
@@ -559,7 +559,7 @@ export function createRoutineProposalTools(input: {
                       }`
                 })`;
           const summary = [
-            `Create webhook automation "${parsed.name}"?`,
+            `Create webhook automation "${cardLine(parsed.name)}"?`,
             endpointSummary,
             ...webhookRoutineKeysSummary(parsed.keys),
             parsed.inThread

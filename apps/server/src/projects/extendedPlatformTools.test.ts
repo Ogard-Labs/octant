@@ -787,7 +787,8 @@ describe("extended routine proposals and management", () => {
     }
   });
 
-  it("an agent changes a webhook routine's conditions without a re-arm", async () => {
+  /** A webhook routine an agent may update; under Strict each update asks `askConfirm`. */
+  function webhookRoutineUpdates(askConfirm?: (summary: string) => Promise<"approved" | "denied">) {
     const webhookRoutine = automationDefinitionFixture({
       trigger: {
         kind: "integration-event",
@@ -825,7 +826,7 @@ describe("extended routine proposals and management", () => {
         projectId: String(webhookRoutine.projectId),
       },
       readPosture: () => "approval-gated",
-      readStrict: () => false,
+      readStrict: () => askConfirm !== undefined,
       isAutomationOrigin: false,
       routines: {
         hostId,
@@ -839,7 +840,7 @@ describe("extended routine proposals and management", () => {
         },
         store: { appendRunResultReported: vi.fn() },
         changes: { requestChange: vi.fn() },
-        management: operations,
+        management: askConfirm === undefined ? operations : { ...operations, askConfirm },
       },
       recordExternalContentIngestion: () => ({
         kind: "recorded",
@@ -857,6 +858,18 @@ describe("extended routine proposals and management", () => {
           ...input,
         }),
       });
+    return {
+      webhookRoutine,
+      execute,
+      call,
+      store: (next: typeof webhookRoutine) => {
+        stored = next;
+      },
+    };
+  }
+
+  it("an agent changes a webhook routine's conditions without a re-arm", async () => {
+    const { webhookRoutine, execute, call, store } = webhookRoutineUpdates();
     expect(
       await call({
         webhookConditions: ["body.action is closed", "body.pull_request.merged is true"],
@@ -881,10 +894,10 @@ describe("extended routine proposals and management", () => {
     });
     expect(command).not.toHaveProperty("rearmEvents");
     // Null clears a key; an unreadable one changes nothing.
-    stored = {
+    store({
       ...webhookRoutine,
       trigger: (command as { readonly definition: AutomationDefinition }).definition.trigger,
-    };
+    });
     expect(await call({ webhookReplayKey: null })).toMatchObject({ result: { status: "updated" } });
     expect(execute.mock.calls[1]?.[0]).not.toHaveProperty("definition.trigger.filters.replay-key");
     expect(await call({ webhookReplayKey: "no placeholder" })).toMatchObject({
@@ -893,11 +906,49 @@ describe("extended routine proposals and management", () => {
     });
     expect(execute).toHaveBeenCalledTimes(2);
     // A routine on another trigger takes none of these keys.
-    stored = automationDefinitionFixture();
+    store(automationDefinitionFixture());
     expect(await call({ webhookMaxAgeMinutes: 60 })).toMatchObject({
       isError: true,
       result: { reason: "invalid-input" },
     });
+  });
+
+  it("says on the card which deliveries start a run after an agent's change, and what no longer holds", async () => {
+    const shown: string[] = [];
+    const { execute, call } = webhookRoutineUpdates(async (summary) => {
+      shown.push(summary);
+      return "denied";
+    });
+    expect(
+      await call({
+        webhookConditions: ["body.action is closed", "body.pull_request.merged exists"],
+        webhookReplayKey: "{{body.pull_request.number}}",
+      }),
+    ).toMatchObject({ result: { reason: "routine-update-denied" } });
+    expect(shown[0]?.split("\n").slice(1)).toEqual([
+      "Which deliveries start a run changes. After this:",
+      'Only when: body.action is "closed"',
+      "Only when: body.pull_request.merged is present",
+      "Replay key: {{body.pull_request.number}}",
+      "Taken away:",
+      'Only when: body.action is "opened"',
+    ]);
+    await call({ webhookConditions: [] });
+    expect(shown[1]?.split("\n").slice(1)).toEqual([
+      "Which deliveries start a run changes. After this, every delivery can start one.",
+      "Taken away:",
+      'Only when: body.action is "opened"',
+    ]);
+    // A value stays on its own line, whatever line breaks an agent puts in it.
+    await call({ name: "Deploys\nEnabled: no", webhookConditions: ["body.note is a\nFold by: b"] });
+    expect(shown[2]?.split("\n").slice(1)).toEqual([
+      "Name: Deploys Enabled: no",
+      "Which deliveries start a run changes. After this:",
+      'Only when: body.note is "a Fold by: b"',
+      "Taken away:",
+      'Only when: body.action is "opened"',
+    ]);
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it("wires bound routine management into folder turns through RoutineProposalService", async () => {

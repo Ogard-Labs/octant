@@ -69,8 +69,8 @@ import type { RoutineProposalService } from "./routineProposalService";
 import {
   readWebhookRoutineInputs,
   webhookRoutineInputProperties,
+  webhookRoutineKeysChange,
   webhookRoutineKeysRefusal,
-  webhookRoutineKeysSummary,
 } from "./webhookRoutineInputs";
 
 const LIST_LIMIT = 50;
@@ -1225,8 +1225,9 @@ export function createRoutineTools(input: {
             }
             let summary: string;
             if (op === "update" && updateFields !== undefined) {
-              const lines: string[] = [`Update automation "${routine.displayName}"?`];
-              if (updateFields.name !== undefined) lines.push(`Name: ${updateFields.name}`);
+              const lines: string[] = [`Update automation "${cardLine(routine.displayName)}"?`];
+              if (updateFields.name !== undefined)
+                lines.push(`Name: ${cardLine(updateFields.name)}`);
               if (updateFields.enabled !== undefined) {
                 lines.push(`Enabled: ${updateFields.enabled ? "yes" : "no"}`);
               }
@@ -1250,12 +1251,20 @@ export function createRoutineTools(input: {
                 for (const [key, value] of entries)
                   lines.push(`${cardLine(key)}: ${cardLine(value)}`);
               }
+              if (
+                updateFields.filters !== undefined &&
+                routine.trigger.kind === "integration-event"
+              ) {
+                lines.push(
+                  ...webhookRoutineKeysChange(routine.trigger.filters, updateFields.filters),
+                );
+              }
               if (updateFields.prompt !== undefined) {
                 lines.push("Prompt:", updateFields.prompt);
               }
               summary = lines.join("\n");
             } else {
-              summary = `Run "${op}" on automation "${routine.displayName}"?`;
+              summary = `Run "${op}" on automation "${cardLine(routine.displayName)}"?`;
             }
             if (aboveCaller) {
               const named = [...new Set([...levelsNow, ...levelsAfter])]
@@ -1275,7 +1284,7 @@ export function createRoutineTools(input: {
             ) {
               return refused(
                 "approval-too-large",
-                "The routine update is too long to show whole in the approval. Shorten the prompt (about 1.5 KB together) and ask again.",
+                "The routine update is too long to show whole in the approval. Shorten the prompt or the conditions (about 1.5 KB together) and ask again.",
               );
             }
             const answer = await management.askConfirm(

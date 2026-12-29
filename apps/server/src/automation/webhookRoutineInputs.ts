@@ -19,6 +19,7 @@ import {
   splitWebhookCondition,
 } from "@octant/domain";
 import { WEBHOOK_COMPARISON_LABELS } from "@octant/domain/webhook-condition-form";
+import { cardLine } from "./agentEventTriggers";
 
 const FILTER_VALUE_MAX = 256;
 
@@ -225,7 +226,23 @@ export function webhookRoutineKeysSummary(
     const value = filters[key];
     if (value !== undefined) lines.push(`${label}: ${value}`);
   }
-  return lines;
+  return lines.map(cardLine);
+}
+
+/** The card's lines for a change of these keys: what holds after it, then what no longer does. */
+export function webhookRoutineKeysChange(
+  before: Readonly<Record<string, string>>,
+  after: Readonly<Record<string, string>>,
+): ReadonlyArray<string> {
+  const holds = webhookRoutineKeysSummary(after);
+  const gone = webhookRoutineKeysSummary(before).filter((line) => !holds.includes(line));
+  return [
+    holds.length === 0
+      ? "Which deliveries start a run changes. After this, every delivery can start one."
+      : "Which deliveries start a run changes. After this:",
+    ...holds,
+    ...(gone.length === 0 ? [] : ["Taken away:", ...gone]),
+  ];
 }
 
 function inputNameOf(key: string): string {
