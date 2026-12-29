@@ -645,15 +645,26 @@ describe("cloud documents in the Document tool", () => {
       edit: { ...content, text },
     });
     expect(client.save).not.toHaveBeenCalled();
+    // What a change came to stands under the table it was made in, over the alert
+    // and the current version, and stays while the copy is prepared.
+    const count = screen.getByText("1 cell differs from the current version");
+    const alert = screen.getByText("The original changed. Your edits are still here.");
+    const above = (one: Element, other: Element) =>
+      one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(above(mine, count) && above(count, alert)).toBeTruthy();
     // The copy writes the marked cells over someone else's, so the form says it.
     await user.click(button("Save a copy…"));
     const own =
       "Use my version of the marked cell in the copy, even if someone else changed that cell";
     expect(screen.getByRole("checkbox", { name: own })).not.toBeChecked();
     expect(screen.getByText("Confirm that the copy gets your version.")).toBeVisible();
+    expect(count).toHaveTextContent("1 cell differs from the current version");
     await user.click(button("Cancel"));
     await user.click(within(mine).getByRole("gridcell", { name: "C8 Rent" }));
+    await user.paste("1\t2\t3");
+    expect(count).toHaveTextContent("Nothing was pasted. The copied cells don't fit from C8.");
     await user.keyboard("Rent and power{Enter}");
+    expect(above(button("Undo"), alert)).toBeTruthy();
     await user.click(button("Save a copy…"));
     expect(
       screen.getByRole("checkbox", {

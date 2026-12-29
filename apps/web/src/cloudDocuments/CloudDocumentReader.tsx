@@ -555,6 +555,24 @@ function Selection(
         onCopy={save}
       />
     ) : null;
+  const undo = sheet.changed && (
+    <OctantButton
+      disabled={!sheet.canUndo}
+      focusableWhenDisabled
+      onClick={sheet.undo}
+      variant="ghost"
+    >
+      Undo
+    </OctantButton>
+  );
+  const status = (
+    <span className="oct-meta" role="status">
+      {busy ? "Saving…" : (sheet.refusal ?? success ?? (dirty ? unsaved : ""))}
+    </span>
+  );
+  // With the current version below, the actions are a table away from the cells
+  // being changed. What a change came to, and Undo, stand right under them.
+  const underTable = compare && asTable && !pending;
   const outcomeParts = (
     <>
       {checked && !describedByDraft && (
@@ -718,16 +736,7 @@ function Selection(
                   Save a copy…
                 </OctantButton>
               )}
-              {sheet.changed && (
-                <OctantButton
-                  disabled={!sheet.canUndo}
-                  focusableWhenDisabled
-                  onClick={sheet.undo}
-                  variant="ghost"
-                >
-                  Undo
-                </OctantButton>
-              )}
+              {!underTable && undo}
               {shown && edit.kind !== "bytes" && draft === undefined && (
                 <OctantButton
                   disabled={busy}
@@ -742,9 +751,7 @@ function Selection(
                   {dirty ? "Cancel" : "Done"}
                 </OctantButton>
               )}
-              <span className="oct-meta" role="status">
-                {busy ? "Saving…" : (sheet.refusal ?? success ?? (dirty ? unsaved : ""))}
-              </span>
+              {!underTable && status}
             </div>
           )}
         </>
@@ -833,13 +840,21 @@ function Selection(
             uncertain={isRange && !asTable && !(compare && uncertainOriginal)}
             table={
               asTable || (isRange && !editable && !dirty) ? (
-                <CloudSheetRange
-                  anchor={edit.anchor}
-                  editing={wasEditable || dirty ? sheet.editing : undefined}
-                  note={rangeNote}
-                  text={edit.text}
-                  title={compare ? "Your version" : undefined}
-                />
+                <>
+                  <CloudSheetRange
+                    anchor={edit.anchor}
+                    editing={wasEditable || dirty ? sheet.editing : undefined}
+                    note={rangeNote}
+                    text={edit.text}
+                    title={compare ? "Your version" : undefined}
+                  />
+                  {underTable && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {undo}
+                      {status}
+                    </div>
+                  )}
+                </>
               ) : null
             }
             anchor={anchor}

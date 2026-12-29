@@ -2113,10 +2113,12 @@ number, a truth value or text. No edit adds or removes a row or column: a typed
 tab or line break becomes a space, and a paste is taken whole or not at all. A
 paste that runs past the range, that holds a tab or a line break inside a cell,
 or that takes the range past 65,536 characters changes nothing and says why
-beside the actions. What was copied or cut in the table pastes back whole,
-quotation marks too. The apostrophe an artifact's sheet puts before text when it
-copies is dropped, except where the rest would become a formula or a number. A
-pasted formula is written as copied; its references never move.
+beside the actions, or right under the table when the current version stands
+below it, where the count and **Undo** then stand too. What was copied or cut in
+the table pastes back whole, quotation marks too. The apostrophe an artifact's
+sheet puts before text when it copies is dropped, except where the rest would
+become a formula or a number. A pasted formula is written as copied; its
+references never move.
 
 Mark each cell that differs from the opened version, let the bar say what it was
 ("Was North"), and count the cells beside **Save a copy…** ("3 unsaved
