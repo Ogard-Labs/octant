@@ -1322,6 +1322,9 @@ describe("octantSettingsRegistry", () => {
  * Project's overview, not in Settings, so Settings search does not list them.
  */
 const UNLISTED_SETTING_ROWS = new Set([
+  // Update all computers, in a browser: search lands on the Updates row, whose
+  // keywords hold it.
+  "app-updates-all",
   // The sidebar background's parts: search lands on its Sidebar background row.
   "sidebar-background-preset",
   "sidebar-background-overlay-color",
