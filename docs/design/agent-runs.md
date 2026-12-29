@@ -295,6 +295,9 @@ on every runtime (provider-wide support, Verify tools, or `mixed` for a child
 at Full access) before it is advertised or admitted (`modelCanTakeDelegatedWork`).
 Rationale: an ACP agent without negotiated tools, or OpenCode below Full
 access, was advertised and then refused at start with `tools-unsupported`.
+At start a provider the host has no current reading of, such as after another
+session of it died, is not refused: the host reads it again while the child
+waits for a request slot and starts by itself, never without its tools.
 `capabilities` also lists every configured provider it leaves out, including
 disabled accounts (`disabled`, `not-ready`, `tools-unsupported`, `project-policy`,
 `helper-runs-refused`), accepts an optional case-insensitive `search` filter across

@@ -483,7 +483,8 @@ export interface AgentRunSessionRuntimeOptions {
    * the level the child's session runs at: a runtime that cannot prove tool
    * exclusivity carries them at Full access and nowhere below it.
    * When tools are offered and the transport is not supported, start fails
-   * closed instead of dropping them.
+   * closed instead of dropping them. `unavailable` means the host has no
+   * reading of the provider now: a fresh start waits while it is read again.
    */
   readonly appManagedToolTransport?: (input: {
     readonly providerInstanceId: ProviderInstanceId;
@@ -652,6 +653,19 @@ export function createAgentRunSessionRuntime(
     return previous;
   };
 
+  // A session of the same provider that died takes the host's reading of the
+  // provider with it. Not knowing is no refusal: the provider is read again, and
+  // the agent waits meanwhile and starts by itself, never without its tools.
+  const providerChecks = new Set<string>();
+  const recheckProvider = (providerInstanceId: ProviderInstanceId, driver: ProviderDriver) => {
+    const key = String(providerInstanceId);
+    if (providerChecks.has(key)) return;
+    providerChecks.add(key);
+    void Effect.runPromise(Effect.scoped(driver.probe({ instanceId: providerInstanceId })))
+      .catch(() => undefined)
+      .finally(() => providerChecks.delete(key));
+  };
+
   const prepareSession = (
     run: AgentRun,
     continuation?: { readonly message?: string },
@@ -722,6 +736,14 @@ export function createAgentRunSessionRuntime(
         modelId: target.modelId,
         executionPolicy: authority.executionPolicy,
       });
+      if (transport === "unavailable") {
+        recheckProvider(target.providerInstanceId, driver);
+        throw new AgentRunSessionError(
+          "provider-unavailable",
+          "The provider is being checked again before this agent starts.",
+          { waitsForCapacity: true },
+        );
+      }
       if (transport !== undefined && transport !== "supported") {
         throw new AgentRunSessionError(
           "tools-unsupported",
