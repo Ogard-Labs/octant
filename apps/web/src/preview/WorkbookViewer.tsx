@@ -553,7 +553,7 @@ function useSheetGrid(
       return cell !== undefined;
     }
     if (held) return false;
-    if (event.key === "Dead" || event.key === "Process") {
+    if (event.key === "Dead" || event.key === "Process" || event.keyCode === 229) {
       // An accent key or an input method has begun a text that isn't known yet.
       // It goes on in the field and replaces what stands there, if any comes.
       openCell(activeCell, undefined, true);

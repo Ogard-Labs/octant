@@ -212,7 +212,10 @@ cell's address and contents. The full tab has no **Quote** button.
 Where a worksheet range can be edited (a connected account's sheet), its bar is
 a field and a cell opens in place. A typed character replaces the active cell.
 An accent key or an input method opens it with its text selected, and what is
-composed replaces it. Enter, F2 or a double click opens it with the caret last.
+composed replaces it. A browser can keep an input method off while no text field
+has focus, and the first letter is then an ordinary one: Enter or F2 first gives
+the whole word to the input method. Enter, F2 or a double click opens a cell with
+the caret last.
 Enter writes and moves down, Tab and Shift+Tab write and move right and left,
 leaving the field writes and Escape puts the old text back. Delete or Backspace
 empties the selected cells. Dragging selects cells, and the usual keys select

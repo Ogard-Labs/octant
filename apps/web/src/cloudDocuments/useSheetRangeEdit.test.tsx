@@ -59,19 +59,19 @@ describe("editing an opened range", () => {
     expect(field()).toBeNull();
   });
 
-  it.each(["Dead", "Process"])(
-    "opens a cell for text that is composed, and leaves it as it was when none came (%s)",
-    async (key) => {
+  it.each([{ key: "Dead" }, { key: "Process" }, { key: "n", keyCode: 229 }])(
+    "opens a cell for text that is composed, and leaves it as it was when none came ($key)",
+    async (press) => {
       const { user, cell, text, field } = setup();
       await user.click(cell("B3 North"));
       // Not cancelled, so the composition goes on in the field.
-      expect(fireEvent.keyDown(cell("B3 North"), { key })).toBe(true);
+      expect(fireEvent.keyDown(cell("B3 North"), press)).toBe(true);
       expect(field()).toHaveFocus();
       expect(field()).toHaveValue("North");
       await user.click(cell("B4 South"));
       expect(text()).toBe(original);
       await user.click(cell("B3 North"));
-      fireEvent.keyDown(cell("B3 North"), { key });
+      fireEvent.keyDown(cell("B3 North"), press);
       // What is typed takes the place of what the cell held.
       await user.keyboard("é{Enter}");
       expect(cell("B3 é, was North")).toBeVisible();
