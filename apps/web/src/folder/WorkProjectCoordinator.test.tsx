@@ -168,9 +168,11 @@ describe("WorkProjectCoordinator", () => {
     const toggle = await screen.findByRole("button", { name: /Coordinator and workers/i });
     await user.click(toggle);
 
-    // Designate Launch hub as coordinator.
-    const designateBtn = await screen.findByRole("button", { name: "Designate coordinator" });
-    await user.click(designateBtn);
+    // Choose Launch hub as the coordinator.
+    expect(toggle).toHaveAccessibleDescription(
+      "Choose a thread to coordinate workers in this Project",
+    );
+    await user.click(await screen.findByRole("button", { name: "Use this thread" }));
 
     expect(executeCoordinator).toHaveBeenCalledWith({
       kind: "designate-work-coordinator-thread",
@@ -184,9 +186,10 @@ describe("WorkProjectCoordinator", () => {
     await user.click(workerButton);
     expect(onOpenThread).toHaveBeenCalledWith(workerId, "Pricing summary");
 
-    // Remove designation clears it cleanly.
-    const removeBtn = screen.getByRole("button", { name: "Remove designation" });
-    await user.click(removeBtn);
+    // The coordinator stops being one as cleanly.
+    const stop = screen.getByRole("button", { name: "Stop using it as the coordinator" });
+    expect(stop).toHaveTextContent("Stop using it");
+    await user.click(stop);
     expect(executeCoordinator).toHaveBeenLastCalledWith({
       kind: "undesignate-work-coordinator-thread",
       projectId,

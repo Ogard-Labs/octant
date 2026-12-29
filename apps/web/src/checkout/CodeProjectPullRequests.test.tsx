@@ -192,6 +192,7 @@ function renderWorkspace(
     readonly agentForgeChoices?: NonNullable<
       Parameters<typeof CodeProjectPullRequests>[0]["agentForgeChoices"]
     >;
+    readonly onAddProject?: () => void;
   } = {},
 ) {
   const load = options.load ?? vi.fn(async () => view());
@@ -210,6 +211,7 @@ function renderWorkspace(
       {...(options.agentForgeChoices === undefined
         ? {}
         : { agentForgeChoices: options.agentForgeChoices })}
+      {...(options.onAddProject === undefined ? {} : { onAddProject: options.onAddProject })}
     />,
   );
   return { load, refresh, unmount: rendered.unmount };
@@ -383,6 +385,37 @@ describe("CodeProjectPullRequests", () => {
       expectedStoppedAt: generatedAt,
     });
   });
+
+  it.each([
+    [1, "Stopped after 1 try on the same failure. Look at the thread, then turn it on again."],
+    [5, "Stopped after 5 tries on the same failure. Look at the thread, then turn it on again."],
+  ])(
+    "counts the tries Settings allows (%s) where a watch stopped on one failure",
+    async (autoFixAttempts, line) => {
+      const user = userEvent.setup();
+      const snapshot = view();
+      render(
+        <CodeProjectPullRequests
+          load={async () => snapshot}
+          refresh={async () => snapshot}
+          babysitClient={{
+            queryProjectPullRequestSwitches: vi.fn().mockResolvedValue({
+              autoFixAttempts,
+              autoFix: {
+                status: "stopped",
+                reason: "attempt-limit",
+                stoppedAt: generatedAt,
+                threadId,
+              },
+            }),
+            setProjectPullRequestAutoFix: vi.fn(),
+          }}
+        />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Babysit octant/octant#12" }));
+      expect(await screen.findByText(line)).toBeVisible();
+    },
+  );
 
   it("renders both offers separately and dismisses only the Auto-fix line", async () => {
     const selected = view().rows[0]!.linkedThreads[0]!.threadId;
@@ -849,11 +882,15 @@ describe("CodeProjectPullRequests", () => {
   });
 
   it("guides setup instead of offering refresh and search before a checkout Project exists", async () => {
+    const onAddProject = vi.fn();
     renderWorkspace({
       load: vi.fn(async () => view({ projects: [], rows: [] })),
+      onAddProject,
     });
 
     const title = await screen.findByText("No Projects with repositories yet");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Add Project" }));
+    expect(onAddProject).toHaveBeenCalledTimes(1);
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
     expect(
       screen.getByText("Add a Project with a repository to see pull requests here."),
@@ -1478,6 +1515,19 @@ describe("CodeProjectPullRequests", () => {
     expect(refresh).toHaveBeenCalledExactlyOnceWith({ kind: "refresh-all" });
     expect(await screen.findByText("List active pull requests")).toBeVisible();
     expect(screen.queryByText(command)).toBeNull();
+  });
+
+  it("sends a Project whose own login is signed out to the page that chooses it", async () => {
+    const signedOut = view({ freshness: { status: "stale", staleReason: "github-signed-out" } });
+    renderWorkspace({ load: async () => signedOut });
+
+    expect(
+      await screen.findByText(
+        "Octant cannot use its saved GitHub login. Sign in again with gh, or choose another login on the Project's page.",
+      ),
+    ).toBeVisible();
+    // The GitHub CLI's own login is not what is signed out here.
+    expect(screen.queryByText(/gh auth login/)).toBeNull();
   });
 
   it("dates stale results and retries only the dock's Project even if copying fails", async () => {
@@ -2134,6 +2184,31 @@ describe("CodeProjectPullRequests", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
+  it("names the switch for issues by all it covers, as the Project's page does", async () => {
+    const user = userEvent.setup();
+    const setUpdates = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
+    const choice = { enabledFor: () => false, setEnabled: vi.fn(async () => true) };
+    renderWorkspace({
+      agentForgeChoices: {
+        comments: choice,
+        defaultBranchPush: choice,
+        keepLinkedIssuesCurrent: choice,
+        agentsMayUpdateIssues: { enabledFor: () => true, setEnabled: setUpdates },
+      },
+      storage: memoryStorage({ "octant.code.pull-requests.group-by-repository": "true" }),
+    });
+    await screen.findByText("List active pull requests");
+
+    await user.click(screen.getByRole("button", { name: "octant/octant settings" }));
+    const updates = await screen.findByRole("menuitemcheckbox", {
+      name: "Let agents create and update Octant issues",
+    });
+    expect(updates).toHaveAttribute("aria-checked", "true");
+    expect(updates).toHaveTextContent("Agents may create and update issues");
+    await user.click(updates);
+    expect(setUpdates).toHaveBeenCalledWith(expect.anything(), false);
+  });
+
   it("renders no row again when the page renders with the same rows", async () => {
     const load = async () => view();
     const refresh = async () => view();
@@ -2445,7 +2520,9 @@ describe("CodeProjectPullRequests", () => {
   it("sizes a row from its two lines and cuts the title after one", () => {
     const row = ruleBody(stylesheet, ".work-list__row");
     expect(row).toMatch(/height:\s*auto/);
-    expect(row).toMatch(/padding:\s*var\(--oct-space-2\)/);
+    expect(row).toContain(
+      "padding: var(--oct-list-row-pad, var(--oct-space-2)) var(--oct-space-2);",
+    );
     expect(row).not.toMatch(/border-bottom/);
     const title = ruleBody(stylesheet, ".work-list__title");
     expect(title).toMatch(/-webkit-line-clamp:\s*1/);

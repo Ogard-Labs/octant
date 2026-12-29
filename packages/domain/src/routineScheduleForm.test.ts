@@ -9,6 +9,7 @@ import {
   initialRoutineScheduleState,
   routineEventFieldNote,
   routineEventFieldShown,
+  routineEventOwnItem,
   routineEventSourceKey,
   routineMissedRunOptions,
   routineScheduleFormValue,
@@ -117,6 +118,20 @@ describe("the event source fields", () => {
     expect(routineEventFieldNote(field, { path: "build" })).toBe("Set a secret.");
     expect(routineEventFieldNote(field, { path: "build", secret: "x" })).toBeUndefined();
     expect(routineEventFieldNote(field, {})).toBeUndefined();
+  });
+
+  it("knows what a run can open at the source it watches", () => {
+    const watching = (field: string) => ({
+      ...webhook,
+      fields: [{ id: field, label: "Hold its own", required: false }],
+    });
+    const github = watching("hold-own-pull-requests");
+    expect(routineEventOwnItem(github, { kind: "pull-requests" })).toBe("pull-request");
+    expect(routineEventOwnItem(github, { kind: "issues" })).toBe("issue");
+    expect(routineEventOwnItem(github, {})).toBeUndefined();
+    expect(routineEventOwnItem(watching("hold-own-merge-requests"), {})).toBe("merge-request");
+    expect(routineEventOwnItem(webhook, { kind: "issues" })).toBeUndefined();
+    expect(routineEventOwnItem(undefined, {})).toBeUndefined();
   });
 
   it("names no waiting limit until the source is known", () => {

@@ -174,6 +174,26 @@ describe("canvasDesignLayerPolicy", () => {
     expect(read("name")?.textPreview).toBe("Shared");
   });
 
+  it("tells a layer's own words from those of the layers inside it, and reads its name", () => {
+    const layers = readDesignFrameLayers(
+      [
+        '<main data-octant-id="root"><section data-octant-id="hero-band">',
+        '<h1 data-octant-id="h1"><span data-octant-id="span">Plan the trip</span></h1>',
+        '<a data-octant-id="cta" href="#x"><span data-octant-id="span-2">Start</span></a>',
+        '<a data-octant-id="card" href="#y"><h3 data-octant-id="h3">Shared</h3><p data-octant-id="p">One plan.</p></a>',
+        '<div data-octant-id="div-3" aria-label="Prices"><p data-octant-id="p-2">Free</p></div>',
+        '<div data-octant-id="f1"><p data-octant-id="p-3">Calm</p></div>',
+        "</section></main>",
+      ].join(""),
+    );
+    const read = (id: string) => layers.find((layer) => layer.id === id);
+    const showing = layers.filter((layer) => layer.showsText).map((layer) => layer.id);
+    expect(showing).toEqual(["h1", "span", "cta", "span-2", "h3", "p", "p-2", "p-3"]);
+    expect(read("hero-band")?.name).toBe("Hero band");
+    expect(read("div-3")?.name).toBe("Prices");
+    for (const id of ["root", "f1", "span-2", "h1"]) expect(read(id)?.name).toBeUndefined();
+  });
+
   it("preserves case-sensitive CSS custom property names across parseInlineStyle and set-style", () => {
     const frame = sampleFrame(
       '<div data-octant-id="card" style="--brandColor: red; color: var(--brandColor); Padding-Top: 8px">Hi</div>',

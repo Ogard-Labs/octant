@@ -84,7 +84,7 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
     const epoch = generation.current;
     const decoded = decodePath(path);
     if (decoded._tag === "Failure") {
-      setPathProblem("Type an absolute folder path, with no .. in it.");
+      setPathProblem("Type the full path of the folder, with no .. in it.");
       return;
     }
     if (current.current.value.folders.includes(decoded.success)) {
@@ -128,7 +128,7 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
       <div className="setgroup skill-folder-settings" aria-busy={busy}>
         {PROVIDER_FOLDERS.map((provider) => (
           <SettingRow
-            description={`Skills in ${provider.path}, each off until you trust it and turn it on.`}
+            description={`Finds the skills in ${provider.path}, each off until you trust it and turn it on.`}
             key={provider.id}
             label={provider.label}
             scope="host"
@@ -181,7 +181,8 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
           </SettingsCompactRow>
         ))}
         <SettingRow
-          description="A folder that holds skill folders, where links are ignored."
+          description="Choose a folder that has one folder inside it for each skill."
+          more="Each skill's folder holds a file named SKILL.md. Links to folders elsewhere are ignored."
           htmlFor={inputId}
           label="Added skill folders"
           scope="host"
@@ -246,11 +247,11 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
                     {status.displayName}: {ROOT_STATUS[status.status]}
                     {status.status === "ready"
                       ? status.skillCount === 0
-                        ? " No skill packages found; each package needs SKILL.md."
-                        : ` ${status.skillCount.toLocaleString("en")} skill ${status.skillCount === 1 ? "entry" : "entries"} indexed.`
+                        ? " No skills found. Each skill needs a folder with a file named SKILL.md in it."
+                        : ` ${status.skillCount.toLocaleString("en")} ${status.skillCount === 1 ? "skill" : "skills"} found.`
                       : ""}
                     {!status.watching
-                      ? " Live watching is unavailable; use Refresh after changes."
+                      ? " Octant cannot notice changes here by itself, so press Refresh after a change."
                       : ""}
                   </span>
                 </li>
@@ -270,9 +271,9 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
 }
 
 const ROOT_STATUS: Readonly<Record<SkillRootStatus["status"], string>> = {
-  ready: "Folder is readable. Review, trust and enablement stay separate choices for each skill.",
-  missing: "Folder does not exist yet; nothing is indexed. Create it or change the path.",
-  unreadable: "Folder cannot be read on this computer. Check its permissions or remove it.",
-  symlink: "Linked folders are ignored. Choose a regular folder.",
+  ready: "Octant can read this folder. You still review and turn on each skill yourself.",
+  missing: "This folder does not exist yet. Create it or change the path.",
+  unreadable: "Octant cannot read this folder. Check its permissions or remove it.",
+  symlink: "This is a link to another folder. Choose the folder itself.",
   "not-directory": "This path is not a folder. Choose or type a folder path.",
 };

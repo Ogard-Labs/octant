@@ -486,6 +486,13 @@ describe("HubSettingsSection owner devices", () => {
     });
 
     const owners = await screen.findByRole("list", { name: "Owner devices" });
+    // The page ticks the grant's boxes one render after it draws them.
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Owners · Let the owner devices you confirm act here as you, with no unlock unless you require one. Changing the owners or the hub always needs one.",
+        checked: true,
+      }),
+    ).toBeVisible();
     expect(owners).toHaveTextContent(
       "Henrik's iPhone acts as you on this computer, with no unlock.",
     );
@@ -549,6 +556,11 @@ describe("HubSettingsSection owner devices", () => {
     expect(dialog).toHaveTextContent("Henrik's iPhone");
     expect(dialog).toHaveTextContent("2".repeat(64));
     expect(dialog).toHaveTextContent("4".repeat(64));
+    // The unlock is a choice made for a device afterwards, so adding one never promises it,
+    // except where the hub's own rules always need it.
+    expect(dialog).toHaveTextContent(
+      "An owner device can do here what you could do at this window, with no unlock unless you require one. Changing the owners or the hub always needs one.",
+    );
     expect(calls.some((call) => call.operation === "owners-add")).toBe(false);
     await user.click(within(dialog).getByRole("button", { name: "Add Henrik's iPhone" }));
 
@@ -734,6 +746,20 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
       name: "Owner unlock before a phone or browser merges",
     });
     expect(toggle).not.toBeChecked();
+    // The host refuses a hub-introduced device's merge before it reads this switch.
+    expect(
+      screen.getByText(
+        "A device that only the hub introduced can't merge here yet, so this changes nothing.",
+      ),
+    ).toBeVisible();
+    await user.click(
+      screen.getByLabelText("More about Owner unlock before a phone or browser merges"),
+    );
+    expect(
+      await screen.findByText(
+        "This window, a device paired here at Full access and an owner device you don't require an unlock of merge without one. No other device can merge here.",
+      ),
+    ).toBeVisible();
     await user.click(toggle);
 
     await waitFor(() =>
@@ -742,7 +768,34 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
       }),
     );
     expect(
-      await screen.findByText("A phone or browser now needs an owner unlock to merge here."),
+      await screen.findByText(
+        "Owner unlock before a phone or browser merges is on. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one paired here at Full access merges without an unlock.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("says who can merge after turning it off, not that any phone or browser can", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderHub({
+      status: { status: 200, body: { ...linkedStatus(), pairedMergeUnlock: true } },
+      "paired-merge-unlock": { status: 200, body: { status: "changed", enabled: false } },
+    });
+
+    const toggle = await screen.findByRole("switch", {
+      name: "Owner unlock before a phone or browser merges",
+    });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+
+    await waitFor(() =>
+      expect(calls.find((call) => call.operation === "paired-merge-unlock")?.body).toEqual({
+        enabled: false,
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "Owner unlock before a phone or browser merges is off. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one paired here at Full access merges without an unlock.",
+      ),
     ).toBeVisible();
   });
 
@@ -757,6 +810,18 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
       name: "Owner unlock for each approval answer",
     });
     expect(toggle).not.toBeChecked();
+    // Only the owner routes read this switch: a device that may answer in the thread never asks.
+    expect(
+      screen.getByText(
+        "Asks an owner device you require an unlock of to unlock for each Allow once or Deny.",
+      ),
+    ).toBeVisible();
+    await user.click(screen.getByLabelText("More about Owner unlock for each approval answer"));
+    expect(
+      await screen.findByText(
+        "Off, one unlock covers the file and Shell approvals it answers here for five minutes. An owner device you don't require an unlock of can answer without one either way, and so can any device that may answer in the thread itself.",
+      ),
+    ).toBeVisible();
     await user.click(toggle);
 
     await waitFor(() =>
@@ -766,7 +831,7 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
     );
     expect(
       await screen.findByText(
-        "Each approval answer from an owner device now needs its own unlock.",
+        "An owner device you require an unlock of now unlocks for each approval answer.",
       ),
     ).toBeVisible();
   });
@@ -802,6 +867,10 @@ describe("HubSettingsSection new members", () => {
 
     const toggle = await screen.findByRole("switch", { name: "Confirm new members" });
     expect(toggle).not.toBeChecked();
+    // Off, a new member is a full member at once, so the row says what turning it on does.
+    expect(
+      screen.getByText("Lets a new member see only status until you confirm it."),
+    ).toBeVisible();
     await user.click(toggle);
 
     await waitFor(() =>
@@ -1446,6 +1515,95 @@ describe("HubSettingsSection offers", () => {
     await screen.findByText("Existing membership");
     expect(screen.queryByRole("list", { name: "Proposals from the hub" })).toBeNull();
     expect(screen.queryByText("Offers from the hub")).toBeNull();
+  });
+});
+
+describe("HubSettingsSection answers", () => {
+  const REQUEST = "77777777-7777-4777-8777-777777777777";
+  /** A computer that sends setup offers and has accepted a sign-in it has not finished. */
+  const STATUS: Answer = {
+    status: 200,
+    body: {
+      hub: { enabled: false },
+      spoke: { membership: "none" },
+      provision: {
+        hub: { enabled: false, offers: [] },
+        direct: { enabled: true, offers: [] },
+        targets: [{ memberId: "box", name: "Devbox" }],
+        spoke: { offering: false, autoApply: [], proposals: [] },
+      },
+      signIn: {
+        hub: [],
+        targets: [],
+        spoke: {
+          accepting: true,
+          requests: [
+            {
+              from: "Home",
+              requestId: REQUEST,
+              state: "accepted",
+              kind: "codex-subscription",
+              expiresAt: "2026-12-14T18:00:00Z",
+            },
+          ],
+        },
+      },
+    },
+  };
+
+  it("draws what worked as done, whatever its words begin with", async () => {
+    const user = userEvent.setup();
+    renderHub({
+      status: STATUS,
+      provision: { status: 200, body: { status: "changed", enabled: false } },
+      "provision-offer": { status: 200, body: { status: "offered", delivered: 1 } },
+      "sign-in-check": { status: 200, body: { status: "ended", outcome: "signed-in" } },
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Offer preview to Devbox" }));
+    expect(await screen.findByText("Offer received.")).toHaveClass("settings-state--success");
+    await user.click(screen.getByRole("switch", { name: "Send setup offers" }));
+    expect(await screen.findByText(/^Setup offers are off\./)).toHaveClass(
+      "settings-state--success",
+    );
+    await user.click(screen.getByRole("button", { name: "Check sign-in" }));
+    expect(await screen.findByText(/^Signed in\./)).toHaveClass("settings-state--success");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("draws what was refused or did not arrive as a failure", async () => {
+    const user = userEvent.setup();
+    renderHub({
+      status: STATUS,
+      provision: { status: 409, body: { status: "refused" } },
+      "provision-offer": { status: 200, body: { status: "offered", delivered: 0 } },
+      "sign-in-check": { status: 200, body: { status: "ended", outcome: "failed" } },
+    });
+
+    await user.click(await screen.findByRole("switch", { name: "Send setup offers" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Octant could not turn off offers.");
+    await user.click(screen.getByRole("button", { name: "Offer preview to Devbox" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Offer could not be delivered."),
+    );
+    await user.click(screen.getByRole("button", { name: "Check sign-in" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Octant could not read that sign-in."),
+    );
+  });
+
+  it("draws a sign-in that is not finished yet as neither", async () => {
+    const user = userEvent.setup();
+    renderHub({
+      status: STATUS,
+      "sign-in-check": { status: 200, body: { status: "pending" } },
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Check sign-in" }));
+    const notice = (await screen.findByText(/^Not signed in yet\./)).closest('[role="status"]');
+    expect(notice).toHaveAttribute("data-tone", "neutral");
+    expect(notice).not.toHaveClass("settings-state--success");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

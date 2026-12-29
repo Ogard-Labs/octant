@@ -859,7 +859,7 @@ never enable sync.
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Settle rules**        | Automatic Settle, each trigger, the hold for an open pull request and the inactivity interval. Keep the triggers when the switch is off. An older computer with no inactivity rule keeps it off.                             |
 | **Archive timing**      | How long to wait before archiving settled threads, including Never.                                                                                                                                                          |
-| **Stalled-turn limits** | The ordinary and Full access limits, tool-call pause limit and background session idle limit.                                                                                                                                |
+| **Stalled-turn limits** | The ordinary and Full access limits, the time allowed for a running tool and the background work limit.                                                                                                                      |
 | **Compaction defaults** | Global [compaction](automatic-compaction.md) choices for Octant and runtime windows, idle time, account limits, background summaries and Claude Code quiet and scheduled runs. Automatic summaries can use paid model calls. |
 
 An older computer may have stored preferences for a Done mark or a finished

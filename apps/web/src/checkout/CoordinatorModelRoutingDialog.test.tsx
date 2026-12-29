@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -9,6 +9,7 @@ import type {
 } from "@octant/contracts";
 import type { ReviewFlowsView } from "@octant/contracts/review-flows";
 import { buildModelPickerGroups } from "@octant/domain";
+import { useAgentsModelSettingsReading } from "../providers/agentsModelSettings";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import CoordinatorModelRoutingDialog, {
   type CoordinatorModelRoutingDialogProps,
@@ -270,11 +271,17 @@ describe("a coordinator's Model routing dialog", () => {
       choices: { modelRoles: [role("default", ["scribe-1"])] },
       updateRouting,
     });
+    // What else in the window reads the roles, as a model picker does.
+    const elsewhere = {
+      routing: vi.fn(async () => hostSettings(configuration({ default: ["scribe-1"] }))),
+    };
+    renderHook(() => useAgentsModelSettingsReading(elsewhere));
 
     await user.click(await screen.findByRole("button", { name: "Add a fallback for Builder" }));
     await user.click(screen.getByRole("button", { name: "Builder, new fallback" }));
     await user.click(await screen.findByRole("option", { name: "Scribe 3" }));
     expect(onSave).not.toHaveBeenCalled();
+    expect(elsewhere.routing).toHaveBeenCalledOnce();
     const builder = screen.getByRole("group", { name: "Builder" });
     expect(
       within(builder).getByText(
@@ -288,6 +295,7 @@ describe("a coordinator's Model routing dialog", () => {
       configuration: configuration({ default: ["scribe-1", "scribe-3"] }),
       expectedVersion: 1,
     });
+    expect(elsewhere.routing).toHaveBeenCalledTimes(2);
     expect(onSave).toHaveBeenCalledWith({
       modelRoles: [role("default", ["scribe-1", "scribe-3"])],
     });
@@ -366,7 +374,10 @@ describe("a coordinator's Model routing dialog", () => {
       "project-conversation",
       "The Project conversation uses the Project's models and review flows.",
     ],
-    ["designated-planner", "A designated planner uses the Project's models and review flows."],
+    [
+      "designated-planner",
+      "The thread that surveys the board uses the Project's models and review flows.",
+    ],
   ] as const)(
     "only shows what is in force and where it comes from on a thread that keeps none (%s)",
     async (keepsNone, sentence) => {

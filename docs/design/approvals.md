@@ -696,7 +696,7 @@ mechanisms are:
     Private page a terminal grant has no page tools, uploads, downloads or
     secrets at any level, so nothing there asks. Remembered grants stay for
     Strict. One change reaches Strict too: "Agents may comment on pull
-    requests", "Agents may update linked issues" and "Agents may write Project
+    requests", "Agents may create and update issues" and "Agents may write Project
     memory without asking" read as on until the person turns them off, as
     "Agents may merge" does, so under Strict a Project that never set them no
     longer asks for a pull-request comment, a linked-issue update or a Project
@@ -1337,7 +1337,7 @@ is granted in place of what was taken away.
     event) and shows one quiet line in the thread with a **Stop** button
     ([Thread view: Loop and stall notices](thread-view.md#loop-and-stall-notices)).
     Strict keeps 30 minutes at every level and stops the turn as before
-    (built: Settings › Providers & Models › Stalled-turn limit at Full access,
+    (built: Settings › Orchestration › Stalled turns › Stalled-turn limit at Full access,
     `fullAccessStalledTurnLimitMinutes`, Off by default; a Full access turn
     under Strict, and every turn below Full access, takes the stalled-turn
     limit, noticing outside Strict and stopping only under Strict).
@@ -1455,7 +1455,7 @@ is granted in place of what was taken away.
     would tune, and each refused or lost real work.
   - **Routines.** A file routine's 64-run activity window can be cleared or
     raised, and a setting, on by default (maintainer decision, 2026-11-25),
-    **Start agent-created routines active at Full access** starts a routine
+    **Start agent-created automations active at Full access** starts a routine
     an agent suggests at Full access enabled; off, it starts paused. The window is raised (up to 1,024 runs)
     or cleared on the routine's detail and journaled with the routine, so
     replay rebuilds the same overflow.
@@ -1627,7 +1627,7 @@ is granted in place of what was taken away.
     OpenCode). A server's own `readOnlyHint` is the server's claim and is
     never trusted. The person may mark one of a provider's own MCP servers
     "Read-only — allowed with Plan access", per server and per host, from Settings ›
-    MCP servers (the Claude Code and Codex tooling page lists each account's
+    MCP & Connectors (the Claude Code and Codex tooling page lists each account's
     servers with the switch, and any of the three providers' servers can be
     marked by name), at a window on this computer or on a device the person
     paired; any other caller is refused (`/api/mcp-plan-read-only`). Each
@@ -1948,11 +1948,15 @@ is granted in place of what was taken away.
   beside Deny. A session, Project, tool or server grant stays secondary
   even if there is no one-call answer. Enter never grants permission.
   Space activates the focused permission button.
-  Allow once never remembers or keeps an answer for the session, and neither
-  is ever the default. The host marks an ask its runtime can keep
+  Allow once never remembers an answer, and keeps one for the session only on a
+  helper's ask outside Strict: that card offers no longer choice, and its answer
+  is kept as the host's How long approvals last says
+  ([Delegation and managed child runs](agent-runs.md#delegation-and-managed-child-runs)),
+  which the provider's own card in Settings says too (2026-12-28). Neither is
+  ever the default. The host marks an ask its runtime can keep
   (`answers.session`, `offered` or `only`) only where answers are kept for the
-  session where the ask stands: a Code thread set to Current session only, or
-  Work under that host default. A Simulator or emulator action outside Strict
+  session where the ask stands: a general thread set to Up to the whole session, or
+  a folder thread under that host default. A Simulator or emulator action outside Strict
   is the exception: Octant keeps that answer itself, whatever the thread's
   provider keeps, and the card says what it covers
   ([When a device action asks](device-workbench.md#when-a-device-action-asks)). A row that

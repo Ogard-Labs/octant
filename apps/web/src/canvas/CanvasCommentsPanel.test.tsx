@@ -100,11 +100,13 @@ describe("CanvasCommentsPanel", () => {
       blocks: [
         text("a", "- The launch moves to **14 October** so the [booking flow](#x) gets a week."),
         text("b", "```\n---\n```"),
+        text("c", "![The map](maps/(old)/a_(1).png) from [the docs](https://x.test/Foo_(bar))."),
       ],
     });
     expect(choices.map((choice) => choice.label)).toEqual([
       "The launch moves to 14 October so the booking…",
       "Rich text",
+      "The map from the docs.",
     ]);
   });
 

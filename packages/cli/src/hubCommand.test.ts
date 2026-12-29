@@ -373,6 +373,11 @@ describe("octant hub join codes and joining", () => {
     expect(host.text()).toContain("Comparison code 482913");
     expect(host.text()).toContain("[x] roster");
     expect(host.text()).toContain("[ ] wake");
+    // An owner acts here without an unlock unless the person asks one of it, but
+    // the owner routes that change the owners or the hub always ask for one.
+    expect(host.text()).toContain(
+      "with no unlock unless you require one. Changing the owners or the hub always needs one.",
+    );
     expect(host.text()).toContain("The defaults stay.");
     expect(host.sent.some((request) => request.path === "/api/desktop/hub/grant")).toBe(false);
   });

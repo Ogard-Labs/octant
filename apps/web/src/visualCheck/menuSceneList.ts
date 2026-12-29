@@ -8,6 +8,7 @@ import type { SceneMeta } from "./sceneList";
 export const MENU_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "menu-account", open: '[aria-label^="Account menu"]', waitFor: ".rail-usage-ring" },
   { id: "menu-add", open: '[aria-label="Add attachment or thread action"]' },
+  { id: "menu-thread-info" },
   { id: "menu-message", open: '[aria-label="More actions"]' },
   { id: "menu-palette", narrow: true },
   { id: "dialog-snooze" },

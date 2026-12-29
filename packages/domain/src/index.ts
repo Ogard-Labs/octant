@@ -233,6 +233,7 @@ export * from "./toolEgressPolicy";
 export * from "./safeNetworkPolicy";
 export * from "./networkAddressPolicy";
 export * from "./canvasNetworkPolicy";
+export * from "./markdownWords";
 export * from "./messageSenderPolicy";
 export * from "./untrustedContentPolicy";
 export * from "./artifactLibraryPolicy";

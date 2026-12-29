@@ -53,11 +53,11 @@ export function ProjectNativeProvidersSection(props: ProjectNativeProvidersSecti
         <div>
           <h2 id={`native-providers-${props.project.id}`}>Trusted providers</h2>
           <p>
-            Since you added this Project, agents trust it and load its MCP servers, settings, hooks,
-            and plugins. Under Strict, only a provider checked here loads them, and a provider
-            checked here also runs as itself when its account is turned off. That code runs under
-            the provider’s sandbox and the thread’s access level, without an Octant review. Plan
-            stays read-only.
+            Every agent already trusts this Project, because you added it, and loads its own
+            settings, hooks, MCP servers, and plugins. Under Strict, only a provider checked here
+            loads them, and a provider checked here also runs as itself when you turned that off for
+            its account. That code runs under the provider’s sandbox and the thread’s access level,
+            without an Octant review. Plan stays read-only.
           </p>
         </div>
         <span className="project-provider-policy__default">Default: none</span>

@@ -1,0 +1,109 @@
+import { render } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { liesUnderHome, readContentColumns } from "../theme/appBackdropColumn";
+import { HomeColumns } from "./HomeColumns";
+import { watchHomeGround } from "./homeGround";
+
+function Home(props: { readonly quiet: boolean; readonly side: boolean }) {
+  return (
+    <div className="shell-frame">
+      <div className="app-backdrop" data-placement="welcome">
+        <canvas />
+      </div>
+      <div className="home-page">
+        <HomeColumns
+          empty={
+            <div className="surface-empty">
+              <p>Nothing new right now</p>
+            </div>
+          }
+          main={[]}
+          side={props.side ? [<section key="limits">Plan limits</section>] : []}
+          watchGround={props.quiet ? watchHomeGround : undefined}
+        />
+      </div>
+    </div>
+  );
+}
+
+const box = (left: number, top: number, width: number, height: number) =>
+  new DOMRect(left, top, width, height);
+
+/** Boxes for the page's parts: jsdom lays nothing out. */
+function layOut() {
+  return vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: Element,
+  ) {
+    if (this.matches(".app-backdrop, canvas")) return box(280, 0, 1160, 900);
+    if (this.matches(".home-columns")) return box(480, 160, 760, 200);
+    if (this.matches(".surface-empty > p")) return box(760, 400, 200, 40);
+    return box(0, 0, 0, 0);
+  });
+}
+
+describe("the background behind a quiet Home", () => {
+  it("is told where the page's words are, and lets go of them when the page has work to list", () => {
+    const rects = layOut();
+    try {
+      const { container, rerender } = render(<Home quiet side />);
+      const ground = container.querySelector<HTMLElement>(".app-backdrop")!;
+      const at = (name: string) => ground.style.getPropertyValue(`--oct-home-${name}`);
+      expect(ground.dataset["over"]).toBe("home");
+      // 24px clear of the words at each side, and to the foot of the last section.
+      expect([at("left"), at("right"), at("end")]).toEqual(["176px", "984px", "360px"]);
+      expect(at("note-x")).toBe("");
+
+      rerender(<Home quiet side={false} />);
+      expect(ground.dataset["over"]).toBe("home-note");
+      expect([at("note-x"), at("note-y"), at("note-w"), at("note-h")]).toEqual([
+        "580px",
+        "420px",
+        "100px",
+        "20px",
+      ]);
+
+      rerender(<Home quiet={false} side />);
+      expect(ground.dataset["over"]).toBeUndefined();
+      expect(at("left") + at("note-x")).toBe("");
+    } finally {
+      rects.mockRestore();
+    }
+  });
+
+  it("follows the background's own edge, which Glass moves while the page stays", () => {
+    const watched = new Set<Element>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe(element: Element) {
+          watched.add(element);
+        }
+        unobserve(element: Element) {
+          watched.delete(element);
+        }
+        disconnect() {
+          watched.clear();
+        }
+      },
+    );
+    try {
+      const { container, unmount } = render(<Home quiet side />);
+      expect(watched.has(container.querySelector(".app-backdrop")!)).toBe(true);
+      unmount();
+      expect(watched.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("dims no column down a page that has no box in its middle", () => {
+    const { container, rerender } = render(<Home quiet side />);
+    const canvas = container.querySelector("canvas")!;
+    expect(liesUnderHome(canvas)).toBe(true);
+    expect(readContentColumns(canvas, 1160)).toEqual([]);
+
+    rerender(<Home quiet={false} side />);
+    expect(liesUnderHome(canvas)).toBe(false);
+    expect(readContentColumns(canvas, 1160)).not.toEqual([]);
+  });
+});

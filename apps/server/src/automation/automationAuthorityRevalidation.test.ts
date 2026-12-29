@@ -4,9 +4,11 @@ import {
   revalidateAutomationAuthority,
   type AutomationAuthorityLiveFacts,
 } from "./automationAuthorityRevalidation";
+import { resolveAutomationAuthorityLiveFacts } from "./resolveAutomationAuthorityLiveFacts";
 import {
   AUTOMATION_TEST_IDS,
   automationDefinitionFixture,
+  automationRemoteDevicePrincipal,
   automationRunForDefinition,
 } from "./automationTestFixtures";
 
@@ -104,6 +106,71 @@ describe("revalidateAutomationAuthority", () => {
         facts: facts({ extensionTrustMatches: false }),
       }),
     ).toMatchObject({ kind: "blocked", reason: "authority-mismatch" });
+  });
+
+  it("names what the device that lost its access had done, and what the person can do about it", () => {
+    const recurring = automationDefinitionFixture({
+      trigger: { kind: "interval", anchorAt: "2026-10-31T12:00:00.000Z", intervalMinutes: 60 },
+    } as never);
+    const followUp = automationDefinitionFixture({
+      targetPolicy: "same-thread",
+      missedRunPolicy: "run-once",
+    });
+    const refused = (
+      definition: typeof recurring,
+      overrides: Partial<AutomationAuthorityLiveFacts>,
+    ) =>
+      revalidateAutomationAuthority({
+        definition,
+        run: automationRunForDefinition(definition),
+        facts: facts(overrides),
+      });
+    expect(refused(recurring, { authorAuthorized: false })).toEqual({
+      kind: "blocked",
+      reason: "authority-mismatch",
+      message:
+        "The device that last changed this automation may no longer do so. Resume it from a window on this computer.",
+    });
+    // A follow-up ends with its one turn, so its page has no Resume to name.
+    expect(refused(followUp, { authorAuthorized: false })).toMatchObject({
+      message:
+        "The device that last changed this automation may no longer do so. Set it up again from a window on this computer.",
+    });
+    // Resuming alone brings no wait back.
+    expect(refused(recurring, { waitAuthorAuthorized: false })).toMatchObject({
+      reason: "authority-mismatch",
+      message:
+        "The device that set up this wait may no longer do so. Resume the automation if it is paused, and set up the wait again, from a window on this computer.",
+    });
+  });
+
+  it("tells the device that set up a wait from the one that last changed the automation", () => {
+    const device = automationRemoteDevicePrincipal();
+    const definition = automationDefinitionFixture();
+    const { definitionSnapshot } = automationRunForDefinition(definition);
+    const judge = (
+      updatedBy: typeof definition.updatedBy,
+      occurrence?: Parameters<typeof resolveAutomationAuthorityLiveFacts>[1]["run"]["occurrence"],
+    ) =>
+      resolveAutomationAuthorityLiveFacts(
+        {
+          hostId: "local",
+          readProject: () => undefined,
+          readProviderInstance: () => undefined,
+          providerSupportsModel: () => true,
+          readExecutionProfileVersion: () => undefined,
+          readCodeCheckoutAvailable: () => true,
+          isAuthorDeviceAuthorized: () => false,
+        },
+        {
+          definition: { ...definition, updatedBy },
+          run: { definitionSnapshot, ...(occurrence === undefined ? {} : { occurrence }) },
+        },
+      );
+    expect(judge(device)).toMatchObject({ authorAuthorized: false, waitAuthorAuthorized: true });
+    expect(
+      judge(definition.updatedBy, { kind: "thread-finished", armedBy: device } as never),
+    ).toMatchObject({ authorAuthorized: true, waitAuthorAuthorized: false });
   });
 
   it("never runs a Work routine saved without the shell and Git every folder turn now holds", () => {

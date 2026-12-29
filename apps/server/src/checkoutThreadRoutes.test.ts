@@ -5097,7 +5097,7 @@ describe("Code planner routes", () => {
     const executePlanner = vi.fn(() => ({
       status: "refused" as const,
       reason: "thread-in-another-project" as const,
-      message: "The designated coordinator must belong to this Project.",
+      message: "The thread that surveys the board must belong to this Project.",
     }));
     const route = routeFixture({ executePlanner });
 
@@ -5242,6 +5242,7 @@ describe("Code planner routes", () => {
     expect(view?.status).toBe(200);
     expect(readPlanner).toHaveBeenCalledTimes(1);
     expect(designation?.status).toBe(401);
+    expect(await designation!.text()).toContain("can choose which thread surveys the board.");
     expect(resolution?.status).toBe(401);
     expect(executePlanner).not.toHaveBeenCalled();
     expect(executePlannerProposal).not.toHaveBeenCalled();
@@ -6139,6 +6140,44 @@ describe("Code project pull-request detail routes", () => {
       expect.any(AbortSignal),
       "local-window",
     );
+  });
+
+  it("takes a merge sent as an operation only from the person's window or a device paired at Full access", async () => {
+    const executeOperation = vi.fn(async (_windowId, command) => ({
+      kind: "operation-accepted",
+      operationId: command.operationId,
+    }));
+    const route = routeFixture({ executeOperation });
+    // "Agents may merge" is on for the Project, so nothing further in asks.
+    const merge = {
+      kind: "merge-pull-request",
+      operationId: "00000000-0000-4000-8000-000000000918",
+      threadId,
+      checkoutId,
+      method: "squash",
+      headSha: "a".repeat(40),
+      authorization: { kind: "standing", allowedBy: "project" },
+    };
+
+    for (const refusedDevice of [
+      {},
+      { admittedBy: "hub-roster" as const },
+      { admittedBy: "host-person" as const, accessLevel: "approve-and-steer" as const },
+      { admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+      { admittedBy: "host-person" as const, origin: AGENT_ACCESS_ORIGIN },
+    ]) {
+      const refused = await route(remoteDeviceRequest("/api/code/commands", merge, refusedDevice));
+      expect(refused?.status).toBe(403);
+      expect(await refused?.json()).toMatchObject({
+        message:
+          "Only you, from a window or a device paired at Full access, can merge a pull request.",
+      });
+    }
+    expect(executeOperation).not.toHaveBeenCalled();
+
+    const paired = remoteDeviceRequest("/api/code/commands", merge, { admittedBy: "host-person" });
+    expect((await route(paired))?.status).toBe(200);
+    expect(executeOperation).toHaveBeenCalledOnce();
   });
 
   it("serves pull-request actions and action-context to a Full-access device paired by the host's person as that device, and refuses restricted or hub-introduced devices", async () => {

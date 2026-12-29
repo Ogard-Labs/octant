@@ -9,7 +9,7 @@ import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
-import { ArrowRight, Bot, FolderOpen, Plug, SquarePen, Cpu } from "../ui/icons";
+import { ArrowRight, Bot, CircleCheck, FolderOpen, Plug, SquarePen, Cpu } from "../ui/icons";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -23,7 +23,7 @@ import {
   type FirstRunHandoffSetupTarget,
   type FirstRunTaskMode,
 } from "./firstRunHandoffModel";
-import { FirstRunModeStep } from "./FirstRunModeStep";
+import { FirstRunAccessRow } from "./FirstRunAccessRow";
 import { FirstRunModelStep } from "./FirstRunModelStep";
 import { FirstRunProjectStep, type FirstRunProviderFolderScan } from "./FirstRunProjectStep";
 import { FirstRunProviderStep, type FirstRunProviderSetup } from "./FirstRunProviderStep";
@@ -44,7 +44,12 @@ import {
   type FirstRunCapabilityChecksProps,
 } from "./FirstRunCapabilityChecks";
 import type { FirstRunDiscoveryNotice, FirstRunReadinessSummary } from "./firstRunReadinessModel";
-import { buildFirstRunSteps, firstRunStep, type FirstRunStepId } from "./firstRunStepModel";
+import {
+  buildFirstRunSteps,
+  firstRunStep,
+  readyFirstRunSteps,
+  type FirstRunStepId,
+} from "./firstRunStepModel";
 import type { FirstRunOnboardingController } from "./useFirstRunOnboardingController";
 // The blocks this surface is built from — the section object, the group, the
 // row — are defined in this sheet, and it ships with Settings, a lazy route
@@ -307,6 +312,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       ? modeModel
       : undefined;
   const steps = buildFirstRunSteps(hostPlatform, handoff.model !== undefined);
+  const readySteps = readyFirstRunSteps(handoff.facts);
 
   // Enabling a provider is an answer like any other, so first run waits for
   // it before recording its outcome; a discarded promise let the wizard close
@@ -382,6 +388,13 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     if (importingProjects) return;
     if (target !== step) setFirstTask(undefined);
     setSelectedStep(target);
+  }
+
+  /** A button inside the page goes away with it, or turns into the next page's
+   * own answer, so focus starts the new page where opening setup starts it. */
+  function turnPage(target: FirstRunStepId) {
+    goTo(target);
+    stepHeading.current?.focus();
   }
 
   // The outcome is recorded last, and only once every answer has been
@@ -470,20 +483,21 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             {steps.map((descriptor) => {
               const Icon = SECTION_ICON[descriptor.id];
               const current = descriptor.id === step;
+              const ready = readySteps.has(descriptor.id);
               return (
                 <li key={descriptor.id}>
                   <OctantButton
                     aria-current={current ? "page" : undefined}
-                    aria-label={`${descriptor.title} ${descriptor.summary}`}
+                    aria-label={`${descriptor.title} ${descriptor.summary}${ready ? " Ready." : ""}`}
                     className="first-run__rail-step"
-                    data-progress={current ? "current" : "pending"}
+                    data-progress={current ? "current" : ready ? "ready" : "pending"}
                     disabled={importingProjects}
                     onClick={() => goTo(descriptor.id)}
                     type="button"
                     variant={current ? "secondary" : "ghost"}
                   >
                     <span className="first-run__rail-marker" aria-hidden>
-                      <Icon size={16} />
+                      {ready && !current ? <CircleCheck size={16} /> : <Icon size={16} />}
                     </span>
                     <span className="first-run__rail-title">{descriptor.title}</span>
                   </OctantButton>
@@ -525,9 +539,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           </header>
           {handoffOpen ? (
             <FirstRunReadinessStep
-              permissions={
+              access={
                 handoff.model !== undefined && props.onSetDefaultMode ? (
-                  <FirstRunModeStep
+                  <FirstRunAccessRow
                     autoSupported={autoSupported}
                     onSelect={recordMode}
                     value={permissionMode}
@@ -603,7 +617,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               }
               handoff={handoff}
               onSetup={openSetup}
-              onChange={goTo}
+              onChange={turnPage}
               updateChecks={
                 props.onSetUpdateChecks === undefined
                   ? undefined
@@ -732,7 +746,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           ) : (
             <OctantButton
               disabled={importingProjects}
-              onClick={() => goTo("first-thread")}
+              onClick={() => turnPage("first-thread")}
               type="button"
               // Until a provider is ready, setting one up is this step's lead.
               variant={

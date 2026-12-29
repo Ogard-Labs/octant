@@ -354,7 +354,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
     });
     if (response.status !== 200) {
       input.stderr.write(
-        `${failureMessage(response, "Model slots are unavailable on this host.")}\n`,
+        `${failureMessage(response, "Model roles are unavailable on this computer.")}\n`,
       );
       return 1;
     }
@@ -367,7 +367,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
     }
     if (settings.configuration.slots.length === 0) {
       input.stdout.write(
-        "No model slots are configured. Configure them in Settings → Orchestration.\n",
+        "No model roles are set up yet. Set them up in Settings › Orchestration › Model roles.\n",
       );
     }
     for (const slot of settings.configuration.slots) {

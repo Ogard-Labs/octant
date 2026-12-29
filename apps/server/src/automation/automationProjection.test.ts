@@ -7,6 +7,7 @@ import {
   AutomationThreadDefinition as AutomationDefinitionSchema,
   AutomationSummary,
   decodeAutomationDefinition,
+  decodeAutomationFileSourceCheckpoint,
   decodeAutomationOccurrence,
   decodeAutomationRun,
   deriveAutomationOccurrenceKey,
@@ -44,6 +45,7 @@ import { journaledEventCheckpoint } from "./automationEventSourceState";
 import {
   automationSourceSnapshotDigest,
   initialAutomationFileCheckpoint,
+  reconcileAutomationFileObservation,
 } from "./automationFileSourceState";
 import { buildAutomationRunForOccurrence } from "./automationRunIdentity";
 import { automationRunIdForOccurrence } from "./automationRunIdentity";
@@ -448,6 +450,115 @@ describe("automation projection", () => {
     expect(summary.fileSource).toMatchObject({ phase: "watching", remainingStarts: 7 });
     expect(JSON.stringify(summary)).not.toContain("new.txt");
   });
+
+  // The frames an older host wrote are the same; only what is read from them changed.
+  it.each(["could not read the folder", "started a run for a file from the pause"])(
+    "replays an older journal in which Octant paused a file routine itself and, once resumed, %s",
+    (next) => {
+      const { store, projection } = createHarness();
+      const trigger = {
+        kind: "file-arrival" as const,
+        directory: "Inbox",
+        includeExtensions: ["txt"],
+        excludeDirectories: [],
+        settleSeconds: 2,
+        automaticStartLimit: 8,
+      };
+      const definition = automationDefinitionFixture({ trigger, nextDueAt: null });
+      const initial = initialAutomationFileCheckpoint("a".repeat(64), now);
+      const watching = {
+        ...initial,
+        observationRevision: 2,
+        baselineReady: true,
+        phase: "watching" as const,
+      };
+      store.appendDefinitionCreated({ automation: definition, fileSource: initial });
+      store.appendOccurrenceLedger({
+        automationId: definition.id,
+        expectedVersion: 1,
+        events: [
+          { kind: "file-source-observed", definitionRevision: 1, checkpoint: watching, at: now },
+          { kind: "blocked", reason: "host-mismatch", at: now },
+        ],
+      });
+      const replayed = () => {
+        const rebuilt = new AutomationProjection();
+        store.replayEach((frame) => rebuilt.applyEnvelope(frame));
+        expect(rebuilt.getFileSource(definition.id)).toEqual(
+          projection.getFileSource(definition.id),
+        );
+        return {
+          source: decodeAutomationFileSourceCheckpoint(rebuilt.getFileSource(definition.id)),
+          runs: rebuilt.listRuns({ automationId: definition.id, limit: 10 }).runs.length,
+        };
+      };
+      expect(replayed()).toEqual({ source: { ...watching, phase: "arming" }, runs: 0 });
+
+      store.appendDefinitionLifecycleChanged({
+        automation: { ...definition, version: 4 as never },
+        previousLifecycle: "paused",
+        expectedVersion: 3,
+      });
+      const arrived = [{ path: "in-the-pause.txt", digest: "b".repeat(64), size: 2 }];
+      const seen = { ...watching, observationRevision: 3, coverageGap: true };
+      if (next === "could not read the folder") {
+        store.appendOccurrenceLedger({
+          automationId: definition.id,
+          expectedVersion: 4,
+          events: [
+            {
+              kind: "file-source-observed",
+              definitionRevision: 1,
+              checkpoint: { ...seen, phase: "unavailable", reason: "source-unavailable" },
+              at: now,
+            },
+          ],
+        });
+        const { source, runs } = replayed();
+        expect(source).toEqual({ ...seen, phase: "arming", reason: "source-unavailable" });
+        expect(runs).toBe(0);
+        expect(
+          reconcileAutomationFileObservation({
+            trigger,
+            previous: source,
+            snapshot: arrived,
+            observedAt: now,
+            settled: true,
+            activity: "quiet",
+            coverageGap: true,
+            missedRunPolicy: "run-once",
+          }),
+        ).toMatchObject({
+          kind: "checkpoint",
+          checkpoint: { phase: "watching", automaticStarts: 0, baseline: arrived },
+        });
+        return;
+      }
+      const checkpoint = {
+        ...seen,
+        automaticStarts: 1,
+        baseline: arrived,
+        baselineDigest: automationSourceSnapshotDigest(arrived),
+      };
+      const occurrence: AutomationOccurrence = {
+        kind: "file-arrival",
+        automationId: definition.id,
+        definitionRevision: definition.definitionRevision,
+        source: { checkpoint, files: ["in-the-pause.txt"], automaticStartOrdinal: 1 },
+      };
+      const run = buildAutomationRunForOccurrence({ definition, occurrence, now });
+      store.appendRunCreated({ run });
+      store.appendOccurrenceLedger({
+        automationId: definition.id,
+        expectedVersion: 4,
+        events: [
+          { kind: "file-source-observed", definitionRevision: 1, checkpoint, at: now },
+          { kind: "occurrence-claimed", occurrence, runId: run.id, at: now },
+        ],
+      });
+      expect(replayed()).toEqual({ source: { ...checkpoint, activityWindow: [run.id] }, runs: 1 });
+    },
+  );
 
   it("does not persist a partial observation or mismatched content digest", () => {
     const { store, projection } = createHarness();

@@ -3605,7 +3605,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             ? settings?.defaultModelId
             : decodeProviderModelId(input.modelId);
         if (providerInstanceId === undefined || modelId === undefined) {
-          return notStarted("Choose a default model for folder threads in Settings first.");
+          return notStarted(
+            "Choose a default model for folder threads in Settings › Threads first.",
+          );
         }
         const binding = project.bindingHistory.at(-1);
         if (binding === undefined) return notStarted("That Project has no folder yet.");

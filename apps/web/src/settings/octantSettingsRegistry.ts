@@ -206,7 +206,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("appearance.density"),
           label: "Density",
           scope: "app",
-          keywords: "density compact comfortable rows spacing room tight",
+          keywords: "density compact comfortable spacious rows lists spacing room tight",
         },
         {
           id: settingId("appearance.depth"),
@@ -576,10 +576,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("provider-permission-persistence"),
-          label: "Permission persistence",
+          label: "How long approvals last",
           scope: "host",
           keywords:
-            "permission persistence approvals remember this project current session allow for this session defaults",
+            "long last permission persistence approvals up to the whole session one action at a time current session only remember for this project allow defaults",
         },
         {
           id: settingId("claude-in-chrome"),
@@ -751,17 +751,17 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("automatic-model-judge"),
-          label: "Octant Shield's Judge",
+          label: "Octant Shield's reviewer",
           scope: "host",
           keywords:
-            "automatic model calls octant shield judge reviewer approvals account api key provider smallest model local endpoint background",
+            " automatic model calls octant shield judge reviewer approvals account api key provider smallest model local endpoint background",
         },
         {
           id: settingId("automatic-model-memory"),
-          label: "Memory distilling",
+          label: "Writing memories",
           scope: "host",
           keywords:
-            "automatic model calls memory distilling writes memory account api key provider smallest model background",
+            " automatic model calls memory distilling writes memory account api key provider smallest model background",
         },
         {
           id: settingId("automatic-model-decision-review"),
@@ -1051,9 +1051,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("text-research-backend"),
-          label: "Default research backend",
+          label: "Search used for research",
           scope: "app",
-          keywords: "research backend web search octant searxng chat text conversations",
+          keywords:
+            "default research backend research backend web search octant searxng chat text conversations",
         },
         {
           id: settingId("text-restart-continuation"),
@@ -1329,10 +1330,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("provider-tool-call-pause-limit"),
-          label: "Tool-call pause limit",
+          label: "Time allowed for a running tool",
           scope: "host",
           keywords:
-            "longest tool call pause stalled turn limit provider tool started never finished running hung stuck build test cap bound two hours off",
+            "tool-call pause limit longest tool call pause stalled turn limit provider tool started never finished running hung stuck build test cap bound two hours off",
         },
         {
           id: settingId("background-session-idle-limit"),
@@ -1368,17 +1369,17 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("auto-compact-octant"),
-          label: "Compact Octant threads",
+          label: "Compact threads on Octant's agent",
           scope: "host",
           keywords:
-            "compact compaction auto-compact automatic context window full summary summarize octant harness chat work endpoint",
+            "threads compact compaction auto-compact automatic context window full summary summarize octant harness chat work endpoint",
         },
         {
           id: settingId("auto-compact-runtime"),
-          label: "Compact runtime threads",
+          label: "Compact threads on a provider's agent",
           scope: "host",
           keywords:
-            "compact compaction auto-compact automatic context window full summary runtime claude code codex opencode pi",
+            "threads compact compaction auto-compact automatic context window full summary runtime claude code codex opencode pi",
         },
         {
           id: settingId("auto-compact-idle"),
@@ -1389,10 +1390,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("claude-quiet-compaction"),
-          label: "Claude threads after the cache expires",
+          label: "Compact Claude threads after a break",
           scope: "host",
           keywords:
-            "claude prompt cache expired expiry compact compaction return returned come back offer keep full history cost cheaper",
+            "after the expires claude prompt cache expired expiry compact compaction return returned come back offer keep full history cost cheaper",
         },
         {
           id: settingId("claude-cache-compaction"),
@@ -1932,15 +1933,17 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("pick-component-property-reads"),
-          label: "Property reads per picked element",
+          label: "Properties to look through",
           scope: "host",
-          keywords: "pick element browser component source react vue svelte property reads limit",
+          keywords:
+            "property reads per picked element pick element browser component source react vue svelte property reads limit",
         },
         {
           id: settingId("pick-component-depth"),
-          label: "Objects deep per picked element",
+          label: "Levels to look through",
           scope: "host",
-          keywords: "pick element browser component source react vue svelte depth objects limit",
+          keywords:
+            "objects deep per picked element pick element browser component source react vue svelte depth objects limit",
         },
       ],
     },
@@ -1953,7 +1956,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("computer-use-enabled"),
           label: "Computer use",
           scope: "host",
-          keywords: "plugin enable computer control",
+          keywords: "plugin enable computer control disposable desktop",
         },
         {
           id: settingId("computer-use-setup"),
@@ -2111,7 +2114,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Network limits",
           scope: "host",
           keywords:
-            "network limits switch on off runtime egress proxy open network restrict outbound next launch",
+            "limit runtime network limits where agents can connect switch on off runtime egress proxy open network restrict outbound next launch",
         },
         {
           id: settingId("safe-networks"),
@@ -2203,16 +2206,17 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("runtime-turns-per-turn"),
-          label: "Turns a runtime starts by itself",
+          label: "Extra turns an agent may start by itself",
           scope: "host",
           keywords:
-            "runtime turns background command watch monitor wake held turn count limit stop session",
+            "turns runtime starts runtime turns background command watch monitor wake held turn count limit stop session",
         },
         {
           id: settingId("thread-wakeups-waiting"),
-          label: "Wake-ups waiting per thread",
+          label: "Wake-ups an agent may set in one thread",
           scope: "host",
-          keywords: "wake-ups wakeup scheduled cron recurring waiting per thread limit cap agent",
+          keywords:
+            "waiting per wake-ups wakeup scheduled cron recurring waiting per thread limit cap agent",
         },
         {
           id: settingId("thread-wakeups-run-missed"),
@@ -2222,39 +2226,41 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("message-wakes-per-hour"),
-          label: "Message wakes per hour",
+          label: "Times messages may start a thread in an hour",
           scope: "host",
-          keywords: "message wake thread turns hour limit agents talking",
+          keywords: "message wakes per message wake thread turns hour limit agents talking",
         },
         {
           id: settingId("message-wake-rounds"),
-          label: "Rounds of replies that wake",
+          label: "Replies back and forth before threads pause",
           scope: "host",
-          keywords: "message wake rounds hops replies agents answer each other",
+          keywords: "rounds of that wake message wake rounds hops replies agents answer each other",
         },
         {
           id: settingId("thread-messages-per-turn"),
-          label: "Thread messages per turn",
+          label: "Questions to other threads per turn",
           scope: "host",
-          keywords: "thread messages ask mentioned chat per turn limit coordination strict",
+          keywords:
+            "thread messages thread messages ask mentioned chat per turn limit coordination strict",
         },
         {
           id: settingId("sibling-thread-reads-per-turn"),
-          label: "Sibling thread reads per turn",
+          label: "Reads of other threads per turn",
           scope: "host",
-          keywords: "sibling thread reads per turn limit messaging project strict",
+          keywords: "sibling sibling thread reads per turn limit messaging project strict",
         },
         {
           id: settingId("sibling-thread-waits-per-turn"),
-          label: "Sibling thread waits per turn",
+          label: "Waits for other threads per turn",
           scope: "host",
-          keywords: "sibling thread waits per turn limit messaging project strict",
+          keywords: "sibling sibling thread waits per turn limit messaging project strict",
         },
         {
           id: settingId("pull-request-watch-wakes"),
-          label: "Wakes per pull-request watch",
+          label: "Turns per pull-request watch",
           scope: "host",
-          keywords: "pull request watch wakes limit github",
+          keywords:
+            "wakes per pull-request watch times a pull request may start its thread babysit feedback turns limit github",
         },
         {
           id: settingId("pull-request-watch-days"),
@@ -2288,9 +2294,9 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("follow-up-lateness-limit"),
-          label: "Latest a follow-up still runs",
+          label: "How late a follow-up may run",
           scope: "host",
-          keywords: "follow-up follow up late missed hours routine asleep",
+          keywords: "latest still runs follow-up follow up late missed hours routine asleep",
         },
         {
           id: settingId("workflow-runs-active"),
@@ -2318,9 +2324,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("tooling-command-confirm"),
-          label: "Time to run a shown provider command",
+          label: "How long a provider command waits for you",
           scope: "host",
-          keywords: "run this command once provider claude codex mcp plugin minutes expire",
+          keywords:
+            "time to run shown run this command once provider claude codex mcp plugin minutes expire",
         },
       ],
     },
@@ -3180,9 +3187,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("cloud-machine-provisioning"),
-          label: "Cloud machine provisioning",
+          label: "Create cloud machines",
           scope: "host",
-          keywords: "experimental boat.dev new cloud machine create provisioning server project",
+          keywords:
+            "cloud machine provisioning experimental boat.dev new cloud machine create provisioning server project",
         },
         {
           id: settingId("feature-boat-cloud-machine"),

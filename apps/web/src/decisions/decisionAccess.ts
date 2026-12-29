@@ -99,7 +99,7 @@ export function waitingDecisions(
   };
 }
 
-function waitingReason(
+export function waitingReason(
   request: ThreadPendingRequest | WaitingAsk,
 ): "approval-required" | "question-asked" {
   return request.kind === "question" ||

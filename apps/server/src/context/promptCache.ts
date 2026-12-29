@@ -80,10 +80,10 @@ export function compactedSince(
 }
 
 /**
- * Which of the two background cache rules run. "Before the cache expires" is
- * one of three choices for a quiet Claude thread, so it runs only when the
- * person chose it (or an older record's switch meant it); "Between scheduled
- * runs" is its own switch.
+ * Which of the two background cache rules run. "Before it costs more" is one
+ * of three choices for a quiet Claude thread, so it runs only when the person
+ * chose it (or an older record's switch meant it); "Between scheduled runs" is
+ * its own switch.
  */
 export function promptCacheRules(settings: {
   readonly claudeQuietCompaction?: ClaudeQuietCompaction | undefined;

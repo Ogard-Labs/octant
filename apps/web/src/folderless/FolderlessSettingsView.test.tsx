@@ -40,7 +40,7 @@ describe("FolderlessSettingsView", () => {
     // Settings keep what you change; only the instructions wait for their own
     // Save, as every instructions field does, and it rests until they change.
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-    expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveTextContent(
+    expect(screen.getByRole("combobox", { name: "Search used for research" })).toHaveTextContent(
       "Automatic",
     );
 
@@ -53,7 +53,7 @@ describe("FolderlessSettingsView", () => {
     await user.click(screen.getByLabelText("Enable research by default"));
     await chooseSelectFieldOption(
       user,
-      screen.getByRole("combobox", { name: "Default research backend" }),
+      screen.getByRole("combobox", { name: "Search used for research" }),
       "Octant web search",
     );
     await user.clear(screen.getByLabelText("Instructions for text conversations"));

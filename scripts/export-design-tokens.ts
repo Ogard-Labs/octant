@@ -558,6 +558,11 @@ export const GROUPS: ReadonlyArray<Group> = [
       /^--(?:oct-(?:success|warn|danger)[a-z-]*|octant-(?:success|warning|danger|destructive|addition|deletion)[a-z-]*)$/,
   },
   {
+    id: "color-hit",
+    label: "Search hit: the mark behind a found word, and the one the find stands on",
+    pattern: /^--oct-hit(?:-current)?$/,
+  },
+  {
     id: "color-palette",
     label: "Named hues and the categorical chart series",
     pattern: /^--(?:octant-palette-[a-z]+|oct-series-\d)$/,

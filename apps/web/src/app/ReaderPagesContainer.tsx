@@ -1089,6 +1089,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             : undefined
         }
         onSelectProjectPullRequest={actions.selectProjectPullRequest}
+        onAddCodeProject={() => openProjectCreate("code")}
         onOpenProjects={actions.openProjects}
         onStartPullRequestThread={(row) =>
           startDraftFromPage(actions, {

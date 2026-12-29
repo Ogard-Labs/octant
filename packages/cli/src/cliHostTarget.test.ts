@@ -81,8 +81,13 @@ describe("which host octant-nightly attaches to", () => {
     });
   });
 
-  it("refuses where Nightly has no host of its own", () => {
-    expect(target("test-data", {}, "win32").resolved).toMatchObject({ kind: "refused" });
+  it("refuses where Nightly has no host of its own, and names the stored choice to delete", () => {
+    const { resolved, folders } = target("test-data", {}, "win32");
+
+    expect(resolved).toEqual({
+      kind: "refused",
+      message: `Octant Nightly's own data is available on macOS and Linux only. To use octant-nightly with Octant, delete ${join(folders[0] ?? "", "data-choice.json")}.`,
+    });
   });
 
   it("treats a Data choice that cannot be read as Nightly's own data", () => {

@@ -1,4 +1,5 @@
 import type { AccessibilityActionEvent } from "react-native";
+import { MARKDOWN_TARGET } from "@octant/domain/markdown-words";
 import { findTrackerMentionSpans } from "@octant/domain/tracker-mention-policy";
 import type { MessageActionItem } from "./MessageActions";
 import { replySegments, sentSegments, type ReplyLinks } from "./replyMarkdown";
@@ -7,6 +8,7 @@ const FENCE = /^\s*(```|~~~)/;
 const HEADING = /^\s{0,3}#{1,6}\s+/;
 const LIST_MARK = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const QUOTE_MARK = /^\s*>\s?/;
+const LINK = new RegExp(String.raw`!?\[([^\]]*)\]${MARKDOWN_TARGET}`, "g");
 // Only a mark at a word's edge, so `snake_case` and `a*b` keep theirs.
 const ITALIC = /(?<![\p{L}\p{N}_*])([*_])(?![\s*_])((?:(?!\1)[^`])*)(?<!\s)\1(?![\p{L}\p{N}_*])/gu;
 
@@ -26,7 +28,7 @@ export function spokenMessage(text: string): string {
         .replace(HEADING, "")
         .replace(QUOTE_MARK, "")
         .replace(LIST_MARK, "")
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(LINK, "$1")
         .replace(/(\*\*|__)(.+?)\1/g, "$2")
         .replace(ITALIC, "$2")
         .replace(/`([^`]*)`/g, "$1")

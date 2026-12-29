@@ -55,6 +55,8 @@
   line-height: 0;
 }
 
+/* The chip lies on a picture, so its ground is the solid card surface. The card
+   token is a thin wash under Glass, where the page showed through the length. */
 .browser-capture__badge {
   position: absolute;
   bottom: var(--oct-space-1);
@@ -65,7 +67,7 @@
   padding: 1px var(--oct-space-1);
   border: 1px solid var(--octant-border);
   border-radius: var(--oct-radius-sm);
-  background: var(--octant-card, var(--octant-workspace));
+  background: var(--octant-card-surface);
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;

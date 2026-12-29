@@ -1,14 +1,15 @@
 import type { CoordinatorStartingChoice, ProjectId } from "@octant/contracts";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
+import { ChooseBuilderFirst, type ProjectRolesClient } from "./ChooseBuilderFirst";
 import { COORDINATOR_STARTING_OPTIONS } from "./CheckoutSettingsView";
 import type { CheckoutThreadController } from "./useCheckoutThreadController";
 
 const STARTING_RULE =
-  "How coordinators start workers in this Project. A coordinator designated to survey the board always needs your approval.";
+  "How coordinators start workers in this Project. The one that surveys the board always needs your approval.";
 
 const REVIEW_RULE =
-  "When a worker finishes with changes, a Reviewer on another provider checks them. This runs only where workers start without asking.";
+  "With On, a Reviewer on another provider checks a worker's changes once the worker finishes. This runs only where workers start without asking, and only when Model roles has a Builder and a model on another provider to use.";
 
 type ProjectStartingChoice = CoordinatorStartingChoice | "use-settings";
 type ProjectReviewChoice = "use-settings" | "on" | "off";
@@ -38,6 +39,10 @@ export function CodeProjectCoordinatorStarting(props: {
   readonly projectId: ProjectId;
   /** Under the Project page's Coordinator and workers row, a level 4. */
   readonly headingLevel?: 4;
+  /** Opens Model roles in Settings, for a review that waits on a Builder. */
+  readonly onOpenModelRoles?: (() => void) | undefined;
+  /** Reads whether the Project has a Builder of its own, which starts the review too. */
+  readonly projectRolesClient?: ProjectRolesClient | undefined;
 }) {
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<ProjectChoice>();
@@ -113,6 +118,15 @@ export function CodeProjectCoordinatorStarting(props: {
         {...shared}
         help="Choose whether a Reviewer checks what workers changed."
         label="Automatic worker review"
+        beside={
+          <ChooseBuilderFirst
+            key={String(props.projectId)}
+            onOpenModelRoles={props.onOpenModelRoles}
+            {...(props.projectRolesClient === undefined
+              ? {}
+              : { project: { client: props.projectRolesClient, projectId: props.projectId } })}
+          />
+        }
         onChoose={(next) =>
           void save("review", {
             coordinatorAutoReviewByProject: projectOverrides(
@@ -144,6 +158,8 @@ function ProjectChoiceSection<Value extends string>(props: {
   readonly headingLevel: 4 | undefined;
   readonly help: string;
   readonly label: string;
+  /** What the choice waits on, beside its select. */
+  readonly beside?: ReactNode;
   readonly onChoose: (next: Value) => void;
   readonly options: ReadonlyArray<OctantSelectOption & { readonly id: Value }>;
   readonly refused: boolean;
@@ -184,6 +200,7 @@ function ProjectChoiceSection<Value extends string>(props: {
           options={props.options}
           value={props.value}
         />
+        {props.beside}
       </div>
     </section>
   );

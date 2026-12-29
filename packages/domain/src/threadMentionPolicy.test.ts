@@ -276,14 +276,18 @@ describe("thread dialogue ask limit", () => {
     });
     expect(decideThreadDialogueAsk({ asksThisTurn: 3, strict: true })).toEqual({
       status: "refused",
-      message: "This turn reached its limit of 3 thread messages, set in Settings.",
+      message: "This turn reached its limit of 3 questions to other threads, set in Settings.",
     });
     expect(decideThreadDialogueAsk({ asksThisTurn: 4, strict: true, askLimit: 5 })).toEqual({
       status: "admitted",
     });
     expect(decideThreadDialogueAsk({ asksThisTurn: 5, strict: true, askLimit: 5 })).toEqual({
       status: "refused",
-      message: "This turn reached its limit of 5 thread messages, set in Settings.",
+      message: "This turn reached its limit of 5 questions to other threads, set in Settings.",
+    });
+    expect(decideThreadDialogueAsk({ asksThisTurn: 1, strict: true, askLimit: 1 })).toEqual({
+      status: "refused",
+      message: "This turn reached its limit of 1 question to other threads, set in Settings.",
     });
   });
 });

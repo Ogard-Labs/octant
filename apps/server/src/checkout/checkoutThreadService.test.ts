@@ -3508,7 +3508,12 @@ describe("CheckoutThreadService commands", () => {
         projectId: ids.project,
         title: "Flaky upload test",
       }),
-    ).rejects.toMatchObject({ failure: { category: "unavailable" } });
+    ).rejects.toMatchObject({
+      failure: {
+        category: "unavailable",
+        message: "Choose a default model for general threads in Settings › Threads first.",
+      },
+    });
     await expect(
       fixture.service.startProjectThread(ids.window, {
         projectId: decodeProjectId(randomUUID()),
@@ -6793,7 +6798,8 @@ describe("CheckoutThreadService commands", () => {
       await expect(planner.service.execute(ids.window, change(choices))).rejects.toMatchObject({
         failure: {
           category: "invalid",
-          message: "A designated planner keeps no model routing of its own. It uses the Project's.",
+          message:
+            "The thread that surveys the board keeps no model routing of its own. It uses the Project's.",
         },
       });
 

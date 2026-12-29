@@ -13,6 +13,7 @@ import {
   createMobileFolderThreadWithFirstTurn,
   createMobileFolderThread,
   declineMobileWorkCoordinatorProposal,
+  designateMobileWorkCoordinator,
   dismissMobileWorkQuestion,
   fetchMobileProjectSummary,
   fetchMobileFolderProjects,
@@ -1269,6 +1270,18 @@ describe("mobile Work coordinator designation and proposals", () => {
       "POST /api/work/coordinator/commands",
       "POST /api/work/turns",
     ]);
+  });
+
+  it("says the coordinator could not be changed when the host fails the change", async () => {
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async () =>
+        Response.json({}, { status: 500 })) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    // The phone finds the translation by this sentence, so its catalogues change with it.
+    await expect(
+      designateMobileWorkCoordinator(transport, { projectId, threadId, expectedVersion: 3 }),
+    ).rejects.toMatchObject({ message: "Could not update the coordinator on the computer." });
   });
 
   it("loads, declines, and approves Work coordinator proposals", async () => {

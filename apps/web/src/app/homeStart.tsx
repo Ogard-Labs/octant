@@ -204,7 +204,7 @@ export interface HomeStartInput {
   /** The host's board of checkout and folder threads, read while Home is open. */
   readonly board: HomeBoard;
   readonly onOpenBoardEntry: (entry: BoardEntry) => void;
-  /** Whether the sidebar is on screen and lists threads. */
+  /** Whether the sidebar is on screen, where the person's threads are listed, if they have any. */
   readonly sidebarListsThreads: boolean;
   /** The open issues' sources, while GitHub or Linear is on. */
   readonly issues?: IssuesReadSource;

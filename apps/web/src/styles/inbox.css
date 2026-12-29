@@ -90,6 +90,11 @@
   margin-block-start: var(--oct-space-6);
 }
 
+/* The only rows of Needs you stand right under its heading, as the others do. */
+.inbox-card__body > .decisions-view[data-alone="true"] {
+  margin-block-start: 0;
+}
+
 /* The filters are quiet chips: no track behind them, the chosen one takes the
    control fill. */
 .inbox-card__filters {
@@ -139,6 +144,7 @@
 /* The open question is one bounded card: its words, its choices and Reply under
    them, within reach of each other however wide the page is. */
 .inbox-card .inbox-row.inbox-row[data-open] {
+  max-width: 680px;
   margin: var(--oct-space-3) var(--oct-space-3) var(--oct-space-2);
   padding: var(--oct-space-4);
   border-radius: var(--oct-radius-lg);
@@ -153,7 +159,7 @@
 }
 
 .inbox-card .inbox-row:has(> :not(.inbox-view__row, .page-row)) {
-  padding-block: var(--oct-space-3);
+  padding-block: calc(var(--oct-list-row-pad, var(--oct-space-2)) + var(--oct-space-1));
 }
 
 .inbox-card .inbox-row:has(.inbox-view__row:active) {
@@ -167,7 +173,7 @@
   width: 100%;
   height: auto;
   min-height: 0;
-  padding: var(--oct-space-2) 0;
+  padding: var(--oct-list-row-pad, var(--oct-space-2)) 0;
   border: 0;
   border-radius: var(--oct-radius-sm);
   background: none;
@@ -226,7 +232,7 @@
     "state unseen title number"
     "state . meta meta";
   column-gap: var(--oct-space-2);
-  padding: var(--oct-space-2) 0;
+  padding: var(--oct-list-row-pad, var(--oct-space-2)) 0;
   color: inherit;
   text-decoration: none;
 }

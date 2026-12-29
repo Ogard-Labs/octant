@@ -108,5 +108,9 @@ it("keeps a name on one line and none that says nothing", () => {
   expect(messageSenderName("  Nightly\n checks ")).toBe("Nightly checks");
   expect(messageSenderName(" \n ")).toBeUndefined();
   expect(messageFirstWords("First line\n\nSecond line")).toBe("First line Second line");
+  expect(messageFirstWords("Done here.\n\n- `fix/updater` is **pushed**.")).toBe(
+    "Done here. fix/updater is pushed.",
+  );
   expect(messageFirstWords("   ")).toBeUndefined();
+  expect(messageFirstWords("---")).toBeUndefined();
 });

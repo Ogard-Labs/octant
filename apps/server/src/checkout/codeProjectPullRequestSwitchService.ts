@@ -2239,8 +2239,10 @@ export class CodeProjectPullRequestSwitchService
       if (decision.reason === "feedback-limit")
         notice =
           "the feedback turn limit was reached. Review the remaining feedback before restarting.";
-      if (decision.reason === "attempt-limit")
-        notice = `Auto-fix stopped after ${this.#limits().autoFixAttempts} attempts on the same failure.`;
+      if (decision.reason === "attempt-limit") {
+        const { autoFixAttempts } = this.#limits();
+        notice = `Auto-fix stopped after ${autoFixAttempts} ${autoFixAttempts === 1 ? "try" : "tries"} on the same failure.`;
+      }
       if (notice) {
         // One durable follow-up per thread. Keep each PR's most recent handoff until acknowledged.
         const heading = PULL_REQUEST_HANDOFF_HEADING;
@@ -2428,11 +2430,12 @@ export class CodeProjectPullRequestSwitchService
     this.#recordWatch(target, threadId, { kind: "stopped", reason }, systemActor());
     // The person allowed a watch with these bounds; reaching one is news to
     // them, while a merge, a close, or a gone thread already says itself.
+    const { watchWakes, watchDays } = this.#limits();
     const notice =
       reason === "wake-limit"
-        ? `The watch on ${requestLabel(target)} stopped after ${this.#limits().watchWakes} wakes.`
+        ? `The watch on ${requestLabel(target)} stopped after ${watchWakes} ${watchWakes === 1 ? "turn" : "turns"}.`
         : reason === "expired"
-          ? `The watch on ${requestLabel(target)} ended after ${this.#limits().watchDays} days.`
+          ? `The watch on ${requestLabel(target)} ended after ${watchDays} ${watchDays === 1 ? "day" : "days"}.`
           : undefined;
     if (notice !== undefined) {
       await this.#threads.notifyPerson(threadId, notice).catch(() => undefined);

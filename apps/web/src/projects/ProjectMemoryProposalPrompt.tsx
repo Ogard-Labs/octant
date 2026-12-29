@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
+  useRequestRereadMs,
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
@@ -62,11 +63,13 @@ export function ProjectMemoryProposalPrompt(props: {
   useVisibleRefresh(
     refresh,
     revision,
-    turnActive
-      ? ACTIVE_PROPOSAL_POLL_MS
-      : revision === undefined
-        ? IDLE_PROPOSAL_POLL_MS
-        : THREAD_ACTIVITY_RECOVERY_MS,
+    useRequestRereadMs(
+      turnActive
+        ? ACTIVE_PROPOSAL_POLL_MS
+        : revision === undefined
+          ? IDLE_PROPOSAL_POLL_MS
+          : THREAD_ACTIVITY_RECOVERY_MS,
+    ),
   );
 
   const pending = proposals[0];

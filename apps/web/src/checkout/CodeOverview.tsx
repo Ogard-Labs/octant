@@ -52,6 +52,7 @@ import { CodeProjectCoordinatorStarting } from "./CodeProjectCoordinatorStarting
 import { CodeProjectCoordinatorWorkerListing } from "./CodeProjectCoordinatorWorkerListing";
 import { CodeProjectPlanner } from "./CodeProjectPlanner";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
+import type { ProjectRolesClient } from "./ChooseBuilderFirst";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
 type ProjectAccess = Parameters<typeof defaultPermissionModeFor>[0]["project"];
@@ -105,6 +106,10 @@ export type CodeOverviewProps =
       readonly errorMessage?: string;
       /** Starts a thread from the Project page when the list is empty. */
       readonly onNewThread?: () => void;
+      /** Opens Model roles in Settings, for a worker review that waits on a Builder. */
+      readonly onOpenModelRoles?: () => void;
+      /** Reads the Project's own model roles, whose Builder starts that review too. */
+      readonly projectRolesClient?: ProjectRolesClient;
       readonly pendingMessage?: string;
       readonly showQuickStart?: boolean;
     };
@@ -445,6 +450,8 @@ function ProjectCodeOverview(props: Extract<CodeOverviewProps, { readonly projec
           <CodeProjectPlanner {...props} />
           <CodeProjectCoordinatorStarting
             controller={props.controller}
+            onOpenModelRoles={props.onOpenModelRoles}
+            projectRolesClient={props.projectRolesClient}
             projectId={props.projectId}
           />
           <CodeProjectCoordinatorWorkerListing

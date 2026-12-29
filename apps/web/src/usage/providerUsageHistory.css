@@ -149,59 +149,56 @@
   border-radius: var(--oct-radius-pill);
   background: var(--usage-series-color);
 }
-.provider-history [data-series="0"] {
-  --usage-series-color: var(--usage-provider-color, var(--oct-fg));
-}
-.provider-history [data-series="1"] {
-  --usage-series-color: var(--usage-provider-color, var(--octant-palette-orange));
-}
-.provider-history [data-series="2"] {
-  --usage-series-color: var(--usage-provider-color, var(--octant-palette-blue));
-}
-.provider-history [data-series="3"] {
-  --usage-series-color: var(--usage-provider-color, var(--octant-palette-purple));
-}
-.provider-history [data-series="4"] {
-  --usage-series-color: var(--usage-provider-color, var(--octant-palette-green));
-}
-.provider-history [data-series="5"] {
-  --usage-series-color: var(--usage-provider-color, var(--octant-palette-red));
-}
-/* The plotted points and the legend share shapes as well as ink under Mono. */
-:root[data-octant-style="mono"] .provider-history [data-series] {
-  --usage-series-color: var(--oct-fg);
-}
-:root[data-octant-style="mono"] .provider-history [data-series="1"] {
-  --usage-marker: inset(0);
-}
-:root[data-octant-style="mono"] .provider-history [data-series="2"] {
-  --usage-marker: polygon(50% 0, 100% 100%, 0 100%);
-}
-:root[data-octant-style="mono"] .provider-history [data-series="3"] {
-  --usage-marker: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-}
-:root[data-octant-style="mono"] .provider-history [data-series="4"] {
-  --usage-marker: polygon(0 0, 100% 0, 50% 100%);
-}
-:root[data-octant-style="mono"] .provider-history [data-series="5"] {
-  --usage-marker: polygon(
-    35% 0,
-    65% 0,
-    65% 35%,
-    100% 35%,
-    100% 65%,
-    65% 65%,
-    65% 100%,
-    35% 100%,
-    35% 65%,
-    0 65%,
-    0 35%,
-    35% 35%
+/* A part is drawn in its provider's own hue (`--usage-series-hue`, from the
+   theme package). Providers without one share the grey, which is hatched, so
+   grey is never all that tells them from the rest. */
+.provider-history [data-series] {
+  --usage-series-color: var(--usage-series-hue, var(--oct-meta));
+  --usage-series-ink: color-mix(
+    in srgb,
+    var(--usage-ink) var(--usage-series-step),
+    var(--usage-ink-ground)
   );
+  --usage-dot-hatch: linear-gradient(
+      135deg,
+      var(--usage-series-color) 25%,
+      transparent 25% 50%,
+      var(--usage-series-color) 50% 75%,
+      transparent 75%
+    )
+    1px 0 / 4px 4px;
 }
-:root[data-octant-style="mono"] .provider-history__swatch {
-  border-radius: 0;
-  clip-path: var(--usage-marker, circle(50%));
+/* Without hue a part is one of three steps of the ink, solid or hatched: six
+   looks for six parts, so any two that meet differ in the step or the hatch. */
+.provider-history {
+  --usage-ink: var(--oct-fg);
+  --usage-ink-ground: var(--octant-workspace-base);
+}
+.provider-history [data-series="codex"],
+.provider-history [data-series="oh-my-pi"] {
+  --usage-series-step: 100%;
+}
+.provider-history [data-series="opencode"],
+.provider-history [data-series="other"] {
+  --usage-series-step: 76%;
+}
+.provider-history [data-series="claude-code"],
+.provider-history [data-series="pi"] {
+  --usage-series-step: 52%;
+}
+:root[data-octant-style="mono"] .provider-history [data-series] {
+  --usage-series-color: var(--usage-series-ink);
+}
+/* The dot of a hatched part is a pixel larger all round and has a ring, or its
+   few lines read as a stroke instead of a dot. */
+.provider-history__swatch[data-series="other"],
+:root[data-octant-style="mono"]
+  .provider-history__swatch:is([data-series="oh-my-pi"], [data-series="pi"]) {
+  width: 10px;
+  height: 10px;
+  margin: -1px;
+  background: var(--usage-dot-hatch);
+  box-shadow: inset 0 0 0 1px var(--usage-series-color);
 }
 .provider-history__chart {
   margin: 0;
@@ -220,6 +217,9 @@
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
 }
+.provider-history__chart figcaption .provider-history__swatch {
+  margin-inline-end: var(--oct-space-1);
+}
 /* The legend's mark is the gap as the chart draws it: a dotted baseline. It
    stands inline, so the words keep the caption's line: as a flex item of no
    height it gave its own edge as the baseline and hung them 4px lower. */
@@ -230,6 +230,11 @@
   border-top: 1px dashed var(--oct-muted);
   vertical-align: middle;
   content: "";
+}
+.provider-history__open > svg {
+  display: inline-block;
+  margin-inline-end: var(--oct-space-1);
+  vertical-align: baseline;
 }
 /* Only the plot: the disclosure's chevron is an svg inside the same figure and
    must keep its own drawn size instead of stretching to 240px. */
@@ -247,27 +252,89 @@
   stroke: var(--oct-hairline);
   stroke-width: 1;
 }
-.provider-history__point {
+.provider-history__segment {
   fill: var(--usage-series-color);
-  clip-path: var(--usage-marker, circle(50%)) fill-box;
+}
+.provider-history__segment[data-series="other"],
+:root[data-octant-style="mono"]
+  .provider-history__segment:is([data-series="oh-my-pi"], [data-series="pi"]) {
+  fill: var(--usage-series-hatch) var(--usage-series-color);
+}
+.provider-history__hatch path {
+  fill: none;
+  stroke: var(--usage-series-color);
+  stroke-width: 1.5;
+}
+/* The bar has one round top, however thin the part that ends it: 4px, and less
+   on a bar so narrow that 4px would make its end a point. */
+.provider-history__parts {
+  clip-path: inset(0 round var(--usage-bar-round) var(--usage-bar-round) 0 0) fill-box;
+}
+/* The other days step back while one is read. */
+.provider-history__bar[data-quiet="true"] {
+  opacity: 0.4;
+}
+/* A reported zero is a reading: a solid line where a missing day is dotted. */
+.provider-history__zero {
+  fill: var(--oct-muted);
 }
 .provider-history__gap {
   stroke: var(--oct-muted);
   stroke-width: 1;
   stroke-dasharray: 2 4;
 }
-.provider-history__guide {
+/* A day with a cost nobody can give ends in the outline of one more part. */
+.provider-history__open-end {
+  fill: none;
   stroke: var(--oct-muted);
   stroke-width: 1;
+  stroke-dasharray: 1;
+}
+/* Under forced colours the parts are the steps and hatches of Mono, in the
+   system's own ink, and the chart's other marks take that ink too. */
+@media (forced-colors: active) {
+  .provider-history {
+    --usage-ink: CanvasText;
+    --usage-ink-ground: Canvas;
+  }
+  :root .provider-history [data-series] {
+    --usage-series-color: var(--usage-series-ink);
+  }
+  .provider-history__swatch {
+    forced-color-adjust: none;
+  }
+  .provider-history__swatch:is([data-series="oh-my-pi"], [data-series="pi"]) {
+    width: 10px;
+    height: 10px;
+    margin: -1px;
+    background: var(--usage-dot-hatch);
+    box-shadow: inset 0 0 0 1px var(--usage-series-color);
+  }
+  .provider-history__segment:is([data-series="oh-my-pi"], [data-series="pi"]) {
+    fill: var(--usage-series-hatch) var(--usage-series-color);
+  }
+  .provider-history__zero {
+    fill: CanvasText;
+  }
+  .provider-history__gap,
+  .provider-history__open-end {
+    stroke: CanvasText;
+  }
+}
+.provider-history__reading {
+  fill: var(--oct-wash-hover);
 }
 .provider-history__day {
   fill: transparent;
 }
+/* It keeps one line. A longer reading runs on over the room above the plot, so
+   the plot never moves under the pointer that asked. */
 .provider-history__readout {
-  min-height: 1lh;
+  height: 1lh;
   margin: var(--oct-space-1) 0 0;
   color: var(--oct-muted);
   font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-snug);
   font-variant-numeric: tabular-nums;
 }
 .provider-history__chart-empty {
@@ -504,6 +571,12 @@
 .provider-history__chart-table :is(th, td):nth-child(2) {
   text-align: left;
   padding-left: var(--oct-space-4);
+}
+/* What a figure leaves out stands under it, so the figures keep one edge. */
+.provider-history__chart-table td > small {
+  display: block;
+  color: var(--oct-meta);
+  font-size: inherit;
 }
 
 /* Inside Settings a table is as long as its rows, as every Usage table is: a

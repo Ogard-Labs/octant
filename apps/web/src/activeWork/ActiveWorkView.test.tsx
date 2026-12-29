@@ -1,6 +1,7 @@
 import type { ActiveWorkAnswer, ActiveWorkClient } from "@octant/client-runtime/active-work-client";
 import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/active-work";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -164,6 +165,18 @@ describe("the active-work overview", () => {
         .getAllByRole("region", { name: /\(\d+\)$/ })
         .map((region) => region.getAttribute("aria-label")),
     ).toEqual(["Needs you (1)", "Finished (2)", "Paused (1)"]);
+    // Each heading has its state's mark, as the Board's lanes do.
+    expect(
+      screen
+        .getAllByRole("region", { name: /\(\d+\)$/ })
+        .map((region) =>
+          region.querySelector(".page-section__head > .status-mark")?.getAttribute("data-tone"),
+        ),
+    ).toEqual(
+      (["needs-you", "finished", "paused"] as const).map(
+        (group) => WORK_GROUP_PRESENTATION[group].tone,
+      ),
+    );
     expect(within(finished).getByRole("button", { name: /Came to an end/ })).toBeVisible();
     expect(within(finished).getByRole("button", { name: /Ended elsewhere/ })).toBeVisible();
   });
@@ -400,7 +413,9 @@ describe("the active-work overview", () => {
   it("says when there is no active work and offers to start a thread", async () => {
     const onStartThread = vi.fn();
     render(view([host({ hostId: "studio", client: client(answered([])) })], { onStartThread }));
-    expect(await screen.findByText("No active work")).toBeVisible();
+    const title = await screen.findByText("No active work");
+    // Every page's empty line stands in one box, so it lands at one height.
+    expect(title.closest(".surface-page-empty")).not.toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Start a thread" }));
     expect(onStartThread).toHaveBeenCalled();
   });

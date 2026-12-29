@@ -608,6 +608,18 @@ export const SidebarRowLines = Schema.Struct({
 export type SidebarRowLines = typeof SidebarRowLines.Type;
 
 /**
+ * How each fact that is off the row is drawn when it comes back, so a choice
+ * made while it is hidden is kept with the rest of the layout.
+ */
+export const SidebarRowHiddenDisplays = Schema.Struct({
+  environment: Schema.optional(SidebarRowItemDisplay),
+  branch: Schema.optional(SidebarRowItemDisplay),
+  "time-and-status": Schema.optional(SidebarRowTimeDisplay),
+  "pull-request": Schema.optional(SidebarRowPullRequestDisplay),
+});
+export type SidebarRowHiddenDisplays = typeof SidebarRowHiddenDisplays.Type;
+
+/**
  * Where each fact appears on a sidebar thread row, and whether rows size to
  * their populated lines (`fit`) or share a uniform height (`uniform`).
  *
@@ -617,6 +629,7 @@ export type SidebarRowLines = typeof SidebarRowLines.Type;
 export const SidebarRowLayout = Schema.Struct({
   lines: SidebarRowLines,
   rowHeight: SidebarRowHeightMode,
+  hiddenDisplays: Schema.optional(SidebarRowHiddenDisplays),
 }).check(
   Schema.makeFilter(
     (layout) => {
@@ -1216,7 +1229,7 @@ export const HostCredentialName = Schema.String.check(
 /**
  * One provider account's own compaction choices. A rule left out follows the
  * host-wide setting ("Use default"); a rule present is that account's choice,
- * where `null` is its own "never" (or "Runtime decides"), not the default.
+ * where `null` is its own "never" (or "Provider decides"), not the default.
  * The two Claude rules act only on a Claude Code account.
  */
 export const AccountCompactionRules = Schema.Struct({
@@ -1751,7 +1764,7 @@ export const ShellSettings = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_WORKFLOW_SCRIPT_SECONDS)),
   ),
   /**
-   * "Start agent-created routines active at Full access": a routine an agent
+   * "Start agent-created automations active at Full access": a routine an agent
    * suggests while its turn runs at Full access starts enabled instead of
    * paused. On by default, since that level already lets the agent act
    * without asking; off keeps such a routine paused until the person enables

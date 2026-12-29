@@ -182,10 +182,10 @@ export function UsageDashboard(props: UsageDashboardProps) {
   const runReset = useCallback(async () => {
     try {
       const result = await props.client.reset({ confirm: true });
-      setActionMessage(`Reset usage records. Purged ${result.purgedCount} record(s).`);
+      setActionMessage(`Deleted all usage data: ${recordCount(result.purgedCount)}.`);
       await load();
     } catch (error) {
-      setActionMessage(error instanceof Error ? error.message : "Reset failed.");
+      setActionMessage(error instanceof Error ? error.message : "Usage data could not be deleted.");
     }
   }, [props.client, load]);
 
@@ -193,10 +193,10 @@ export function UsageDashboard(props: UsageDashboardProps) {
     const olderThan = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     try {
       const result = await props.client.retain({ olderThan: olderThan as never, confirm: true });
-      setActionMessage(`Purged ${result.purgedCount} record(s) older than 30 days.`);
+      setActionMessage(`Deleted ${recordCount(result.purgedCount)} older than 30 days.`);
       await load();
     } catch (error) {
-      setActionMessage(error instanceof Error ? error.message : "Retention purge failed.");
+      setActionMessage(error instanceof Error ? error.message : "Usage data could not be deleted.");
     }
   }, [props.client, load]);
 
@@ -1002,26 +1002,26 @@ function UsageControls(props: UsageControlsProps) {
           <li className="surface-row">
             <div className="surface-row__copy">
               <span className="oct-row-label">Older than 30 days</span>
-              <span className="oct-row-detail">Removes usage records older than 30 days.</span>
+              <span className="oct-row-detail">Keeps the last 30 days.</span>
             </div>
             <div className="surface-row__control">
               {/* These two delete records; they were styled exactly like the
                   Export buttons above them. */}
               <OctantButton onClick={props.onRetain} type="button" variant="destructive">
-                <Trash2 aria-hidden="true" size={16} /> Purge older than 30 days
+                <Trash2 aria-hidden="true" size={16} /> Delete older than 30 days
               </OctantButton>
             </div>
           </li>
           <li className="surface-row">
             <div className="surface-row__copy">
-              <span className="oct-row-label">All usage</span>
+              <span className="oct-row-label">All usage data</span>
               <span className="oct-row-detail">
-                Clears all usage records. This cannot be undone.
+                Deletes every usage record. This cannot be undone.
               </span>
             </div>
             <div className="surface-row__control">
               <OctantButton onClick={props.onReset} type="button" variant="destructive">
-                <Trash2 aria-hidden="true" size={16} /> Reset all usage
+                <Trash2 aria-hidden="true" size={16} /> Delete all usage data
               </OctantButton>
             </div>
           </li>
@@ -1045,8 +1045,8 @@ function ConfirmDialog({ action, onCancel, onConfirm }: ConfirmDialogProps) {
     action.kind === "export"
       ? (`Export usage as ${action.format.toUpperCase()}?` as const)
       : action.kind === "reset"
-        ? "Reset all usage?"
-        : "Purge old usage records?";
+        ? "Delete all usage data?"
+        : "Delete usage data older than 30 days?";
   return (
     <OctantConfirmDialog
       title={title}
@@ -1054,8 +1054,8 @@ function ConfirmDialog({ action, onCancel, onConfirm }: ConfirmDialogProps) {
         action.kind === "export"
           ? `Export ${action.format.toUpperCase()}`
           : action.kind === "reset"
-            ? "Reset all usage"
-            : "Purge old usage records"
+            ? "Delete all usage data"
+            : "Delete older than 30 days"
       }
       destructive={action.kind !== "export"}
       onCancel={onCancel}
@@ -1071,9 +1071,14 @@ function confirmMessageFor(action: ConfirmDialogProps["action"]): string {
     return `Includes no prompts, file contents, credentials, or account IDs.`;
   }
   if (action.kind === "reset") {
-    return "This clears every usage record for good and cannot be undone.";
+    return "Every usage record is deleted. This cannot be undone.";
   }
   return "Records older than 30 days are deleted. This cannot be undone.";
+}
+
+/** "1 record", "1,204 records". */
+function recordCount(count: number): string {
+  return `${formatNumber(count)} ${count === 1 ? "record" : "records"}`;
 }
 
 function UsageTotal(props: {

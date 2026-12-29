@@ -1,12 +1,19 @@
 .folder-overview__sections {
   display: grid;
   min-width: 0;
-  padding: 0 var(--oct-space-4);
 }
 
 .folder-overview {
   container-type: inline-size;
   container-name: folder-overview;
+}
+
+/* The Project's page this stands on has the width, the side edges and the foot
+   already. Taken once more here, they stood its sections 40px inside the
+   page's title and 16px inside the coordinator's row. */
+.project-overview.folder-overview {
+  width: 100%;
+  padding-bottom: 0;
 }
 
 .folder-overview__section {
@@ -36,13 +43,9 @@
   flex-direction: column;
   gap: var(--oct-space-2);
   min-width: 0;
-  margin: 0 var(--oct-space-4) var(--oct-space-4);
+  margin: 0 0 var(--oct-space-4);
   padding: var(--oct-space-4) 0 0;
   border-top: 1px solid var(--oct-border);
-}
-
-.folder-overview__starter {
-  margin-inline: var(--oct-space-4);
 }
 
 .folder-overview__starter-fields {
@@ -64,12 +67,6 @@
   min-width: 0;
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
-}
-
-/* The status card leads the page: it is the one section read from the
-   folder itself rather than from what Octant recorded. */
-.work-status {
-  margin-inline: var(--oct-space-4);
 }
 
 .work-status__updated {
@@ -112,7 +109,8 @@
   font-size: var(--oct-text-xs);
 }
 
-.folder-overview__context-item span {
+/* The Project's name, not the letters of its mark. */
+.folder-overview__context-item > span:not(.project-mark) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -122,10 +120,6 @@
    recipes; only their column placement is this surface's own. */
 .folder-overview__composer button {
   align-self: flex-start;
-}
-
-.work-research {
-  margin-inline: var(--oct-space-4);
 }
 
 .work-research__new-brief {

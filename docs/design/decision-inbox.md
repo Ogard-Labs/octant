@@ -99,7 +99,10 @@ and its effect or tradeoff when known. Selecting another option updates
 option details beside their choices. **Next step** explains how to send the
 current draft. Never attribute an option's outcome to a custom reply, invent
 a consequence or call a model to fill a gap. Toggling the summary preserves
-drafts and sends nothing. Keep urgency, earlier turns, second opinions and
+drafts and sends nothing. Every action on the card's foot shows its name at any
+width (2026-12-28: a narrow panel left a bubble and an arrow to guess at). In a
+narrow panel their icons go first, and then the foot takes a second line. Only
+the card's own menu is a bare ellipsis. Keep urgency, earlier turns, second opinions and
 full approval actions visible.
 
 For a Work or Code decision show the one to four options the agent supplied.

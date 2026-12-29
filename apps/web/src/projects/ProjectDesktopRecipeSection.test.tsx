@@ -396,6 +396,22 @@ describe("ProjectDesktopRecipeSection", () => {
     );
   });
 
+  it("does not say threads start a desktop before a recipe is set", async () => {
+    render(
+      <ProjectDesktopRecipeSection
+        client={client([hostLocal])}
+        onChange={vi.fn(async () => true)}
+        project={project()}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: "Set recipe" })).toBeVisible();
+    expect(
+      screen.getByText(
+        /^Set a recipe, and agents in this Project can use the Desktop tool to start a/,
+      ),
+    ).toBeVisible();
+  });
+
   it("offers nothing to set when the host offers no provider", async () => {
     render(
       <ProjectDesktopRecipeSection

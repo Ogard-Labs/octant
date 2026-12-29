@@ -198,8 +198,9 @@ export const DEFAULT_SIDEBAR_BACKGROUND: SidebarBackground = Schema.decodeSync(
 // pixels, a flowing colour field, or the plain page. A photo reuses the
 // sidebar background id because both point at one image library on the host;
 // the ground does not keep a second copy. The tuning fields travel with every
-// kind so switching away and back keeps what a person dialled in; each is
-// optional on the wire so old rows still decode.
+// kind, and `remembered` holds what each other kind was left with, so switching
+// away and back keeps what a person dialled in; each is optional on the wire so
+// old rows still decode.
 export const AppBackgroundKind = Schema.Literals([
   "theme",
   "builtin",
@@ -284,6 +285,38 @@ export const AppBackgroundCharacterPattern = Schema.Literals([
 ]);
 export type AppBackgroundCharacterPattern = typeof AppBackgroundCharacterPattern.Type;
 
+/** How a ground is printed and whether it moves: dials that several kinds read. */
+const AppBackgroundPrint = Schema.Struct({
+  effect: Schema.optional(AppBackgroundEffect),
+  effectCell: AppBackgroundEffectCell.pipe(Schema.withDecodingDefaultType(Effect.succeed(3))),
+  effectTones: AppBackgroundEffectTones.pipe(Schema.withDecodingDefaultType(Effect.succeed(8))),
+  motion: Schema.optional(AppBackgroundMotion),
+});
+export type AppBackgroundPrint = typeof AppBackgroundPrint.Type;
+
+/**
+ * The grounds a person has left, each with the picture it drew and its own
+ * print. A row holds one print, so without these a print set on one ground
+ * would follow to the next.
+ */
+const RememberedAppBackgrounds = Schema.Struct({
+  builtin: Schema.optional(
+    Schema.Struct({ presetId: AppBackgroundPresetId, print: AppBackgroundPrint }),
+  ),
+  photo: Schema.optional(
+    Schema.Struct({ backgroundId: SidebarBackgroundId, print: AppBackgroundPrint }),
+  ),
+  pixels: Schema.optional(
+    Schema.Struct({
+      backgroundId: Schema.optional(SidebarBackgroundId),
+      print: AppBackgroundPrint,
+    }),
+  ),
+  characters: Schema.optional(Schema.Struct({ print: AppBackgroundPrint })),
+  flowing: Schema.optional(Schema.Struct({ print: AppBackgroundPrint })),
+});
+export type RememberedAppBackgrounds = typeof RememberedAppBackgrounds.Type;
+
 const AppBackgroundTuning = {
   // Retired with the drawn dot pattern: rows written while it existed carry
   // these, so they still decode, and nothing reads them.
@@ -300,10 +333,10 @@ const AppBackgroundTuning = {
   ),
   /** Whether an everywhere ground also runs under the sidebar. */
   coversSidebar: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(false))),
-  effect: Schema.optional(AppBackgroundEffect),
-  effectCell: AppBackgroundEffectCell.pipe(Schema.withDecodingDefaultType(Effect.succeed(3))),
-  effectTones: AppBackgroundEffectTones.pipe(Schema.withDecodingDefaultType(Effect.succeed(8))),
-  motion: Schema.optional(AppBackgroundMotion),
+  /** The print of the ground in use; on a plain page, of the one it replaced. */
+  ...AppBackgroundPrint.fields,
+  /** Absent until a person goes from one ground to another. It draws nothing and holds no photo in the library. */
+  remembered: Schema.optional(RememberedAppBackgrounds),
   /** What the pixel ground draws; read by no other kind. */
   scene: Schema.optional(AppBackgroundScene),
   /** What the character field draws, how much of it shows, and how fast it moves; absent means the default field. */

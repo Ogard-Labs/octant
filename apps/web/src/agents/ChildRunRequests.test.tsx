@@ -7,6 +7,10 @@ import {
   type ChildRunInteractionsClient,
 } from "./ChildRunRequests";
 import type { AgentHierarchyInputEntry } from "./buildAgentHierarchyModel";
+import {
+  RequestsFollowChanges,
+  ThreadActivityRevisionsProvider,
+} from "../polling/ThreadActivityRevisions";
 import { AskStack, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ThreadSubagentsProvider } from "./threadSubagents";
 
@@ -65,6 +69,81 @@ function client() {
   });
   return { session, decideApproval, answerQuestion } satisfies ChildRunInteractionsClient;
 }
+
+/** The same requests in a card on the Zen desk, which reads again on a notice. */
+function OnTheDesk(props: {
+  readonly client: ChildRunInteractionsClient;
+  readonly notices: number;
+}) {
+  return (
+    <ThreadActivityRevisionsProvider
+      value={{
+        browserCaptures: 0,
+        toolApprovals: props.notices,
+        threadFollowUps: 0,
+        threadMessageQueue: 0,
+      }}
+    >
+      <RequestsFollowChanges reading={0}>
+        <ChildRunRequests
+          client={props.client}
+          threadId={threadId}
+          entries={entries}
+          disconnected={false}
+        />
+      </RequestsFollowChanges>
+    </ThreadActivityRevisionsProvider>
+  );
+}
+
+/** A client whose reads answer, with what was asked when each began, only when told to. */
+function heldClient(first: ReadonlyArray<typeof question>) {
+  const api = client();
+  const held: Array<() => void> = [];
+  const state = { questions: first };
+  const childRequests = vi.fn(async () => {
+    const view = { kind: "child-requests", approvals: [], questions: state.questions };
+    await new Promise<void>((resolve) => held.push(resolve));
+    return view as never;
+  });
+  return { api: { ...api, childRequests }, childRequests, state, answer: () => held.shift()?.() };
+}
+
+describe("reading what a child asks on the Zen desk", () => {
+  it("draws the next question that comes while the read after an answer is out", async () => {
+    const { answer, api, childRequests, state } = heldClient([question]);
+    const { rerender } = render(<OnTheDesk client={api} notices={0} />);
+    await waitFor(() => expect(childRequests).toHaveBeenCalledTimes(1));
+    answer();
+    await userEvent.click(await screen.findByRole("radio", { name: /Strict/ }));
+    state.questions = [];
+    await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(childRequests).toHaveBeenCalledTimes(2));
+
+    state.questions = [{ ...question, id: "question-2", prompt: "Which folder?" }];
+    rerender(<OnTheDesk client={api} notices={1} />);
+    answer();
+    await waitFor(() => expect(childRequests).toHaveBeenCalledTimes(3));
+    answer();
+    expect(await screen.findByText("Which folder?")).toBeInTheDocument();
+    expect(childRequests).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks a new connection at once, though the last one has not answered", async () => {
+    const last = heldClient([question]);
+    const next = heldClient([{ ...question, prompt: "Which folder?" }]);
+    const { rerender } = render(<OnTheDesk client={last.api} notices={0} />);
+    await waitFor(() => expect(last.childRequests).toHaveBeenCalledTimes(1));
+
+    rerender(<OnTheDesk client={next.api} notices={0} />);
+    await waitFor(() => expect(next.childRequests).toHaveBeenCalledTimes(1));
+    next.answer();
+    expect(await screen.findByText("Which folder?")).toBeInTheDocument();
+    last.answer();
+    await waitFor(() => expect(screen.queryByText("Which parser?")).not.toBeInTheDocument());
+    expect(screen.getByText("Which folder?")).toBeInTheDocument();
+  });
+});
 
 describe("answering a child beside its parent", () => {
   it("uses the restricted child request read without requesting the parent session", async () => {

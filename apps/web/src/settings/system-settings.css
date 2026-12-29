@@ -167,6 +167,7 @@
   display: grid;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  padding-inline-start: var(--oct-settings-row-start);
 }
 
 #settings-permissions .sandbox-policy__denial > p {

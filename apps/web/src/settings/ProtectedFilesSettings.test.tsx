@@ -161,6 +161,8 @@ describe("ProtectedFilesSettings", () => {
     expect(css).toMatch(
       /\.crow\[data-label="wrap"\] \.crow__name \{[^}]*white-space: normal;[^}]*\}/,
     );
+    // What the row says about it is not cut to make room: it read "A…".
+    expect(css).toMatch(/\.crow\[data-label="wrap"\] \.crow__meta \{\s*flex-shrink: 0;\s*\}/);
   });
 
   it("asks before removing a built-in group and sends the confirmation", async () => {
@@ -212,13 +214,15 @@ describe("ProtectedFilesSettings", () => {
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(change).not.toHaveBeenCalled();
     // The refusal is the field's own line, gone once the person edits the path.
-    const refusal = await screen.findByText(/starts with ~\//u);
+    const refusal = await screen.findByText(/start with ~\/ for your home folder\.$/u, {
+      selector: "[id$='-error']",
+    });
     expect(refusal).toBeVisible();
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription(refusal.textContent ?? "");
 
     await user.clear(input);
-    expect(screen.queryByText(/starts with ~\//u)).toBeNull();
+    expect(refusal).not.toBeInTheDocument();
     expect(input).toHaveAttribute("aria-invalid", "false");
     await user.type(input, "~/secrets");
     await user.click(screen.getByRole("button", { name: "Add" }));
