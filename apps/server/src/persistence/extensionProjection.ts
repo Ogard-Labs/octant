@@ -126,6 +126,23 @@ export interface ProjectedExtensionRecord {
     readonly sequence: number;
     readonly reason: Exclude<ExtensionToolGrantRevocationReason, "person">;
   };
+  /**
+   * Monotonic count of `install-committed` events for this extension aggregate,
+   * distinguishing a fresh installation that reused a deterministic
+   * `extensionId` after uninstall from an earlier installation.
+   */
+  readonly installGeneration?: number;
+  /** Timestamp of the latest `install-committed` event. */
+  readonly installedAt?: string;
+  /** Global journal sequence of the latest `install-committed` event. */
+  readonly installedSequence?: number;
+  /**
+   * Timestamp and journal sequence of the latest `install-committed` that
+   * followed an uninstall (`package-uninstalled`), so pre-reinstall threads do
+   * not silently reactivate historical `offeredExtensionIds`.
+   */
+  readonly reinstalledAt?: string;
+  readonly reinstalledSequence?: number;
   readonly aggregateVersion: number;
   /** Last admission-changing lifecycle event, rebuilt from the authoritative journal. */
   readonly activationVersion?: number;
@@ -308,8 +325,25 @@ function applyLifecycle(
             message: "Updated package capabilities require review.",
           })
         : next.diagnostics;
+      const isInstall = payload.kind === "install-committed";
+      const wasUninstalled =
+        isInstall &&
+        (next.tombstoned ||
+          next.grantsEnded?.reason === "plugin-uninstalled" ||
+          (next.installGeneration ?? 0) > 0);
+      const installMeta = isInstall
+        ? {
+            installGeneration: (next.installGeneration ?? 0) + 1,
+            installedAt: occurredAt,
+            installedSequence: lastSequence,
+            ...(wasUninstalled
+              ? { reinstalledAt: occurredAt, reinstalledSequence: lastSequence }
+              : {}),
+          }
+        : {};
       return withPublisherStanding({
         ...withoutSourceUpdate(withoutPending(next)),
+        ...installMeta,
         // Lost trust is the whole hold for a publisher's key; the state
         // says quarantined only where a review or an admission is owed.
         lifecycleState: expanded || outsideDriver ? "quarantined" : "installed",
@@ -1011,6 +1045,59 @@ function target(
     version: payload.version,
     digest: payload.digest,
   };
+}
+
+export interface ExtensionInstallInfo {
+  readonly installGeneration: number;
+  readonly installedAt?: string;
+  readonly installedSequence?: number;
+  readonly reinstalledAt?: string;
+  readonly reinstalledSequence?: number;
+}
+
+/**
+ * Reinstall generation metadata for an installed extension, rebuilt from the
+ * authoritative extension lifecycle journal. Falls back to `grantsEnded` when a
+ * previously uninstalled package was projected before generation tracking existed.
+ */
+export function readExtensionInstallInfo(
+  connection: SqliteConnection,
+  extensionId: string,
+): ExtensionInstallInfo | undefined {
+  const record = readExtensionRecord(connection, extensionId);
+  if (record === undefined || record.tombstoned || record.current === undefined) return undefined;
+  const fallbackReinstalledSequence =
+    record.reinstalledSequence === undefined && record.grantsEnded?.reason === "plugin-uninstalled"
+      ? record.grantsEnded.sequence
+      : undefined;
+  const reinstalledSequence = record.reinstalledSequence ?? fallbackReinstalledSequence;
+  return {
+    installGeneration: record.installGeneration ?? (reinstalledSequence === undefined ? 1 : 2),
+    ...(record.installedAt === undefined ? {} : { installedAt: record.installedAt }),
+    ...(record.installedSequence === undefined
+      ? {}
+      : { installedSequence: record.installedSequence }),
+    ...(record.reinstalledAt === undefined ? {} : { reinstalledAt: record.reinstalledAt }),
+    ...(reinstalledSequence === undefined ? {} : { reinstalledSequence }),
+  };
+}
+
+/**
+ * First journal sequence recorded for a thread aggregate, so reinstall checks
+ * remain deterministic even when two events share the same clock timestamp.
+ */
+export function readThreadCreatedSequence(
+  connection: SqliteConnection,
+  threadId: string,
+): number | undefined {
+  const row = connection
+    .prepare(
+      `SELECT min(global_sequence) AS seq FROM event_journal
+       WHERE aggregate_id = ?
+         AND stream IN ('thread.text', 'thread.folder', 'thread.checkout')`,
+    )
+    .get(threadId) as { readonly seq: number | null } | undefined;
+  return typeof row?.seq === "number" ? row.seq : undefined;
 }
 
 function assertEnvelope(condition: boolean): asserts condition {

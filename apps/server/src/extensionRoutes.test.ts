@@ -16,10 +16,13 @@ import { ConnectorAccessStore } from "./extensions/connectorAccessStore";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createExtensionRouteHandler, type ExtensionRouteService } from "./extensionRoutes";
+import { createAuthenticatedProductDispatch } from "./authenticatedProductRoutes";
+import { listDefaultRemoteAuthenticatedRoutes } from "./remoteRoutePolicy";
 import { ExtensionApiService } from "./extensions/extensionApiService";
 import type { ExtensionLifecycleService } from "./extensions/extensionLifecycleService";
 import type { ResolvedExtensionPackage } from "./extensions/packageInspector";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
+import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
 import { LocalPluginImportReceiptStore } from "./extensions/localPluginImportReceiptStore";
 import { ExtensionToolApprovalService } from "./extensions/extensionToolApprovalService";
 import { UserAddedMcpServerError } from "./extensions/userAddedMcpServers";
@@ -2044,6 +2047,278 @@ describe("plugins pinned to a Project", () => {
       }),
     );
     expect(refused?.status).toBe(400);
+  });
+
+  it("supports set-offer, enforces host-person authority through real product dispatch, and keeps thread diagnostics & proposals properly scoped", async () => {
+    const threadId = "72000000-0000-4000-8000-00000000001b";
+    const proposalId = "72000000-0000-4000-8000-00000000002c";
+    const listingWithOverrides = {
+      projects: [{ projectId, name: "Studio", type: "code" as const }],
+      pins: [],
+      overrides: [{ projectId, extensionId, mode: "suppress" as const }],
+    };
+    const setOffer = vi.fn(() => "recorded" as const);
+    const setLegacy = vi.fn(() => "recorded" as const);
+    const decideProposal = vi.fn(async () => ({ kind: "applied" as const, proposalId }));
+    const listProposals = vi.fn(() => [
+      {
+        proposalId,
+        threadId,
+        projectId,
+        projectName: "Studio",
+        summary: "Use Linear only with @ in Studio?",
+        reason: "Not needed here.",
+        changes: [
+          {
+            extensionId,
+            label: "Linear",
+            fromMode: "inherit" as const,
+            toMode: "suppress" as const,
+          },
+        ],
+        requestedAt: "2026-07-28T12:00:00.000Z",
+        expiresAt: "2026-07-28T12:15:00.000Z",
+      },
+    ]);
+    const handler = createExtensionRouteHandler({
+      service: { snapshot: setupSnapshot, execute: vi.fn() } as never,
+      windowAuthorityStore: registeredWindowStore(),
+      extensionProjectPins: {
+        list: () => listingWithOverrides as never,
+        set: setLegacy,
+        setOffer,
+      },
+      threadMcpDiagnostics: async ({ request: diagReq, principalContext }) => ({
+        status: "ok",
+        view: {
+          mode: diagReq.mode,
+          threadId: diagReq.threadId,
+          projectId: projectId as never,
+          projectName: "Studio",
+          canEditProjectOverride:
+            principalContext.principal.kind === "local-window" ||
+            (principalContext.principal.kind === "remote-device" &&
+              principalContext.principal.admittedBy === "host-person" &&
+              principalContext.principal.accessLevel === undefined),
+          canSignIn:
+            principalContext.principal.kind === "local-window" ||
+            (principalContext.principal.kind === "remote-device" &&
+              principalContext.principal.admittedBy === "host-person" &&
+              principalContext.principal.accessLevel === undefined),
+          providerCarriesTools: "supported" as const,
+          fixedToolContinuation: "not-applicable" as const,
+          nextTurn: [],
+        },
+      }),
+      connectorOfferProposals: {
+        list: listProposals as never,
+        decide: decideProposal as never,
+      },
+      now: () => now,
+    });
+
+    // Local window can set tri-state offer and list/decide proposals.
+    const localOffer = await handler(
+      request("/api/extensions/project-pins", {
+        kind: "set-offer",
+        projectId,
+        extensionId,
+        mode: "suppress",
+      }),
+    );
+    expect(localOffer?.status).toBe(200);
+    expect(setOffer).toHaveBeenCalledWith(projectId, extensionId, "suppress", localUser);
+    expect(await localOffer?.json()).toEqual(listingWithOverrides);
+
+    const localProposals = await handler(
+      request("/api/extensions/project-offer-proposals", { kind: "list", threadId }),
+    );
+    expect(localProposals?.status).toBe(200);
+    const localApply = await handler(
+      request("/api/extensions/project-offer-proposals", {
+        kind: "decide",
+        proposalId,
+        decision: "confirm",
+      }),
+    );
+    expect(localApply?.status).toBe(200);
+    expect(decideProposal).toHaveBeenCalledTimes(1);
+
+    // Real authenticated product dispatch + remote route policy checks:
+    const remoteRoutes = listDefaultRemoteAuthenticatedRoutes();
+    expect(
+      remoteRoutes.some(
+        (route) =>
+          route.match.path === "/api/extensions/thread-diagnostics" &&
+          route.methods.includes("POST"),
+      ),
+    ).toBe(true);
+    expect(
+      remoteRoutes.some(
+        (route) =>
+          route.match.path === "/api/extensions/project-offer-proposals" &&
+          route.methods.includes("POST"),
+      ),
+    ).toBe(true);
+
+    const dispatch = createAuthenticatedProductDispatch({
+      dispatch: (req) => handler(req),
+    });
+
+    const restrictedPrincipals = [
+      {
+        label: "read-only device",
+        principal: {
+          kind: "remote-device" as const,
+          hostId: "local" as const,
+          deviceId: pairedDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://remote.example",
+          protocolVersion: 1,
+          capabilityDigest: "a".repeat(64),
+          sessionId: "55000000-0000-4000-8000-000000000002" as never,
+          admittedBy: "host-person" as const,
+          accessLevel: "read-only" as const,
+        },
+      },
+      {
+        label: "approve-and-steer device",
+        principal: {
+          kind: "remote-device" as const,
+          hostId: "local" as const,
+          deviceId: pairedDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://remote.example",
+          protocolVersion: 1,
+          capabilityDigest: "a".repeat(64),
+          sessionId: "55000000-0000-4000-8000-000000000002" as never,
+          admittedBy: "host-person" as const,
+          accessLevel: "approve-and-steer" as const,
+        },
+      },
+      {
+        label: "hub-introduced device",
+        principal: {
+          kind: "remote-device" as const,
+          hostId: "local" as const,
+          deviceId: pairedDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://remote.example",
+          protocolVersion: 1,
+          capabilityDigest: "a".repeat(64),
+          sessionId: "55000000-0000-4000-8000-000000000002" as never,
+          admittedBy: "hub-roster" as const,
+        },
+      },
+    ];
+
+    for (const entry of restrictedPrincipals) {
+      // Refused from mutating Project overrides or deciding proposals (zero writes / zero consumption).
+      const deniedPin = await dispatch({
+        request: new Request("https://remote.example/api/extensions/project-pins", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "set-offer", projectId, extensionId, mode: "pin" }),
+        }),
+        principal: entry.principal as never,
+      });
+      expect(deniedPin?.status, `${entry.label} project-pins`).toBe(403);
+
+      const deniedProposal = await dispatch({
+        request: new Request("https://remote.example/api/extensions/project-offer-proposals", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "decide", proposalId, decision: "confirm" }),
+        }),
+        principal: entry.principal as never,
+      });
+      expect(deniedProposal?.status, `${entry.label} proposals`).toBe(403);
+
+      // Admitted to read-only thread diagnostics with edit/sign-in false!
+      const diagResp = await dispatch({
+        request: new Request("https://remote.example/api/extensions/thread-diagnostics", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ mode: "code", threadId }),
+        }),
+        principal: entry.principal as never,
+      });
+      expect(diagResp?.status, `${entry.label} thread-diagnostics`).toBe(200);
+      expect(await diagResp?.json()).toMatchObject({
+        canEditProjectOverride: false,
+        canSignIn: false,
+      });
+    }
+
+    // Agent grant session refused from diagnostics, pins, and proposals.
+    const agentGrantPrincipal = {
+      kind: "remote-device" as const,
+      hostId: "local" as const,
+      deviceId: pairedDeviceId as never,
+      credentialGeneration: 1,
+      origin: AGENT_ACCESS_ORIGIN,
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      sessionId: "55000000-0000-4000-8000-000000000002" as never,
+    };
+    const agentDiag = await handler(
+      (() => {
+        const req = new Request("http://127.0.0.1/api/extensions/thread-diagnostics", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ mode: "code", threadId }),
+        });
+        bindPrincipalRouteContext(req, {
+          principal: agentGrantPrincipal as never,
+          scopeId: pairedDeviceId as never,
+        });
+        return req;
+      })(),
+    );
+    expect(agentDiag?.status).toBe(401);
+    const agentPin = await dispatch({
+      request: new Request("https://remote.example/api/extensions/project-pins", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "set-offer", projectId, extensionId, mode: "pin" }),
+      }),
+      principal: agentGrantPrincipal as never,
+    });
+    expect(agentPin?.status).toBe(403);
+    const agentProposal = await dispatch({
+      request: new Request("https://remote.example/api/extensions/project-offer-proposals", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "decide", proposalId, decision: "confirm" }),
+      }),
+      principal: agentGrantPrincipal as never,
+    });
+    expect(agentProposal?.status).toBe(403);
+
+    // Full host-person paired device passes through real dispatch for pins, proposals, and diagnostics.
+    const fullPersonPrincipal = {
+      kind: "remote-device" as const,
+      hostId: "local" as const,
+      deviceId: pairedDeviceId as never,
+      credentialGeneration: 1,
+      origin: "https://remote.example",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      sessionId: "55000000-0000-4000-8000-000000000002" as never,
+      admittedBy: "host-person" as const,
+    };
+    const fullOffer = await dispatch({
+      request: new Request("https://remote.example/api/extensions/project-pins", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "set-offer", projectId, extensionId, mode: "pin" }),
+      }),
+      principal: fullPersonPrincipal as never,
+    });
+    expect(fullOffer?.status).toBe(200);
+    expect(setOffer).toHaveBeenCalledTimes(2);
+    expect(setOffer).toHaveBeenLastCalledWith(projectId, extensionId, "pin", pairedDevice);
+    expect(decideProposal).toHaveBeenCalledTimes(1);
   });
 });
 

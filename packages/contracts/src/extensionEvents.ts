@@ -147,12 +147,23 @@ export const decodeExtensionLifecycleEvent = Schema.decodeUnknownSync(
 );
 
 /**
- * A plugin pinned to a Project: offered on every folder or checkout turn there
- * without a per-send selection. One aggregate per Project, like grants.
+ * Per-Project automatic offer mode for an installed connector or plugin:
+ * - `inherit`: use each thread's original captured offer (`thread.offeredExtensionIds`).
+ * - `pin`: always offer automatically on eligible Work and Code turns in this Project.
+ * - `suppress`: turn off automatic inclusion in this Project; explicit `@` still works.
+ */
+export const ExtensionProjectOfferMode = Schema.Literals(["inherit", "pin", "suppress"]);
+export type ExtensionProjectOfferMode = typeof ExtensionProjectOfferMode.Type;
+
+/**
+ * A plugin pinned to or overridden in a Project: one aggregate per Project,
+ * like grants. `extension.project-pin-changed@1` is frozen for historical
+ * replay (`pinned: true -> pin`, `pinned: false -> inherit`).
  */
 export const EXTENSION_PROJECT_PIN_AGGREGATE = "extension-project-pin";
 export const EXTENSION_PROJECT_PIN_EVENT_NAMES = {
   changed: "extension.project-pin-changed@1",
+  offerChanged: "extension.project-offer-changed@1",
 } as const;
 export const ExtensionProjectPinChanged = Schema.Struct({
   projectId: ProjectId,
@@ -162,6 +173,17 @@ export const ExtensionProjectPinChanged = Schema.Struct({
 export type ExtensionProjectPinChanged = typeof ExtensionProjectPinChanged.Type;
 export const decodeExtensionProjectPinChanged = Schema.decodeUnknownSync(
   ExtensionProjectPinChanged,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ExtensionProjectOfferChanged = Schema.Struct({
+  projectId: ProjectId,
+  extensionId: ToolExtensionId,
+  mode: ExtensionProjectOfferMode,
+});
+export type ExtensionProjectOfferChanged = typeof ExtensionProjectOfferChanged.Type;
+export const decodeExtensionProjectOfferChanged = Schema.decodeUnknownSync(
+  ExtensionProjectOfferChanged,
   STRICT_DECODE_OPTIONS,
 );
 

@@ -998,6 +998,8 @@ export interface WorkspaceViewProps {
   readonly onOpenSandboxRestrictionsSettings?: (scope: SandboxRestrictionsScope) => void;
   /** Opens Settings at Image generation, where a thread's Create image action points. */
   readonly onOpenImageSettings?: () => void;
+  /** Opens Settings at Connectors, where MCP servers and Project overrides live. */
+  readonly onOpenConnectorSettings?: () => void;
   readonly onOpenSettings?: () => void;
   /** Opens Settings on the Orchestration section when available. */
   readonly onOpenOrchestrationSettings?: () => void;
@@ -2463,6 +2465,9 @@ function renderCodeTab(
         {...(props.desktopPaneClient === undefined
           ? {}
           : { desktopPaneClient: props.desktopPaneClient })}
+        {...(props.onOpenConnectorSettings === undefined
+          ? {}
+          : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
         {...(props.onOpenImageSettings === undefined
           ? {}
           : { onOpenImageSettings: props.onOpenImageSettings })}
@@ -3210,6 +3215,9 @@ function renderNonCodeTab(
         {...(props.imageGenerationProfiles === undefined
           ? {}
           : { imageGenerationProfiles: props.imageGenerationProfiles })}
+        {...(props.onOpenConnectorSettings === undefined
+          ? {}
+          : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
         {...(props.onOpenImageSettings === undefined
           ? {}
           : { onOpenImageSettings: props.onOpenImageSettings })}
@@ -3483,6 +3491,9 @@ function renderNonCodeTab(
                     {...(openProviderSettings === undefined
                       ? {}
                       : { onOpenSettings: openProviderSettings })}
+                    {...(props.onOpenConnectorSettings === undefined
+                      ? {}
+                      : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
                     {...(props.onOpenImageSettings === undefined
                       ? {}
                       : { onOpenImageSettings: props.onOpenImageSettings })}
@@ -4619,6 +4630,7 @@ interface FolderlessWorkspaceHostProps {
   readonly serviceOfferClient?: ServiceOfferClient;
   /** Every image profile, custom image sources included, computed once by the shell. */
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
+  readonly onOpenConnectorSettings?: () => void;
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: string;
   readonly onOpenCanvasReference?: (card: CanvasThreadReferenceCard) => void;
@@ -4801,6 +4813,9 @@ function OrdinaryFolderlessWorkspace(
               {...(props.imageGenerationProfiles === undefined
                 ? {}
                 : { imageGenerationProfiles: props.imageGenerationProfiles })}
+              {...(props.onOpenConnectorSettings === undefined
+                ? {}
+                : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
               {...(props.onOpenImageSettings === undefined
                 ? {}
                 : { onOpenImageSettings: props.onOpenImageSettings })}

@@ -44,6 +44,8 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "When findings carry numbers, a trend, or a comparison, draw a chart, table, diagram or screenshots inline above your reply with octant_canvas. Keep reusable work as an artifact.",
   octant_code:
     "Ask the language server about a saved file with octant_code: its errors, where a name is defined, and where it is used.",
+  octant_connectors:
+    "Inspect why a connector is or isn't available on this thread, or suggest a Project connector override for review, with octant_connectors.",
   octant_computer: COMPUTER_TOOL_HOST_LINE,
   octant_create_image: CREATE_IMAGE_TOOL_HOST_LINE,
   octant_create_video: CREATE_VIDEO_TOOL_HOST_LINE,
@@ -137,6 +139,8 @@ const READ_ONLY_PROJECTS_LINE = "List and read Octant Projects with octant_proje
 const READ_ONLY_ENVIRONMENT_LINE =
   "Read host identity, linked hosts, and environment preferences with octant_environment.";
 const READ_ONLY_THEME_LINE = "Read Octant's themes and color roles with octant_theme.";
+const READ_ONLY_CONNECTORS_LINE =
+  "Inspect why a connector is or isn't available on this thread with octant_connectors.";
 
 function operationEnum(tool: OfferedAppTool): ReadonlyArray<unknown> | undefined {
   const schema = tool.inputSchema;
@@ -165,6 +169,8 @@ function lineFor(tool: OfferedAppTool): string | undefined {
     if (tool.name === "octant_environment" && !operations.includes("update-preferences"))
       return READ_ONLY_ENVIRONMENT_LINE;
     if (tool.name === "octant_theme" && !operations.includes("set")) return READ_ONLY_THEME_LINE;
+    if (tool.name === "octant_connectors" && !operations.includes("suggest"))
+      return READ_ONLY_CONNECTORS_LINE;
   }
   return GUIDE_LINES[tool.name];
 }

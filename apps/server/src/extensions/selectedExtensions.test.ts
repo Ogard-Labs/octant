@@ -1165,4 +1165,264 @@ describe("selected MCP servers in Work and Code", () => {
     expect(starts).toBe(2);
     await manager.drainAll();
   });
+
+  it("lets two Projects apply different overrides, restores inheritance cleanly, and keeps explicit @ working once under suppress", async () => {
+    const test = mcpFixture("work");
+    const projectAThread = decodeThreadWithFolderGrant({
+      ...thread,
+      projectId: "94000000-0000-4000-8000-0000000000a1",
+      offeredExtensionIds: [extensionId],
+    });
+    const projectBThread = decodeThreadWithFolderGrant({
+      ...thread,
+      id: "94000000-0000-4000-8000-0000000000b2",
+      projectId: "94000000-0000-4000-8000-0000000000b1",
+      offeredExtensionIds: [],
+    });
+
+    // Project A suppresses the inherited Notes offer and pins Files.
+    const suppressedAndPinned = await test.resolve({
+      mode: "work",
+      thread: projectAThread,
+      selections: [],
+      pinnedExtensionIds: [commandExtensionId],
+      suppressedExtensionIds: [extensionId],
+      windowId,
+    });
+    if (suppressedAndPinned.kind !== "resolved" || suppressedAndPinned.tools === undefined) {
+      throw new Error("Expected resolved tools for Project A.");
+    }
+    expect(suppressedAndPinned.tools.definitions.map((d) => d.name)).toEqual(["files_read"]);
+
+    // Project B pins Notes while having no inherited offers.
+    const pinnedInB = await test.resolve({
+      mode: "work",
+      thread: projectBThread,
+      selections: [],
+      pinnedExtensionIds: [extensionId],
+      windowId,
+    });
+    if (pinnedInB.kind !== "resolved" || pinnedInB.tools === undefined) {
+      throw new Error("Expected resolved tools for Project B.");
+    }
+    expect(pinnedInB.tools.definitions.map((d) => d.name)).toEqual(["notes_search"]);
+
+    // Restoring Project A back to Default (inherit) restores Notes without touching thread history.
+    const restored = await test.resolve({
+      mode: "work",
+      thread: projectAThread,
+      selections: [],
+      pinnedExtensionIds: [],
+      suppressedExtensionIds: [],
+      windowId,
+    });
+    if (restored.kind !== "resolved" || restored.tools === undefined) {
+      throw new Error("Expected restored inherited tools.");
+    }
+    expect(restored.tools.definitions.map((d) => d.name)).toEqual(["notes_search"]);
+
+    // Explicit @ under suppress places the exact named component once.
+    test.reconcile.mockClear();
+    const explicitUnderSuppress = await test.resolve({
+      mode: "work",
+      thread: projectAThread,
+      selections: [test.selection],
+      suppressedExtensionIds: [extensionId],
+      windowId,
+    });
+    if (explicitUnderSuppress.kind !== "resolved" || explicitUnderSuppress.tools === undefined) {
+      throw new Error("Expected explicit @ selection to work under suppress.");
+    }
+    expect(explicitUnderSuppress.tools.definitions.map((d) => d.name)).toEqual(["notes_search"]);
+    expect(test.reconcile).toHaveBeenCalledWith(test.effective, [
+      { packageId, componentId: "notes-server" },
+    ]);
+  });
+
+  it("skips incompatible Project pins when the model cannot carry tools while still refusing explicit @", async () => {
+    const test = mcpFixture("code", { carriesTools: false });
+    await expect(
+      test.resolve({
+        mode: "code",
+        thread,
+        selections: [],
+        pinnedExtensionIds: [extensionId],
+        windowId,
+      }),
+    ).resolves.toEqual({ kind: "resolved", context: [] });
+    expect(test.reconcile).toHaveBeenCalledWith(test.effective, []);
+
+    await expect(
+      test.resolve({
+        mode: "code",
+        thread,
+        selections: [test.selection],
+        pinnedExtensionIds: [extensionId],
+        windowId,
+      }),
+    ).resolves.toMatchObject({
+      kind: "unavailable",
+      message: expect.stringMatching(/cannot carry/),
+    });
+  });
+
+  it("does not silently revive historical offeredExtensionIds after uninstall and reinstall of the same extensionId", async () => {
+    const base = mcpFixture("work");
+    const reconcileSpy = vi.fn();
+    const resolve = createSelectedExtensionResolver({
+      snapshot: async () => base.snapshot,
+      resolveEffectiveState: () => base.effective,
+      providerFamily: () => Schema.decodeUnknownSync(ExtensionProviderFamily)("openai-compatible"),
+      reconcileEffectiveState: async (effective, placed) => {
+        reconcileSpy(effective, placed);
+        return effective;
+      },
+      materialLoader: {
+        load: async ({ entry }) => ({
+          tools:
+            entry.source.kind === "plugin-package" && entry.source.componentId === "notes-server"
+              ? [
+                  {
+                    name: "notes_search",
+                    description: "Search notes",
+                    inputSchema: { type: "object", properties: {} },
+                  },
+                ]
+              : [],
+        }),
+      },
+      toolExecution: { availability: () => "available", execute: base.execute },
+      carriesAppManagedTools: () => true,
+      mcpServerTransport: async () => "streamable-http",
+      extensionInstallInfo: (id) =>
+        id === extensionId
+          ? {
+              installGeneration: 2,
+              installedAt: "2026-10-20T12:00:00.000Z",
+              reinstalledAt: "2026-10-20T12:00:00.000Z",
+              reinstalledSequence: 20,
+            }
+          : undefined,
+      threadCreatedSequence: (id) => (id === String(offeredThread.id) ? 10 : 25),
+    });
+
+    // Old thread created before reinstall (seq 10 < 20) does NOT automatically get the reinstalled server.
+    const oldResult = await resolve({
+      mode: "work",
+      thread: offeredThread,
+      selections: [],
+      windowId,
+    });
+    expect(oldResult).toEqual({ kind: "resolved", context: [] });
+    expect(reconcileSpy).toHaveBeenCalledWith(base.effective, []);
+
+    // New thread created after reinstall (seq 25 > 20) DOES receive its captured offer.
+    const newerThread = decodeThreadWithFolderGrant({
+      ...offeredThread,
+      id: "94000000-0000-4000-8000-0000000000f9",
+      createdAt: "2026-10-20T12:05:00.000Z",
+    });
+    const newResult = await resolve({
+      mode: "work",
+      thread: newerThread,
+      selections: [],
+      windowId,
+    });
+    if (newResult.kind !== "resolved" || newResult.tools === undefined) {
+      throw new Error("Expected newer thread to receive post-reinstall offer.");
+    }
+    expect(newResult.tools.definitions.map((d) => d.name)).toEqual(["notes_search"]);
+
+    // Renewed intent on the old thread (Project pin or explicit @) still works.
+    const pinnedOld = await resolve({
+      mode: "work",
+      thread: offeredThread,
+      selections: [],
+      pinnedExtensionIds: [extensionId],
+      windowId,
+    });
+    if (pinnedOld.kind !== "resolved" || pinnedOld.tools === undefined) {
+      throw new Error("Expected Project pin to work on old thread after reinstall.");
+    }
+    expect(pinnedOld.tools.definitions.map((d) => d.name)).toEqual(["notes_search"]);
+  });
+
+  it("preserves whole-package pin semantics by skipping a package when any component in it is blocked", async () => {
+    const base = mcpFixture("work");
+    const reconcileSpy = vi.fn();
+    const effectiveWithBlockedSibling = {
+      ...base.effective,
+      packages: base.effective.packages.map((pkg) =>
+        String(pkg.extensionId) === extensionId
+          ? {
+              ...pkg,
+              components: [
+                ...pkg.components,
+                {
+                  component: {
+                    id: "notes-extra",
+                    kind: "mcp-server",
+                    displayName: "Notes Extra",
+                    declaredCapabilities: ["mcp"],
+                  },
+                  activation: { ...pkg.activation, componentDesired: false },
+                  effectiveState: { kind: "blocked", reason: "component-disabled" },
+                  contextContribution: { kind: "zero", reason: "component-disabled" },
+                },
+              ],
+            }
+          : pkg,
+      ),
+    } as typeof base.effective;
+
+    const resolve = createSelectedExtensionResolver({
+      snapshot: async () => base.snapshot,
+      resolveEffectiveState: () => effectiveWithBlockedSibling,
+      providerFamily: () => Schema.decodeUnknownSync(ExtensionProviderFamily)("openai-compatible"),
+      reconcileEffectiveState: async (effective, placed) => {
+        reconcileSpy(effective, placed);
+        return effective;
+      },
+      materialLoader: {
+        load: async ({ entry }) => ({
+          tools:
+            entry.source.kind === "plugin-package" && entry.source.componentId === "notes-server"
+              ? [
+                  {
+                    name: "notes_search",
+                    description: "Search notes",
+                    inputSchema: { type: "object", properties: {} },
+                  },
+                ]
+              : [],
+        }),
+      },
+      toolExecution: { availability: () => "available", execute: base.execute },
+      carriesAppManagedTools: () => true,
+      mcpServerTransport: async () => "streamable-http",
+    });
+
+    // Standing pin skips the entire package because notes-extra is disabled.
+    const pinned = await resolve({
+      mode: "work",
+      thread,
+      selections: [],
+      pinnedExtensionIds: [extensionId],
+      windowId,
+    });
+    expect(pinned).toEqual({ kind: "resolved", context: [] });
+    expect(reconcileSpy).toHaveBeenCalledWith(effectiveWithBlockedSibling, []);
+
+    // Explicit @ on the effective component still works once.
+    const explicit = await resolve({
+      mode: "work",
+      thread,
+      selections: [base.selection],
+      windowId,
+    });
+    if (explicit.kind !== "resolved" || explicit.tools === undefined) {
+      throw new Error("Expected explicit @ component selection to resolve.");
+    }
+    expect(explicit.tools.definitions.map((d) => d.name)).toEqual(["notes_search"]);
+  });
 });

@@ -178,7 +178,7 @@ import type {
 } from "../harness/nativeHarnessTurnObserver";
 import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
-import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
+import type { LiveTurnMcpServerAttachment, LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import type { ThreadToolCallRecorders } from "../threadToolCallRecorder";
 import {
   accumulateTurnUsage,
@@ -520,6 +520,8 @@ export interface FolderTurnServiceDependencies {
   readonly resolveSelectedExtensions?: SelectedExtensionResolver;
   /** The plugins pinned to a Project, offered on every turn there without a per-send selection. */
   readonly pinnedExtensionIds?: (projectId: string) => ReadonlyArray<string>;
+  /** The plugins suppressed for a Project, omitted from inherited thread offers unless named with `@`. */
+  readonly suppressedExtensionIds?: (projectId: string) => ReadonlyArray<string>;
   readonly persistence: {
     readonly status: () => { readonly state: string; readonly integrity: string };
     readonly readProject: (projectId: ProjectId) => Project | undefined;
@@ -1021,6 +1023,7 @@ export class FolderTurnService {
   readonly #runningAccess: RunningFolderTurnAccess;
   readonly #resolveSelectedExtensions: SelectedExtensionResolver | undefined;
   readonly #pinnedExtensionIds: FolderTurnServiceDependencies["pinnedExtensionIds"];
+  readonly #suppressedExtensionIds: FolderTurnServiceDependencies["suppressedExtensionIds"];
   readonly #persistence: FolderTurnServiceDependencies["persistence"];
   readonly #threads: FolderTurnServiceDependencies["threads"];
   readonly #projects: FolderTurnServiceDependencies["projects"];
@@ -1113,6 +1116,7 @@ export class FolderTurnService {
     this.#contextHarness = dependencies.contextHarness;
     this.#resolveSelectedExtensions = dependencies.resolveSelectedExtensions;
     this.#pinnedExtensionIds = dependencies.pinnedExtensionIds;
+    this.#suppressedExtensionIds = dependencies.suppressedExtensionIds;
     this.#persistence = dependencies.persistence;
     this.#threads = dependencies.threads;
     this.#projects = dependencies.projects;
@@ -2466,8 +2470,11 @@ export class FolderTurnService {
       ) ?? [];
     const pinnedExtensionIds =
       thread === undefined ? [] : (this.#pinnedExtensionIds?.(String(thread.projectId)) ?? []);
+    const suppressedExtensionIds =
+      thread === undefined ? [] : (this.#suppressedExtensionIds?.(String(thread.projectId)) ?? []);
     let skillContext: ReadonlyArray<ProviderContextBlock> = [];
     let extensionTools: AppManagedToolSet | undefined;
+    let attachedMcpServers: ReadonlyArray<LiveTurnMcpServerAttachment> = [];
     let extensionsStillEffective: (() => boolean) | undefined;
     // A thread on a server is offered only connectors reached over an
     // address; the resolver refuses a named selection of anything else and
@@ -2489,6 +2496,7 @@ export class FolderTurnService {
               thread: { ...thread, access: turnAccess },
               selections,
               pinnedExtensionIds,
+              ...(suppressedExtensionIds.length === 0 ? {} : { suppressedExtensionIds }),
               ...(server === undefined ? {} : { onServer: true as const }),
               windowId: authenticatedWindowId,
             }).catch(() => undefined);
@@ -2500,6 +2508,7 @@ export class FolderTurnService {
       }
       skillContext = resolved.context;
       extensionTools = resolved.tools;
+      attachedMcpServers = resolved.attachedServers ?? [];
       extensionsStillEffective = resolved.stillEffective;
     }
     // Windows Strict phase 1 withholds Octant-operated host tools before
@@ -2512,6 +2521,7 @@ export class FolderTurnService {
     if (windowsStrictLocal && extensionTools !== undefined) {
       await extensionTools.close?.().catch(() => undefined);
       extensionTools = undefined;
+      attachedMcpServers = [];
     }
     if (
       server !== undefined &&
@@ -3448,6 +3458,7 @@ export class FolderTurnService {
         ...(server === undefined ? {} : { serverTools: server.tools }),
         driver,
         preparedTools,
+        attachedMcpServers,
         attachments: attachmentInputs,
         ...(preparedFeedback === undefined ? {} : { preparedProductFeedback: preparedFeedback }),
         contextPlan: planned,
@@ -4049,6 +4060,7 @@ export class FolderTurnService {
     readonly serverTools?: AppManagedToolSet;
     readonly driver: ProviderDriver;
     readonly preparedTools: PreparedWorkTools;
+    readonly attachedMcpServers?: ReadonlyArray<LiveTurnMcpServerAttachment>;
     readonly attachments: ReadonlyArray<ProviderAttachmentInput>;
     readonly preparedProductFeedback?: PreparedProductFeedbackTurn;
     readonly contextPlan: Extract<FolderTurnContextPlan, { readonly kind: "ok" }>;
@@ -4547,10 +4559,20 @@ export class FolderTurnService {
         ...(this.#liveTurns === undefined
           ? {}
           : {
-              liveTurn: this.#liveTurns.tracker(
-                String(input.command.threadId),
-                THREAD_NAVIGATION_TOPIC.folder,
-              ),
+              liveTurn: (() => {
+                const tracker = this.#liveTurns.tracker(
+                  String(input.command.threadId),
+                  THREAD_NAVIGATION_TOPIC.folder,
+                );
+                const snapshotServers = windowsStrict ? [] : (input.attachedMcpServers ?? []);
+                return {
+                  ...tracker,
+                  begin: (startedAt: string) => {
+                    tracker.begin(startedAt);
+                    tracker.setMcpSnapshot?.(snapshotServers);
+                  },
+                };
+              })(),
             }),
         onPromptSent: () => {
           promptSent = true;

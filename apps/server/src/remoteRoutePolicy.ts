@@ -208,6 +208,7 @@ const PERSON_PAIRED_DEVICE_ROUTES = [
   "/api/extensions/connector-access",
   "/api/extensions/user-servers",
   "/api/extensions/project-pins",
+  "/api/extensions/project-offer-proposals",
   "/api/extensions/sign-in",
   "/api/extensions/connections",
   "/api/extensions/discovered",
@@ -1620,6 +1621,17 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  },
+  {
+    // Read-only passive thread connector diagnostics. Restricted devices may
+    // read a thread they can already open, with edit and sign-in actions
+    // disabled; agent grants are refused at the route.
+    kind: "exact" as const,
+    path: "/api/extensions/thread-diagnostics",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 16 * 1_024,
   },
   // Each mode's own attachment route, under that thread's authority, for the
   // media types that mode takes. Matched before the mode's prefix, which keeps

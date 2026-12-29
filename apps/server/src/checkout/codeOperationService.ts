@@ -1393,6 +1393,10 @@ export interface CodeOperationTurnPort {
     readonly runtimeScratch?: ProviderRuntimeScratch;
     /** The selected MCP servers' tools, beside the host's own for this turn. */
     readonly extensionTools?: AppManagedToolSet;
+    /** Frozen MCP servers attached for this turn (for active-turn diagnostics). */
+    readonly attachedMcpServers?: ReadonlyArray<
+      import("../liveTurn/liveTurnRegistry").LiveTurnMcpServerAttachment
+    >;
     /** Reinspect the moved worktree after driver and credential waits. */
     readonly recheckMovedCheckout?: () => Promise<boolean>;
     /** The host rechecks this after runtime preparation, before launching. */
@@ -1772,6 +1776,8 @@ export interface CodeOperationServiceOptions {
   readonly resolveSelectedExtensions?: SelectedExtensionResolver;
   /** The plugins pinned to a Project, offered on every turn there without a per-send selection. */
   readonly pinnedExtensionIds?: (projectId: string) => ReadonlyArray<string>;
+  /** The plugins suppressed for a Project, omitted from inherited thread offers unless named with `@`. */
+  readonly suppressedExtensionIds?: (projectId: string) => ReadonlyArray<string>;
   readonly authority: CodeOperationAuthorityPort;
   /**
    * Whether a thread runs in a server Project, on the checkout that Project
@@ -9110,8 +9116,13 @@ export class CodeOperationService {
     // from this computer, and only the answers go to the runtime there.
     const serverThread = this.#options.holdsServerThread?.(thread) === true;
     const pinnedExtensionIds = this.#options.pinnedExtensionIds?.(String(thread.projectId)) ?? [];
+    const suppressedExtensionIds =
+      this.#options.suppressedExtensionIds?.(String(thread.projectId)) ?? [];
     let skillContext: ReadonlyArray<ProviderContextBlock> = [];
     let extensionTools: AppManagedToolSet | undefined;
+    let attachedMcpServers: ReadonlyArray<
+      import("../liveTurn/liveTurnRegistry").LiveTurnMcpServerAttachment
+    > = [];
     let extensionsStillEffective: (() => boolean) | undefined;
     // The connectors the thread was created with ride on the thread itself.
     if (
@@ -9125,6 +9136,7 @@ export class CodeOperationService {
           thread,
           selections,
           pinnedExtensionIds,
+          ...(suppressedExtensionIds.length === 0 ? {} : { suppressedExtensionIds }),
           ...(serverThread ? { onServer: true as const } : {}),
           windowId,
         })
@@ -9139,6 +9151,7 @@ export class CodeOperationService {
       }
       skillContext = resolved.context;
       extensionTools = resolved.tools;
+      attachedMcpServers = resolved.attachedServers ?? [];
       extensionsStillEffective = resolved.stillEffective;
     }
     const supportsImages = this.#options.supportsAttachments?.(thread) === true;
@@ -9491,6 +9504,7 @@ export class CodeOperationService {
       ...(attachmentsFolder === undefined ? {} : { attachmentsFolder }),
       ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
       ...(extensionTools === undefined ? {} : { extensionTools }),
+      ...(attachedMcpServers.length === 0 ? {} : { attachedMcpServers }),
       ...(admissionCurrent === undefined ? {} : { admissionCurrent }),
       ...(connectorTransferSignal === undefined ? {} : { connectorTransferSignal }),
       ...(routineRun === undefined ? {} : { routineRun }),

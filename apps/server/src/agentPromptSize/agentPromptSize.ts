@@ -96,6 +96,8 @@ import { HTML_VISUAL_TOOL_DEFINITION } from "../canvas/htmlVisualTools";
 import { SEND_TO_USER_TOOL_DEFINITION } from "../midTurnMessage/sendToUserTools";
 import {
   builtinSelectedDocumentToolPlugin,
+  CONNECTORS_READ_ONLY_TOOL_DEFINITION,
+  CONNECTORS_TOOL_DEFINITION,
   PLAYBOOKS_TOOL_DEFINITION,
   WORKFLOWS_TOOL_DEFINITION,
 } from "@octant/plugin-host/platform-tools";
@@ -322,6 +324,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
     case "text":
       return [
         ...leadTools(modeOf(context)),
+        CONNECTORS_READ_ONLY_TOOL_DEFINITION,
         BROWSER_TOOL_DEFINITION,
         ...mediaTools(THREAD_ROUTE.text, ALL_MEDIA),
         canvasTool(THREAD_ROUTE.text, "thread"),
@@ -338,6 +341,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
     case "folder":
       return [
         ...leadTools(modeOf(context)),
+        CONNECTORS_TOOL_DEFINITION,
         ...mediaTools(THREAD_ROUTE.folder, ALL_MEDIA),
         canvasTool(THREAD_ROUTE.folder, "thread"),
         BROWSER_TOOL_DEFINITION,
@@ -359,6 +363,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
     case "checkout":
       return [
         ...leadTools(modeOf(context)),
+        CONNECTORS_TOOL_DEFINITION,
         SEND_TO_USER_TOOL_DEFINITION,
         // A coordinator's turn carries its playbooks.
         PLAYBOOKS_TOOL_DEFINITION,

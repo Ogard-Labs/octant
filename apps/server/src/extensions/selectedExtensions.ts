@@ -1,6 +1,7 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { resolveDraftExtensionReference, revalidateExtensionSelection } from "@octant/plugin-host";
 import { MAX_PROVIDER_TOOLS } from "@octant/contracts";
+import type { ExtensionProjectOfferMode } from "@octant/contracts/extension-events";
 import type {
   ExtensionSnapshot,
   ExtensionEffectiveSnapshot,
@@ -8,9 +9,11 @@ import type {
 } from "@octant/contracts/extension-rpc";
 import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import type { LiveTurnMcpServerAttachment } from "../liveTurn/liveTurnRegistry";
+import type { ExtensionInstallInfo } from "../persistence/extensionProjection";
+import type { McpScopeComponentInspection } from "./agentPluginMcpSessionManager";
 import {
   buildCatalogs,
-  pinnedSelections,
   placedMcpServers,
   type ExtensionSelectionSubject,
   type PlacedMcpServer,
@@ -19,6 +22,7 @@ import {
   type ExtensionToolThread,
 } from "./folderlessExtensionResolver";
 import { composeSelectedExtensionCapabilities } from "./extensionAddressingService";
+import { planThreadMcpOffers } from "./threadMcpOfferPlanner";
 import type {
   ThreadWithCheckout,
   ProjectId,
@@ -59,6 +63,11 @@ export type SelectedExtensionResolver = (input: {
    */
   readonly pinnedExtensionIds?: ReadonlyArray<string>;
   /**
+   * The plugins suppressed (`mode === "suppress"`) from automatic inclusion in
+   * the thread's Project. Explicit `@` selections still work under normal checks.
+   */
+  readonly suppressedExtensionIds?: ReadonlyArray<string>;
+  /**
    * The thread works in a Project on a server. Only MCP servers reached over
    * an address are offered: a named selection of anything else is refused,
    * and a pin of anything else is skipped.
@@ -72,6 +81,11 @@ export type SelectedExtensionResolver = (input: {
       readonly context: ReadonlyArray<ProviderContextBlock>;
       /** The selected MCP servers' tools; absent when no selection offers any. */
       readonly tools?: AppManagedToolSet;
+      /**
+       * Immutable snapshot of the MCP servers and tools attached for this turn,
+       * captured for live-turn diagnostics. Present only when tools are attached.
+       */
+      readonly attachedServers?: ReadonlyArray<LiveTurnMcpServerAttachment>;
       /**
        * Whether every extension this result resolved is still installed,
        * trusted and enabled, read from the catalog now and synchronously. A
@@ -141,6 +155,21 @@ export function createSelectedExtensionResolver(options: {
     readonly extensionId: string;
     readonly componentId: string;
   }) => Promise<boolean>;
+  /** Reinstall generation metadata, so reinstalling an extension does not revive old thread offers. */
+  readonly extensionInstallInfo?: (extensionId: string) => ExtensionInstallInfo | undefined;
+  /** Thread creation journal sequence, for clock-independent reinstall checks. */
+  readonly threadCreatedSequence?: (threadId: string) => number | undefined;
+  /** Optional read-only scope inspection for freezing active-turn attachment snapshots. */
+  readonly inspectScope?: (
+    scope: ExtensionEffectiveSnapshot["scope"],
+    targets: ReadonlyArray<{
+      readonly extensionId: string;
+      readonly packageId: string;
+      readonly componentId: string;
+      readonly version: string;
+      readonly digest: string;
+    }>,
+  ) => ReadonlyArray<McpScopeComponentInspection>;
 }): SelectedExtensionResolver {
   // A server thread's turn reaches only MCP servers the host calls over an
   // address: the call runs from this computer with its sign-in and approvals,
@@ -182,7 +211,15 @@ export function createSelectedExtensionResolver(options: {
       .catch((): McpServerTransport => "unknown");
     return transport === "streamable-http";
   };
-  return async ({ mode, thread, selections, pinnedExtensionIds, onServer, windowId }) => {
+  return async ({
+    mode,
+    thread,
+    selections,
+    pinnedExtensionIds,
+    suppressedExtensionIds,
+    onServer,
+    windowId,
+  }) => {
     const unavailable = (message: string) => ({ kind: "unavailable" as const, message });
     try {
       const providerFamily = options.providerFamily(thread);
@@ -227,74 +264,132 @@ export function createSelectedExtensionResolver(options: {
       const named = rebound.flatMap((result) =>
         result.kind === "selected" ? [result.selection] : [],
       );
-      // A pin is resolved here, against the same catalog the turn's own
-      // selections are checked against, so it carries the package identity
-      // and epoch a selection needs (observed: a pin built from the id alone
-      // was refused as stale on every turn).
       const carriesTools = options.carriesAppManagedTools?.(thread) === true;
-      const standingIn = (addressing: ExtensionAddressingCatalog) => {
-        const pinned = pinnedSelections(
-          pinnedExtensionIds ?? [],
-          named,
-          addressing,
-          `pin:${String(thread.projectId)}`,
-        );
-        // A connector both pinned and marked is offered once, as its pin.
-        const offered = pinnedSelections(
-          (thread.offeredExtensionIds ?? []).map(String),
-          [...named, ...pinned],
-          addressing,
-          `offer:${String(thread.id)}`,
-        );
-        // A mark is the person's choice for every thread, whatever its model.
-        // A thread whose provider cannot carry Octant's tools starts without
-        // the marked connectors rather than refusing every turn because of them.
-        return [...pinned, ...(carriesTools ? offered : [])];
-      };
-      const candidates = standingIn(buildCatalogs(snapshot, effectiveSnapshot, subject).addressing);
-      const off = new Set<string>();
+      const projectOverrides = new Map<string, ExtensionProjectOfferMode>();
+      for (const id of suppressedExtensionIds ?? []) projectOverrides.set(String(id), "suppress");
+      for (const id of pinnedExtensionIds ?? []) projectOverrides.set(String(id), "pin");
+      const offeredIds = (thread.offeredExtensionIds ?? []).map(String);
+
+      // Collect reinstall generation metadata, Agent access Off, and (when onServer)
+      // transport only for the candidate extensions relevant to this turn.
+      const relevantExtensions = new Set<string>([
+        ...named.flatMap((selection) =>
+          selection.kind === "plugin" ? [String(selection.extensionId)] : [],
+        ),
+        ...projectOverrides.keys(),
+        ...offeredIds,
+      ]);
+      const installInfoByExtension = new Map<string, ExtensionInstallInfo>();
+      if (options.extensionInstallInfo !== undefined) {
+        for (const extId of relevantExtensions) {
+          const info = options.extensionInstallInfo(extId);
+          if (info !== undefined) installInfoByExtension.set(extId, info);
+        }
+      }
+      const threadCreatedSequence = options.threadCreatedSequence?.(String(thread.id));
+      const initialCatalogs = buildCatalogs(snapshot, effectiveSnapshot, subject);
+      const prePlan = planThreadMcpOffers({
+        mode,
+        threadId: String(thread.id),
+        projectId: String(thread.projectId),
+        threadCreatedAt: thread.createdAt,
+        ...(threadCreatedSequence === undefined ? {} : { threadCreatedSequence }),
+        addressing: initialCatalogs.addressing,
+        snapshot,
+        effectiveSnapshot,
+        explicitSelections: named,
+        projectOverrides,
+        offeredExtensionIds: offeredIds,
+        carriesTools,
+        installInfoByExtension,
+      });
+      const agentAccessOffByComponent = new Map<string, boolean>();
       if (options.connectorOff !== undefined) {
-        for (const selection of candidates) {
-          if (selection.kind !== "plugin") continue;
+        for (const selection of prePlan.standingSelections) {
+          if (selection.kind !== "plugin" || selection.componentId === undefined) continue;
+          const key = `${String(selection.extensionId)}/${String(selection.componentId)}`;
+          if (agentAccessOffByComponent.has(key)) continue;
           const turnedOff = await options
             .connectorOff({
               extensionId: String(selection.extensionId),
               componentId: String(selection.componentId),
             })
             .catch(() => true);
-          if (turnedOff) off.add(String(selection.extensionId));
+          agentAccessOffByComponent.set(key, turnedOff);
         }
       }
-      const standingKey = (selection: ExtensionSelection) =>
-        selection.kind === "plugin"
-          ? `${String(selection.extensionId)}\u0000${String(selection.componentId)}`
-          : undefined;
-      const placeable = new Set<string>();
-      for (const selection of candidates) {
-        if (selection.kind === "plugin" && off.has(String(selection.extensionId))) continue;
-        if (onServer !== true || (await reachedOverAddress(snapshot, selection))) {
-          const key = standingKey(selection);
-          if (key !== undefined) placeable.add(key);
+      const transportByComponent = new Map<string, McpServerTransport>();
+      if (onServer === true && options.mcpServerTransport !== undefined) {
+        for (const extId of relevantExtensions) {
+          const pkg = snapshot.packages.find(
+            (candidate) => String(candidate.extensionId) === extId,
+          );
+          if (pkg === undefined) continue;
+          for (const entry of pkg.components) {
+            if (entry.component.kind !== "mcp-server") continue;
+            const compId = String(entry.component.id);
+            const transport = await options
+              .mcpServerTransport({
+                extensionId: String(pkg.extensionId),
+                packageId: String(pkg.packageId),
+                version: pkg.version,
+                digest: pkg.digest,
+                componentId: compId,
+                displayName: entry.component.displayName,
+              })
+              .catch((): McpServerTransport => "unknown");
+            transportByComponent.set(`${extId}/${compId}`, transport);
+          }
         }
       }
+      const beforeReconcile = planThreadMcpOffers({
+        mode,
+        threadId: String(thread.id),
+        projectId: String(thread.projectId),
+        threadCreatedAt: thread.createdAt,
+        ...(threadCreatedSequence === undefined ? {} : { threadCreatedSequence }),
+        addressing: initialCatalogs.addressing,
+        snapshot,
+        effectiveSnapshot,
+        explicitSelections: named,
+        projectOverrides,
+        offeredExtensionIds: offeredIds,
+        carriesTools,
+        ...(onServer === true ? { onServer: true } : {}),
+        transportByComponent,
+        agentAccessOffByComponent,
+        installInfoByExtension,
+      });
       // Only the MCP servers this turn places are started, so a server thread
       // never launches a command connector's program and one mark does not
       // start every enabled connector in each new thread.
       const reconciled = await options.reconcileEffectiveState?.(
         effectiveSnapshot,
-        placedMcpServers(effectiveSnapshot, [
-          ...named,
-          ...candidates.filter((selection) => placeable.has(standingKey(selection) ?? "")),
-        ]),
+        placedMcpServers(effectiveSnapshot, [...named, ...beforeReconcile.standingSelections]),
       );
       if (reconciled !== undefined) effectiveSnapshot = reconciled;
       const catalogs = buildCatalogs(snapshot, effectiveSnapshot, subject);
       // Read again after reconciling: a pin or mark whose server failed to
       // start is skipped rather than refusing the turn.
-      const placedStanding = standingIn(catalogs.addressing).filter((selection) =>
-        placeable.has(standingKey(selection) ?? ""),
-      );
-      const scopedSelections = [...named, ...placedStanding];
+      const afterReconcile = planThreadMcpOffers({
+        mode,
+        threadId: String(thread.id),
+        projectId: String(thread.projectId),
+        threadCreatedAt: thread.createdAt,
+        ...(threadCreatedSequence === undefined ? {} : { threadCreatedSequence }),
+        addressing: catalogs.addressing,
+        snapshot,
+        effectiveSnapshot,
+        explicitSelections: named,
+        projectOverrides,
+        offeredExtensionIds: offeredIds,
+        carriesTools,
+        ...(onServer === true ? { onServer: true } : {}),
+        transportByComponent,
+        agentAccessOffByComponent,
+        installInfoByExtension,
+      });
+      const scopedSelections = [...named, ...afterReconcile.standingSelections];
       if (scopedSelections.length === 0) return { kind: "resolved", context: [] };
       const stillEffective = stillEffectiveCheck({
         selections: scopedSelections,
@@ -370,11 +465,88 @@ export function createSelectedExtensionResolver(options: {
             ? combined.execute(call)
             : Promise.resolve({ result: { error: "extension-tool-not-selected" }, isError: true }),
       };
-      return { kind: "resolved", context: composed.providerContext, tools, ...withCheck };
+      const attachedServers = buildAttachedServerSnapshot({
+        items: afterReconcile.items,
+        effectiveSnapshot,
+        ...(options.inspectScope === undefined ? {} : { inspectScope: options.inspectScope }),
+      });
+      return {
+        kind: "resolved",
+        context: composed.providerContext,
+        tools,
+        ...(attachedServers === undefined ? {} : { attachedServers }),
+        ...withCheck,
+      };
     } catch {
       return unavailable("Selected extension could not be verified.");
     }
   };
+}
+
+function buildAttachedServerSnapshot(input: {
+  readonly items: ReturnType<typeof planThreadMcpOffers>["items"];
+  readonly effectiveSnapshot: ExtensionEffectiveSnapshot;
+  readonly inspectScope?: (
+    scope: ExtensionEffectiveSnapshot["scope"],
+    targets: ReadonlyArray<{
+      readonly extensionId: string;
+      readonly packageId: string;
+      readonly componentId: string;
+      readonly version: string;
+      readonly digest: string;
+    }>,
+  ) => ReadonlyArray<McpScopeComponentInspection>;
+}): ReadonlyArray<LiveTurnMcpServerAttachment> | undefined {
+  if (input.inspectScope === undefined) return undefined;
+  const placedItems = input.items.filter(
+    (item) =>
+      item.eligible &&
+      (item.source === "explicit" || item.source === "project-pin" || item.source === "inherited"),
+  );
+  if (placedItems.length === 0) return undefined;
+  const targets = placedItems.flatMap((item) => {
+    const pkg = input.effectiveSnapshot.packages.find(
+      (candidate) => String(candidate.packageId) === item.packageId,
+    );
+    if (pkg === undefined) return [];
+    return [
+      {
+        extensionId: item.extensionId,
+        packageId: item.packageId,
+        componentId: item.componentId,
+        version: pkg.version,
+        digest: pkg.digest,
+      },
+    ];
+  });
+  if (targets.length === 0) return undefined;
+  const inspected = new Map(
+    input
+      .inspectScope(input.effectiveSnapshot.scope, targets)
+      .map((entry) => [`${entry.extensionId}/${entry.componentId}`, entry]),
+  );
+  const attached: LiveTurnMcpServerAttachment[] = [];
+  for (const item of placedItems) {
+    const status = inspected.get(`${item.extensionId}/${item.componentId}`);
+    if (
+      status === undefined ||
+      (status.runtimeState !== "live-connected" && status.runtimeState !== "cached-deferred")
+    ) {
+      continue;
+    }
+    attached.push({
+      extensionId: item.extensionId,
+      packageId: item.packageId,
+      componentId: item.componentId,
+      packageName: item.packageName,
+      serverName: item.serverName,
+      source:
+        item.source === "explicit" || item.source === "project-pin" ? item.source : "inherited",
+      runtimeAtStart: status.runtimeState,
+      toolNames: status.toolNames,
+    });
+  }
+  return attached.length === 0 ? undefined : attached;
 }
 
 interface PlannedPackage {

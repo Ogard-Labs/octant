@@ -91,6 +91,40 @@ describe("waiting asks", () => {
     ]);
   });
 
+  it("lists a connector offer proposal using the compatible tool-approval kind without inPlace", () => {
+    const proposal = {
+      proposalId: "00000000-0000-4000-8000-000000000b99",
+      threadId: folderThread,
+      projectId: projectId as never,
+      projectName: "Quarterly report",
+      summary: "Use Linear only with @ in Quarterly report?",
+      reason: "Keep unrelated issue tracker tools out of this Project.",
+      changes: [
+        {
+          extensionId: "00000000-0000-4000-8000-000000000b10" as never,
+          label: "Linear",
+          fromMode: "inherit" as const,
+          toMode: "suppress" as const,
+        },
+      ],
+      requestedAt: "2026-11-25T08:02:00.000Z" as never,
+      expiresAt: "2026-11-25T08:17:00.000Z" as never,
+    };
+    expect(waitingAsksFrom({ ...none, connectorProposals: [proposal] }, readThread)).toEqual([
+      {
+        kind: "tool-approval",
+        askId: proposal.proposalId,
+        mode: "work",
+        projectId,
+        threadId: folderThread,
+        threadTitle: "Quarterly report",
+        requestedAt: proposal.requestedAt,
+        text: proposal.summary,
+        detail: proposal.reason,
+      },
+    ]);
+  });
+
   it("lists a tool approval with its whole input, for its thread to answer", () => {
     expect(waitingAsksFrom({ ...none, toolApprovals: [toolApproval()] }, readThread)).toEqual([
       {

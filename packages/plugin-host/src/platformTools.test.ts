@@ -8,8 +8,10 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import {
   BUILTIN_PLATFORM_TOOL_PLUGINS,
+  builtinConnectorsToolPlugin,
   builtinThreadFoldersToolPlugin,
   composeBuiltinPlatformToolSet,
+  CONNECTORS_TOOL_NAME,
   contributedPlatformToolName,
   createContributedPlatformTool,
   detectHtmlInlineLayoutIssues,
@@ -1355,5 +1357,156 @@ describe("public plan-proposal platform tool seam", () => {
     });
     expect(contributedOutcome?.result).toMatchObject({ status: "proposed", proposalId });
     expect(createProposal).toHaveBeenCalledTimes(2);
+  });
+
+  it("composes octant_connectors through PlatformConnectorsHostPort with Chat read-only, Plan-safe suggest, and strict 1-for-1 swap bounds", async () => {
+    let allowed = true;
+    let inPlan = true;
+    const inspect = vi.fn(async () => ({
+      status: "ok" as const,
+      result: { mode: "code", nextTurn: [] },
+    }));
+    const suggest = vi.fn(
+      async (input: {
+        changes: ReadonlyArray<{ extensionId: string; mode: string }>;
+        reason: string;
+      }) => ({
+        status: "proposed" as const,
+        proposalId: "prop-1",
+        summary: `Propose ${String(input.changes.length)} change(s)`,
+        expiresAt: "2026-12-29T23:00:00.000Z",
+      }),
+    );
+
+    expect(isReservedBuiltinPlatformToolName(CONNECTORS_TOOL_NAME)).toBe(true);
+
+    // Omitted when port lacks connectors capability
+    expect(
+      composeBuiltinPlatformToolSet({
+        plugins: [builtinConnectorsToolPlugin],
+        port: basePort(),
+      }).definitions,
+    ).toEqual([]);
+
+    // Chat mode exposes read-only schema and refuses suggest
+    const chatSet = composeBuiltinPlatformToolSet({
+      plugins: [builtinConnectorsToolPlugin],
+      port: {
+        turn: {
+          mode: "chat",
+          inPlan: () => false,
+          fullAccess: () => true,
+          allowed: () => true,
+        },
+        connectors: {
+          canSuggest: true,
+          inspect,
+          suggest,
+        },
+      },
+    });
+    expect(chatSet.definitions.map((d) => d.name)).toEqual([CONNECTORS_TOOL_NAME]);
+    const chatSuggest = await chatSet.execute({
+      name: CONNECTORS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "suggest",
+        changes: [{ extensionId: "ext-a", mode: "pin" }],
+        reason: "Need it here",
+      }),
+    });
+    expect(chatSuggest).toMatchObject({ isError: true, result: { error: "unsupported" } });
+    expect(suggest).not.toHaveBeenCalled();
+
+    // Code mode in Plan still allows suggest (non-mutating review proposal)
+    const codeSet = composeBuiltinPlatformToolSet({
+      plugins: [builtinConnectorsToolPlugin],
+      port: {
+        turn: {
+          mode: "code",
+          inPlan: () => inPlan,
+          fullAccess: () => false,
+          allowed: () => allowed,
+        },
+        connectors: {
+          canSuggest: true,
+          inspect,
+          suggest,
+        },
+      },
+    });
+    const helpOutcome = await codeSet.execute({
+      name: CONNECTORS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "help" }),
+    });
+    expect(helpOutcome.isError).toBeUndefined();
+
+    const inspected = await codeSet.execute({
+      name: CONNECTORS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "inspect" }),
+    });
+    expect(inspected).toEqual({ result: { mode: "code", nextTurn: [] } });
+
+    // Single change succeeds in Plan
+    const single = await codeSet.execute({
+      name: CONNECTORS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "suggest",
+        changes: [{ extensionId: "ext-a", mode: "suppress" }],
+        reason: "Not needed in this Project.",
+      }),
+    });
+    expect(single).toMatchObject({ result: { status: "proposed", proposalId: "prop-1" } });
+
+    // Strict 1-for-1 swap succeeds
+    inPlan = false;
+    const swap = await codeSet.execute({
+      name: CONNECTORS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "suggest",
+        changes: [
+          { extensionId: "ext-old", mode: "suppress" },
+          { extensionId: "ext-new", mode: "pin" },
+        ],
+        reason: "Swap docs server.",
+      }),
+    });
+    expect(swap).toMatchObject({ result: { status: "proposed", proposalId: "prop-1" } });
+
+    // Two pins rejected (not a 1-for-1 swap)
+    const twoPins = await codeSet.execute({
+      name: CONNECTORS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "suggest",
+        changes: [
+          { extensionId: "ext-a", mode: "pin" },
+          { extensionId: "ext-b", mode: "pin" },
+        ],
+        reason: "Pin two unrelated servers.",
+      }),
+    });
+    expect(twoPins).toMatchObject({ isError: true, result: { error: "invalid" } });
+
+    // Two removals rejected
+    const twoRemovals = await codeSet.execute({
+      name: CONNECTORS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "suggest",
+        changes: [
+          { extensionId: "ext-a", mode: "suppress" },
+          { extensionId: "ext-b", mode: "inherit" },
+        ],
+        reason: "Remove two.",
+      }),
+    });
+    expect(twoRemovals).toMatchObject({ isError: true, result: { error: "invalid" } });
+
+    // Revoked turn authority refuses inspect & suggest immediately
+    allowed = false;
+    const revoked = await codeSet.execute({
+      name: CONNECTORS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "inspect" }),
+    });
+    expect(revoked).toMatchObject({ isError: true, result: { error: "tool-unavailable" } });
+    expect(suggest).toHaveBeenCalledTimes(2);
   });
 });

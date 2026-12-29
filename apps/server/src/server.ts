@@ -278,6 +278,7 @@ import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
 import type { FolderThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
 import { createThreadFolderHostPort } from "./threadFolders/threadFolderTools";
+import { createConnectorsHostPort } from "./extensions/connectorsAgentTools";
 import { wireReplica } from "./wiring/replica";
 import { createPrefixRouteDispatcher } from "./wiring/routeDispatch";
 
@@ -920,6 +921,9 @@ export function startOctantServer(
       resolveSelectedExtensions,
       effectiveSkills,
       pinnedExtensionIds,
+      suppressedExtensionIds,
+      readThreadMcpDiagnostics,
+      connectorOfferProposals,
       newThreadOfferIds,
       connectorOff,
       reviewedModelManifest,
@@ -954,7 +958,11 @@ export function startOctantServer(
       externalContentIngestionStore,
       externalLinkedWorktrees,
       githubExtensionSnapshot,
+      isPairedDeviceScope,
       isRestrictedDeviceScope,
+      liveTurns,
+      machineChangeFeed,
+      onWaitingAsk,
       latencyStats,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
@@ -1693,6 +1701,7 @@ export function startOctantServer(
       browserToolApprovalService,
       resolveSelectedExtensions,
       pinnedExtensionIds,
+      suppressedExtensionIds,
       resolveThreadExtraFolders,
       roots,
       runtimeOutsideContentMarks,
@@ -2276,6 +2285,9 @@ export function startOctantServer(
       resolveCanvasWorkspace,
       resolveSelectedExtensions,
       pinnedExtensionIds,
+      suppressedExtensionIds,
+      readThreadMcpDiagnostics,
+      connectorOfferProposals,
       roots,
       routeCheckoutThreadService,
       runtimeOutsideContentMarks,
@@ -2972,6 +2984,7 @@ export function startOctantServer(
       agentRunInteractions,
       browserToolApprovalService,
       extensionToolApprovalService,
+      connectorOfferProposals,
       serviceOffers,
       windowCanOpenThread,
       projectMemoryAccess,
@@ -3127,6 +3140,10 @@ export function startOctantServer(
       onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
     });
     onWindowRevoked((window) => commands.windowRevoked(String(window)));
+    onWindowRevoked((window) => connectorOfferProposals.revokeWindow(window));
+    projectService.onWorkProjectArchived((project) =>
+      connectorOfferProposals.forgetProject(String(project.id)),
+    );
     yield* Effect.addFinalizer(() => Effect.sync(() => commands.close()));
     const commandRoutes = commandCredentialRoutes(
       commands,
@@ -3426,6 +3443,31 @@ export function startOctantServer(
           ...(input.threadId === undefined ? {} : { sourceThreadId: input.threadId }),
           service: threadFolderService,
         }),
+        ...(() => {
+          const connectors = createConnectorsHostPort({
+            windowId: input.windowId,
+            mode: input.mode,
+            threadId: input.threadId,
+            projectId: input.projectId,
+            isHostRun: workflowsHostRun,
+            isRestrictedDevice: isRestrictedDeviceScope(input.windowId),
+            inspectThread: () =>
+              readThreadMcpDiagnostics(
+                { mode: input.mode, threadId: input.threadId },
+                { actsAsHostPerson: false },
+              ),
+            inPlan: () => input.readPosture?.() === "plan",
+            fullAccess: () => input.readPosture?.() === "full-access",
+            ...(input.mode === THREAD_ROUTE.checkout ? { proposals: connectorOfferProposals } : {}),
+            allowed: () =>
+              turnScopeCurrent(input.windowId, {
+                registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+                isPairedDeviceScope,
+                isRestrictedDeviceScope,
+              }),
+          });
+          return connectors === undefined ? {} : { connectors };
+        })(),
       };
       const set = composeBuiltinPlatformToolSet({
         port,
@@ -4236,6 +4278,8 @@ export function startOctantServer(
       canvasCommentService,
       imageJobService,
       evictGeneratedImageScope: (scopeId) => imageRoutes.evictScope(scopeId),
+      forgetConnectorOfferProposalsForProject: (projectId) =>
+        connectorOfferProposals.forgetProject(projectId),
       liveTurns,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,

@@ -392,40 +392,114 @@ describe("ExtensionsSettingsView — MCP & Connectors surface", () => {
     expect(addUserMcpServer).not.toHaveBeenCalled();
   });
 
-  it("offers Project pins and records pin toggles through the host", async () => {
+  it("offers 3-way Project overrides on current hosts and gracefully falls back on older hosts without overrides", async () => {
     const projectId = "72000000-0000-4000-8000-00000000000a";
+    const extId = installedSnapshot().packages[0]?.extensionId;
     const c = client({
       snapshot: installedSnapshot({
         activation: baseActivation({ trusted: true, pluginDesired: true }),
       }),
     });
-    const listing = { projects: [{ projectId, name: "Studio", type: "code" }], pins: [] };
-    const projectPins = vi
+
+    // 1. Older host without `overrides`: Only with @ is disabled with explanation; Default / Always offer use legacy `set`.
+    const legacyListing = { projects: [{ projectId, name: "Studio", type: "code" }], pins: [] };
+    const legacyProjectPins = vi
       .fn()
-      .mockResolvedValueOnce(listing)
+      .mockResolvedValueOnce(legacyListing)
       .mockResolvedValueOnce({
-        ...listing,
-        pins: [{ projectId, extensionId: installedSnapshot().packages[0]?.extensionId }],
+        ...legacyListing,
+        pins: [{ projectId, extensionId: extId }],
       });
-    render(
+    const firstRender = render(
       <ExtensionsSettingsView
         initialView="servers"
-        client={{ ...c, projectPins, toolGrantsAvailable: true }}
+        client={{ ...c, projectPins: legacyProjectPins, toolGrantsAvailable: true }}
         scope={scope}
         surface="connectors"
       />,
     );
     await screen.findByText("Build Helper");
     fireEvent.click(await screen.findByText("Use in a Project"));
-    const pin = await screen.findByRole("switch", { name: "Use in Studio" });
-    expect(pin).not.toBeChecked();
-    fireEvent.click(pin);
+    const legacyGroup = await screen.findByRole("group", { name: "Use in Studio" });
+    expect(within(legacyGroup).getByRole("button", { name: "Default" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(legacyGroup).getByRole("button", { name: "Only with @" })).toBeDisabled();
+    expect(screen.getByText(/Only with @ requires a newer Octant host/i)).toBeVisible();
+    fireEvent.click(within(legacyGroup).getByRole("button", { name: "Always offer" }));
     await waitFor(() =>
-      expect(projectPins).toHaveBeenLastCalledWith({
+      expect(legacyProjectPins).toHaveBeenLastCalledWith({
         kind: "set",
         projectId,
-        extensionId: installedSnapshot().packages[0]?.extensionId,
+        extensionId: extId,
         pinned: true,
+      }),
+    );
+    firstRender.unmount();
+
+    // 2. Current host with `overrides`: Default -> Always offer -> Only with @ -> Default via `set-offer`.
+    const modernListing = {
+      projects: [{ projectId, name: "Studio", type: "code" }],
+      pins: [],
+      overrides: [],
+    };
+    const modernProjectPins = vi
+      .fn()
+      .mockResolvedValueOnce(modernListing)
+      .mockResolvedValueOnce({
+        ...modernListing,
+        pins: [{ projectId, extensionId: extId }],
+        overrides: [{ projectId, extensionId: extId, mode: "pin" }],
+      })
+      .mockResolvedValueOnce({
+        ...modernListing,
+        pins: [],
+        overrides: [{ projectId, extensionId: extId, mode: "suppress" }],
+      })
+      .mockResolvedValueOnce(modernListing);
+    render(
+      <ExtensionsSettingsView
+        initialView="servers"
+        client={{ ...c, projectPins: modernProjectPins, toolGrantsAvailable: true }}
+        scope={scope}
+        surface="connectors"
+      />,
+    );
+    await screen.findByText("Build Helper");
+    fireEvent.click(await screen.findByText("Use in a Project"));
+    const modernGroup = await screen.findByRole("group", { name: "Use in Studio" });
+    const defaultBtn = within(modernGroup).getByRole("button", { name: "Default" });
+    const alwaysBtn = within(modernGroup).getByRole("button", { name: "Always offer" });
+    const onlyAtBtn = within(modernGroup).getByRole("button", { name: "Only with @" });
+    expect(defaultBtn).toHaveAttribute("aria-pressed", "true");
+    expect(onlyAtBtn).not.toBeDisabled();
+
+    fireEvent.click(alwaysBtn);
+    await waitFor(() =>
+      expect(modernProjectPins).toHaveBeenLastCalledWith({
+        kind: "set-offer",
+        projectId,
+        extensionId: extId,
+        mode: "pin",
+      }),
+    );
+    fireEvent.click(onlyAtBtn);
+    await waitFor(() =>
+      expect(modernProjectPins).toHaveBeenLastCalledWith({
+        kind: "set-offer",
+        projectId,
+        extensionId: extId,
+        mode: "suppress",
+      }),
+    );
+    fireEvent.click(defaultBtn);
+    await waitFor(() =>
+      expect(modernProjectPins).toHaveBeenLastCalledWith({
+        kind: "set-offer",
+        projectId,
+        extensionId: extId,
+        mode: "inherit",
       }),
     );
   });

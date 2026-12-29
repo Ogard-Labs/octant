@@ -3617,6 +3617,17 @@ CREATE INDEX validation_evidence_authority_idx
         ON agent_mutation_receipts(caller_id, budget_charged_day, budget_refunded);
     `,
   },
+  {
+    version: 155,
+    name: "add_extension_project_offer_mode",
+    sql: `
+      ALTER TABLE extension_project_pin_projection
+        ADD COLUMN mode TEXT NOT NULL DEFAULT 'inherit'
+        CHECK(mode IN ('inherit', 'pin', 'suppress'));
+      UPDATE extension_project_pin_projection
+        SET mode = CASE WHEN pinned = 1 THEN 'pin' ELSE 'inherit' END;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

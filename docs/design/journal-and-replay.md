@@ -142,7 +142,11 @@ a folder turn still invalidates the saved turn snapshot.
 Existing IDs, versions, order, checkout bindings and event authors survive.
 Missing folder access and delivery outcomes receive only the defaults their
 original readers used. A projection checkpoint catches up folder snapshots
-from the journal.
+from the journal. Migration 155 (`add_extension_project_offer_mode`) adds the
+tri-state `mode` column (`inherit`, `pin`, `suppress`) to
+`extension_project_pin_projection` and backfills it from `pinned` while keeping
+`extension.project-pin-changed@1` frozen alongside
+`extension.project-offer-changed@1`.
 
 The upgrade changes known fields on their owning records. Message bodies,
 provider data, signed receipts and historical digests stay intact. Original
@@ -340,7 +344,9 @@ flowchart LR
   those runs as `runId` or `parentRunId` (child runs, thread links, receipts),
   and the thread's own links (`workflowLinkedThreadId`) and released-turn
   record (`threadId`). A Project erase erases every definition, run, link and
-  receipt whose `projectId` is the Project. A released-turn record names no
+  receipt whose `projectId` is the Project, together with its
+  `extension-project-pin` aggregate events and projection rows (archiving a
+  Project leaves connector overrides intact). A released-turn record names no
   Project and stays with its thread. The purge first makes the runs quiet and
   writes the released-turn records, so nothing is removed while a run may
   still act; [Workflows](workflows.md#purge-and-erasure) owns those steps.

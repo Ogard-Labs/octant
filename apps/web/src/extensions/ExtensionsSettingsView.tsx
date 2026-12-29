@@ -2,6 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import { Box, ChevronDown, ChevronUp, Monitor, Search, X } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { ExtensionProjectOfferMode } from "@octant/contracts/extension-events";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type {
@@ -33,6 +34,7 @@ import { CreateSkillDialog } from "./CreateSkillDialog";
 import { DiscoveredToolingSection } from "./DiscoveredToolingSection";
 import { LibraryView } from "./LibraryView";
 import { McpServerSignInControl } from "./McpServerSignInControl";
+import { ProjectConnectorOverridesList } from "./ProjectConnectorOverrideControl";
 import { ServerConnections, serverKey } from "./ServerConnections";
 import { buildLibrary } from "./libraryModel";
 import { providerFit } from "./providerFit";
@@ -579,6 +581,37 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     { available: 0, needsReview: 0, other: 0 },
   );
   const standaloneSkillCollisions = new Set(snapshot.collisions.map((collision) => collision.name));
+  const setProjectOfferMode = async (
+    extensionId: string,
+    projectId: string,
+    mode: ExtensionProjectOfferMode,
+  ) => {
+    try {
+      const supportsTriState = projectPins?.overrides !== undefined;
+      setProjectPins(
+        await props.client.projectPins(
+          supportsTriState
+            ? {
+                kind: "set-offer",
+                projectId: projectId as never,
+                extensionId: extensionId as never,
+                mode,
+              }
+            : {
+                kind: "set",
+                projectId: projectId as never,
+                extensionId: extensionId as never,
+                pinned: mode === "pin",
+              },
+        ),
+      );
+    } catch {
+      setFailure({
+        category: "unavailable",
+        message: "The Project connector setting could not be changed.",
+      });
+    }
+  };
 
   return (
     <section
@@ -625,6 +658,12 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
             {...(snapshot.newThreadOffers === undefined
               ? {}
               : { newThreadOffers: snapshot.newThreadOffers.map(String) })}
+            {...(projectPins === undefined
+              ? {}
+              : {
+                  projectPins,
+                  onSetProjectOffer: setProjectOfferMode,
+                })}
             onConnected={() => {
               setDiscoveredRevision((revision) => revision + 1);
               void reload();
@@ -762,23 +801,8 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                             ? {}
                             : {
                                 projectPins,
-                                onPin: async (projectId: string, pinned: boolean) => {
-                                  try {
-                                    setProjectPins(
-                                      await props.client.projectPins({
-                                        kind: "set",
-                                        projectId: projectId as never,
-                                        extensionId: pkg.extensionId,
-                                        pinned,
-                                      }),
-                                    );
-                                  } catch {
-                                    setFailure({
-                                      category: "unavailable",
-                                      message: "The pin could not be changed.",
-                                    });
-                                  }
-                                },
+                                onSetOffer: (projectId: string, mode: ExtensionProjectOfferMode) =>
+                                  setProjectOfferMode(String(pkg.extensionId), projectId, mode),
                               })}
                           onTrust={(trusted) =>
                             runLifecycle(
@@ -1261,7 +1285,7 @@ interface InstalledServerCardProps {
   readonly busy: boolean;
   readonly signIn?: Pick<ExtensionClient, "mcpServerSignIn">;
   readonly projectPins?: ExtensionProjectPinListing;
-  readonly onPin?: (projectId: string, pinned: boolean) => Promise<void>;
+  readonly onSetOffer?: (projectId: string, mode: ExtensionProjectOfferMode) => Promise<void>;
   readonly onTrust: (trusted: boolean) => Promise<boolean>;
   readonly onPluginDesired: (desired: boolean) => Promise<boolean>;
   readonly onComponentDesired: (
@@ -1428,7 +1452,7 @@ function InstalledServerCard(props: InstalledServerCardProps) {
       ) : null}
       {!retired &&
       props.projectPins !== undefined &&
-      props.onPin !== undefined &&
+      props.onSetOffer !== undefined &&
       props.projectPins.projects.length > 0 &&
       pkg.activation.installed ? (
         <SettingsDisclosure
@@ -1436,32 +1460,13 @@ function InstalledServerCard(props: InstalledServerCardProps) {
           title="Use in a Project"
           variant="inline"
         >
-          <p className="extensions-settings__effective">
-            Threads with tool access in this Project can use a pinned server without typing @. Each
-            tool call still asks for approval.
-          </p>
-          <ul aria-label="Projects" className="extensions-settings__pins">
-            {props.projectPins.projects.map((project) => {
-              const pinned = props.projectPins?.pins.some(
-                (pin) =>
-                  String(pin.projectId) === String(project.projectId) &&
-                  String(pin.extensionId) === String(pkg.extensionId),
-              );
-              return (
-                <li className="extensions-settings__pin" key={String(project.projectId)}>
-                  <OctantSwitch
-                    checked={pinned === true}
-                    disabled={
-                      props.busy || !pkg.activation.trusted || !pkg.activation.pluginDesired
-                    }
-                    label={`Use in ${project.name}`}
-                    onCheckedChange={(next) => void props.onPin?.(String(project.projectId), next)}
-                  />
-                  <span className="extensions-settings__pin-name">{project.name}</span>
-                </li>
-              );
-            })}
-          </ul>
+          <ProjectConnectorOverridesList
+            canEdit={props.signIn !== undefined}
+            disabled={props.busy || !pkg.activation.trusted || !pkg.activation.pluginDesired}
+            extensionId={String(pkg.extensionId)}
+            onSetMode={(projectId, mode) => void props.onSetOffer?.(projectId, mode)}
+            projectPins={props.projectPins}
+          />
         </SettingsDisclosure>
       ) : null}
       {pkg.diagnostics.length > 0 ? (

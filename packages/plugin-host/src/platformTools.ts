@@ -33,6 +33,7 @@ import {
 } from "@octant/contracts/thread-folders";
 import {
   PLATFORM_TOOL_CONTRIBUTION_KIND,
+  type PlatformConnectorsSuggestChange,
   type PlatformEnvironmentLinkLevel,
   type PlatformEnvironmentPreferencesPatch,
   type PlatformPlanProposalInput,
@@ -62,6 +63,7 @@ export const WORKFLOWS_TOOL_NAME = "octant_workflows" as const;
 export const PROPOSE_PLAN_TOOL_NAME = "octant_propose_plan" as const;
 export const ORGANIZE_THREADS_TOOL_NAME = "organize_threads" as const;
 export const FILE_THREADS_TOOL_NAME = "file_threads" as const;
+export const CONNECTORS_TOOL_NAME = "octant_connectors" as const;
 
 export const BUILTIN_PLATFORM_TOOL_NAMES = [
   PROJECTS_TOOL_NAME,
@@ -75,6 +77,7 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
   PROPOSE_PLAN_TOOL_NAME,
   ORGANIZE_THREADS_TOOL_NAME,
   FILE_THREADS_TOOL_NAME,
+  CONNECTORS_TOOL_NAME,
   SELECTED_DOCUMENT_TOOL_NAME,
 ] as const;
 
@@ -2312,6 +2315,235 @@ export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
   },
 };
 
+export const CONNECTORS_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: CONNECTORS_TOOL_NAME,
+  description: "Inspect this thread's connector eligibility and reasons. Call help for details.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: { type: "string", enum: ["help", "inspect"] },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const CONNECTORS_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: CONNECTORS_TOOL_NAME,
+  description:
+    "Inspect this thread's connectors or suggest one Project override or 1-for-1 swap for review. Call help for details.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: { type: "string", enum: ["help", "inspect", "suggest"] },
+      changes: {
+        type: "array",
+        minItems: 1,
+        maxItems: 2,
+        items: {
+          type: "object",
+          properties: {
+            extensionId: { type: "string", maxLength: 64 },
+            mode: { type: "string", enum: ["inherit", "pin", "suppress"] },
+          },
+          required: ["extensionId", "mode"],
+          additionalProperties: false,
+        },
+      },
+      reason: { type: "string", maxLength: 300 },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+const CONNECTORS_READ_ONLY_HELP =
+  "inspect: returns this thread's active-turn and next-turn connector eligibility and host-authored reasons (read-only).";
+
+const CONNECTORS_HELP = [
+  CONNECTORS_READ_ONLY_HELP,
+  "suggest { changes, reason }: suggests either 1 Project override (inherit, pin, or suppress) or a 1-for-1 swap (1 suppress/inherit + 1 pin) for the person to review. Plan-safe; applies nothing until confirmed.",
+].join("\n");
+
+const CONNECTOR_OFFER_MODES = new Set(["inherit", "pin", "suppress"]);
+
+function validateConnectorSuggestChanges(
+  raw: unknown,
+):
+  | { readonly ok: true; readonly changes: ReadonlyArray<PlatformConnectorsSuggestChange> }
+  | { readonly ok: false; readonly message: string } {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 2) {
+    return {
+      ok: false,
+      message: "Provide 1 change or a 1-for-1 swap (2 changes: 1 removal and 1 pin).",
+    };
+  }
+  const parsed: PlatformConnectorsSuggestChange[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return { ok: false, message: "Each change must specify extensionId and mode." };
+    }
+    const record = item as Record<string, unknown>;
+    const extensionId = typeof record.extensionId === "string" ? record.extensionId.trim() : "";
+    const mode = record.mode;
+    if (
+      extensionId.length === 0 ||
+      extensionId.length > 64 ||
+      typeof mode !== "string" ||
+      !CONNECTOR_OFFER_MODES.has(mode)
+    ) {
+      return {
+        ok: false,
+        message:
+          "Each change must provide a valid extensionId and mode (inherit, pin, or suppress).",
+      };
+    }
+    if (seen.has(extensionId)) {
+      return { ok: false, message: "Each change must name a distinct extensionId." };
+    }
+    seen.add(extensionId);
+    parsed.push({
+      extensionId,
+      mode: mode as PlatformConnectorsSuggestChange["mode"],
+    });
+  }
+  if (parsed.length === 2) {
+    const [first, second] = parsed;
+    if (first === undefined || second === undefined) {
+      return {
+        ok: false,
+        message: "Provide 1 change or a 1-for-1 swap (2 changes: 1 removal and 1 pin).",
+      };
+    }
+    const pinCount = Number(first.mode === "pin") + Number(second.mode === "pin");
+    const removalCount =
+      Number(first.mode === "suppress" || first.mode === "inherit") +
+      Number(second.mode === "suppress" || second.mode === "inherit");
+    if (pinCount !== 1 || removalCount !== 1) {
+      return {
+        ok: false,
+        message:
+          "A two-change suggestion must be a strict 1-for-1 swap: one removal (suppress or inherit) and one addition (pin).",
+      };
+    }
+  }
+  return { ok: true, changes: parsed };
+}
+
+export const builtinConnectorsToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "octant.platform.connectors",
+  modes: ALL_MODES,
+  createTools: (port) => {
+    const connectors = port.connectors;
+    if (connectors === undefined) return undefined;
+    const canSuggest =
+      connectors.canSuggest &&
+      connectors.suggest !== undefined &&
+      port.turn.mode !== THREAD_ROUTE.text;
+    const definition = canSuggest
+      ? CONNECTORS_TOOL_DEFINITION
+      : CONNECTORS_READ_ONLY_TOOL_DEFINITION;
+    return {
+      definitions: [definition],
+      close: () => undefined,
+      execute: async ({ name, inputJson }) => {
+        if (name !== CONNECTORS_TOOL_NAME) return fail("tool-unavailable");
+        if (!port.turn.allowed()) return fail("tool-unavailable");
+        let parsed: Record<string, unknown>;
+        try {
+          const decoded: unknown = JSON.parse(inputJson);
+          if (typeof decoded !== "object" || decoded === null || Array.isArray(decoded)) {
+            return {
+              isError: true,
+              result: { error: "invalid", message: "Input must be a JSON object." },
+            };
+          }
+          parsed = decoded as Record<string, unknown>;
+        } catch {
+          return {
+            isError: true,
+            result: { error: "invalid", message: "Input must be valid JSON." },
+          };
+        }
+        const operation = parsed.operation;
+        if (operation === "help") {
+          return {
+            result: {
+              tool: CONNECTORS_TOOL_NAME,
+              help: canSuggest ? CONNECTORS_HELP : CONNECTORS_READ_ONLY_HELP,
+            },
+          };
+        }
+        if (operation === "inspect") {
+          const outcome = await connectors.inspect();
+          if (outcome.status !== "ok") {
+            return {
+              isError: true,
+              result: { error: outcome.error, message: outcome.message },
+            };
+          }
+          return { result: outcome.result };
+        }
+        if (operation === "suggest") {
+          if (!canSuggest || connectors.suggest === undefined) {
+            return {
+              isError: true,
+              result: {
+                error: "unsupported",
+                message:
+                  "Project connector suggestions are only available in Work and Code threads.",
+              },
+            };
+          }
+          const validated = validateConnectorSuggestChanges(parsed.changes);
+          if (!validated.ok) {
+            return {
+              isError: true,
+              result: { error: "invalid", message: validated.message },
+            };
+          }
+          const reason = typeof parsed.reason === "string" ? parsed.reason.trim() : "";
+          if (reason.length === 0 || reason.length > 300) {
+            return {
+              isError: true,
+              result: {
+                error: "invalid",
+                message: "Provide a short reason (1 to 300 characters) for the person to review.",
+              },
+            };
+          }
+          const outcome = await connectors.suggest({ changes: validated.changes, reason });
+          if (outcome.status !== "proposed") {
+            return {
+              isError: true,
+              result: { error: outcome.error, message: outcome.message },
+            };
+          }
+          return {
+            result: {
+              status: "proposed",
+              proposalId: outcome.proposalId,
+              summary: outcome.summary,
+              expiresAt: outcome.expiresAt,
+              message:
+                "Suggestion shown to the person for review. Nothing changes until they confirm.",
+            },
+          };
+        }
+        return {
+          isError: true,
+          result: {
+            error: "invalid",
+            message: "Unknown operation. Use help, inspect, or suggest.",
+          },
+        };
+      },
+    };
+  },
+};
+
 // The selected document plugin receives its own port in a dedicated composition.
 export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefinition> = [
   builtinSubmitOutputToolPlugin,
@@ -2324,6 +2556,7 @@ export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefi
   builtinWorkflowsToolPlugin,
   builtinPlanProposalToolPlugin,
   builtinThreadFoldersToolPlugin,
+  builtinConnectorsToolPlugin,
 ];
 
 const CONTRIBUTED_REFUSED: PlatformToolResult = {

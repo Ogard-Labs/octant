@@ -76,6 +76,7 @@ export default function CodeWorkspaceTab(props: {
   readonly browserAutomationClient?: BrowserAutomationClient;
   readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   readonly onOpenSettings?: () => void;
+  readonly onOpenConnectorSettings?: () => void;
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: HostId;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
@@ -289,6 +290,9 @@ export default function CodeWorkspaceTab(props: {
             ? {}
             : { desktopPaneClient: props.desktopPaneClient })}
           {...(props.onOpenSettings === undefined ? {} : { onOpenSettings: props.onOpenSettings })}
+          {...(props.onOpenConnectorSettings === undefined
+            ? {}
+            : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
           {...(props.onOpenImageSettings === undefined
             ? {}
             : { onOpenImageSettings: props.onOpenImageSettings })}

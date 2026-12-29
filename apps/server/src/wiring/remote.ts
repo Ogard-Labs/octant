@@ -525,6 +525,8 @@ export type RemoteDependencies = {
     readonly restartRecovery: () => HostRestartRecovery | undefined;
     /** Drops any short-lived verified image read cached for a thread scope before purge. */
     readonly evictGeneratedImageScope?: (scopeId: ImageGenerationScopeId) => void;
+    /** Drops any pending ephemeral connector override proposals for an erased Project. */
+    readonly forgetConnectorOfferProposalsForProject?: (projectId: string) => void;
     /** Marks a thread's running turn as answered from outside a local window. */
     readonly answeredElsewhere: (threadId: string) => void;
   };
@@ -3418,6 +3420,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     forgetProjectData: (projectId) => {
       deps.playbookService.forgetProject(projectId);
+      deps.forgetConnectorOfferProposalsForProject?.(projectId);
       // The erase took the Project's instructions from the journal; turns
       // stop receiving them now.
       octantInstructions.forgetProject(projectId);

@@ -676,7 +676,7 @@
   grid-column: 2 / -1;
 }
 
-/* Use in a Project: one switch per Project a plugin can be pinned to. */
+/* Use in a Project: one 3-way override control per Project. */
 .extensions-settings__pins {
   display: grid;
   gap: var(--oct-space-2);
@@ -687,13 +687,26 @@
 
 .extensions-settings__pin {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--oct-space-2);
 }
 
 .extensions-settings__pin-name {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.project-offer-toggle {
+  flex-shrink: 0;
+}
+
+.project-offer-toggle--compact [data-slot="toggle-group-item"] {
+  font-size: var(--oct-text-xs);
+  padding-inline: var(--oct-space-2);
 }
 
 /* Where a package works, under its source line. */

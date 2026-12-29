@@ -44,6 +44,8 @@ import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ExtensionPackageStore } from "./extensionPackageStore";
 import { composeSelectedExtensionCapabilities } from "./extensionAddressingService";
 import type { SkillDirectoryContext } from "./skillDiscoveryService";
+import type { ExtensionInstallInfo } from "../persistence/extensionProjection";
+import { planThreadMcpOffers } from "./threadMcpOfferPlanner";
 
 export interface ExtensionMaterialLoaderPort {
   load(input: {
@@ -259,6 +261,10 @@ export function createFolderlessExtensionResolver(options: {
     readonly extensionId: string;
     readonly componentId: string;
   }) => Promise<boolean>;
+  /** Reinstall generation metadata, so reinstalling an extension does not revive old Chat offers. */
+  readonly extensionInstallInfo?: (extensionId: string) => ExtensionInstallInfo | undefined;
+  /** Thread creation journal sequence, for clock-independent reinstall checks. */
+  readonly threadCreatedSequence?: (threadId: string) => number | undefined;
 }): FolderlessExtensionSelectionContextResolver {
   return async ({ phase, thread, selections, windowId, skipOffered }) => {
     const snapshot = options.snapshot();
@@ -271,48 +277,91 @@ export function createFolderlessExtensionResolver(options: {
       providerFamily: options.providerFamily(thread),
     };
     let effectiveSnapshot = options.resolveEffectiveState(snapshot, { scope });
-    // The connectors the thread was created with join the person's own
-    // selections, once, while they are effective and Agent access is not Off;
-    // one that is not is left out rather than failing the turn.
-    const offeredIn = (addressing: ExtensionAddressingCatalog) =>
-      skipOffered === true
-        ? []
-        : pinnedSelections(
-            (thread.offeredExtensionIds ?? []).map(String),
-            selections,
-            addressing,
-            `offer:${String(thread.id)}`,
-          );
-    const candidates = offeredIn(buildCatalogs(snapshot, effectiveSnapshot, subject).addressing);
-    const off = new Set<string>();
+    const offeredIds = (thread.offeredExtensionIds ?? []).map(String);
+    const installInfoByExtension = new Map<string, ExtensionInstallInfo>();
+    if (options.extensionInstallInfo !== undefined) {
+      for (const extId of offeredIds) {
+        const info = options.extensionInstallInfo(extId);
+        if (info !== undefined) installInfoByExtension.set(extId, info);
+      }
+    }
+    const threadCreatedSequence = options.threadCreatedSequence?.(String(thread.id));
+    const initialCatalogs = buildCatalogs(snapshot, effectiveSnapshot, subject);
+    const prePlan = planThreadMcpOffers({
+      mode: THREAD_ROUTE.text,
+      threadId: String(thread.id),
+      projectId: thread.projectId === undefined ? null : String(thread.projectId),
+      threadCreatedAt: thread.createdAt,
+      ...(threadCreatedSequence === undefined ? {} : { threadCreatedSequence }),
+      addressing: initialCatalogs.addressing,
+      snapshot,
+      effectiveSnapshot,
+      explicitSelections: selections,
+      offeredExtensionIds: offeredIds,
+      ...(skipOffered === true ? { skipOffered: true } : {}),
+      carriesTools: true,
+      installInfoByExtension,
+    });
+    const agentAccessOffByComponent = new Map<string, boolean>();
     if (options.connectorOff !== undefined) {
-      for (const selection of candidates) {
-        if (selection.kind !== "plugin") continue;
+      for (const selection of prePlan.standingSelections) {
+        if (selection.kind !== "plugin" || selection.componentId === undefined) continue;
+        const key = `${String(selection.extensionId)}/${String(selection.componentId)}`;
+        if (agentAccessOffByComponent.has(key)) continue;
         const turnedOff = await options
           .connectorOff({
             extensionId: String(selection.extensionId),
             componentId: String(selection.componentId),
           })
           .catch(() => true);
-        if (turnedOff) off.add(String(selection.extensionId));
+        agentAccessOffByComponent.set(key, turnedOff);
       }
     }
-    const notOff = (selection: ExtensionSelection) =>
-      selection.kind !== "plugin" || !off.has(String(selection.extensionId));
+    const beforeReconcile = planThreadMcpOffers({
+      mode: THREAD_ROUTE.text,
+      threadId: String(thread.id),
+      projectId: thread.projectId === undefined ? null : String(thread.projectId),
+      threadCreatedAt: thread.createdAt,
+      ...(threadCreatedSequence === undefined ? {} : { threadCreatedSequence }),
+      addressing: initialCatalogs.addressing,
+      snapshot,
+      effectiveSnapshot,
+      explicitSelections: selections,
+      offeredExtensionIds: offeredIds,
+      ...(skipOffered === true ? { skipOffered: true } : {}),
+      carriesTools: true,
+      agentAccessOffByComponent,
+      installInfoByExtension,
+    });
     // Only the MCP servers this turn places are started, so one mark does not
     // start every enabled connector in each new thread.
     const reconciled = await options.reconcileEffectiveState?.(
       effectiveSnapshot,
-      placedMcpServers(effectiveSnapshot, [...selections, ...candidates.filter(notOff)]),
+      placedMcpServers(effectiveSnapshot, [...selections, ...beforeReconcile.standingSelections]),
     );
     if (reconciled !== undefined) effectiveSnapshot = reconciled;
     const catalogs = buildCatalogs(snapshot, effectiveSnapshot, subject);
     // Read again after reconciling, so a mark whose server failed to start is
     // skipped rather than refusing the turn.
-    const offered = offeredIn(catalogs.addressing).filter(notOff);
+    const afterReconcile = planThreadMcpOffers({
+      mode: THREAD_ROUTE.text,
+      threadId: String(thread.id),
+      projectId: thread.projectId === undefined ? null : String(thread.projectId),
+      threadCreatedAt: thread.createdAt,
+      ...(threadCreatedSequence === undefined ? {} : { threadCreatedSequence }),
+      addressing: catalogs.addressing,
+      snapshot,
+      effectiveSnapshot,
+      explicitSelections: selections,
+      offeredExtensionIds: offeredIds,
+      ...(skipOffered === true ? { skipOffered: true } : {}),
+      carriesTools: true,
+      agentAccessOffByComponent,
+      installInfoByExtension,
+    });
     const composed = await composeSelectedExtensionCapabilities({
       phase,
-      selections: [...selections, ...offered],
+      selections: [...selections, ...afterReconcile.standingSelections],
       addressingCatalog: catalogs.addressing,
       authoritativeCatalogEpoch: effectiveSnapshot.catalogEpoch,
       capabilityCatalog: catalogs.capabilities,
