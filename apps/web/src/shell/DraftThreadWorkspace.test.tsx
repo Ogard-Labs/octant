@@ -2221,7 +2221,7 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Keep this draft");
   });
 
-  it("shows the Create from GitHub tab when issues-read is available", async () => {
+  it("lists GitHub repositories in Create from when issues-read is available", async () => {
     const user = userEvent.setup();
     render(
       <DraftThreadWorkspace
@@ -2241,7 +2241,33 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
     await chooseFromPlus(user, "Create from…");
-    await waitFor(() => expect(screen.getByRole("tab", { name: "GitHub" })).toBeVisible());
+    expect(await screen.findByText("octant/atlas-docs", {}, { timeout: 5_000 })).toBeVisible();
+    // One source is no choice, so no tab names it.
+    expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it("offers a tab for each source of Create from when there are more than one", async () => {
+    const user = userEvent.setup();
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        githubClient={makeGithubClient({
+          snapshot: {
+            state: "ready",
+            account: { login: "octocat", gitProtocol: "https", scopes: ["repo"] },
+            capabilities: [{ kind: "issues-read", available: true }],
+          },
+        })}
+        linearClient={makeLinearClient()}
+        linearPluginEnabled={true}
+      />,
+    );
+    await chooseFromPlus(user, "Create from…");
+    await user.click(await screen.findByRole("tab", { name: "Linear" }));
+    expect(screen.getByRole("tab", { name: "GitHub" })).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: /ENG-12 Browse issues in the workspace/ }),
+    ).toBeVisible();
   });
 
   it("hides Create from when the GitHub plugin is disabled", async () => {
@@ -2275,7 +2301,7 @@ describe("DraftThreadWorkspace", () => {
     await waitFor(async () => expect(await plusMenuRows(user)).not.toContain("Create from…"));
   });
 
-  it("shows the Create from Linear tab when list-issues is available", async () => {
+  it("lists Linear issues in Create from when list-issues is available", async () => {
     const user = userEvent.setup();
     render(
       <DraftThreadWorkspace
@@ -2285,7 +2311,9 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
     await chooseFromPlus(user, "Create from…");
-    await waitFor(() => expect(screen.getByRole("tab", { name: "Linear" })).toBeVisible());
+    expect(
+      await screen.findByRole("button", { name: /ENG-12 Browse issues in the workspace/ }),
+    ).toBeVisible();
   });
 
   it("hides Create from when the Linear plugin is disabled even if a client exists", async () => {
@@ -2312,7 +2340,6 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
     await chooseFromPlus(user, "Create from…");
-    await user.click(await screen.findByRole("tab", { name: "Linear" }));
     await user.click(
       await screen.findByRole("button", { name: /ENG-12 Browse issues in the workspace/ }),
     );
@@ -2397,7 +2424,6 @@ describe("DraftThreadWorkspace", () => {
         </TranscriptDisplayMaskContext>,
       );
       await chooseFromPlus(user, "Create from…");
-      await user.click(await screen.findByRole("tab", { name: "Terminal" }));
       await user.click(
         await screen.findByRole("button", { name: /Changelog for ops@builder.*Codex · 2h ago/ }),
       );
@@ -2452,7 +2478,6 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
     await chooseFromPlus(user, "Create from…");
-    await user.click(await screen.findByRole("tab", { name: "Linear" }));
     await user.click(
       await screen.findByRole("button", { name: /ENG-12 Browse issues in the workspace/ }),
     );
@@ -2481,7 +2506,6 @@ describe("DraftThreadWorkspace", () => {
     );
     const rendered = render(view);
     await chooseFromPlus(user, "Create from…");
-    await user.click(await screen.findByRole("tab", { name: "Linear" }));
     await user.click(
       await screen.findByRole("button", { name: /ENG-12 Browse issues in the workspace/ }),
     );

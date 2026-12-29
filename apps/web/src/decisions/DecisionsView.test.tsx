@@ -410,7 +410,7 @@ describe("Decisions", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("puts Snooze and Open for a set of questions side by side, in one row", () => {
+  it("puts Snooze and Answer for a set of questions side by side, in one row", () => {
     const request = decodeThreadPendingRequest({
       ...codeQuestion(),
       deferralKey: decision.deferralKey,
@@ -429,8 +429,8 @@ describe("Decisions", () => {
     });
     const { props } = setup({ requests: [request], suggestions: [] });
     render(<DecisionsView {...props} />);
-    const open = screen.getByRole("button", { name: "Open" });
-    expect(open.parentElement).toContainElement(screen.getByRole("button", { name: /^Snooze/ }));
+    const answer = screen.getByRole("button", { name: "Answer…" });
+    expect(answer.parentElement).toContainElement(screen.getByRole("button", { name: /^Snooze/ }));
   });
 
   it("draws a suggestion's words without the marks its Markdown was written with", () => {
