@@ -107,6 +107,31 @@ async function compare(page: Page, before: Buffer, after: Buffer, tolerance: num
   };
 }
 
+/** Two frames: what a change that just reached the page needs to be drawn. */
+const twoFrames = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+
+/**
+ * Gives the page another size and waits until the page itself knows it. On a
+ * busy runner the new size reaches the layout a moment before the page's
+ * resize event. Zen's desk places its cards from that event, so one run
+ * measured them where the size before had put them, 104 pixels outside.
+ */
+async function resizeTo(
+  page: Page,
+  size: { readonly width: number; readonly height: number },
+): Promise<void> {
+  await page.setViewportSize(size);
+  await page.waitForFunction(
+    ({ width, height }) => window.innerWidth === width && window.innerHeight === height,
+    { width: size.width, height: size.height },
+  );
+  await twoFrames(page);
+}
+
 /**
  * The page's requests still on their way, and a wait for none to be. A part
  * that loads after the window (the rail's usage ring, the composer's Add menu)
@@ -120,21 +145,13 @@ function trackLoading(page: Page): { readonly quiet: (shotName: string) => Promi
   page.on("request", started);
   page.on("requestfinished", ended);
   page.on("requestfailed", ended);
-  // Two frames: what an answer that just arrived needs to be drawn, and to ask
-  // for the next part if it has one.
-  const frames = () =>
-    page.evaluate(
-      () =>
-        new Promise<void>((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => done())),
-        ),
-    );
   return {
     quiet: async (shotName) => {
       const deadline = Date.now() + 30_000;
       let calm = 0;
       while (calm < 2) {
-        await frames();
+        // An answer that just arrived is drawn, and asks for the next part if it has one.
+        await twoFrames(page);
         calm = pending.size === 0 ? calm + 1 : 0;
         if (calm < 2 && Date.now() > deadline) {
           throw new Error(`${shotName} was still loading ${[...pending.keys()].join(", ")}`);
@@ -356,13 +373,7 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
           shotFailures.push(...(await page.evaluate(findLayoutFaults)));
           const actual = shot.picture ? await picture(page) : undefined;
           for (const size of shot.measureAt) {
-            await page.setViewportSize(size);
-            await page.evaluate(
-              () =>
-                new Promise<void>((done) =>
-                  requestAnimationFrame(() => requestAnimationFrame(() => done())),
-                ),
-            );
+            await resizeTo(page, size);
             for (const fault of await page.evaluate(findLayoutFaults))
               shotFailures.push(`at ${String(size.width)}x${String(size.height)}: ${fault}`);
           }
