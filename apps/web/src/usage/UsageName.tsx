@@ -13,6 +13,11 @@ export function useUsageModelFilter(modelId: string = "") {
   return { value, readOnly: value !== modelId };
 }
 
+/** Every name this window already has, keyed as UsageName reads them. */
+export function useUsageNames(): ReadonlyMap<string, string> {
+  return useContext(UsageNames);
+}
+
 export function UsageNamesProvider(props: {
   readonly names: ReadonlyMap<string, string>;
   readonly children: ReactNode;

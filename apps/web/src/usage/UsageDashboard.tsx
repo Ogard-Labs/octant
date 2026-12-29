@@ -1,5 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { UsageName, usageKindLabel, useUsageModelFilter } from "./UsageName";
+import { UsageName, usageKindLabel, useUsageModelFilter, useUsageNames } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import type {
   UsageExportFormat,
@@ -13,7 +13,7 @@ import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/prov
 import type { HostId } from "@octant/contracts/host";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { ChevronDown, ChevronUp, Download, Filter, RefreshCw, Trash2 } from "../ui/icons";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -299,7 +299,12 @@ export function UsageDashboard(props: UsageDashboardProps) {
         </div>
       </div>
 
-      <UsageFilters filter={filter} onChange={setFilter} open={filtersOpen} />
+      <UsageFilters
+        filter={filter}
+        onChange={setFilter}
+        open={filtersOpen}
+        records={data?.records ?? []}
+      />
 
       {actionMessage === undefined ? null : (
         <p className="oct-meta usage-dashboard__action-message" role="status">
@@ -554,9 +559,26 @@ interface UsageFiltersProps {
   readonly filter: UsageQueryFilter;
   readonly onChange: (filter: UsageQueryFilter) => void;
   readonly open: boolean;
+  readonly records: UsageQueryResponse["records"];
 }
 
-function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
+function UsageFilters({ filter, onChange, open, records }: UsageFiltersProps) {
+  const names = useUsageNames();
+  const display = useSettingsDisplay();
+  // What the fields offer: everything this window has a name for, and the
+  // models and kinds of request in the records on screen.
+  const providers = namedChoices(names, "provider/", display.label);
+  const projects = namedChoices(names, "project/", display.label);
+  const computers = namedChoices(names, "host/", display.label);
+  const threads = namedChoices(names, "", display.label);
+  const models = plainChoices(
+    records.map((record) => record.modelId),
+    display.label,
+  );
+  const requestKinds = plainChoices(
+    records.map((record) => record.requestShape),
+    display.label,
+  );
   const model = useUsageModelFilter(filter.modelId);
   const [rangeError, setRangeError] = useState<string>();
   const update = <K extends keyof UsageQueryFilter>(
@@ -598,21 +620,35 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
       role="group"
     >
       <label className="usage-dashboard__field">
-        <span>Provider</span>
+        <span>From date</span>
         <OctantInput
-          aria-label="Filter by provider instance id"
+          aria-label="Usage from date"
           className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) =>
-            update(
-              "providerInstanceId",
-              event.currentTarget.value.trim() === ""
-                ? undefined
-                : (event.currentTarget.value.trim() as ProviderInstanceId),
-            )
+          onChange={(event) => updateDate("from", event.currentTarget.value)}
+          type="date"
+          value={dateInputValue(filter.from)}
+        />
+      </label>
+      <label className="usage-dashboard__field">
+        <span>To date</span>
+        <OctantInput
+          aria-label="Usage to date"
+          className="usage-dashboard__text-input window-no-drag"
+          onChange={(event) => updateDate("to", event.currentTarget.value)}
+          type="date"
+          value={dateInputValue(filter.to)}
+        />
+      </label>
+      <label className="usage-dashboard__field">
+        <span>Provider</span>
+        <NamedFilterInput
+          ariaLabel="Filter by provider instance id"
+          choices={providers}
+          onChange={(value) =>
+            update("providerInstanceId", value as ProviderInstanceId | undefined)
           }
           placeholder="Any provider"
-          type="search"
-          value={filter.providerInstanceId ?? ""}
+          value={filter.providerInstanceId}
         />
       </label>
       <label className="usage-dashboard__field">
@@ -631,27 +667,25 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
                       : (event.currentTarget.value.trim() as ProviderModelId),
                   )
           }
+          list="usage-filter-models"
           placeholder="Any model"
           type="search"
           {...model}
         />
+        <datalist id="usage-filter-models">
+          {models.map((choice) => (
+            <option key={choice.id} value={choice.id} />
+          ))}
+        </datalist>
       </label>
       <label className="usage-dashboard__field">
         <span>Computer</span>
-        <OctantInput
-          aria-label="Filter by computer ID"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) =>
-            update(
-              "hostId",
-              event.currentTarget.value.trim() === ""
-                ? undefined
-                : (event.currentTarget.value.trim() as HostId),
-            )
-          }
+        <NamedFilterInput
+          ariaLabel="Filter by computer ID"
+          choices={computers}
+          onChange={(value) => update("hostId", value as HostId | undefined)}
           placeholder="Any computer"
-          type="search"
-          value={filter.hostId ?? ""}
+          value={filter.hostId}
         />
       </label>
       <label className="usage-dashboard__field">
@@ -668,59 +702,38 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
       </label>
       <label className="usage-dashboard__field">
         <span>Project</span>
-        <OctantInput
-          aria-label="Filter by project id"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) =>
-            update(
-              "projectId",
-              event.currentTarget.value.trim() === ""
-                ? undefined
-                : event.currentTarget.value.trim(),
-            )
-          }
+        <NamedFilterInput
+          ariaLabel="Filter by project id"
+          choices={projects}
+          onChange={(value) => update("projectId", value)}
           placeholder="Any Project"
-          type="search"
-          value={filter.projectId ?? ""}
+          value={filter.projectId}
         />
       </label>
       <label className="usage-dashboard__field">
         <span>Thread</span>
-        <OctantInput
-          aria-label="Filter by thread id"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) => {
-            const value = event.currentTarget.value.trim();
-            if (value === "") {
+        <NamedFilterInput
+          ariaLabel="Filter by thread id"
+          choices={threads}
+          onChange={(value) => {
+            if (value === undefined) {
               clear("subjectAggregateType", "subjectAggregateId");
               return;
             }
-            onChange({
-              ...filter,
-              subjectAggregateId: value,
-            });
+            onChange({ ...filter, subjectAggregateId: value });
           }}
           placeholder="Any thread"
-          type="search"
-          value={filter.subjectAggregateId ?? ""}
+          value={filter.subjectAggregateId}
         />
       </label>
       <label className="usage-dashboard__field">
-        <span>Request shape</span>
-        <OctantInput
-          aria-label="Filter by request shape"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) =>
-            update(
-              "requestShape",
-              event.currentTarget.value.trim() === ""
-                ? undefined
-                : event.currentTarget.value.trim(),
-            )
-          }
-          placeholder="Any request shape"
-          type="search"
-          value={filter.requestShape ?? ""}
+        <span>Kind of request</span>
+        <NamedFilterInput
+          ariaLabel="Filter by request shape"
+          choices={requestKinds}
+          onChange={(value) => update("requestShape", value)}
+          placeholder="Any kind of request"
+          value={filter.requestShape}
         />
       </label>
       <label className="usage-dashboard__field">
@@ -756,26 +769,6 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
           value={filter.category ?? ""}
         />
       </label>
-      <label className="usage-dashboard__field">
-        <span>From date</span>
-        <OctantInput
-          aria-label="Usage from date"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) => updateDate("from", event.currentTarget.value)}
-          type="date"
-          value={dateInputValue(filter.from)}
-        />
-      </label>
-      <label className="usage-dashboard__field">
-        <span>To date</span>
-        <OctantInput
-          aria-label="Usage to date"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) => updateDate("to", event.currentTarget.value)}
-          type="date"
-          value={dateInputValue(filter.to)}
-        />
-      </label>
       {rangeError !== undefined ? (
         /* ui-boundary-exception: inline-field-error */
         <p className="usage-dashboard__filter-error" role="alert">
@@ -783,6 +776,68 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         </p>
       ) : null}
     </div>
+  );
+}
+
+interface FilterChoice {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** The named things under one prefix of the names map; threads have none. */
+function namedChoices(
+  names: ReadonlyMap<string, string>,
+  prefix: string,
+  label: (text: string) => string,
+): ReadonlyArray<FilterChoice> {
+  const found = [...names]
+    .filter(([key]) => (prefix === "" ? !key.includes("/") : key.startsWith(prefix)))
+    .map(([key, name]) => ({ id: key.slice(prefix.length), name: label(name) }));
+  // Two things of one name are told apart, or choosing by name would pick one.
+  return found.map((choice) =>
+    found.some((other) => other.id !== choice.id && other.name === choice.name)
+      ? { id: choice.id, name: `${choice.name} (${choice.id.slice(0, 8)})` }
+      : choice,
+  );
+}
+
+function plainChoices(
+  values: ReadonlyArray<string>,
+  label: (text: string) => string,
+): ReadonlyArray<FilterChoice> {
+  return [...new Set(values)].toSorted().map((id) => ({ id, name: label(id) }));
+}
+
+/** A field that offers what exists by name and still takes an ID typed whole. */
+function NamedFilterInput(props: {
+  readonly ariaLabel: string;
+  readonly choices: ReadonlyArray<FilterChoice>;
+  readonly onChange: (value: string | undefined) => void;
+  readonly placeholder: string;
+  readonly value: string | undefined;
+}) {
+  const listId = useId();
+  return (
+    <>
+      <OctantInput
+        aria-label={props.ariaLabel}
+        className="usage-dashboard__text-input window-no-drag"
+        list={listId}
+        onChange={(event) => {
+          const typed = event.currentTarget.value.trim();
+          const chosen = props.choices.find((choice) => choice.name === typed);
+          props.onChange(typed === "" ? undefined : (chosen?.id ?? typed));
+        }}
+        placeholder={props.placeholder}
+        type="search"
+        value={props.choices.find((choice) => choice.id === props.value)?.name ?? props.value ?? ""}
+      />
+      <datalist id={listId}>
+        {props.choices.map((choice) => (
+          <option key={choice.id} value={choice.name} />
+        ))}
+      </datalist>
+    </>
   );
 }
 
