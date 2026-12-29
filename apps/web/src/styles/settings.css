@@ -6409,9 +6409,10 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* A select's list is as wide as its select: grown to its longest choice, the
-   Default mode list stood 7px out of line under its 180px select. */
+   Default mode list stood 7px out of line under its 180px select. A list whose
+   choices say what they do keeps its own width. */
 body:has(.settings-view [data-slot="select-trigger"][data-popup-open])
-  [data-slot="select-content"] {
+  [data-slot="select-content"]:not([data-choice-detail]) {
   width: var(--anchor-width);
   max-width: var(--anchor-width);
 }

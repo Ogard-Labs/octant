@@ -1,6 +1,7 @@
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { StrictPreferenceValue } from "../settings/StrictPreferenceControl";
 import { FULL_ACCESS_REDACTION } from "./FullAccessWarning";
+import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
 
 /** What the chosen level does, said in the row itself. */
 const NOTES: Readonly<Record<PermissionMode, string>> = {
@@ -27,6 +28,20 @@ const MORE: Readonly<Record<Exclude<PermissionMode, "full-access">, string>> = {
   "accept-edits": `With Strict on, agents ask you before a command, unless it is known only to read or your own provider settings allow it. With Strict off, the provider's own rules can decide which commands ask: Codex runs them in its own sandbox, and asks when one has to leave it. ${AUTO_MORE}`,
   plan: AUTO_MORE,
 };
+
+/**
+ * What each level does, as the second line of its choice in an open Default
+ * access list, in the composer's own words where they hold before a thread has
+ * a provider.
+ */
+export function defaultAccessChoiceDetail(
+  mode: PermissionMode,
+  strict: StrictPreferenceValue,
+): string | undefined {
+  if (mode === "auto") return "A reviewer approves actions for you";
+  if (mode === "full-access" && strict !== false) return "Nothing is asked, inside a sandbox";
+  return PERMISSION_MODE_OPTIONS.find((option) => option.id === mode)?.detail;
+}
 
 /**
  * The sentence and details of a Settings row that sets the level new threads

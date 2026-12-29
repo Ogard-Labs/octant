@@ -261,6 +261,19 @@ describe("CheckoutSettingsView", () => {
     });
   });
 
+  it("says in the open Default access list what each level does", async () => {
+    const user = userEvent.setup();
+    render(<CheckoutSettingsView part="threads" settings={settings as never} />);
+
+    await user.click(screen.getByRole("combobox", { name: "Default access" }));
+
+    const option = await screen.findByRole("option", { name: "Plan" });
+    expect(option).toHaveAccessibleDescription("Reads only: no commands or edits");
+    expect(screen.getByRole("option", { name: "Accept edits" })).toHaveAccessibleDescription(
+      "Edits go through, asks before some commands",
+    );
+  });
+
   it("keeps a chosen default mode the moment it is chosen, with no Save step", async () => {
     const update = vi.fn(async () => true);
     render(<CheckoutSettingsView part="threads" onUpdate={update} settings={settings as never} />);

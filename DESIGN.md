@@ -2468,7 +2468,7 @@ is costly to render mounts only while open.
 ### OctantSelectField
 
 - **Purpose.** A select for forms and filters.
-- **Anatomy.** `options` (id, label, disabled, disabledReason, group), `value` or
+- **Anatomy.** `options` (id, label, detail, disabled, disabledReason, group), `value` or
   `defaultValue`, `onValueChange`, `placeholder`, `name`, `id`, `aria-label`, `aria-describedby`,
   `aria-invalid`, `triggerRef`, `className`, `triggerClassName`; parts Root,
   Group, GroupLabel, Item, Popup, Portal, Positioner, Trigger, Value. The empty
@@ -2481,8 +2481,11 @@ is costly to render mounts only while open.
   hidden input. `OctantSelectField` is this Base UI select in the desktop app,
   a browser and on the phone alike; no platform draws it as a menu. A disabled
   option says why on a second line in the option (`oct-menu-detail`), never in
-  a native title alone. **Do** use `OctantToggleGroup` for 2 to 7 visible
-  choices.
+  a native title alone. Where the names alone do not say what each choice does,
+  as Default access's levels do not, every option carries a `detail` on that
+  second line and the list is as wide as the composer's Access list, 332px, and
+  at most 24rem tall.
+  **Do** use `OctantToggleGroup` for 2 to 7 visible choices.
 
 ### OctantSeparator
 

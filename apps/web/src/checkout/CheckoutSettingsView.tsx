@@ -5,6 +5,7 @@ import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import {
   StrictPreferenceControl,
   strictPreferenceValue,
+  type StrictPreferenceValue,
 } from "../settings/StrictPreferenceControl";
 import type {
   CodeDiffLayout,
@@ -42,7 +43,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { ChooseBuilderFirst } from "./ChooseBuilderFirst";
-import { defaultAccessWords } from "./defaultAccessWords";
+import { defaultAccessChoiceDetail, defaultAccessWords } from "./defaultAccessWords";
 import { useFullAccessWarning } from "./FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
 import { WORKERS_UNLISTED } from "./coordinatorWorkerListing";
@@ -267,6 +268,14 @@ const MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
   id: option.id,
   label: option.label,
 }));
+
+/** Default access's choices, each saying what it does under the Strict set beside it. */
+function defaultAccessOptions(strict: StrictPreferenceValue) {
+  return MODE_OPTIONS.map((option) => {
+    const detail = defaultAccessChoiceDetail(option.id, strict);
+    return detail === undefined ? option : { ...option, detail };
+  });
+}
 
 function permissionModeOfSettings(settings: CheckoutSettings): PermissionMode {
   return permissionModeOf({
@@ -920,7 +929,8 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
                   void commit("access", { permissionMode: option.id });
                 });
               }}
-              options={MODE_OPTIONS}
+              options={defaultAccessOptions(strictPreference)}
+              popupAlign="end"
               value={permissionMode}
             />
           </SettingRow>
