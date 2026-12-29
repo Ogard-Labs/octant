@@ -1,5 +1,6 @@
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import type { ProviderApprovalCall } from "@octant/contracts";
+import { printableText } from "@octant/domain";
 import { redactCommandSecrets, unwrapShellInvocation } from "@octant/domain/live-turn-policy";
 
 /** What a pending call is about, as its approval names it. */
@@ -19,11 +20,12 @@ const NAMES_NO_CALL =
 const HOME_PREFIX = /^\/(?:Users|home)\/[^/]+(?=\/|$)/;
 
 /**
- * What an approval asks, naming the whole call it gates: the command as it
- * would run, line breaks included, or the files it would touch. An adapter's
+ * What an approval asks, naming the whole call it gates once: the command as
+ * it would run, line breaks included, or the files it would touch. An adapter's
  * own sentence is short or names nothing, since a normalized event carries no
  * raw input; a person who says yes has to see what they say yes to. Built from
- * the pending call an adapter already redacted, never from its output.
+ * the pending call an adapter already redacted, never from its output. No mark
+ * in either takes effect, since an agent may write its own title for a call.
  *
  * `files: "names"` leaves out the folders, for a surface no path may reach.
  */
@@ -33,7 +35,8 @@ export function approvalRequestText(input: {
   readonly root: string | undefined;
   readonly files: "paths" | "names";
 }): string {
-  const { call, text } = input;
+  const { call } = input;
+  const text = printableText(input.text);
   const target = call === undefined ? undefined : approvalTarget(call);
   if (call === undefined || target === undefined) return text;
   const named =
@@ -52,9 +55,15 @@ export function approvalRequestText(input: {
     const before = /^.*\.\s/s.exec(text.slice(0, unnamed.index))?.[0] ?? "";
     return `${before}${toolLabel(call.tool)} · ${named}`;
   }
-  // The adapter's own short form of the same call: `Bash outside the sandbox · npm te…`.
-  const separator = text.indexOf(" · ");
-  if (separator > 0 && text.startsWith(call.tool)) return `${text.slice(0, separator)} · ${named}`;
+  // The adapter's own short form of the same call, after what else it says:
+  // `Bash outside the sandbox · npm te…`. The whole call takes its place.
+  const shortForm = new RegExp(`^(?:.*?\\.\\s)??${escapedForRegExp(call.tool)}[^·]* · `, "s");
+  const before = shortForm.exec(text)?.[0];
+  if (before !== undefined) return `${before}${named}`;
+  // An agent's own title that is the call, cut where it grew too long.
+  const prefix = text.startsWith(`${call.tool}: `) ? `${call.tool}: ` : "";
+  const title = text.slice(prefix.length);
+  if (title.endsWith("…") && startsAs(named, title.slice(0, -1))) return `${prefix}${named}`;
   return folded(text).includes(folded(named)) ? text : `${text} · ${named}`;
 }
 
@@ -66,25 +75,25 @@ function approvalTarget(call: ProviderApprovalCall): ApprovalTarget | undefined 
       ? value.filter((part) => typeof part === "string").join(" ")
       : value;
     if (typeof command !== "string") continue;
-    const text = printable(redactCommandSecrets(unwrapShellInvocation(command))).trim();
+    const text = printableText(redactCommandSecrets(unwrapShellInvocation(command))).trim();
     if (text !== "") return { kind: "command", text };
   }
   for (const field of PATH_FIELDS) {
     const value = input[field];
     if (typeof value === "string" && value.trim() !== "")
-      return { kind: "files", paths: [printable(value.trim())] };
+      return { kind: "files", paths: [printableText(value.trim())] };
   }
   const paths = [input.paths, input.locations, input.patterns]
     .find((value): value is ReadonlyArray<unknown> => Array.isArray(value) && value.length > 0)
     ?.flatMap((entry) => {
       const path =
         typeof entry === "object" && entry !== null ? (entry as { path?: unknown }).path : entry;
-      return typeof path === "string" && path.trim() !== "" ? [printable(path.trim())] : [];
+      return typeof path === "string" && path.trim() !== "" ? [printableText(path.trim())] : [];
     });
   if (paths !== undefined && paths.length > 0) return { kind: "files", paths: [...new Set(paths)] };
   const address = input.url ?? input.uri;
   return typeof address === "string" && address.trim() !== ""
-    ? { kind: "address", text: printable(address.trim()) }
+    ? { kind: "address", text: printableText(address.trim()) }
     : undefined;
 }
 
@@ -130,16 +139,14 @@ function toolLabel(tool: string): string {
   return `${tool.charAt(0).toUpperCase()}${tool.slice(1)}`;
 }
 
-/**
- * Text that draws as it reads. A control or direction mark could draw one
- * command and run another, so it is written out instead of taking effect.
- */
-export function printable(text: string): string {
-  return text.replaceAll("\r\n", "\n").replace(
-    // oxlint-disable-next-line no-control-regex -- the marks this function exists to show
-    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,
-    (mark) => `\\u${(mark.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`,
-  );
+/** Whether a call starts as its cut title reads, on one line or several. */
+function startsAs(call: string, start: string): boolean {
+  const words = folded(start);
+  return words !== "" && folded(call).startsWith(words);
+}
+
+function escapedForRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function folded(text: string): string {

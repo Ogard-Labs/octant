@@ -25,6 +25,29 @@ describe("approvalRequestText", () => {
     );
   });
 
+  it("shows a cut command once, whole, after what else the adapter says", () => {
+    const outside =
+      "Claude is working in /elsewhere/a.b, outside the Project's folders. Allowing once covers this call only.";
+    const command = `echo one. Bash · two && ${"bun test && ".repeat(30)}bun run build`;
+    expect(ask(`${outside} Bash · echo one. Bash · two && bun te…`, "Bash", { command })).toBe(
+      `${outside} Bash · ${command}`,
+    );
+    expect(ask("Bash · echo one. Bash · two && bun te…", "Bash", { command })).toBe(
+      `Bash · ${command}`,
+    );
+  });
+
+  it("shows a command once where an agent's own title is its start", () => {
+    const command = `bun test\n  && ${"bun run build && ".repeat(80)}true`;
+    const cut = `${command.replaceAll(/\s+/g, " ").slice(0, 1_000)}…`;
+    expect(ask(cut, "execute", { command })).toBe(command);
+    expect(ask(`execute: ${cut}`, "execute", { command })).toBe(`execute: ${command}`);
+    // A title of its own that was cut is not the call.
+    expect(ask("Runs every test in the repos…", "execute", { command: "npm test" })).toBe(
+      "Runs every test in the repos… · npm test",
+    );
+  });
+
   it("names the file a write is for, inside the Project and outside it", () => {
     const text = "Claude requests permission to use Write.";
     expect(ask(text, "Write", { file_path: `${root}/src/app.ts`, content: "x" })).toBe(
@@ -49,6 +72,16 @@ describe("approvalRequestText", () => {
     expect(ask(text("webfetch"), "webfetch", { url: "https://example.com/a" })).toBe(
       "Webfetch · https://example.com/a",
     );
+  });
+
+  it("names the files Codex would change, after what else it says of them", () => {
+    const paths = [`${root}/src/app.ts`, "/Users/dev/notes/todo.md"];
+    expect(
+      ask("file change: Approval is required for this action.", "file change", { paths }),
+    ).toBe("File change · src/app.ts, ~/notes/todo.md");
+    const outside =
+      "Codex asks to change files outside the Project's folders. Approval applies to this request only.";
+    expect(ask(outside, "file change", { paths })).toBe(`${outside} · src/app.ts, ~/notes/todo.md`);
   });
 
   it("keeps what the adapter says before a sentence that names nothing", () => {
@@ -96,6 +129,15 @@ describe("approvalRequestText", () => {
   it("writes out a mark that would draw another command than the one that runs", () => {
     expect(ask("Bash · x", "Bash", { command: "echo safe\u202e fdsa" })).toBe(
       "Bash · echo safe\\u202e fdsa",
+    );
+  });
+
+  it("writes out a mark an agent puts in its own title, and still shows the call once", () => {
+    const command = "npm test\rls\u001b[2K a\u202etxt.sh";
+    const shown = "npm test\\u000dls\\u001b[2K a\\u202etxt.sh";
+    expect(ask(`execute: ${command}`, "execute", { command })).toBe(`execute: ${shown}`);
+    expect(approvalRequestText({ text: command, call: undefined, root, files: "paths" })).toBe(
+      shown,
     );
   });
 

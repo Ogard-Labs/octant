@@ -17,6 +17,7 @@ import {
   type ProjectId,
   type ShieldDecision,
 } from "@octant/contracts";
+import { printableText } from "@octant/domain";
 import { approvalAnswerUnderPosture } from "@octant/domain/guardrail-policy";
 import { canonicalToolEgressRuleHost } from "@octant/domain/tool-egress-policy";
 import type { ToolEgressCallConfirmation, ToolEgressPerson } from "./nativeHarnessEgressRules";
@@ -110,9 +111,14 @@ export interface NativeHarnessApprovalAsk {
   readonly shield?: ShieldDecision | undefined;
 }
 
+/** A text as its card shows it: what a call holds is read there, and never acts on the card. */
+function cardText(text: string): string {
+  return printableText(text.trim());
+}
+
 /** A summary as its card holds it, with no space left where it was cut. */
 function cardSummary(text: string): string {
-  return text.trim().slice(0, 240).trim();
+  return cardText(text).slice(0, 240).trim();
 }
 
 function commandHostKey(host: string, port: number): string {
@@ -275,8 +281,9 @@ export class NativeHarnessApprovalStore {
     const singleUse = input.singleUse === true;
     const settled = (outcome: NativeHarnessApprovalOutcome) => Promise.resolve({ outcome });
     if (input.signal?.aborted) return settled("cancelled");
-    if (input.source !== undefined && input.summary.length > 8_192) return settled("denied");
-    const detail = input.detail?.trim();
+    const text = cardText(input.summary);
+    if (input.source !== undefined && text.length > 8_192) return settled("denied");
+    const detail = input.detail === undefined ? undefined : cardText(input.detail);
     if (detail !== undefined && detail.length > 8_192) return settled("denied");
     if (
       input.source === undefined &&
@@ -301,7 +308,6 @@ export class NativeHarnessApprovalStore {
     });
     const approvalId = decodeNativeHarnessApprovalId(this.#options.uuid());
     const askedAt = decodeUtcTimestamp(this.#options.clock());
-    const text = input.summary.trim();
     const summary = cardSummary(text);
     // A summary the card cuts is shown whole under it: a message sent on this
     // answer says the person confirmed it, so they must be able to read all of it.

@@ -47,6 +47,7 @@ export * from "./localServerPolicy";
 export * from "./remoteServerGrantPolicy";
 export * from "./remoteServerProxyRelayPolicy";
 export * from "./remoteServerPagePolicy";
+export * from "./printableText";
 export * from "./pushLabelPolicy";
 export * from "./linkedPromptPolicy";
 export * from "./pushNotificationPolicy";

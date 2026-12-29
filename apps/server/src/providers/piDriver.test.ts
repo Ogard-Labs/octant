@@ -1759,7 +1759,7 @@ describe("Pi provider driver", () => {
     const events = await collected;
     expect(events.find((event) => event.kind === "approval-request")).toMatchObject({
       action: "deploy_preview",
-      description: "Allow Pi deploy_preview for this session?",
+      description: "Pi requests permission to use deploy_preview.",
     });
     await Effect.runPromise(Scope.close(scope, Exit.void));
   });

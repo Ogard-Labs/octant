@@ -49,9 +49,18 @@ describe("An approval's own words", () => {
     ["grep", "Search the files"],
     ["WebFetch", "Use the web"],
     ["mcp__linear__save_issue", "Use a connector"],
+    ["mcp__prod__run_command", "Use a connector"],
     ["Task", "Start an agent"],
     ["permissions", "Get wider access"],
     ["think", "Take an action"],
+    // A kind that can be of the files or of the web, of a file or of a record.
+    ["search", "Take an action"],
+    ["delete", "Take an action"],
+    // A connector's tool in OpenCode: a word inside its name says nothing sure.
+    ["prodssh_run_command", "Take an action"],
+    ["stripe_credit_customer", "Take an action"],
+    ["readwise_delete_document", "Take an action"],
+    ["github_search_and_delete", "Take an action"],
   ])("names what an agent's provider asks to do by its call, %s", (tool, question) => {
     expect(
       nativeHarnessApprovalQuestion({
@@ -73,10 +82,15 @@ describe("An approval's own words", () => {
 
   it("shows an agent's command as it would run, and keeps what else stands before it", () => {
     const call = (summary: string, tool = "Bash") =>
-      nativeHarnessApprovalCall({ summary, approvalClass: agentProviderCallClass(tool) });
+      nativeHarnessApprovalCall({
+        toolName: "provider-action",
+        summary,
+        approvalClass: agentProviderCallClass(tool),
+      });
     expect(call("Bash · npm test")).toBe("npm test");
     expect(call("Command · npm test", "command")).toBe("npm test");
     expect(call("execute: npm test", "execute")).toBe("npm test");
+    expect(call("File change · src/app.ts", "file change")).toBe("src/app.ts");
     // Where a call runs is part of what the person decides on.
     expect(call("Bash outside the sandbox · npm test")).toBe("Bash outside the sandbox · npm test");
     // Not the tool's name, but the start of the command.
@@ -85,22 +99,43 @@ describe("An approval's own words", () => {
     expect(call("Write · src/app.ts", "Write")).toBe("Write · src/app.ts");
   });
 
+  it("keeps a name that may be all that tells whose tool an agent uses", () => {
+    const call = (summary: string, tool: string) =>
+      nativeHarnessApprovalCall({
+        toolName: "provider-action",
+        summary,
+        approvalClass: agentProviderCallClass(tool),
+      });
+    for (const [summary, tool] of [
+      // A connector's tool in OpenCode, on another server.
+      ["Prodssh_run_command · rm -rf /srv/www", "prodssh_run_command"],
+      // An agent's own title for its command, and words of its own before a colon.
+      ["remote_command · rm -rf /srv", "execute"],
+      ["sudo: execute it", "execute"],
+      ["delete-repo: read and remove", "read"],
+      ["deploy: Approval is required for this action.", "deploy"],
+    ] as const)
+      expect(call(summary, tool)).toBe(summary);
+  });
+
   it("shows a call its summary cut whole, and beside it only a text of its own", () => {
     const command = `bun run test ${"--project web ".repeat(30)}&& git push`;
     const whole = `bash: ${command}`;
     const cut = {
+      toolName: "bash",
       approvalClass: "shell-commands",
       summary: whole.slice(0, 240).trim(),
       detail: whole,
-    };
+    } as const;
     expect(nativeHarnessApprovalCall(cut)).toBe(command);
     expect(nativeHarnessApprovalDetail(cut)).toBeUndefined();
     const asked = {
-      approvalClass: "terminal",
-      summary: "Run this in the task's terminal?",
+      toolName: "provider-action",
+      approvalClass: "threads.manage",
+      summary: "Send this message to Release notes?",
       detail: command,
-    };
-    expect(nativeHarnessApprovalCall(asked)).toBe("Run this in the task's terminal?");
+    } as const;
+    expect(nativeHarnessApprovalCall(asked)).toBe("Send this message to Release notes?");
     expect(nativeHarnessApprovalDetail(asked)).toBe(command);
   });
 

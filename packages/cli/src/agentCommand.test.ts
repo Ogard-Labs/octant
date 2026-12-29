@@ -1822,14 +1822,24 @@ describe("octant agent approval prompt", () => {
       {
         ...leadRequest,
         toolName: "provider-action",
-        approvalClass: "terminal",
-        summary: "Run this in the task's terminal?",
-        detail: "npm run dev",
+        approvalClass: "visual.preview-assets",
+        summary: "Load these public files once for this visual preview?",
+        detail: "https://example.com/a.png",
       },
       "n",
     );
     expect(prompt).toContain(
-      "! Use the terminal: Run this in the task's terminal?\n  | npm run dev\n  This thread asks before it uses the terminal.",
+      "! Load files from the web: Load these public files once for this visual preview?\n  | https://example.com/a.png\n  This thread asks before it does this.",
+    );
+  });
+
+  it("writes out a mark that would act on the terminal, from a host that sends it as it is", async () => {
+    const { prompt } = await answer(
+      { ...leadRequest, summary: "bash: rm -rf build\r\u001b[2Kls a\u202etxt.sh" },
+      "n",
+    );
+    expect(prompt).toContain(
+      "! Run a shell command: rm -rf build\\u000d\\u001b[2Kls a\\u202etxt.sh\n  This thread asks",
     );
   });
 

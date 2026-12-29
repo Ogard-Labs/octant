@@ -5,7 +5,7 @@ import {
   type NativeHarnessToolName,
   type ToolActionRequest,
 } from "@octant/contracts";
-import { printable } from "../providers/approvalRequestText";
+import { printableText } from "@octant/domain";
 import type { CreateNativeHarnessToolsOptions } from "./nativeHarnessTools";
 
 const STALE_AUTHORITY_MESSAGE =
@@ -136,7 +136,7 @@ function fits(text: string): boolean {
 
 /** Whether an approval shows all of a call's words, for one approved whole or not at all. */
 export function approvalShowsWhole(words: string): boolean {
-  return fits(printable(words.trim()));
+  return fits(printableText(words.trim()));
 }
 
 /**
@@ -147,7 +147,7 @@ export function approvalShowsWhole(words: string): boolean {
  * asked.
  */
 function requestIntent(words: string): string {
-  const text = printable(words.trim());
+  const text = printableText(words.trim());
   if (fits(text)) return text;
   let bytes = CUT.length;
   let end = 0;

@@ -6,7 +6,6 @@ import type {
   NativeHarnessSessionStatus,
   NativeHarnessTodoItem,
 } from "@octant/contracts";
-import { toolKind, type ToolKind } from "./toolKinds";
 
 /**
  * A harness session's status as every surface names it. One table, so the
@@ -119,24 +118,45 @@ const TOOL_QUESTIONS: Readonly<Record<NativeHarnessApproval["toolName"], string>
 /** The class an agent asks under when its provider would change its access level. */
 export const AGENT_LEVEL_CHANGE_CLASS = "child-level-change";
 
-const PROVIDER_CALL_CLASSES: Readonly<Record<ToolKind, string>> = {
-  command: "child-command",
-  read: "child-file-read",
-  edit: "child-file-change",
-  search: "child-file-search",
-  web: "child-web",
-  mcp: "child-connector",
-  agent: "child-agent",
-  other: "child-provider-action",
-};
+/**
+ * What a provider asks to do, by its whole name for the call: Codex's, Claude
+ * Code's, OpenCode's and Pi's own, and the kinds an ACP agent reports. A
+ * connector's or an extension's tool can hold any word ("stripe_credit_customer",
+ * "remote_command"), so nothing is read from a part of a name, and none here
+ * holds the underscore OpenCode puts between a connector and its tool. A name
+ * that can mean more than one act stays out: a search can be of the web, and
+ * "delete" of a record.
+ */
+const PROVIDER_CALL_CLASSES: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    "child-command": ["bash", "shell", "command", "execute"],
+    "child-file-read": ["read"],
+    "child-file-change": ["edit", "write", "multiedit", "notebookedit", "file change", "move"],
+    "child-file-search": ["glob", "grep", "find", "ls", "list"],
+    "child-web": ["webfetch", "websearch", "fetch"],
+    "child-agent": ["task", "agent"],
+    // Codex's name for a request to reach the network or more folders.
+    "child-wider-access": ["permissions"],
+  }).flatMap(([approvalClass, names]) => names.map((name) => [name, approvalClass] as const)),
+);
+
+/** Names that tell no more than the question their class is titled with. */
+const NAMES_IN_THE_QUESTION: ReadonlySet<string> = new Set([
+  "bash",
+  "shell",
+  "command",
+  "execute",
+  "file change",
+]);
 
 /**
- * The class an agent's own provider asks under, read from its name for the
- * call. It only words the card: no answer to an agent is remembered by class.
+ * The class an agent's own provider asks under, by its name for the call. It
+ * only words the card: no answer to an agent is remembered by class.
  */
 export function agentProviderCallClass(tool: string): string {
-  // Codex's name for a request to reach the network or more folders.
-  return tool === "permissions" ? "child-wider-access" : PROVIDER_CALL_CLASSES[toolKind(tool)];
+  // Claude Code's name for a connector's tool is mcp__<connector>__<tool>.
+  if (tool.startsWith("mcp__")) return "child-connector";
+  return PROVIDER_CALL_CLASSES.get(tool.toLowerCase()) ?? "child-provider-action";
 }
 
 /**
@@ -221,18 +241,22 @@ export function nativeHarnessApprovalSessionAnswer<Session extends string>(
 
 /**
  * The call itself: the host's summary, or the detail that keeps it whole where
- * the summary cut it, without the tool name it starts with. An agent's command
- * also goes without its provider's name for a shell, which the card's title
- * says already, so what is shown and copied is the command.
+ * the summary cut it. The name the host puts first goes where the card's
+ * question says as much, so what is shown and copied is the command. Any other
+ * name stays, since it may be all that tells whose tool it is.
  */
 export function nativeHarnessApprovalCall(
-  approval: Pick<NativeHarnessApproval, "summary" | "detail" | "approvalClass">,
+  approval: Pick<NativeHarnessApproval, "toolName" | "summary" | "detail" | "approvalClass">,
 ): string {
-  const { summary, detail = summary, approvalClass } = approval;
-  const call = (detail.startsWith(summary) ? detail : summary).replace(/^[a-z-]+: /, "");
-  if (approvalClass !== PROVIDER_CALL_CLASSES.command) return call;
-  const [label, tool] = /^(\w+) · /.exec(call) ?? [];
-  return label !== undefined && tool !== undefined && toolKind(tool) === "command"
+  const { toolName, summary, detail = summary, approvalClass } = approval;
+  const call = detail.startsWith(summary) ? detail : summary;
+  if (toolName !== "provider-action") {
+    return call.startsWith(`${toolName}: `) ? call.slice(toolName.length + 2) : call;
+  }
+  const [label, name = ""] = /^([a-z ]+)(?:: | · )/i.exec(call) ?? [];
+  return label !== undefined &&
+    NAMES_IN_THE_QUESTION.has(name.toLowerCase()) &&
+    agentProviderCallClass(name) === approvalClass
     ? call.slice(label.length)
     : call;
 }

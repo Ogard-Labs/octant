@@ -227,6 +227,16 @@ describe("what a child's card says its provider wants to do", () => {
       "child-command",
     ],
     [
+      "Codex, on files",
+      { action: "file change", description: "Approval is required for this action." },
+      {
+        tool: "file change",
+        input: JSON.stringify({ paths: ["/child/src/app.ts", "/child/src/old.ts"] }),
+      },
+      "File change · src/app.ts, src/old.ts",
+      "child-file-change",
+    ],
+    [
       "Claude Code",
       { action: "Bash", description: "Claude requests permission to use Bash." },
       { tool: "Bash", input: command },

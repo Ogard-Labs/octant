@@ -62,11 +62,22 @@ describe("an approval that names what it approves", () => {
     expect(asked).toEqual([]);
   });
 
-  it("bounds the command itself at 8,192 characters, not the question asked with it", async () => {
+  it("shows a command of 8,192 characters whole, starting where its card does", async () => {
     const { asked, ask } = store();
     const command = "y".repeat(8_192);
-    void ask({ summary: `Run this in the task's terminal?\n${command}`, detail: command });
+    void ask({ summary: command, detail: command });
+    expect(asked[0]?.summary).toBe(command.slice(0, 240));
     expect(asked[0]?.detail).toBe(command);
+  });
+
+  it("writes out a mark that would act on the card, in the call and in what goes with it", async () => {
+    const { asked, ask } = store();
+    void ask({
+      summary: "cat a\u202etxt.sh\r\nnpm test\r",
+      detail: "Sends this:\n\u001b[2Khello",
+    });
+    expect(asked[0]?.summary).toBe("cat a\\u202etxt.sh\nnpm test");
+    expect(asked[0]?.detail).toBe("Sends this:\n\\u001b[2Khello");
   });
 
   it("asks for every terminal command even after the person said always for that class", async () => {
@@ -90,7 +101,7 @@ describe("an approval that names what it approves", () => {
         mode: "work",
         lead: { hostId: "local", providerInstanceId: "claude", modelId: "model" } as never,
         toolName: "provider-action",
-        summary: "Run this in the task's terminal?\nls",
+        summary: "ls",
         approvalClass: "terminal",
         ...(singleUse ? { singleUse: true } : {}),
       });
