@@ -571,6 +571,32 @@ describe("phone harness approvals", () => {
     expect(container.textContent).toContain("Deny it to go on.");
   });
 
+  it("offers Deny alone where only the computer can allow a child's agent, and says so", async () => {
+    const approvalId = "00000000-0000-4000-8000-000000000061";
+    const full = sessionView({
+      id: approvalId,
+      toolName: "provider-action",
+      summary: "edit: src/app.ts",
+      approvalClass: "child-provider-action",
+      status: "pending",
+      askedAt: "2026-09-05T12:06:00.000Z",
+      source: {
+        runId: "00000000-0000-4000-8000-000000000062",
+        providerInstanceId: "00000000-0000-4000-8000-000000000063",
+        providerName: "Workbench",
+        modelId: "session-small",
+      },
+    });
+    const container = await renderPanel({
+      kind: "child-requests",
+      approvals: full.approvals ?? [],
+      questions: [],
+      approvalAnswers: [{ approvalId: approvalId as never, session: "host-only" }],
+    });
+    expect(approvalChoices(container)).toEqual(["Deny"]);
+    expect(container.textContent).toContain("You can allow this only on the computer.");
+  });
+
   it("asks a lead's request by what it does and still offers the session choice", async () => {
     const container = await renderPanel(
       sessionView({

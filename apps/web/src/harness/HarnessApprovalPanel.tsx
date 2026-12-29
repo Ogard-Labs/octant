@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { NativeHarnessApproval, NativeHarnessApprovalSessionOffer } from "@octant/contracts";
+import type { NativeHarnessApproval, NativeHarnessChildApprovalOffer } from "@octant/contracts";
 import {
   nativeHarnessApprovalCall,
   nativeHarnessApprovalQuestion,
@@ -14,7 +14,7 @@ import "./native-harness.css";
 export interface HarnessApprovalPanelProps {
   readonly approval: NativeHarnessApproval;
   /** The longer answers the session's view says its children's asks can take. */
-  readonly approvalAnswers?: ReadonlyArray<NativeHarnessApprovalSessionOffer> | undefined;
+  readonly approvalAnswers?: ReadonlyArray<NativeHarnessChildApprovalOffer> | undefined;
   readonly busy: boolean;
   /**
    * The person's choice. `commandHosts` is the listed hosts they ticked for
@@ -94,7 +94,7 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
           >
             Deny
           </AskAnswer>
-          {sessionAnswer !== undefined ? (
+          {sessionAnswer === "offered" || sessionAnswer === "only" ? (
             <AskAnswer
               grantsAccess
               disabled={busy}
@@ -104,7 +104,7 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
               Allow for this session
             </AskAnswer>
           ) : null}
-          {sessionAnswer === "only" ? null : (
+          {sessionAnswer === "only" || sessionAnswer === "host-only" ? null : (
             <AskAnswer
               grantsAccess
               disabled={busy}
@@ -145,6 +145,9 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
       {...(where === undefined ? {} : { where })}
     >
       {props.children}
+      {sessionAnswer === "host-only" ? (
+        <p className="oct-row-detail">You can allow this only on the computer.</p>
+      ) : null}
       {approval.shield === undefined ? null : (
         <p className="oct-row-detail">Octant Shield asks you: {approval.shield.reason}</p>
       )}

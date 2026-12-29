@@ -1,7 +1,7 @@
 import type {
   NativeHarnessAdvisorIntervention,
   NativeHarnessApproval,
-  NativeHarnessApprovalSessionOffer,
+  NativeHarnessApprovalId,
   NativeHarnessRouteDecision,
   NativeHarnessSessionStatus,
   NativeHarnessTodoItem,
@@ -139,14 +139,17 @@ export function nativeHarnessApprovalReason(
 
 /**
  * The answer for the whole session an approval can take: `offered` beside
- * Allow once, `only` in its place, or none. The lead's own ask can be kept
+ * Allow once, `only` in its place, or none. `host-only` is an approval this
+ * device can deny and only the computer can allow. The lead's own ask can be kept
  * unless it covers one call. A child's takes only what the host marks, since
  * the child's own runtime keeps the answer.
  */
-export function nativeHarnessApprovalSessionAnswer(
+export function nativeHarnessApprovalSessionAnswer<Session extends string>(
   approval: Pick<NativeHarnessApproval, "id" | "source" | "singleUse">,
-  approvalAnswers: ReadonlyArray<NativeHarnessApprovalSessionOffer> | undefined,
-): "offered" | "only" | undefined {
+  approvalAnswers:
+    | ReadonlyArray<{ readonly approvalId: NativeHarnessApprovalId; readonly session: Session }>
+    | undefined,
+): Session | "offered" | undefined {
   if (approval.singleUse === true) return undefined;
   if (approval.source === undefined) return "offered";
   return approvalAnswers?.find((entry) => entry.approvalId === approval.id)?.session;

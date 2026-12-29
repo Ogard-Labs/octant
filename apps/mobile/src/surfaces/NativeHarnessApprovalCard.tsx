@@ -41,8 +41,11 @@ export function NativeHarnessApprovalCard(props: {
   readonly approval: NativeHarnessApproval;
   readonly busy: boolean;
   readonly watchingOnly: boolean;
-  /** The answer for the whole session it can take: beside Allow once, or in its place. */
-  readonly sessionAnswer?: "offered" | "only" | undefined;
+  /**
+   * The answer for the whole session it can take: beside Allow once, or in its
+   * place. `host-only` can be denied here and allowed only on the computer.
+   */
+  readonly sessionAnswer?: "offered" | "only" | "host-only" | undefined;
   /** The last read failed: the ask stays, and nothing can be sent about it. */
   readonly stale: boolean;
   /** Settles with why the answer was not taken, or nothing once it was. */
@@ -130,13 +133,20 @@ export function NativeHarnessApprovalCard(props: {
       {/* A call after the thread took in outside content is answered once, and
           so is a child's unless the host marks a longer answer. Where that is
           the only allow, it is still the quiet one. */}
+      {props.watchingOnly || sessionAnswer !== "host-only" ? null : (
+        <Text style={caption}>{MOBILE_COPY.approvalAllowOnComputer}</Text>
+      )}
       {props.watchingOnly ? null : (
         <ApprovalDecisionButtons
           allowLabel={sessionAnswer === "only" ? MOBILE_COPY.approvalAllowForSession : undefined}
           persistentGrant={sessionAnswer === "only"}
           allowSessionLabel={MOBILE_COPY.approvalAllowForSession}
           busy={props.busy || props.stale}
-          onAllow={() => decide(sessionAnswer === "only" ? "approve-always" : "approve")}
+          onAllow={
+            sessionAnswer === "host-only"
+              ? undefined
+              : () => decide(sessionAnswer === "only" ? "approve-always" : "approve")
+          }
           onAllowSession={sessionAnswer === "offered" ? () => decide("approve-always") : undefined}
           onDeny={() => decide("deny")}
         />

@@ -1652,6 +1652,17 @@ const NativeHarnessApprovalAnswers = Schema.optional(
 );
 
 /**
+ * As a paired caller below the host's own person reads it: such a device keeps
+ * no answer for a session, so an ask that could only be kept is `host-only`,
+ * and the device can deny it but not allow it.
+ */
+export const NativeHarnessChildApprovalOffer = Schema.Struct({
+  approvalId: NativeHarnessApprovalId,
+  session: Schema.Literals(["offered", "only", "host-only"]),
+});
+export type NativeHarnessChildApprovalOffer = typeof NativeHarnessChildApprovalOffer.Type;
+
+/**
  * What every surface — web, desktop, phone, CLI — renders for one thread's
  * harness session. Bounded to the recent tail; the journal holds the rest.
  */
@@ -1728,8 +1739,12 @@ export const NativeHarnessChildRequestsView = Schema.Struct({
   questions: Schema.Array(NativeHarnessQuestion).pipe(
     Schema.check(Schema.isMaxLength(MAX_NATIVE_HARNESS_VIEW_ENTRIES)),
   ),
-  /** As on the full view a client reads this from; the host sends a paired caller none. */
-  approvalAnswers: NativeHarnessApprovalAnswers,
+  /** As on the full view a client reads this from; the host sends a paired caller only `host-only`. */
+  approvalAnswers: Schema.optional(
+    Schema.Array(NativeHarnessChildApprovalOffer).pipe(
+      Schema.check(Schema.isMaxLength(MAX_NATIVE_HARNESS_VIEW_ENTRIES)),
+    ),
+  ),
 });
 export type NativeHarnessChildRequestsView = typeof NativeHarnessChildRequestsView.Type;
 export const NativeHarnessSessionReadView = Schema.Union([

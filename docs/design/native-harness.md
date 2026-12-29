@@ -890,7 +890,8 @@ the model at another size.
   and leaves the ask open. The field is read live from the calls that wait and
   is never journaled. An older client drops it and shows Deny and Allow once,
   which covers one action, or is refused with its reason where the mark was
-  `only`. The card posts to
+  `only`. A paired device below Full gets `host-only` instead for an ask it can
+  deny but not allow, and its card then offers Deny alone. The card posts to
   `POST /api/native-harness/sessions/:thread/approvals`, so the host
   checks the window and the principal before anything is decided, and a window
   or paired device keeps exactly the limits it has there. A decision, expiry, or

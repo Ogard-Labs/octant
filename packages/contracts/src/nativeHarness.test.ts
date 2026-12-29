@@ -18,6 +18,7 @@ import {
   decodeNativeHarnessToolResultBounds,
   decodeNativeHarnessTurnRecord,
   NativeHarnessChildRequestsView,
+  NativeHarnessSessionView,
 } from "./nativeHarness";
 import { decodeHostAnswer } from "./hostAnswer";
 import { decodeNativeHarnessTranscriptCompacted } from "./nativeHarnessTranscript";
@@ -525,6 +526,16 @@ describe("the longer answers a child's approvals can take", () => {
       approvals: [approval],
       questions: [],
     });
+  });
+
+  it("mark, for a paired device alone, an ask it can deny and not allow", () => {
+    const hostOnly = [{ approvalId: approval.id, session: "host-only" }];
+    expect(
+      decodeHostAnswer(NativeHarnessChildRequestsView)({ ...view, approvalAnswers: hostOnly }),
+    ).toMatchObject({ approvalAnswers: hostOnly });
+    expect(() =>
+      decodeHostAnswer(NativeHarnessSessionView.fields.approvalAnswers)(hostOnly),
+    ).toThrow();
   });
 
   it("are refused inside an ask, which a person decides on", () => {

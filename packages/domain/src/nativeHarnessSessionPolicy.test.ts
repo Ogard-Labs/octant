@@ -53,7 +53,7 @@ describe("An approval's own words", () => {
     expect(
       nativeHarnessApprovalSessionAnswer(agents, [{ approvalId: other, session: "only" }]),
     ).toBeUndefined();
-    for (const session of ["offered", "only"] as const)
+    for (const session of ["offered", "only", "host-only"] as const)
       expect(nativeHarnessApprovalSessionAnswer(agents, [{ approvalId: id, session }])).toBe(
         session,
       );

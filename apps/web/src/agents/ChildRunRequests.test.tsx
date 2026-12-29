@@ -402,6 +402,34 @@ describe("answering a child beside its parent", () => {
     expect(within(card).getByRole("button", { name: "Deny" })).toBeEnabled();
   });
 
+  it("offers a device that cannot allow an agent for its session Deny alone, and says where to allow it", async () => {
+    const asks = { ...approval, singleUse: undefined };
+    const childRequests = vi.fn(
+      async () =>
+        ({
+          kind: "child-requests",
+          approvals: [asks],
+          approvalAnswers: [{ approvalId: asks.id, session: "host-only" }],
+          questions: [],
+        }) as never,
+    );
+    render(
+      <ChildRunRequests
+        client={{ ...client(), childRequests }}
+        threadId={threadId}
+        entries={entries}
+        disconnected={false}
+      />,
+    );
+    const card = await screen.findByRole("group", { name: "Approval requested" });
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Copy the call it asks about", "Deny"]);
+    expect(card).toHaveTextContent("You can allow this only on the computer.");
+  });
+
   it("names who asks a child's question in the question card's own head, as one line", async () => {
     const session = vi.fn(
       async () =>

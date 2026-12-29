@@ -572,6 +572,7 @@ export const MOBILE_COPY = {
   approvalAllowSession: t("Allow this session"),
   /** The agent's runtime keeps this answer for the rest of its session. */
   approvalAllowForSession: t("Allow for this session"),
+  approvalAllowOnComputer: t("You can allow this only on the computer."),
   toolApprovalAllowServer: t("Allow all tools of this server"),
   toolApprovalAllowServerOnThread: t("Allow this server in this thread"),
   toolApprovalAllowToolOnly: t("Allow only this tool"),

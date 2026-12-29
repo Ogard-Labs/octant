@@ -936,6 +936,7 @@ describe("a paired device answering its own managed child's request", () => {
       readonly mode?: ThreadRoute;
       readonly hubActScope?: () => HubActScopePort | undefined;
       readonly threadProjectId?: (threadId: string) => string | undefined;
+      readonly approvalAnswers?: ReadonlyArray<unknown>;
     } = {},
   ) {
     let current = true;
@@ -964,7 +965,10 @@ describe("a paired device answering its own managed child's request", () => {
           activeTools: [{ result: "private-live-result" }],
           followUps: { prompt: "private-follow-up" },
           approvals: [approval, { id: "lead", status: "pending" }],
-          approvalAnswers: [{ approvalId, session: "only" }],
+          approvalAnswers: extra.approvalAnswers ?? [
+            { approvalId, session: "only" },
+            { approvalId: "lead", session: "only" },
+          ],
           questions: [question],
         }),
       } as never,
@@ -1009,7 +1013,17 @@ describe("a paired device answering its own managed child's request", () => {
       view: { approvals: [{ id: approvalId }], questions: [{ id: questionId }] },
     });
     const payload = await (await send())?.json();
-    expect(Object.keys(payload.view).sort()).toEqual(["approvals", "kind", "questions"]);
+    expect(Object.keys(payload.view).sort()).toEqual([
+      "approvalAnswers",
+      "approvals",
+      "kind",
+      "questions",
+    ]);
+    // It keeps no answer for a session, so an ask that could only be kept is
+    // one it can deny, and an ask with a one-call allow is not marked at all.
+    expect(payload.view.approvalAnswers).toEqual([{ approvalId, session: "host-only" }]);
+    const offered = fixture({ approvalAnswers: [{ approvalId, session: "offered" }] });
+    expect((await (await offered.send())?.json()).view).not.toHaveProperty("approvalAnswers");
     expect(JSON.stringify(payload)).not.toContain("private-");
     expect((await send("approvals", { approvalId, decision: "approve" }))?.status).toBe(200);
     expect(decideApproval).toHaveBeenCalledWith(

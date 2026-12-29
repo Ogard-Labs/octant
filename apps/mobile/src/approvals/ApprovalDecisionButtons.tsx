@@ -10,7 +10,8 @@ import { t, tShared } from "../language/translate";
 
 export interface ApprovalDecisionButtonsProps {
   readonly busy: boolean;
-  readonly onAllow: () => void;
+  /** Absent when this device can only decline. */
+  readonly onAllow: (() => void) | undefined;
   readonly allowDisabled?: boolean;
   readonly onDeny: () => void;
   /** Absent when the host would ignore a session-wide or remembered choice. */
@@ -71,14 +72,16 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
             tonal
           />
         )}
-        <ToolButton
-          label={props.allowLabel ?? MOBILE_COPY.approvalAllow}
-          busy={props.busy}
-          disabled={allowDisabled}
-          onPress={felt(props.onAllow)}
-          primary={!props.persistentGrant}
-          tonal={props.persistentGrant === true}
-        />
+        {props.onAllow === undefined ? null : (
+          <ToolButton
+            label={props.allowLabel ?? MOBILE_COPY.approvalAllow}
+            busy={props.busy}
+            disabled={allowDisabled}
+            onPress={felt(props.onAllow)}
+            primary={!props.persistentGrant}
+            tonal={props.persistentGrant === true}
+          />
+        )}
         {props.narrower === undefined ? null : (
           <ToolButton
             label={props.narrower.label}

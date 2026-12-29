@@ -276,7 +276,12 @@ export function createNativeHarnessSessionRouteHandler(
         const childView: NativeHarnessChildRequestsView | null =
           !pending || rawView === undefined
             ? null
-            : { kind: "child-requests", approvals, questions };
+            : {
+                kind: "child-requests",
+                approvals,
+                questions,
+                ...hostOnlyAnswers(rawView, approvals),
+              };
         return json({ view: childView }, 200, origin);
       }
       return json({ view: visibleSession(rawView) }, 200, origin);
@@ -584,6 +589,23 @@ export function createNativeHarnessSessionRouteHandler(
     }
     return failure("Unknown native harness session action.", 404, origin);
   };
+}
+
+/**
+ * The asks in a paired device's view that its Allow once could never settle,
+ * because the child's runtime can only be allowed for its session. The device
+ * keeps no such answer, so its card offers the denial alone.
+ */
+function hostOnlyAnswers(
+  view: NativeHarnessSessionView,
+  approvals: NativeHarnessChildRequestsView["approvals"],
+): Pick<NativeHarnessChildRequestsView, "approvalAnswers"> {
+  const approvalAnswers = (view.approvalAnswers ?? []).flatMap((answer) =>
+    answer.session === "only" && approvals.some((approval) => approval.id === answer.approvalId)
+      ? [{ approvalId: answer.approvalId, session: "host-only" as const }]
+      : [],
+  );
+  return approvalAnswers.length === 0 ? {} : { approvalAnswers };
 }
 
 function refusedCommand(
