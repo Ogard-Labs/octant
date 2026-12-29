@@ -57,8 +57,14 @@ describe("an event automation's page", () => {
   });
 
   it.each([
-    [1, "1 event did not match since this automation was set up or last reviewed."],
-    [3, "3 events did not match since this automation was set up or last reviewed."],
+    [
+      1,
+      "1 event did not match and started no run since this automation was set up or last reviewed.",
+    ],
+    [
+      3,
+      "3 events did not match and started no run since this automation was set up or last reviewed.",
+    ],
   ])("counts %i left-out events from the last review, which a pause does not reset", (n, words) => {
     show({ notRun: n });
     expect(screen.getByText(words)).toBeVisible();

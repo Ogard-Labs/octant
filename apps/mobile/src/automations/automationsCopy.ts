@@ -226,8 +226,8 @@ export const AUTOMATIONS_COPY = {
     t`Stops after ${String(limit)} runs, with ${String(left)} left.`,
   eventsNotRun: (count: number) =>
     count === 1
-      ? t`${String(count)} event did not match since this automation was set up or last reviewed.`
-      : t`${String(count)} events did not match since this automation was set up or last reviewed.`,
+      ? t`${String(count)} event did not match and started no run since this automation was set up or last reviewed.`
+      : t`${String(count)} events did not match and started no run since this automation was set up or last reviewed.`,
   deliveriesNotRun: (count: number) =>
     count === 1
       ? t`${String(count)} delivery started no run since this automation was set up or last reviewed. Open the automation on the computer to see why.`

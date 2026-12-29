@@ -6272,17 +6272,17 @@
   "{0} ended this phone's access to the page.": "{0} zakończył dostęp tego telefonu do strony.",
   "{0} est.": "{0} szac.",
   "{0} estimated cost": "Szacowany koszt: {0}",
-  "{0} event did not match since this automation was set up or last reviewed.": {
-    "one": "{0} zdarzenie nie pasowało od skonfigurowania lub ostatniego przeglądu automatyzacji.",
-    "few": "{0} zdarzenia nie pasowały od skonfigurowania lub ostatniego przeglądu automatyzacji.",
-    "many": "{0} zdarzeń nie pasowało od skonfigurowania lub ostatniego przeglądu automatyzacji.",
-    "other": "{0} zdarzenia nie pasowały od skonfigurowania lub ostatniego przeglądu automatyzacji."
+  "{0} event did not match and started no run since this automation was set up or last reviewed.": {
+    "one": "{0} zdarzenie nie pasowało i nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "few": "{0} zdarzenia nie pasowały i nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "many": "{0} zdarzeń nie pasowało i nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "other": "{0} zdarzenia nie pasowały i nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji."
   },
-  "{0} events did not match since this automation was set up or last reviewed.": {
-    "one": "{0} zdarzenie nie pasowało od skonfigurowania lub ostatniego przeglądu automatyzacji.",
-    "few": "{0} zdarzenia nie pasowały od skonfigurowania lub ostatniego przeglądu automatyzacji.",
-    "many": "{0} zdarzeń nie pasowało od skonfigurowania lub ostatniego przeglądu automatyzacji.",
-    "other": "{0} zdarzenia nie pasowały od skonfigurowania lub ostatniego przeglądu automatyzacji."
+  "{0} events did not match and started no run since this automation was set up or last reviewed.": {
+    "one": "{0} zdarzenie nie pasowało i nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "few": "{0} zdarzenia nie pasowały i nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "many": "{0} zdarzeń nie pasowało i nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "other": "{0} zdarzenia nie pasowały i nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji."
   },
   "{0} extensions are on in this profile and can read what the agent reads. ": "Rozszerzenia włączone w tym profilu: {0}. Mogą czytać to, co czyta agent. ",
   "{0} failed": "Niepowodzenia: {0}",

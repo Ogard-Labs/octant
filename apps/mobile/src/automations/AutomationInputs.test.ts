@@ -158,10 +158,10 @@ describe("what an event automation's page says about its source", () => {
 
   it("counts the events it left out from the last review, which a pause does not reset", () => {
     expect(events("enabled", 1).text).toContain(
-      "1 event did not match since this automation was set up or last reviewed",
+      "1 event did not match and started no run since this automation was set up or last reviewed",
     );
     expect(events("enabled", 3).text).toContain(
-      "3 events did not match since this automation was set up or last reviewed",
+      "3 events did not match and started no run since this automation was set up or last reviewed",
     );
   });
 

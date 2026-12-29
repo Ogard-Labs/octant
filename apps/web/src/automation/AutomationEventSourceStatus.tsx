@@ -29,7 +29,7 @@ function notRunSentence(count: number, integrationId: string): string {
   const what =
     integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
       ? `${count === 1 ? "1 delivery" : `${String(count)} deliveries`} started no run`
-      : `${count === 1 ? "1 event" : `${String(count)} events`} did not match`;
+      : `${count === 1 ? "1 event" : `${String(count)} events`} did not match and started no run`;
   return `${what} since this automation was set up or last reviewed.`;
 }
 
