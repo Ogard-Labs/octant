@@ -643,7 +643,7 @@ export function HostDataSettingsSection({
               is open only while it runs, so the row says where the restore is
               rather than offering a button that can only refuse. */}
           <SettingRow
-            description="Only the desktop app can put a backup back. It offers to when damaged data stops it from starting."
+            description="The desktop app offers to put one back when damaged data stops it from starting."
             label="Restore"
             scope="host"
             settingId="host-restore"

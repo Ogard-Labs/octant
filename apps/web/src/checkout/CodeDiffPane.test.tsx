@@ -731,8 +731,11 @@ describe("CodeDiffPane", () => {
   it("keeps the checks and findings words in a narrow tile instead of folding them to glyphs", () => {
     const css = readFileSync(resolve(import.meta.dirname, "../styles/code.css"), "utf8");
     // In a 360px sheet the bare glyphs read as unnamed icons; the words take a
-    // second status line instead.
-    expect(css).not.toContain(".review-status-chip__words {");
+    // second status line instead, and one that is still too long is cut short.
+    const words = [...css.matchAll(/[^{}]*\.review-status-chip__words[^{}]*\{([^}]*)\}/g)];
+    expect(words).toHaveLength(1);
+    expect(words[0]?.[1]).toMatch(/text-overflow:\s*ellipsis/);
+    expect(words[0]?.[1]).not.toMatch(/display|visibility|clip/);
   });
 
   it("draws every diff line at the one diff line height", () => {
